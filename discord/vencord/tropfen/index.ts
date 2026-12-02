@@ -1,0 +1,71 @@
+/*
+ * Tropfen für Vencord – Text und Dateien mit Tropfen S1/S2/S3 ver- und entschlüsseln (kompatibel zur Tropfen-App 3.8.6).
+ * Bedienung: 🔒 in der Chat-Leiste (Klick an/aus, Rechtsklick: Schlüsselbunde & Einstellungen).
+ */
+import * as DataStore from "@api/DataStore";
+import definePlugin from "@utils/types";
+import { findByProps, findByPropsLazy } from "@webpack";
+import { React } from "@webpack/common";
+
+// @ts-ignore – fertig gebautes Tropfen-Modul (build.mjs)
+import { createTropfen, genericPatch, uploadVia } from "./tropfen.js";
+
+const MessageStore = findByPropsLazy("getMessage", "getMessages");
+const ChannelStore = findByPropsLazy("getChannel", "getDMFromUserId");
+const SelectedChannelStore = findByPropsLazy("getChannelId", "getVoiceChannelId");
+const UserStore = findByPropsLazy("getCurrentUser", "getUser");
+const UploadHandler = findByPropsLazy("promptToUpload");
+const AudioActions = findByPropsLazy("setInputDevice", "setEchoCancellation");
+const MediaEngineStore = findByPropsLazy("getInputDevices", "getOutputDevices");
+
+let t: any = null;
+
+function native(): any {
+    try { return (VencordNative as any).pluginHelpers?.Tropfen ?? null; } catch { return null; }
+}
+
+export default definePlugin({
+    name: "Tropfen",
+    description: "Tropfen-Verschlüsselung (S1/S2/S3, Dateien .trpf, Personen-Schlüsselbunde) – 🔒 in der Chat-Leiste, Rechtsklick für Einstellungen.",
+    authors: [{ name: "Tropfen", id: 0n }],
+    // Einstellungen > Vencord > Plugins > Tropfen (Zahnrad): dieselbe Oberfläche wie beim Rechtsklick auf das Schloss
+    settingsAboutComponent() {
+        const ref = React.useRef<HTMLDivElement>(null);
+        React.useEffect(() => {
+            if (!t || !ref.current) return;
+            const el = t.settingsPanel();
+            ref.current.append(el);
+            return () => el.remove();
+        }, []);
+        return React.createElement("div", { ref }, t ? null : "Plugin erst aktivieren (Schalter), dann hier wieder öffnen.");
+    },
+    start() {
+        t = createTropfen({
+            client: "Vencord",
+            load: (k: string) => DataStore.get("Tropfen_" + k),
+            save: (k: string, v: any) => DataStore.set("Tropfen_" + k, v),
+            messageActions: () => findByProps("sendMessage", "editMessage"),
+            uploadActions: () => null,
+            messageStore: () => MessageStore,
+            channelStore: () => ChannelStore,
+            selectedChannelId: () => SelectedChannelStore.getChannelId(),
+            currentUserId: () => UserStore.getCurrentUser()?.id,
+            userStore: () => UserStore,
+            audioActions: () => AudioActions,
+            mediaEngineStore: () => MediaEngineStore,
+            patch: genericPatch,
+            async fetchBytes(url: string) {
+                try { const r = await fetch(url); if (r.ok) return new Uint8Array(await r.arrayBuffer()); } catch { }
+                const n = native();
+                if (!n) throw new Error("Download blockiert (CORS) und kein native-Teil");
+                return new Uint8Array(await n.fetchBytes(url));
+            },
+            upload: (file: File, cid: string) => uploadVia(UploadHandler, ChannelStore, file, cid),
+        });
+        t.start().catch((e: any) => console.error("[Tropfen]", e));
+    },
+    stop() {
+        t?.stop();
+        t = null;
+    },
+});

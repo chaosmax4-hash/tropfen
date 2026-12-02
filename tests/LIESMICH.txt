@@ -1,0 +1,80 @@
+Tests für Tropfen 3.8.6 (aus diesem Ordner starten; Argument = Programmordner „..“; benötigt: pip install cryptography numpy, ideal zusätzlich pynacl):
+  python test_vectors31.py ..         – XChaCha20, Argon2id, scrypt, AES-256-CTR, HKDF gegen offizielle Testvektoren
+  python test_core31.py    ..         – alle Stufen, Zusatzschlüssel, harte S1-Fehler, Salt-Mehrheit,
+                                                Fehlerkorrektur, Kompatibilität 2.0/2.1/3.0/3.0-fixed (dauert einige Minuten)
+  python test_review32.py  ..         – Review-Fixes: Schlüsselbund-Schema, WAV-Härtung, atomares Speichern, Zeitlimit
+  python test_wav31.py     ..         – BFSK-Audio unter Rauschen, Resampling, Tempo, Stereo/24 Bit, Störknallen
+  python test_gui31.py     ..         – GUI-Abläufe mit einem Tk-Ersatz ohne Bildschirm
+  python test_ofdm33.py    ..         – NEU: OFDM-Funkmodem – alle Profile × Modulationen × Coderaten,
+                                                Grenzfälle, WAV-Formate 8–96 kHz, Verpolung, Takt ±450 ppm (auch ohne
+                                                Rahmenende), simulierte Walkie-Talkie-FM-, Datenbuchsen- und AM-Strecken,
+                                                Kanaltest -> Empfehlung -> echte Sendungen (auch mit Fading), Encodieren ->
+                                                WAV -> Laden -> Decodieren, Schlüsselbund als OFDM-WAV, Verhalten ohne
+                                                numpy, 200 KB am Stück  (≈ 2 min; „schnell“ als 2. Argument = kurzer Lauf)
+  python test_gui33.py     ..         – NEU: OFDM in der Oberfläche: Bitraten-Anzeige, Encodieren/Laden/Decodieren,
+                                                Kanaltest erzeugen/auswerten/übernehmen, Schlüsselbund-WAV, Fehlermeldungen
+funk_sim.py: Funkstrecken-Simulator (nur numpy) – Walkie-Talkie-FM mit Mikrofonfilter, Vorverzerrung, Hubbegrenzer,
+ZF-Rauschen (Knackser an der FM-Schwelle), Nachentzerrung und NF-Filter; breites FM über die Datenbuchse; AM mit
+Hüllkurvendemodulator, Pegelregelung und Fading; Soundkarten-Taktfehler. Ersetzt keinen Test mit echten Geräten –
+dafür hat Tropfen den Kanaltest.
+ref/: Tropfen 2.0, 2.1, 3.0, „3.0-fixed“, 3.1 und 3.2 als Referenz. stubs_nacl/ bildet die PyNaCl-API über „cryptography“
+nach (nur wenn PyNaCl fehlt; test_vectors31 prüft diese Nachbildung gegen den offiziellen XChaCha20-Testvektor).
+fake_tk/: tkinter-Ersatz ohne Bildschirm (für die GUI-Tests).
+
+NEU in 3.4:
+  python test_files34.py   ..  – Datei-Container .trpf: Stufe 2/3, MKV/AV1-Video, Text (Kompression), leere Datei, 24–96 MiB
+                                im Datenstrom (Fortschritt), Namenskollision, jede Manipulation (Bit, Kopf, Abschneiden,
+                                Anhängen, vertauschte Blöcke), falsche Schlüssel, keine Reste nach Fehler/Abbruch,
+                                Speicherprüfung, höchstens eine Argon2id-Ableitung gleichzeitig, Einstellungen ohne
+                                Geheimnisse, Fuzzing aller Parser („schnell“ als 2. Argument = kurzer Lauf)
+  python test_radio34.py   ..  – Fountain-Code (Zufallsverluste), Sitzungen über mehrere WAVs, verlorene WAV + Nachschub,
+                                zerstörter Rahmen, alles in einer FM-Aufnahme mit Taktabweichung, Zweiwege-Kanaltest
+                                (Antwort-WAV), Spitzenbegrenzung und Leistungsvorteil, LDPC genau/schnell, Datei per Funk,
+                                Kommandozeile (alle Befehle, Rückgabewerte, Pipes)
+  python test_live34.py    ..  – Live-Funk mit zwei simulierten Stationen: laufender Empfang in beliebigen Blöcken, Auto-Rate
+                                über FM mit ±150 ppm, Nachschub nach verlorenen Rahmen, verlorenes OK, Gegenstelle ohne
+                                Antwort, Sendezeitbegrenzung, Unsinn in Steuerrahmen, PTT (RTS/DTR mit Ersatz-pyserial,
+                                rigctld mit Ersatz-Server), LiveRunner-Threads mit Ersatz-Soundkarte
+  python test_gui34.py     ..  – Oberfläche 3.4: Fortschritt/Abbrechen, Dateien, Datei per Funk, Sitzung + Nachschub,
+                                Antwort-WAV/Bericht übernehmen, Einstellungen merken, Live-Fenster ohne Soundkarte
+live_sim.py: zwei Live-Stationen über eine simulierte Funkstrecke (Halbduplex, Rauschsperre schluckt den Anfang).
+
+NEU in 3.6 (ersetzen test_link35, test_gui35 und test_tk35 aus 3.5):
+  python test_link36.py    ..  – Direktverbindung 2: Pakete und Datenstrom (Blöcke bis > 5 GiB, Verlust/Doppel/Umordnung,
+                                Manipulation, veränderte Quelldatei, Speicherplatz), gleicher Schlüsselbund, Schlüsseltausch
+                                (X25519 + ML-KEM-768, gleicher Vergleichscode, gemeinsamer neuer Schlüsselbund, nächste
+                                Verbindung ohne Code, Festlegung schützt gegen den Angreifer in der Mitte, Standard-Schlüssel),
+                                Ablehnungen mit Hinweis, Chat, Dateien in den Empfangsordner, Abbrechen, Trennen mitten in der
+                                Datei, Strecke wird mitten in der Datei schlecht und wieder gut, verlorene Quittung, gefälschte
+                                und zurückgespielte Rahmen, 10 Stufen je Funk-Art (Walkie-FM, FM-Datenbuchse, AM mit Schwund),
+                                Vollduplex (schneller als Halbduplex, auch mit eigenem Echo), Live-Funk in derselben Engine,
+                                LiveRunner-Threads in Halb- und Vollduplex  („schnell“ als 2. Argument = kurzer Lauf)
+  python test_gui36.py     ..  – (3.7) eine Ansicht; Fenster Live-Funk mit Direktverbindung („Mehr…“): Prüfungen,
+                                Einstellungen, zwei Programme über eine Ersatz-Soundkarte, Schlüsseltausch mit Vergleichscode;
+                                Ton „Funkgerät“ × „Tempo“ (WAV hin und zurück, „eigene Einstellung“, gemerkt); Live-Leiste im
+                                Hauptfenster: zwei Fremde verbinden sich mit „Live verbinden“, „Code stimmt“, „Senden“ (3 Klicks),
+                                Antworten in der Ausgabe, „X“ blendet nur aus, Trennen, nächstes Mal ohne Code, Programmende
+  python test_tk36.py      ..  – dasselbe mit ECHTEM Tk (keine Startauswahl, Live-Leiste, „Details“, Live-Fenster, Knöpfe nicht abgeschnitten;
+                                ohne tkinter: übersprungen). Linux ohne Bildschirm:  xvfb-run python test_tk36.py ..
+                                Mit „bilder“ als 2. Argument und ImageMagick entstehen Bildschirmfotos in _bilder/.
+  python test_gross36.py   ..  – einmaliger Großtest: 5 GiB als .trpf verschlüsseln und zurück (≈ 15 GB freier Platz,
+                                einige Minuten) und 5 GiB durch den Datenstrom der Direktverbindung (ohne Funk)
+NEU in 3.8:
+  python test_link38.py    ..  – Tempo je Richtung (A hört gut/sendet schlecht, B umgekehrt), Tempo von Hand (eigenes
+                                Senden und Vorgabe für die Gegenstelle), Qualitätstest mitten in einer Datei (nie
+                                abgelehnt), verlorene Quittungen auf dem Rückweg (gleich schnell wiederholen, robustere
+                                Quittungen)  („schnell“ als 2. Argument = kurzer Lauf)
+  python test_virtmic385.py ..  – (3.8.5) „Als Spiel-Mikrofon“: Laden (Ersatz-Server), Installer je CPU, sicheres
+                                Entpacken, Signaturprüfung, Linux-pactl, Ablauf in der Oberfläche
+  python test_kontakte386.py ..  – (3.8.6) gespeicherte Schlüsselbunde: speichern, einsetzen, ersetzen, löschen,
+                                bleiben über einen Neustart erhalten, nie in der Einstellungsdatei
+fake_air.py: Ersatz-Soundkarten für die LiveRunner-Threads (gemeinsame „Luft“, Gleichschritt, Halb- und Vollduplex).
+live_sim.py kann jetzt auch Vollduplex (duplex=True).
+
+NEU für Android:
+  python test_android37.py .. ../android  – ML-KEM-768 in reinem Python (Ersatz auf Android) gegen OpenSSL/cryptography
+                                (Seed, Kapseln in beide Richtungen, implizite Zurückweisung, Eingangsprüfung), Rückfall in
+                                linkkeys ohne ML-KEM, tkweb (Text-Indizes wie Tk, Variablen, Eingaben, pack/grid, modale
+                                Dialoge, after aus Hintergrund-Fäden) und die ganze Tropfen-Oberfläche auf tkweb
+  Weitere Prüfungen der App in android/devtools/: test_android_py.py (Android-Anbindung mit nachgebautem Android:
+  Audio, USB-PTT, Start/Ende) und test_ui.py (Oberfläche im Browser in Handygröße, wie von Hand bedient).

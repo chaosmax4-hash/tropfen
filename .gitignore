@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+tests/_wav/
+tests/_bilder/
+tests/_cfg_*.json
+tests/schluesselbund_auto.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/devtools/_out/
+*.iml
+.idea/
+android/keystore/
+*.jks
+discord/node_modules/
+discord/dist/

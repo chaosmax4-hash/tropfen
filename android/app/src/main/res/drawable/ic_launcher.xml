@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Symbol für Android 7 (vor adaptiven Symbolen) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/tropfen_icon_bg" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_drop" />
+</layer-list>

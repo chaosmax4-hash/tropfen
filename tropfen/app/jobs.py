@@ -1,0 +1,441 @@
+"""Anwendungs-Schicht: Encodieren/Decodieren als Aufträge (ohne GUI, testbar)."""
+import math
+from typing import Optional, Tuple
+from tropfen import deps
+from tropfen.deps import NUMPY_HINT
+from tropfen.app.ofdm_settings import message_payload, ofdm_message_wavs
+from tropfen.audio.autofix import auto_search, pick_s1_text
+from tropfen.audio.bfsk import binary_to_wav, wav_load
+from tropfen.audio.bits import apply_bit_ops, bits_as_text, clean_bits, looks_like_bits, to_binary
+from tropfen.audio.channeltest import ofdm_test_rx
+from tropfen.audio.ofdm import PTYPE_TEST, ofdm_rx
+from tropfen.audio.wavio import read_wav_mono, read_wav_np
+from tropfen.core.backends import _AES_BACKEND, _HAS_SCRYPT, _NPUBBYTES, _need_argon2, _need_x, _scrypt
+from tropfen.core.codec import _MAP32_DEC, b32_qwertz_decode, b32_qwertz_encode
+from tropfen.core.kdf import kdf_root
+from tropfen.core.keys import s3_secret
+from tropfen.core.primitives import clear_secret_caches
+from tropfen.core.s1 import S1Keys, cal_day, s1_decode, s1_encode, s1_keys
+from tropfen.core.s2 import s2_open, s2_seal
+from tropfen.core.s3 import S3_SALT_DIFF_MAX, s3_format, s3_open, s3_salt, s3_seal
+from tropfen.errors import CryptoError, DecodeError, IntegrityError, OFDMNotFound
+from tropfen.legacy.legacy2x import (ALT_S6V1_SALT_LEN, ALT_S6V2_SALT_LEN, alt_derive_s14_seeds, alt_derive_s5_seed,
+    alt_s14_decode, alt_s5_key, alt_s5_open, alt_s6_open, alt_s6_secret)
+from tropfen import resources
+
+
+def load_audio_message(path: str, auto: bool, bps: int, f0: float, f1: float):
+    """WAV fürs Decodieren laden: zuerst OFDM (wenn numpy da ist), sonst BFSK.
+       Rückgabe ("ofdm", Ergebnis) | ("test", Kanaltest-Messung) | ("bfsk", (Kandidaten, Info, Bericht)).
+       Ist ein OFDM-Kopf lesbar, die Nutzdaten aber nicht, kommt OFDMError (BFSK zu probieren wäre sinnlos)."""
+    if deps.HAS_NP:
+        x, sr = read_wav_np(path)
+        try:
+            r = ofdm_rx(x, sr)
+        except OFDMNotFound:
+            r = None
+        if r is not None:
+            return ("test", ofdm_test_rx(x, sr)) if r["ptype"] == PTYPE_TEST else ("ofdm", r)
+    try:
+        cands, info, rep = wav_load(path, auto, bps, f0, f1)
+    except ValueError as e:
+        if not deps.HAS_NP:
+            raise ValueError(f"{e} – Falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}") from None
+        raise
+    if not deps.HAS_NP and auto and (_bfsk_poor(rep) or looks_like_ofdm(path)):    # vermutlich OFDM
+        if rep is not None: rep["ofdm_like"] = True
+        info += f" – ⚠ kein lesbares BFSK; falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}"
+    return "bfsk", (cands, info, rep)
+
+
+def looks_like_ofdm(path: str) -> bool:
+    """Ohne numpy: sieht die Aufnahme nach OFDM aus? BFSK besteht aus reinen Tönen (Wölbung/Kurtosis ≈ 1,5, Spitze ≈ 1,4 ×
+       Effektivwert), OFDM ist rauschartig (Kurtosis ≈ 2,3–3, hohe Spitzen). Blöcke zu 0,1 s, höchstens 20 s, reines
+       Python. Ein Fehlalarm kostet nur einen zusätzlichen Hinweis."""
+    try:
+        x, sr = read_wav_mono(path)
+    except (OSError, ValueError):
+        return False
+    n = max(64, int(0.1 * sr))
+    stats = []
+    for a in range(0, min(len(x), 20 * sr) - n + 1, n):
+        seg = x[a:a + n]
+        m2 = sum(v * v for v in seg) / n
+        if m2 <= 0: continue
+        m4 = sum((v * v) ** 2 for v in seg) / n
+        stats.append((m2, m4 / (m2 * m2)))
+    if not stats: return False
+    top = max(m2 for m2, _k in stats)
+    loud = [k for m2, k in stats if m2 > 0.01 * top]                 # Stille/Rauschen dazwischen nicht zählen
+    hits = sum(1 for k in loud if k > 2.2)
+    return hits >= 2 and hits >= 0.25 * len(loud)
+
+
+# =====================================================================================================
+# Aufträge (ohne GUI – testbar, laufen im Hintergrund-Thread)
+# =====================================================================================================
+DEFAULT_MASTER1 = "A1B2C3D4"
+DEFAULT_MASTER2 = "DULLUNGEN"
+DEFAULT_MASTER3 = "DACHADUS"
+DEFAULT_EXTRA3 = "ÖLLERS55"
+STAGE_NAMES = {1: "S1 (Verschleierung)", 2: "S1+S2 (XChaCha20)", 3: "S1+S2+S3 (Hochsicherheit)"}
+S1_MISMATCH_MSG = ("Prüfung S1 fehlgeschlagen: Master S1 oder Kalender (an/aus, Datum) passt nicht zum Encodieren, "
+                   "oder der Text ist beschädigt.")
+S1_MISMATCH_AFTER_MAC = ("S2/S3 sind korrekt entschlüsselt (Prüfsumme stimmt), aber S1 passt nicht: "
+                         "Master S1 oder Kalender (an/aus, Datum) stimmt nicht mit dem Encodieren überein.")
+
+
+def kdf_plan(until: int, extra=()) -> list:
+    """Fortschritts-Plan (Abschnitt, erwartete Sekunden, Text) für Encodieren/Decodieren – für Restzeit-Anzeigen."""
+    T = resources.KDF_TIMES
+    plan = [("kdf:S1", T["chain_root"], "Schlüsselableitung S1")]
+    if until >= 2: plan.append(("kdf:S2", T["chain_root"], "Schlüsselableitung S2"))
+    if until == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüsselableitung S3 (320 MiB)"))
+    return plan + list(extra)
+
+
+def file_plan(stage: int, size: int, verb: str) -> list:
+    """Plan für Datei-Aufträge (verb: "enc" | "dec")."""
+    T = resources.KDF_TIMES
+    plan = [("file-kdf", 0.05, "Datei: Schlüssel ableiten"), ("kdf:S2", T["chain_root"], "Schlüsselableitung S2")]
+    if stage == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüsselableitung S3 (320 MiB)"))
+    plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1)), "Datei"))
+    return plan
+
+
+def check_libs(until: int):
+    _need_argon2()
+    if not _HAS_SCRYPT: _scrypt(b"", b"", 2, 1, 1, 1)
+    if until >= 2: _need_x()
+    if until == 3 and _AES_BACKEND is None:
+        raise RuntimeError("Stufe 3 braucht AES-256: pip install cryptography")
+
+
+def resolve_plaintext(raw: str, in_fmt: str) -> Tuple[str, str]:
+    """Klartext fürs Encodieren bestimmen. in_fmt: 'auto' | 'text' | 'bin'. Rückgabe (Text, Hinweis)."""
+    if in_fmt == "text":
+        return raw, ""
+    t = bits_as_text(raw) if looks_like_bits(raw) else None
+    if in_fmt == "bin":
+        if not looks_like_bits(raw):
+            raise ValueError("Eingabe-Format „Binär“: nur 0/1 und Leerraum erlaubt (mind. 8 Bits).")
+        if not t:
+            raise ValueError("Eingabe-Format „Binär“: Bits ergeben keinen gültigen UTF-8-Text "
+                             "(Anzahl muss ein Vielfaches von 8 sein).")
+        return t, "Eingabe als Binär (UTF-8) gelesen"
+    if t:
+        return t, "Eingabe sah nach Bits aus und wurde als Binär (UTF-8) gelesen – sonst Eingabe-Format „Text“ wählen"
+    return raw, ""
+
+
+def encode_job(p: dict) -> dict:
+    try:
+        return _encode_job(p)
+    finally:
+        clear_secret_caches()
+
+
+def _encode_job(p: dict) -> dict:
+    raw = p["raw"]
+    if len(raw) > resources.MAX_INPUT_CHARS: raise ValueError("Eingabe zu groß (über 16 Mio. Zeichen).")
+    if not raw: raise ValueError("Eingabe ist leer.")
+    text, note = resolve_plaintext(raw, p.get("in_fmt", "auto"))
+    if not text: raise ValueError("Eingabe ist leer.")
+    u = p["until"]; check_libs(u)
+    K1 = s1_keys(kdf_root("S1", p["master1"]), cal_day(p["cal_active"], p["cal_ts"]))
+    code = s1_encode(text, K1)
+    if s1_decode(code, K1, strict=True) != text:
+        raise RuntimeError("Selbsttest S1 fehlgeschlagen – der Text wäre nicht exakt wiederherstellbar.")
+    if u >= 2:
+        root2 = kdf_root("S2", p["master2"])
+        raw2 = s2_seal(code, root2)
+        if s2_open(raw2, root2) != code: raise RuntimeError("Selbsttest S2 fehlgeschlagen.")
+        raw_out = s3_seal(raw2, s3_secret(p.get("master3", ""), p.get("extra3"))) if u == 3 else raw2
+        code = b32_qwertz_encode(raw_out)
+    bits = apply_bit_ops(to_binary(code), p["inv"], p["rev"])
+    wav = wav_info = sess = None; wavs = []
+    if p.get("out_fmt") == "wav":
+        if p.get("audio_mode") == "ofdm":
+            payload, itype = message_payload(code, u)
+            wavs, wav_info, sess = ofdm_message_wavs(payload, itype, p["sr"], p["ofdm"])
+            wav = wavs[0]
+        else:
+            resources.stage("bfsk", "BFSK-Audio erzeugen", 0.2 + len(bits) / 400000)
+            wav = binary_to_wav(bits, p["sr"], p["bps"], p["f0"], p["f1"]); wavs = [wav]
+    return {"code": code, "bits": bits, "wav": wav, "wavs": wavs, "wav_info": wav_info, "session": sess, "note": note}
+
+
+def looks_like_s1_text(s: str) -> bool:
+    """S2/S3-Texte bestehen nur aus qwertz…234567 in EINER Schreibweise. Gemischte Groß-/Kleinschreibung oder
+       fremde Zeichen (Satzzeichen, 0/1/8/9, Umlaute) sprechen für einen S1-Text. Nur für Hinweise benutzt."""
+    t = s.strip()
+    foreign = any(not (c.lower() in _MAP32_DEC or c.isspace()) for c in t)
+    return foreign or (any(c.isupper() for c in t) and any(c.islower() for c in t))
+
+
+def looks_like_qwertz32(s: str) -> bool:
+    """Nur QWERTZ32-Zeichen (+ Leerraum), mindestens eine Ziffer 2–7 und keine Großbuchstaben: typisch S2/S3."""
+    t = s.strip()
+    return bool(t) and all(c in _MAP32_DEC or c.isspace() for c in t) and any(c in "234567" for c in t)
+
+
+QWERTZ32_HINT = " Hinweis: Der Text besteht nur aus qwertz…/2–7 – vermutlich ein S2- oder S3-Text: „Bis Stufe“ = 2 oder 3 wählen."
+S1_HINT = " Hinweis: Der Text sieht nach einem S1-Text aus (Groß-/Kleinschreibung bzw. Satzzeichen) – „Bis Stufe“ = 1 wählen."
+
+
+class DecodeContext:
+    """Leitet Schlüssel erst bei Bedarf ab (neu und Altformat getrennt) und kennt alle Prüfungen."""
+    MAX_KDF_SALTS = 3              # so viele verschiedene S3-Salts darf die Auto-Suche teuer durchrechnen
+
+    def __init__(self, p: dict):
+        self.p = p
+        self._alt_seeds = self._alt_key5 = None
+        self._alt_tried = set()
+        self._salts = set()
+
+    # ---- Schlüssel ----
+    def K1(self) -> S1Keys:
+        return s1_keys(kdf_root("S1", self.p["master1"]), cal_day(self.p["cal_active"], self.p["cal_ts"]))
+
+    def root2(self) -> bytes:
+        return kdf_root("S2", self.p["master2"])
+
+    def alt_seeds(self):
+        if "seeds" not in self._alt_tried:
+            self._alt_tried.add("seeds")
+            try: self._alt_seeds = alt_derive_s14_seeds(self.p["master1"])
+            except ValueError: self._alt_seeds = None            # leerer Master war in 2.x unmöglich
+        return self._alt_seeds
+
+    def alt_key5(self):
+        if "key5" not in self._alt_tried:
+            self._alt_tried.add("key5")
+            try: self._alt_key5 = alt_s5_key(alt_derive_s5_seed(self.p["master2"]))
+            except ValueError: self._alt_key5 = None
+        return self._alt_key5
+
+    # ---- S3 ----
+    def open_s3_text(self, text: str) -> Tuple[bytes, int]:
+        try:
+            return self.open_s3(text)
+        except DecodeError as e:
+            raise DecodeError(str(e) + (S1_HINT if looks_like_s1_text(text) else "")) from None
+
+    def open_s2_text(self, text: str) -> Tuple[str, int]:
+        try:
+            return self.open_s2(text)
+        except DecodeError as e:
+            raise DecodeError(str(e) + (S1_HINT if looks_like_s1_text(text) else "")) from None
+
+    def open_s3(self, data, *, auto: bool = False) -> Tuple[bytes, int]:
+        """data: QWERTZ32 als str oder ASCII-Bytes. Rückgabe (innere S2-Bytes, Format 3|2|1).
+           auto=True: billige Plausibilitätsprüfungen VOR Argon2 und ein Budget für teure Salt-Varianten."""
+        s = data.decode("latin1") if isinstance(data, (bytes, bytearray)) else data
+        raw = b32_qwertz_decode(s.lower(), strip_foreign=True)
+        fmt = s3_format(len(raw))
+        if fmt is None:
+            raise DecodeError("S3: Die Länge passt zu keinem S3-Format – vermutlich ein S2- oder S1-Text "
+                              "(„Bis Stufe“ prüfen) oder der Text ist unvollständig.")
+        if fmt == 3:
+            salt, diff = s3_salt(raw)
+            if auto and diff > S3_SALT_DIFF_MAX:
+                raise DecodeError("S3: Salt-Kopien widersprechen sich (kein S3-Text oder stark beschädigt).")
+        else:
+            salt = raw[:ALT_S6V1_SALT_LEN if fmt == 1 else ALT_S6V2_SALT_LEN]
+        if auto and salt not in self._salts:
+            if len(self._salts) >= self.MAX_KDF_SALTS:
+                raise DecodeError("S3: Auto-Suche – Rechenbudget für weitere Salt-Varianten erschöpft.")
+            self._salts.add(salt)
+        if fmt == 3:
+            return s3_open(raw, s3_secret(self.p.get("master3", ""), self.p.get("extra3"))), 3
+        try:
+            return alt_s6_open(raw, alt_s6_secret(self.p.get("master3", ""), self.p.get("extra3"))), fmt
+        except CryptoError:
+            raise DecodeError(f"S3 (Altformat Tropfen 2.x, S6 v{fmt}): Prüfung fehlgeschlagen – Master S3 (alte Passphrase)/"
+                              "Zusatzschlüssel (alte Schlüsseldatei) falsch oder der Text wurde verändert/beschädigt.") from None
+
+    # ---- S2 ----
+    def open_s2_raw(self, raw2: bytes, prefer_alt: bool = False) -> Tuple[str, int]:
+        """Rückgabe (S1-Text, Format 3|2). Probiert v3 und Altformat; MAC entscheidet."""
+        def v3():
+            try: return s2_open(raw2, self.root2()), 3
+            except CryptoError: return None
+
+        def alt():
+            k = self.alt_key5()
+            if k is None: return None
+            try: return alt_s5_open(raw2, k), 2
+            except (CryptoError, ValueError, UnicodeDecodeError): return None
+        for f in ((alt, v3) if prefer_alt else (v3, alt)):
+            r = f()
+            if r is not None: return r
+        hint = ""
+        if s3_format(len(raw2)) == 3 and s3_salt(raw2)[1] <= 48:
+            hint = " Hinweis: Der Text sieht nach einem S3-Text aus – „Bis Stufe“ = 3 wählen."
+        raise DecodeError("S2: Prüfsumme (Poly1305) passt nicht – Master S2 falsch oder Text beschädigt "
+                          "(neues Format und Altformat 2.x geprüft)." + hint)
+
+    def open_s2(self, data) -> Tuple[str, int]:
+        s = data.decode("latin1") if isinstance(data, (bytes, bytearray)) else data
+        raw = b32_qwertz_decode(s.lower(), strip_foreign=True)
+        if len(raw) < _NPUBBYTES + 18:
+            raise DecodeError("S2: Text zu kurz (falsche Stufe gewählt oder unvollständig).")
+        return self.open_s2_raw(raw)
+
+    # ---- S1 ----
+    def _s1_strict(self, text: str, fmt: int) -> str:
+        if fmt == 3:
+            return s1_decode(text, self.K1(), strict=True)
+        seeds = self.alt_seeds()
+        if seeds is None: raise IntegrityError("kein Altformat-Master")
+        return alt_s14_decode(text, *seeds, self.p["cal_active"], self.p["cal_ts"], strict=True)
+
+    def validate_s1(self, text: str) -> str:
+        for fmt in (3, 2):
+            try:
+                return self._s1_strict(text, fmt)
+            except IntegrityError:
+                continue
+        raise IntegrityError("S1 passt weder im neuen noch im Altformat")
+
+    def decode_s1(self, text: str, hint: Optional[int], after_mac: bool) -> Tuple[str, int]:
+        """Rückgabe (Klartext, Format 3|2). Passt die S1-Struktur weder im neuen noch im Altformat, gibt es eine
+           harte DecodeError-Meldung – nie einen „decodierten“ Zeichensalat."""
+        order = (2, 3) if hint == 2 else (3, 2)
+        for fmt in order:
+            try:
+                return self._s1_strict(text, fmt), fmt
+            except IntegrityError:
+                continue
+        if after_mac:
+            raise DecodeError(S1_MISMATCH_AFTER_MAC)
+        raise DecodeError(S1_MISMATCH_MSG + (QWERTZ32_HINT if looks_like_qwertz32(text) else ""))
+
+
+_S3_NAMES = {3: "S3 v3", 2: "S3 Altformat (2.1, S6 v2)", 1: "S3 Altformat (2.0, S6 v1)"}
+_S2_NAMES = {3: "S2 v3", 2: "S2 Altformat (2.x, S5)"}
+_S1_NAMES = {3: "S1 v3", 2: "S1 Altformat (2.x, S1–S4)"}
+
+
+def decode_job(p: dict) -> dict:
+    try:
+        return _decode_job(p)
+    finally:
+        clear_secret_caches()
+
+
+def guess_stage(raw: str) -> int:
+    """Stufe fürs Entschlüsseln raten (ohne Auswahl in der Oberfläche): S2/S3-Texte bestehen nur aus QWERTZ32-Zeichen
+       -> 2 (Stufe 3 erkennt das Entschlüsseln dann selbst), sonst 1. Bits werden erst in Text umgerechnet."""
+    t = raw
+    if looks_like_bits(raw):
+        t = bits_as_text(clean_bits(raw)) or ""
+        if not t: return 2
+    return 1 if looks_like_s1_text(t) else 2
+
+
+def decode_auto(p: dict) -> dict:
+    """Entschlüsseln ohne Stufenwahl: zuerst die wahrscheinliche Stufe, passt sie nicht, die andere. Schlägt beides
+       fehl, zählt die Fehlermeldung der wahrscheinlichen Stufe (sie nennt die eigentliche Ursache). Die Ableitung von
+       Master S1 wird dabei nur einmal gerechnet."""
+    first = guess_stage(p["raw"])
+    try:
+        try:
+            return _decode_job(dict(p, until=first, auto_stage=True))
+        except DecodeError as e:
+            err = e
+        try:
+            return _decode_job(dict(p, until=1 if first >= 2 else 2, auto_stage=True))
+        except DecodeError:
+            raise err from None
+    finally:
+        clear_secret_caches()
+
+
+def _bfsk_poor(rep) -> bool:
+    """BFSK-Messung fehlgeschlagen oder kaum lesbar (Töne zu nah für die Bitrate, niedrige Qualität)?"""
+    return rep is None or rep["f_hi"] - rep["f_lo"] < rep["bps"] or rep["quality"] < 0.6
+
+
+def _audio_hint(p: dict) -> str:
+    """Zusatzhinweis, wenn die Ursache sehr wahrscheinlich das Audio selbst ist (Töne zu nah für die Bitrate,
+       oder ohne numpy: vermutlich eine OFDM-WAV)."""
+    rep_ = p.get("wav_report")
+    if not p.get("wav_cands"): return ""
+    hint = ""
+    if rep_ and _bfsk_poor(rep_):
+        hint = (f" Hinweis: Das Audio ist kaum lesbar (Qualität {rep_['quality']:.2f}, gemessene Töne "
+                f"{rep_['f_lo']:.0f}/{rep_['f_hi']:.0f} Hz bei {rep_['bps']:.0f} bps). Die beiden Töne müssen mindestens "
+                "so weit auseinanderliegen wie die Bitrate – neu encodieren mit kleinerer Bitrate oder weiter "
+                "auseinanderliegenden Tönen (z. B. bps 1000, f0 750, f1 2500).")
+    if not deps.HAS_NP and (_bfsk_poor(rep_) or (rep_ or {}).get("ofdm_like")):
+        hint += f" Falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}"
+    return hint
+
+
+def _decode_job(p: dict) -> dict:
+    raw = p["raw"]
+    if len(raw) > resources.MAX_INPUT_CHARS: raise ValueError("Eingabe zu groß (über 16 Mio. Zeichen).")
+    if not raw.strip(): raise ValueError("Eingabe ist leer.")
+    u = p["until"]; check_libs(u)
+    in_fmt = p.get("in_fmt", "auto")
+    if in_fmt == "bin" and not looks_like_bits(raw):
+        raise ValueError("Eingabe-Format „Binär“: nur 0/1 und Leerraum erlaubt (mind. 8 Bits).")
+    is_bits = in_fmt == "bin" or (in_fmt == "auto" and looks_like_bits(raw))
+    cal_day(p["cal_active"], p["cal_ts"])                        # Kalenderfehler sofort melden
+    ctx = DecodeContext(p)
+    cands = (p.get("wav_cands") or [("Eingabe", clean_bits(raw), None)]) if is_bits else None
+    res = {"bits": clean_bits(raw) if is_bits else None, "info": ""}
+    path = []; how = ""
+
+    if u >= 2:
+        # Stufe 2 oder 3 ist eine Eigenschaft der Daten: beide werden erkannt, egal welche gewählt ist.
+        # Passt die Länge zu S3, wird zuerst S3 versucht (MAC entscheidet), sonst bzw. danach S2.
+        def attempt(data, auto=True):
+            s_ = data.decode("latin1") if isinstance(data, (bytes, bytearray)) else data
+            raw_len = len(b32_qwertz_decode(s_.lower(), strip_foreign=True))
+            err3 = None
+            if s3_format(raw_len) is not None:
+                try:
+                    inner, f3 = ctx.open_s3(data, auto=auto)
+                    return f3, ctx.open_s2_raw(inner, prefer_alt=(f3 != 3))
+                except DecodeError as e:
+                    err3 = e
+            try:
+                return None, ctx.open_s2(data)
+            except DecodeError as e2:
+                if err3 is not None: raise err3 from None   # Länge passte zu S3 -> dessen Ursache zählt
+                if u == 3:
+                    raise DecodeError(f"Weder S3 (die Länge passt zu keinem S3-Text) noch S2 ({e2})") from None
+                raise
+        try:
+            if is_bits:
+                (f3, (c1, f2)), how = auto_search(cands, attempt, min_frac=0.5, try_flips=p.get("auto_fix", True))
+            else:
+                try:
+                    f3, (c1, f2) = attempt(raw, auto=False)
+                except DecodeError as e:
+                    raise DecodeError(str(e) + (S1_HINT if looks_like_s1_text(raw) else "")) from None
+        except DecodeError as e:
+            raise DecodeError(str(e) + _audio_hint(p)) from None
+        if f3 is not None: path.append(_S3_NAMES[f3])
+        path.append(_S2_NAMES[f2])
+        found = 3 if f3 is not None else 2
+        if p.get("auto_stage"): path.insert(0, f"Stufe {found}")
+        elif found != u: path.insert(0, f"Stufe {found} erkannt (gewählt war {u})")
+        plain, f1 = ctx.decode_s1(c1, hint=f2, after_mac=True)
+    else:
+        if is_bits:
+            text, how, _ok = pick_s1_text(cands, p["inv"], p["rev"], p.get("auto_fix", True), validate=ctx.validate_s1)
+            try:
+                plain, f1 = ctx.decode_s1(text, hint=None, after_mac=False)
+            except DecodeError as e:
+                raise DecodeError(str(e) + _audio_hint(p)) from None
+        else:
+            plain, f1 = ctx.decode_s1(raw, hint=None, after_mac=False)
+        if p.get("auto_stage"): path.insert(0, "Stufe 1 (nur getarnt)")
+    path.append(_S1_NAMES[f1])
+    res["plain"] = plain
+    res["info"] = " → ".join(path) + (f"; Bits: {how}" if how else "")
+    res["legacy"] = any("Altformat" in x for x in path)
+    return res

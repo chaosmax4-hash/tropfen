@@ -1,0 +1,90 @@
+// Tropfen für Android: Java-Hülle (WebView) + Python 3.13 über Chaquopy.
+// Der Tropfen-Kern (Ordner ../tropfen des Repositorys) wird beim Bauen hineinkopiert – EINE Quelle für PC und Handy.
+plugins {
+    id("com.android.application")
+    id("com.chaquo.python")
+}
+
+android {
+    namespace = "de.tropfen.app"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "de.tropfen.app"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 3860
+        versionName = "3.8.6"
+        ndk {
+            // 64-Bit-Handys (arm64-v8a) und der Emulator (x86_64). Python 3.12+ gibt es nur für 64 Bit.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    signingConfigs {
+        create("tropfen") {
+            // Fester Schlüssel, damit spätere Versionen sich über die alte installieren lassen.
+            storeFile = rootProject.file("keystore/tropfen.jks")
+            storePassword = "tropfen-android"
+            keyAlias = "tropfen"
+            keyPassword = "tropfen-android"
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("tropfen")
+        }
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("tropfen")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs { useLegacyPackaging = false }
+    }
+
+    lint {
+        // Lint soll den Build nicht abbrechen (z. B. Hinweis zu MANAGE_EXTERNAL_STORAGE, das hier gewollt ist).
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+// ---- Tropfen-Kern aus dem Repository übernehmen (../tropfen) ----
+// Wird bei jedem Gradle-Lauf beim Konfigurieren frisch kopiert (keine Task-Abhängigkeiten nötig).
+val tropfenSrc = rootProject.file("../tropfen")
+val tropfenPy = layout.buildDirectory.dir("tropfen-py").get().asFile
+if (!tropfenSrc.isDirectory) throw GradleException("Tropfen-Kern fehlt: $tropfenSrc (Repository vollständig?)")
+File(tropfenPy, "tropfen").let { dst ->
+    dst.deleteRecursively()
+    tropfenSrc.walkTopDown()
+        .filter { it.isFile && !it.path.contains("__pycache__") && !it.name.endsWith(".pyc") }
+        .forEach { f -> f.copyTo(File(dst, f.relativeTo(tropfenSrc).path), overwrite = true) }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.13"
+        // Python 3.13 auf dem Bau-Rechner (für pip); sonst sucht Chaquopy selbst („py -3.13“ bzw. „python3.13“)
+        System.getenv("TROPFEN_BUILD_PYTHON")?.let { buildPython(it) }
+        pip {
+            install("numpy==1.26.2")
+            install("cryptography==42.0.8")
+            install("pynacl==1.5.0")
+            install("argon2-cffi-bindings==21.2.0")
+            install("argon2-cffi==23.1.0")
+        }
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir(tropfenPy.absolutePath)
+        }
+    }
+}

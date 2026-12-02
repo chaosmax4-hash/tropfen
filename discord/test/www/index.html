@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fake Discord</title>
+<style>body{background:#313338;color:#dbdee1;font-family:sans-serif} .buttons__x1{display:flex}</style></head>
+<body>
+<ol id="list"></ol>
+<form><div class="channelTextArea_abc"><div class="inner_q"><div role="textbox" contenteditable="true" style="min-height:20px;background:#383a40">.</div><div class="buttons__x1"><button>GIF</button></div></div></div></form>
+<script>
+// ---- Discord-Attrappe ----
+window.LOG = { sent: [], edits: [], uploads: [] };
+const msgs = {};  // cid -> {mid: msg}
+let nextId = 1000;
+const ME = new URLSearchParams(location.search).get("me") || "u1";
+window.ME = ME;
+window.MessageStore = { getMessage: (c, m) => (msgs[c] || {})[m], getMessages: () => ({}) };
+window.ChannelStore = { getChannel: c => ({ id: c, name: "allgemein" }), getDMFromUserId() {} };
+window.SelectedChannelStore = { getChannelId: () => "111", getVoiceChannelId() {} };
+window.UserStore = { getCurrentUser: () => ({ id: ME }), getUser: id => ({ id, username: id === "u1" ? "anna" : "bert", globalName: id === "u1" ? "Anna" : "Bert" }) };
+window.Flux = { subs: {}, subscribe(t, f) { (this.subs[t] = this.subs[t] || []).push(f); }, unsubscribe(t, f) { this.subs[t] = (this.subs[t] || []).filter(x => x !== f); }, dispatch(ev) { (this.subs[ev.type] || []).forEach(f => f(ev)); }, isDispatching() { return false; } };
+window.addMsg = (cid, content, author = "u2", attachments = []) => {
+  const mid = String(nextId++);
+  (msgs[cid] = msgs[cid] || {})[mid] = { id: mid, content, author: { id: author }, attachments, timestamp: new Date().toISOString() };
+  const li = document.createElement("li"); li.id = `chat-messages-${cid}-${mid}`;
+  const wrap = document.createElement("div");
+  if (content) { const c = document.createElement("div"); c.id = "message-content-" + mid; c.textContent = content; wrap.append(c); }
+  const acc = document.createElement("div"); acc.id = "message-accessories-" + mid; wrap.append(acc);
+  li.append(wrap); document.getElementById("list").append(li);
+  Flux.dispatch({ type: "MESSAGE_CREATE", channelId: cid, message: msgs[cid][mid] });
+  return mid;
+};
+window.MessageActions = {
+  sendMessage(cid, msg, ready, opts) { LOG.sent.push({ cid, content: msg.content, opts }); addMsg(cid, msg.content, ME); return Promise.resolve({ ok: true }); },
+  editMessage(cid, mid, body) { LOG.edits.push(body.content); return Promise.resolve({}); },
+};
+window.UploadHandler = { async promptToUpload(files, ch, d) { for (const f of files) LOG.uploads.push({ name: f.name, b64: btoa(String.fromCharCode(...new Uint8Array(await f.arrayBuffer()))) }); } };
+// ---- BdApi-Attrappe ----
+const data = {};
+const patches = [];
+window.BdApi = {
+  Data: { load: (p, k) => data[p + k], save: (p, k, v) => { data[p + k] = JSON.parse(JSON.stringify(v)); } },
+  Webpack: {
+    getByKeys(...k) { const all = [MessageActions, UploadHandler, Flux]; return all.find(m => k.every(x => x in m)) || null; },
+    getStore: n => ({ MessageStore, ChannelStore, SelectedChannelStore, UserStore })[n],
+    Filters: { byKeys: () => () => false }, getModule: () => null,
+  },
+  Patcher: {
+    instead(id, obj, name, cb) { const orig = obj[name]; const fn = function (...a) { return cb(this, a, orig); }; obj[name] = fn; const u = () => { if (obj[name] === fn) obj[name] = orig; }; patches.push(u); return u; },
+    unpatchAll() { patches.splice(0).forEach(u => u()); },
+  },
+  UI: { showToast: (t) => console.log("toast", t) },
+  Net: { fetch: (u) => fetch(u) },
+};
+window.loadBD = async () => {
+  const src = await (await fetch("/Tropfen.plugin.js")).text();
+  const module = { exports: {} };
+  new Function("module", "exports", src)(module, module.exports);
+  return module.exports;
+};
+</script></body></html>

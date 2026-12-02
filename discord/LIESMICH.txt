@@ -1,0 +1,118 @@
+TROPFEN FÜR DISCORD 1.3  (BetterDiscord und Vencord)
+=====================================================
+
+NEU IN 1.3: LIVE-LINK ÜBER DEN AUDIOTREIBER (📡 neben dem Schloss)
+- Wie die Live-Leiste der Tropfen-App, komplett im Plugin: das OFDM-Funkmodem, die Direktverbindung
+  (Verbinden, Schlüsseltausch mit Vergleichscode, Text und Dateien in beide Richtungen, Qualitätstest,
+  Tempo-Anpassung je Richtung) und Live-Funk an alle ohne Verbindung.
+- Tropfen sendet in ein virtuelles Kabel (VB-CABLE), Discord nimmt das als Mikrofon – und das Plugin hört
+  mit, was Discord abspielt. Gegenstelle: die Tropfen-App 3.8.6 (Live an) oder ein anderes Plugin.
+- Geprüft gegen die echten Python-Module der App: Verbinden, Text/Dateien hin und zurück, Schlüsseltausch
+  (X25519 + ML-KEM-768), Ablehnen – auch durch einen echten Opus-Codec mit 64 kbit/s wie Discord-Voice
+  (≈ 7 kbit/s netto). In echtem Discord noch nicht ausprobiert.
+
+NEU IN 1.2: Sprachanruf wieder entfernt.
+
+NEU IN 1.1
+- Dateien entschlüsseln/verschlüsseln auch vom PC aus (nicht nur Anhänge im Chat).
+- Text per Hand ver-/entschlüsseln.
+- Schlüsselbunde anlegen und Passwörter eintippen geht jetzt auch in den Plugin-Einstellungen
+  (vorher fing Discords Einstellungs-Dialog die Tastatur ab).
+- Anhänge ohne Begleittext bekommen jetzt auch den Entschlüsseln-Knopf.
+- Vencord: Tropfen hat jetzt auch ein Einstellungs-Fenster (Zahnrad beim Plugin).
+
+Tropfen-Verschlüsselung direkt in Discord – gleiche Formate wie die Tropfen-App 3.8.6:
+Was das Plugin verschlüsselt, entschlüsselt die App, und umgekehrt (Text S1/S2/S3, Dateien .trpf,
+Schlüsselbunde .json). Alles läuft im Plugin selbst, die App muss nicht laufen.
+
+
+INSTALLIEREN
+------------
+BetterDiscord:  BD_INSTALLIEREN.bat doppelklicken
+                -> Discord: Einstellungen > Plugins > „Tropfen“ einschalten.
+                (Oder Tropfen.plugin.js selbst nach %APPDATA%\BetterDiscord\plugins kopieren.)
+
+Vencord:        VENCORD_INSTALLIEREN.bat doppelklicken.
+                Vencord lässt eigene Plugins nur in einer selbst gebauten Version zu. Das Skript
+                lädt den Vencord-Quelltext nach %USERPROFILE%\Vencord, legt Tropfen hinein, baut
+                und spielt es in Discord ein. Dafür braucht es Git und Node.js; fehlen sie, fragt
+                es, ob sie per winget installiert werden sollen.
+                -> Discord: Einstellungen > Vencord > Plugins > „Tropfen“ einschalten.
+
+
+BEDIENUNG
+---------
+In jedem Chat sitzen links neben GIF/Emoji 📡 (Live-Link, siehe oben) und ein Schloss:
+  🔓  = aus: Nachrichten gehen ganz normal raus.
+  🔒S3 = an: Alles, was du in DIESEM Kanal sendest oder bearbeitest, wird vorher verschlüsselt.
+        Discord sieht nur den Geheimtext. (Text, den du zusammen mit einem Anhang schickst, bleibt
+        u. U. unverschlüsselt – das Plugin markiert ihn dann rot. Geheimes lieber getrennt senden.)
+  Klick = an/aus,  Rechtsklick = Fenster mit Schlüsselbunden, Datei senden und Einstellungen.
+
+Empfangen: Tropfen-Nachrichten werden erkannt und direkt darunter lesbar angezeigt
+(„🔓 Tropfen S3 · Anna“). Der Geheimtext darüber wird klein gemacht.
+.trpf-Anhänge bekommen einen Knopf „entschlüsseln“: Bild/Video/Ton/Text gleich als Vorschau, dazu „speichern“.
+
+LIVE-LINK EINRICHTEN (einmal)
+  1. Virtuelles Kabel: VB-CABLE installieren (Tropfen-App: „Als Spiel-Mikrofon…“, oder vb-audio.com).
+  2. Discord → Einstellungen → Sprache & Video (oder im Live-Fenster „Discord-Sprache dafür einstellen“):
+       Eingabegerät = „CABLE Output“, Rauschunterdrückung/Krisp AUS, Echounterdrückung AUS,
+       automatische Verstärkung AUS, Sprachaktivierung mit fester, niedriger Empfindlichkeit.
+  3. Empfangsweg – das Plugin muss hören, was Discord abspielt. Entweder
+       • „Stereomix“ einschalten (Windows → Sound → Aufnahme → deaktivierte Geräte anzeigen → Stereomix
+         aktivieren) und im Live-Fenster bei „Hören von“ wählen, oder
+       • ein zweites virtuelles Kabel (z. B. VB-Audio „Hi-Fi Cable“): Discord-Ausgabe dorthin,
+         „Hören von“ = dessen Ausgang.
+  4. 📡 klicken: Schlüsselbund, „Senden an“ = „CABLE Input“, „Hören von“, Strecke „Discord / Sprach-Chat“
+     → „▶ Live starten“. Beide Seiten im selben Sprachkanal, beide Live an, eine Seite „Verbinden“.
+     Unten schreiben + Enter: verbunden an die Gegenstelle, sonst Live-Funk an alle. 📎 = Datei.
+  Hinweise: Solange Live läuft, „spricht“ Tropfen über dein Discord-Mikrofon (eigene Stimme geht dann nicht).
+  In der Tropfen-App auf der anderen Seite Funk-Art „Sprach-Chat“ wählen. Anderer Schlüsselbund: Haken
+  „Schlüssel tauschen“ auf beiden Seiten, Vergleichscode vorlesen, „Code stimmt“ speichert den neuen Bund.
+  Das Modem braucht einen eigenen Rechen-Thread (Web Worker) – erlaubt Discord den nicht, meldet das Plugin es.
+
+Dateien & Text (Rechtsklick auf das Schloss, oder Plugin-Einstellungen):
+  📂 Datei entschlüsseln   .trpf vom PC wählen -> Vorschau + speichern
+  🔒 Datei verschlüsseln   Datei wählen -> .trpf speichern, oder gleich in den Chat legen
+  📝 Text                  Text ver- oder entschlüsseln (z. B. aus der Tropfen-App kopiert)
+
+Personen-Schlüsselbunde (Rechtsklick auf das Schloss oder Plugin-Einstellungen):
+  + Neuer Schlüsselbund  Name + Master S1/S2/S3 + Zusatzschlüssel (oder „🎲 Alles zufällig erzeugen“)
+  Importieren           Tropfen-.json aus der App – auch mehrere auf einmal, z. B. alle gespeicherten
+                        Personen aus %APPDATA%\Tropfen\schluesselbuende
+  Einfügen              JSON-Text einfügen
+  Exportieren           als .json für die App oder für die andere Person
+Jeder Kanal/DM bekommt seinen Schlüsselbund. Auf „automatisch“ probiert Tropfen alle und merkt sich
+den passenden. Die Bunde bleiben nach dem Beenden gespeichert – wie in der App unverschlüsselt
+(BetterDiscord: Ordner plugins\Tropfen.config.json, Vencord: im Discord-Speicher).
+Schlüssel nie über Discord selbst schicken – persönlich, USB oder Tropfen-Tausch.
+
+Standard-Schlüssel (A1B2C3D4 / DULLUNGEN / DACHADUS / ÖLLERS55) sind öffentlich: nur Tarnung,
+keine Geheimhaltung. Das Plugin warnt, solange ein Kanal damit verschlüsselt.
+
+
+GUT ZU WISSEN
+-------------
+- S3 ist Standard. Eine S3-Nachricht braucht 1–3 Sekunden (Argon2id 320 MiB + scrypt – mit Absicht
+  langsam für Angreifer). Gerechnet wird in einem eigenen Thread, Discord ruckelt nicht.
+- Tropfen-Text ist lang. Pro Discord-Nachricht (2000 Zeichen) passen etwa
+  S3 ≈ 220, S2 ≈ 270, S1 ≈ 480 Zeichen Klartext (mit Nitro/4000 etwa doppelt so viel).
+  Längeres teilt das Plugin selbst in mehrere Nachrichten; jede ist einzeln lesbar.
+- Erwähnungen (@), Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht.
+- Dateien in den Chat: Rechtsklick > „Datei verschlüsseln & senden“ -> die .trpf liegt in der Upload-Leiste,
+  mit Enter senden. Discords Größenlimit gilt weiter (verschlüsselt ist die Datei kaum größer).
+- Sicherheitsnetz: Geht trotz Schloss eine eigene Nachricht unverschlüsselt raus (z. B. weil Discord
+  intern etwas umgebaut hat), wird sie rot markiert. Kann das Plugin das Senden gar nicht abfangen,
+  lässt sich das Schloss nicht einschalten.
+- Discord-Updates können Plugins stören; BetterDiscord/Vencord selbst müssen dann oft auch
+  nachziehen. Neue Plugin-Version: BD_INSTALLIEREN.bat bzw. VENCORD_INSTALLIEREN.bat einfach nochmal starten
+  (Schlüsselbunde bleiben erhalten).
+- Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Discord-Nutzungsbedingungen.
+  Gesperrt wird dafür selten, aber das Risiko trägst du.
+
+
+QUELLTEXT
+---------
+quelltext.zip: src\ (JavaScript, src\funk = Funkmodem/Direktverbindung), wasm\tcore.c (Argon2id, scrypt, SHA-2, SHAKE256,
+SHA-3, XChaCha20-Poly1305 als WebAssembly), build.mjs und die Tests (gegen die Python-Module von
+Tropfen 3.8.6 geprüft: Text S1/S2/S3 in beide Richtungen, Dateien S2/S3, Schlüsselbunde).

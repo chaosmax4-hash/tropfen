@@ -1,0 +1,136 @@
+TROPFEN 3.8.6
+=============
+
+Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Bits, Ton
+(BFSK oder OFDM-Funkmodem), live über die Soundkarte eines Funkgeräts oder per Direktverbindung von Programm zu Programm
+(mit Schlüsseltausch beim Verbinden). Eine Ansicht; Live-Funk direkt im Hauptfenster in 1–3 Klicks. Die vollständige
+Anleitung steht im Programm unter „Hilfe“ (31 Abschnitte).
+
+INHALT DIESES ORDNERS
+  Tropfen.pyw      Starter – Doppelklick öffnet die Oberfläche (der Ordner „tropfen“ muss daneben liegen)
+  tropfen/         das Programm als Python-Paket (Schichten: core, legacy, audio, data, app, gui, cli)
+  tests/           Testsuite (siehe tests/LIESMICH.txt)
+  pyproject.toml   für „pip install .“
+  android/         die Android-App (gleicher Kern, gleiche Oberfläche) – siehe android/LIESMICH_ANDROID.txt
+  .github/         GitHub Actions: baut die Android-APK, prüft sie im Emulator, legt sie unter „Releases“ ab
+
+INSTALLATION (Windows, macOS, Linux)
+  1. Python 3.9 oder neuer (Windows: python.org, beim Installieren „Add Python to PATH“ ankreuzen).
+  2. Pakete:
+       python -m pip install pynacl cryptography argon2-cffi numpy
+     für Live-Funk und Direktverbindung zusätzlich:      python -m pip install sounddevice pyserial
+     (Post-Quanten-Schutz ML-KEM beim Schlüsseltausch: mit einer aktuellen „cryptography“ über OpenSSL, sonst
+     automatisch über den eingebauten, gegen OpenSSL geprüften Ersatz in Python)
+  3. Start: Doppelklick auf Tropfen.pyw  –  oder  python Tropfen.pyw
+  Alternativ als Paket (in diesem Ordner):  python -m pip install .[alles]
+  danach überall:  tropfen (Oberfläche bzw. Kommandozeile)  ·  tropfen-gui (ohne Konsolenfenster)
+  Linux: ggf.  sudo apt install python3-tk libportaudio2
+
+KOMMANDOZEILE (Beispiele)
+  python Tropfen.pyw --hilfe
+  python Tropfen.pyw verschluesseln --stufe 3 --text "Hallo" --bund schluessel.json
+  python Tropfen.pyw entschluesseln --eingabe aufnahme1.wav aufnahme2.wav --bund schluessel.json
+  python Tropfen.pyw datei-verschluesseln film.mkv --stufe 3 --bund schluessel.json
+  python Tropfen.pyw datei-entschluesseln film.mkv.trpf --ordner Videos --bund schluessel.json
+  python Tropfen.pyw kanaltest-auswerten aufnahme.wav --antwort antwort.wav --gegentest
+  python Tropfen.pyw selbsttest
+
+ANDROID (NEU)
+  Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
+  Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbünde und Ton-Formate). Gebaut wird die APK
+  automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+
+NEU IN 3.8.6
+  • Gespeicherte Schlüsselbunde: für jede Person einen eigenen Schlüsselbund unter einem Namen ablegen, mit einem
+    Klick einsetzen; bleibt nach dem Beenden erhalten (PC und Handy). Getauschte Schlüsselbunde kommen automatisch
+    dazu. Ort: Einstellungsordner\schluesselbuende – unverschlüsselt wie jeder Schlüsselbund.
+
+NEU IN 3.8.5
+  • Keine Funk-Arten mehr – die Verbindung passt Band und Tempo selbst an (Mikrofon oder Kabel).
+  • Tempo von Hand: 13 Stufen bis 29,7 kbit/s, daneben „Fehlerschutz“ 1/2 (Standard) bis 5/6 – live je Richtung und
+    für Ton-Dateien.
+  • „Als Spiel-Mikrofon…“ (Windows): installiert auf Wunsch den Treiber VB-CABLE (vom Hersteller geladen, Signatur
+    geprüft, Windows-Admin-Abfrage bestätigen) – danach nimmt das Spiel/Discord Tropfen als Mikrofon („CABLE Output“).
+    Android kann anderen Apps kein Mikrofon anbieten.
+  • Fenster Live-Funk: gleiche Geräte wie die Leiste, keine Sendetaste mehr, „Invertieren“/„Rückwärts“, Vollduplex
+    gilt sofort. Kürzere Pausen im abwechselnden Betrieb. Standard „Bis Stufe“: S3.
+
+NEU IN 3.8
+  • Live-Funk: Tempo je Richtung. „Auto“ misst jede Richtung für sich (A darf langsam senden, während B schnell
+    sendet). Oder von Hand: „Tempo senden“ (womit ich sende) und „empfangen“ (womit die Gegenstelle senden soll),
+    je eine der 10 Stufen – sofort wirksam, auch mitten in einer Datei.
+  • „Qualitätstest“-Knopf: beide Seiten messen neu und passen sich sofort an; die Gegenstelle lehnt nie ab.
+  • Fehlt eine Quittung, wird zuerst gleich schnell wiederholt (oft ging nur die Quittung verloren) und automatisch
+    ein Qualitätstest angefordert; die Gegenstelle quittiert dann robuster.
+  • Ton-Dateien: „Tempo“ auch von Hand als „Stufe 1“ … „Stufe 10“.
+  • Live-Leiste: „Hören von“ / „Senden an“ getrennt – mit einem virtuellen Kabel (z. B. VB-CABLE) auch über das
+    Mikrofon von Spielen oder Discord („Über: Sprach-Chat“). „Geräte neu einlesen“ liest wirklich neu ein.
+  • „Qualitätstest“ geht auch ohne Verbindung per Knopf (die Gegenstelle mit Live an antwortet automatisch, die
+    Empfehlung wird übernommen); die Kanaltest-WAV-Knöpfe liegen unter „Details zeigen“.
+  • „Senden“ geht auch ohne Verbindung (an alle, die zuhören); Empfangenes wird gleich entschlüsselt.
+  • Sendetaste (PTT) nur noch unter „Mehr…“, eingeklappt – nur für Funkgeräte am Kabel nötig.
+
+NEU IN 3.7
+  • Die einfache Ansicht und die Startauswahl sind wieder entfernt – Tropfen startet direkt im Hauptfenster.
+  • Live-Leiste im Hauptfenster (gleich unter der Eingabe):
+      Soundkarte + Sendetaste wählen (einmalig)
+      Klick 1  „Live verbinden“   – Empfang an, Gegenstelle rufen, Schlüsseltausch automatisch
+      Klick 2  „Code stimmt“      – nur beim ersten Mal (6-stelligen Vergleichscode vorlesen)
+      Klick 3  „Senden“           – Text aus dem Eingabefeld; Antworten erscheinen in der Ausgabe
+    „Mehr…“ öffnet das Fenster Live-Funk mit allen Einstellungen.
+  • Ton vereinfacht: nur noch „Funkgerät“ (Walkie-Talkie / FM / AM) × „Tempo“ (robust / normal / schnell);
+    alle Einzelwerte (BFSK, Band, Modulation, Coderate, Pegel …) unter „Details zeigen“.
+
+NEU IN 3.6
+  • Live-Funk und Direktverbindung sind EIN Fenster.
+  • Direktverbindung 2: Schlüssel müssen nicht vorher ausgetauscht werden – beim Verbinden wird getauscht (X25519 +
+    ML-KEM-768), beide vergleichen einen 6-stelligen Code, danach merken sich beide denselben Schlüsselbund (auch Text,
+    Binär und Ton-Dateien zwischen beiden gehen dann ohne Passwort). Senden und Empfangen gleichzeitig: auf einem Kanal
+    abwechselnd, mit getrennten Wegen (Kabel, zwei Frequenzen) echt gleichzeitig (Vollduplex). Je Funk-Art 10 Stufen,
+    unter denen die Verbindung laufend wählt. Dateien jeder Größe im Datenstrom, Abbrechen möglich.
+    Nicht kompatibel mit der Direktverbindung von 3.5 (beide Seiten brauchen 3.6).
+  • Dateien bis weit über 5 GB (.trpf-Container im Datenstrom, mit 5 GiB geprüft).
+  • Fix: ohne argon2-cffi und ohne aktuelle „cryptography“ startete Tropfen nicht (Importfehler) – jetzt startet es
+    und nennt das fehlende Paket.
+
+NEU IN 3.5
+  • Direktverbindung („Direktverbindung…“ im Hauptfenster, Zeile „Live:“ neben „Live-Funk…“): zwei Tropfen-Programme
+    verbinden sich per Ton (Funkgerät, Audiokabel, Lautsprecher → Mikrofon) – nur mit DEMSELBEN Schlüsselbund.
+    Chat und Dateien in beide Richtungen; Band, Modulation, Coderate, Spitzenbegrenzung und Pegel passen sich
+    laufend an (auch mitten in einer Datei); nur fehlende Teile werden wiederholt; empfangene Dateien landen sofort
+    im Ordner „Empfangene Dateien“. Geräte-Einstellungen wie bei Live-Funk (werden gemeinsam gemerkt).
+    Bedienung: eine Seite „Empfang starten“, die andere „Verbinden“ (Hilfe, Abschnitt 24).
+  • Oberfläche wie 3.4. „Live-Funk…“ steht jetzt in einer eigenen Zeile „Live:“ (in 3.4 wurde der Knopf am rechten
+    Rand abgeschnitten), daneben „Direktverbindung…“.
+  • Fixes: Live-Funk und „Laden…“ ignorieren Rahmen einer Direktverbindung (statt einer falschen Fehlermeldung);
+    Geräteliste meldet auch PortAudio-Fehler, statt das Fenster abstürzen zu lassen; Hilfe-Inhaltsverzeichnis wird
+    nicht mehr teilweise als Überschrift angezeigt; Kommandozeile „entschluesseln“ ohne --stufe probiert die andere
+    Stufe, wenn die vermutete nicht passt.
+
+NEU IN 3.4
+  • Paket statt einer Riesendatei, Kommandozeile, pip-installierbar
+  • Fortschrittsbalken mit Restzeit und „Abbrechen“ für alle langen Vorgänge (alles läuft im Hintergrund)
+  • Dateien jeder Größe verschlüsseln (Video AV1/MKV, Fotos, PDF …) – Datenstrom, Originalname verschlüsselt
+  • lange Nachrichten und Dateien als Funk-Sitzung über viele Rahmen/WAVs mit Fountain-Code und Nachschub
+  • mehrere Aufnahmen auf einmal laden
+  • Live-Funk über die Soundkarte: PTT per VOX, RTS/DTR (z. B. Digirig) oder Hamlib rigctld, Auto-Rate,
+    automatische Bestätigung bzw. Nachschub-Anforderung
+  • Zweiwege-Kanaltest: Antwort-WAV mit Ergebnis (und auf Wunsch Gegentest)
+  • schnellerer LDPC-Decoder (Genau/Schnell), fein abgestimmte Spitzenbegrenzung („leistung“/„sauber“)
+  • Einstellungen werden gemerkt (nie die Schlüssel), Speicherprüfung vor Argon2id
+
+EHRLICHE GRENZEN
+  • Live-Funk und Direktverbindung sind nur mit simulierten Funkstrecken, Soundkarten, seriellen Schnittstellen und
+    einem rigctld-Ersatz geprüft – nicht mit echten Funkgeräten und nicht unter Windows selbst (dort nur die
+    Oberfläche wie bisher). Vor dem Ernstfall in Ruhe mit zwei Stationen ausprobieren.
+  • Große Dateien über Funk dauern: 1 MB bei 10 kbit/s etwa 20 Minuten, 5 GB Wochen. Für sehr große Dateien die
+    .trpf-Datei (Verschlüsseln mit Ausgabe Text/Binär) auf anderem Weg weitergeben. Ton-Dateien (WAV) bleiben auf
+    4 MiB begrenzt.
+  • Der automatische Schlüsselbund (nach einem Schlüsseltausch) liegt wie jeder Schlüsselbund UNVERSCHLÜSSELT im
+    Einstellungsordner (Windows: %APPDATA%\Tropfen).
+  • ≥ 15 kbit/s gehen sicher nur mit ≈ 5 kHz Audio-Bandbreite (Datenbuchse, Kabel); über Mikrofon/Lautsprecher
+    eines Walkie-Talkies realistisch 6–12 kbit/s.
+  • Der Schlüsselbund ist NICHT verschlüsselt. Die Standardwerte (A1B2C3D4, DULLUNGEN, DACHADUS, ÖLLERS55) sind
+    öffentlich und schützen nicht.
+  • Rechtliches: Im Amateurfunk sind verschlüsselte Aussendungen (in Deutschland und fast überall) verboten; auf
+    PMR446, Freenet und CB sind Datenaussendungen je nach Land und Kanal eingeschränkt.

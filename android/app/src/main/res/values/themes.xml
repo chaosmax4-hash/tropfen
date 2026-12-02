@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Tropfen" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/tropfen_bg</item>
+        <item name="android:colorPrimary">@color/tropfen_blue</item>
+        <item name="android:colorAccent">@color/tropfen_blue</item>
+    </style>
+</resources>

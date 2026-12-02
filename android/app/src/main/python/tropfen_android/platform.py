@@ -1,0 +1,89 @@
+"""Android-Anbindung für tkweb: Zwischenablage, Speicherorte, Dateizugriff, Öffnen/Teilen."""
+import os
+
+
+class AndroidPlatform:
+    name = "android"
+
+    def __init__(self, args: dict):
+        self.args = args
+        self.shared = args.get("storage") or "/storage/emulated/0"
+        self.download = args.get("download") or os.path.join(self.shared, "Download")
+        self.documents = args.get("documents") or os.path.join(self.shared, "Documents")
+        self.appdir = args.get("appfiles") or ""
+        self.private = args.get("files") or os.path.expanduser("~")
+        self.volumes = [tuple(v) for v in args.get("volumes", []) if len(v) == 2]
+        self._clip = ""
+
+    @staticmethod
+    def _act():
+        from tropfen_android import main
+        return main.ACT
+
+    # ---- Zwischenablage
+    def clipboard_set(self, text):
+        self._clip = str(text)
+        a = self._act()
+        if a is not None:
+            try: a.setClipboard(self._clip)
+            except Exception: pass
+
+    def clipboard_get(self):
+        a = self._act()
+        if a is not None:
+            try:
+                v = a.getClipboard()
+                if v is not None: return str(v)
+            except Exception:
+                pass
+        return self._clip
+
+    # ---- Speicherorte
+    def storage_ok(self) -> bool:
+        a = self._act()
+        try:
+            return bool(a.hasAllFilesAccess()) if a is not None else False
+        except Exception:
+            return False
+
+    def request_storage(self):
+        a = self._act()
+        if a is not None: a.requestAllFilesAccess()
+        return True
+
+    def roots(self):
+        ok = self.storage_ok()
+        r = []
+        if ok:
+            r += [["Download", self.download], ["Dokumente", self.documents], ["Interner Speicher", self.shared]]
+            r += [[label, path] for label, path in self.volumes]
+        if self.appdir: r.append(["App-Ordner (immer erlaubt)", self.appdir])
+        return [x for x in r if x[1] and os.path.isdir(x[1])]
+
+    def default_dir(self):
+        if self.storage_ok() and os.path.isdir(self.download): return self.download
+        if self.appdir:
+            os.makedirs(self.appdir, exist_ok=True)
+            return self.appdir
+        return self.private
+
+    def is_visible(self, path) -> bool:
+        """Private App-Daten (Einstellungen) nicht als Startordner anbieten."""
+        p = os.path.abspath(str(path))
+        if p.startswith("/data/") or p.startswith(os.path.abspath(self.private)): return False
+        return True
+
+    def resumed(self):
+        pass
+
+    # ---- Öffnen / Teilen
+    def open_path(self, path) -> bool:
+        a = self._act()
+        return bool(a.openFile(str(path))) if a is not None else False
+
+    def share_path(self, path) -> bool:
+        a = self._act()
+        return bool(a.shareFile(str(path))) if a is not None else False
+
+    def on_root_destroyed(self):
+        pass

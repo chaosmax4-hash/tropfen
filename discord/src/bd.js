@@ -1,0 +1,41 @@
+// BetterDiscord-Einstieg
+import { createTropfen, uploadVia } from "./plugin.js";
+
+const W = () => BdApi.Webpack;
+function byKeys(...keys) {
+  const w = W();
+  try { if (w.getByKeys) return w.getByKeys(...keys); } catch {}
+  try { return w.getModule((w.Filters.byKeys || w.Filters.byProps)(...keys)); } catch { return null; }
+}
+function store(name) { try { return W().getStore(name); } catch { return null; } }
+
+export default class Tropfen {
+  start() {
+    const host = {
+      client: "BetterDiscord",
+      load: async k => BdApi.Data.load("Tropfen", k),
+      save: async (k, v) => BdApi.Data.save("Tropfen", k, v),
+      messageActions: () => byKeys("sendMessage", "editMessage"),
+      uploadActions: () => byKeys("uploadFiles", "cancel") || null,
+      messageStore: () => store("MessageStore"),
+      channelStore: () => store("ChannelStore"),
+      selectedChannelId: () => store("SelectedChannelStore")?.getChannelId(),
+      currentUserId: () => store("UserStore")?.getCurrentUser()?.id,
+      userStore: () => store("UserStore"),
+      audioActions: () => byKeys("setInputDevice", "setEchoCancellation"),
+      mediaEngineStore: () => store("MediaEngineStore"),
+      patch: (obj, name, wrapper) => BdApi.Patcher.instead("Tropfen", obj, name, (self, args, orig) => wrapper((...a) => orig.apply(self, a), args)),
+      async fetchBytes(url) {
+        try { const r = await fetch(url); if (r.ok) return new Uint8Array(await r.arrayBuffer()); } catch {}
+        const r = await BdApi.Net.fetch(url);
+        if (!r.ok) throw new Error("Download fehlgeschlagen (" + r.status + ")");
+        return new Uint8Array(await r.arrayBuffer());
+      },
+      upload: (file, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), file, cid),
+    };
+    this.t = createTropfen(host);
+    this.t.start().catch(e => { console.error("[Tropfen]", e); BdApi.UI?.showToast?.("Tropfen: " + e.message, { type: "error" }); });
+  }
+  stop() { try { this.t && this.t.stop(); } finally { BdApi.Patcher.unpatchAll("Tropfen"); this.t = null; } }
+  getSettingsPanel() { return this.t ? this.t.settingsPanel() : document.createTextNode("Plugin erst aktivieren."); }
+}

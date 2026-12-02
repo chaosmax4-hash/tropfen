@@ -1,0 +1,91 @@
+TROPFEN 3.8.6 FÜR ANDROID
+=======================
+
+Dieselbe Tropfen-Oberfläche wie am PC – Hauptfenster mit Live-Leiste, Live-Funk mit Direktverbindung,
+Schlüsselbund, Kanaltest, Nachschub und Hilfe – als App für Android 7 bis Android 17 (64-Bit-Handys, also praktisch
+alle Geräte seit 2017). Verschlüsselung, Dateien (.trpf), Schlüsselbünde (.json/.wav) und Ton-Formate (BFSK, OFDM,
+Direktverbindung) sind zu 100 % mit der PC-Version kompatibel: es läuft derselbe Programmcode.
+
+Wie das funktioniert: Die App enthält Python 3.13 (Chaquopy) mit dem unveränderten Tropfen-Kern und der
+unveränderten Tropfen-Oberfläche. Statt Tk zeichnet „tkweb“ die Fenster als Handy-Seiten (WebView): Zeilen brechen
+auf schmalen Bildschirmen um, Fenster füllen den Bildschirm, Dialoge erscheinen als Karten.
+
+
+1. APK BEKOMMEN (über GitHub, ohne eigene Entwicklungsumgebung)
+  Erstes Mal:
+    1. Auf github.com anmelden → „New repository“ → Name z. B. „tropfen“ → „Private“ (empfohlen) → Haken bei
+       „Add a README file“ → „Create repository“.
+    2. Im neuen Repository: „Add file“ → „Upload files“ → aus dem entpackten Paket den Ordner „.github“ UND die Datei
+       „Tropfen-Repo.zip“ in das Feld ziehen → unten „Commit changes“.
+       (Falls der Ordner „.github“ nicht mit hochgeladen wird: „Add file“ → „Create new file“, als Namen
+       .github/workflows/android.yml eintippen und den Inhalt der gleichnamigen Datei hineinkopieren.)
+    3. Oben auf „Actions“: der Lauf „Android-APK“ startet von selbst. Er entpackt das Projekt, prüft es, baut die APK,
+       testet sie im Android-Emulator und legt sie unter „Releases“ ab (rechts auf der Startseite des Repositorys).
+       Dauer etwa 30–45 Minuten.
+    4. Auf dem Handy: Repository → „Releases“ → „Tropfen-3.8.6-android.apk“ antippen. (Bei einem privaten Repository
+       vorher im Handy-Browser bei GitHub anmelden – oder die APK am PC laden und per USB/Cloud aufs Handy kopieren.)
+  Spätere Änderungen am Programm (Ordner tropfen/ oder android/) bauen bei jedem Hochladen automatisch eine neue APK.
+  Selbst bauen ginge auch: Android Studio → Ordner „android“ öffnen → Build → Generate APKs. Der Ordner „tropfen“
+  muss dabei wie im Repository neben „android“ liegen (er wird beim Bauen automatisch übernommen).
+
+2. INSTALLIEREN
+  APK öffnen → Android fragt „Aus dieser Quelle installieren?“ → erlauben → „Installieren“. Spätere Versionen
+  lassen sich einfach darüber installieren (gleicher Signaturschlüssel, Einstellungen bleiben erhalten).
+
+3. BERECHTIGUNGEN (werden erst gefragt, wenn sie gebraucht werden)
+  • Dateien: In der Dateiauswahl erscheint „Zugriff erlauben“ → Android-Einstellung „Zugriff auf alle Dateien“ für
+    Tropfen einschalten → zurück. Nötig, damit Tropfen wie am PC beliebige Dateien jeder Größe lesen und schreiben
+    kann. Ohne diese Erlaubnis geht nur der „App-Ordner“.
+  • Mikrofon: beim ersten „Empfang starten“ (Live-Funk, Direktverbindung).
+  • Benachrichtigungen: für den Hinweis „Live-Funk läuft“ – damit Empfang und Senden auch bei ausgeschaltetem
+    Bildschirm weiterlaufen.
+  • Lokales Netzwerk (Android 17): nur für die Sendetaste über rigctld auf einem anderen Rechner im WLAN.
+  • USB: beim ersten Einschalten der Sendetaste über einen USB-Seriell-Adapter.
+
+4. BEDIENUNG – UNTERSCHIEDE ZUM PC
+  • Jedes Fenster füllt den Bildschirm. „✕“ oben rechts oder die Zurück-Geste schließt das oberste Fenster bzw.
+    den offenen Dialog (wie das Schließen am PC). Zurück im Hauptfenster beendet Tropfen.
+  • Breite Zeilen brechen um; Eingabefelder nehmen die ganze Breite. Alles ist dasselbe wie am PC, nur untereinander.
+  • Dateiauswahl: eigene Ansicht mit „Orte …“ (Download, Dokumente, Interner Speicher, SD-Karte, App-Ordner),
+    „⬆“ eine Ebene höher, „＋ Ordner“, Dateityp-Filter. Speichern fragt vor dem Überschreiben.
+  • „Öffnen“ bei „Empfangene Dateien“ zeigt den Ordner in der Dateiansicht; dort Datei antippen → „Öffnen mit …“
+    oder „Teilen …“ (z. B. Galerie, Messenger).
+  • Kopieren/Einfügen: „Ausgabe kopieren“ legt den Text in die Android-Zwischenablage; Einfügen per langem Tippen
+    ins Eingabefeld.
+  • Die Hilfe ist dieselbe wie am PC (27 Abschnitte), für schmale Bildschirme zu Absätzen umbrochen.
+
+5. LIVE-FUNK UND DIREKTVERBINDUNG AM HANDY
+  Ton zum/vom Funkgerät:
+    • USB-Soundkarte am USB-C-Anschluss (z. B. Digirig Mobile/Digirig mit OTG-Adapter, SignaLink USB, einfache
+      USB-Audio-Sticks) – erscheint als „USB-Audio …“ bei Eingang/Ausgang.
+    • Headset-Buchse bzw. USB-C-Kopfhörer-Adapter mit 4-poligem Kabel (TRRS) – „Headset (Kabel)“.
+    • Zum Ausprobieren ohne Funkgerät: eingebautes Mikrofon und Lautsprecher (zwei Handys nebeneinander).
+  „(Standard)“ nimmt, was Android gerade wählt. Die Lautstärke des Ausgangs ist die Medien-Lautstärke des Handys.
+  Die Aufnahme läuft – wenn das Handy es kann – ohne Rauschunterdrückung und Pegelautomatik („UNPROCESSED“).
+  Sendetaste (PTT):
+    • VOX / von Hand – wie am PC.
+    • RTS oder DTR über einen USB-Seriell-Adapter (CP210x wie im Digirig, FTDI, CH340/CH341, PL2303, CDC-ACM):
+      Adapter einstecken, „Geräte neu einlesen“, bei „Anschluss“ „USB: …“ wählen.
+    • rigctld über Netzwerk: Anschluss „Rechner:4532“.
+  Während Live-Funk läuft, zeigt Android die Benachrichtigung „Tropfen – Live-Funk“ und der Bildschirm bleibt an;
+  schaltest du ihn trotzdem aus, laufen Empfang und Senden weiter.
+
+6. WO DIE DATEN LIEGEN
+  • Einstellungen und der automatische Schlüsselbund liegen im privaten App-Speicher – UNVERSCHLÜSSELT wie am PC
+    und beim Deinstallieren der App gelöscht. Den Schlüsselbund daher bei Bedarf mit „Weitergeben…“ bzw.
+    „Schlüsselbund speichern…“ sichern.
+  • Empfangene Dateien der Direktverbindung: Download/Tropfen-Empfang (änderbar mit „Ordner wählen…“).
+  • Fehlerprotokoll: tropfen-fehler.log im App-Speicher; Fehler erscheinen außerdem als rote Meldung unten.
+
+7. EHRLICHE GRENZEN
+  • Geprüft: alle PC-Testsuiten, die Oberfläche im Browser in Handygröße (Text, Dateien mit Dateiauswahl,
+    Schlüsselbund, WAV, Hilfe, Live-Fenster, Zurück, Beenden), die Android-Anbindung mit nachgebildetem Android und
+    der eingebaute Selbsttest im Android-Emulator (Android 17). NICHT geprüft: echte Handys, echte USB-Soundkarten,
+    USB-PTT-Adapter und Funkgeräte. Vor dem Ernstfall mit zwei Stationen in Ruhe ausprobieren.
+  • Stufe 3 braucht kurz ≈ 450 MB Arbeitsspeicher (Argon2id 320 MiB + scrypt 128 MiB); auf Handys mit wenig RAM
+    dauert das länger oder Android meldet Speichermangel.
+  • Die APK ist ≈ 70 MB groß (Python, numpy, Krypto-Bibliotheken für Handy und Emulator).
+  • Der Signaturschlüssel (android/keystore) liegt im Repository – wer das Repository hat, kann „Updates“ bauen,
+    die sich über deine App installieren lassen. Deshalb das Repository privat halten.
+  • Rechtliches wie am PC: Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind
+    Datenaussendungen je nach Land und Kanal eingeschränkt.

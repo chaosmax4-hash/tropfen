@@ -1,0 +1,28 @@
+// Ersatzbetrieb ohne Web Worker (z. B. wenn Discords CSP Worker verbietet): S2 automatisch, S3 auf Klick.
+import { createRequire } from "module"; import { execFileSync } from "child_process"; import { serve } from "./serve.mjs";
+const require = createRequire(import.meta.url);
+const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const py = jobs => JSON.parse(execFileSync("python3", [new URL("./pyref.py", import.meta.url).pathname], { input: JSON.stringify(jobs) }).toString());
+let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
+const DEF = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };
+const fx = py([{ op: "enc", until: 3, text: "drei", kr: DEF }, { op: "enc", until: 2, text: "zwei", kr: DEF }]);
+const srv = await serve(); const b = await chromium.launch(); const p = await b.newPage();
+const errs = []; p.on("pageerror", e => errs.push(e.message));
+await p.goto(`http://127.0.0.1:${srv.address().port}/`);
+await p.evaluate(async () => { window.Worker = function () { throw new Error("CSP: worker-src"); }; const P = await loadBD(); window.plug = new P(); window.plug.start(); });
+await p.waitForFunction(() => plug.t && plug.t._engine.mode, null, { timeout: 20000 });
+ok(await p.evaluate(() => plug.t._engine.mode) === "local", "Worker verboten -> Ersatz im Hauptthread");
+const m3 = await p.evaluate(t => addMsg("111", t), fx[0].r), m2 = await p.evaluate(t => addMsg("111", t), fx[1].r);
+await p.waitForFunction(m => document.querySelector(`.trpf-box[data-mid="${m}"]`)?.innerText.includes("zwei"), m2, { timeout: 20000 });
+ok(true, "S2 wird auch so automatisch entschlüsselt");
+ok(await p.locator(`.trpf-box[data-mid="${m3}"] button`, { hasText: "Entschlüsseln" }).count() === 1, "S3: Knopf „Entschlüsseln“ statt Ruckeln");
+await p.locator(`.trpf-box[data-mid="${m3}"] button`, { hasText: "Entschlüsseln" }).click();
+await p.waitForFunction(m => document.querySelector(`.trpf-box[data-mid="${m}"]`)?.innerText.includes("drei"), m3, { timeout: 30000 });
+ok(true, "S3 nach Klick entschlüsselt");
+await p.click(".trpf-btn:not(.trpf-livebtn)");
+await p.evaluate(() => MessageActions.sendMessage("111", { content: "lokal" }));
+await p.waitForFunction(() => LOG.sent.length === 1, null, { timeout: 30000 });
+ok(py([{ op: "dec", until: 3, code: await p.evaluate(() => LOG.sent[0].content), kr: DEF }])[0].r === "lokal", "Senden (S3) geht auch ohne Worker");
+ok(!errs.length, "keine Fehler" + (errs.length ? ": " + errs.join(" | ") : ""));
+await b.close(); srv.close();
+console.log(`\nOhne Worker: ${fails ? fails + " FEHLER" : "ALLE OK"}`); process.exit(fails ? 1 : 0);

@@ -1,0 +1,77 @@
+// Rechen-Teil: läuft im Web Worker (oder ersatzweise im Hauptthread). Nachrichten: {id, op, args} -> {id, ok, r|err}
+import * as T from "./core.js";
+import { LiveRunnerW } from "./funk/runner.js";
+
+let LIVE = null;
+let POST = () => {};
+
+function splitParts(text, kr, until, limit) {
+  const len = t => T.outLength(T.s1Only(t, kr), until);
+  const cps = Array.from(text);
+  if (len(text) <= limit) return [text];
+  const parts = [];
+  let rest = cps;
+  while (rest.length) {
+    if (len(rest.join("")) <= limit) { parts.push(rest.join("")); break; }
+    let lo = 1, hi = rest.length - 1;
+    if (len(rest[0]) > limit) throw new T.TropfenError("Zeichenlimit zu klein für Stufe " + until + ".", "input");
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (len(rest.slice(0, mid).join("")) <= limit) lo = mid; else hi = mid - 1; }
+    let cut = lo;
+    for (let k = lo; k > lo * 0.6; k--) if (/\s/.test(rest[k - 1])) { cut = k; break; }   // möglichst an einem Leerzeichen
+    parts.push(rest.slice(0, cut).join(""));
+    rest = rest.slice(cut);
+  }
+  return parts;
+}
+
+export const OPS = {
+  async init(wasm) { await T.initCore(wasm); return true; },
+  ping() { return "pong"; },
+  async encode(text, kr, until) { return T.encodeText(text, kr, until); },
+  async encodeParts(text, kr, until, limit) {
+    const parts = splitParts(text, kr, until, limit), out = [];
+    for (const p of parts) out.push({ plain: p, code: await T.encodeText(p, kr, until) });
+    return out;
+  },
+  async decode(s, kr, allowS1) { return T.decodeText(s, kr, allowS1); },
+  async encryptFile(data, name, stage, kr) { return T.encryptFile(data, name, stage, kr); },
+  async decryptFile(data, kr) { return T.decryptFile(data, kr); },
+  fingerprint(kr) { return T.fingerprint(kr); },
+  bundleToJson(kr) { return T.bundleToJson(kr); },
+  bundleParse(text, name) { return T.bundleParse(text, name); },
+  live_start(cfg) { LIVE = new LiveRunnerW((m, tr) => POST(m, tr)); return LIVE.start(cfg); },
+  live_stop() { if (LIVE) LIVE.stop(); LIVE = null; return true; },
+  live_audio(blk) { if (LIVE) LIVE.audio(blk); },
+  live_connect() { LIVE.connect(); return true; },
+  live_disconnect() { LIVE.disconnect(); return true; },
+  live_test() { return LIVE.test(); },
+  live_text(text) { return LIVE.sendText(text); },
+  live_file(name, data) { return LIVE.sendFile(name, data); },
+  async live_broadcast(text, stage) { return LIVE.broadcast(text, stage); },
+  async live_broadcast_file(name, data, stage) { return LIVE.broadcastFile(name, data, stage); },
+  live_options(o) { LIVE.setOptions(o); return true; },
+  live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
+  live_cancel() { LIVE.cancelBroadcast(); return true; },
+  forget() { T.forgetKeys(); return true; },
+};
+
+export function setLivePost(fn) { POST = fn; }
+export async function runOp(op, args) {
+  const f = OPS[op];
+  if (!f) throw new Error("unbekannt: " + op);
+  return f(...args);
+}
+
+if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) {
+  POST = (m, tr) => self.postMessage({ live: m }, tr || []);
+  self.onmessage = async ev => {
+    const { id, op, args } = ev.data;
+    if (id == null) { try { await runOp(op, args); } catch (e) { POST(["ev", "log", "⚠ " + (e && e.message || e)]); } return; }
+    try {
+      const r = await runOp(op, args);
+      self.postMessage({ id, ok: true, r }, r && r.data instanceof Uint8Array ? [r.data.buffer] : r instanceof Uint8Array ? [r.buffer] : []);
+    } catch (e) {
+      self.postMessage({ id, ok: false, err: e && e.message || String(e), kind: e && e.kind || "error" });
+    }
+  };
+}
