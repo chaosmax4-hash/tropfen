@@ -90,15 +90,17 @@ def _finish_temp(tmp: str, f, path: str, ok: bool):
 
 
 def encrypt_file(src: str, dst: str, stage: int, master2: str, master3: str = "", extra: Optional[bytes] = None,
-                 compress: Optional[bool] = None, file_type: Optional[dict] = None) -> dict:
+                 compress: Optional[bool] = None, file_type: Optional[dict] = None, source=None, meta_extra: Optional[dict] = None) -> dict:
     """Verschlüsselt src nach dst (atomar). file_type: Ergebnis von data.filetypes.detect_file (Beschreibung und ob
        Kompression lohnt). compress: None = automatisch (nur wenn der Typ nicht ohnehin komprimiert ist und eine
        Probe spürbar kleiner wird). Rückgabe: Info-dict (Größen, Typ, Dauer)."""
     if stage not in (2, 3): raise ValueError("Dateien: „Bis Stufe“ muss 2 oder 3 sein (Stufe 1 ist reine Textverschleierung).")
     _need_x()
     if stage == 3 and _AES_BACKEND is None: raise RuntimeError("Stufe 3 braucht AES-256: pip install cryptography")
-    size = os.path.getsize(src)
+    # (3.9) source: Datenstrom statt Datei (z. B. ein Ordner als tar) – Objekt mit .read(n), .size, .name, .mtime
+    size = source.size if source is not None else os.path.getsize(src)
     kind = file_type or {"desc": "", "compressible": True}
+    if compress is None and source is not None: compress = False
     if compress is None:
         compress = kind["compressible"]
         if compress:
@@ -110,8 +112,12 @@ def encrypt_file(src: str, dst: str, stage: int, master2: str, master3: str = ""
     hh = hashlib.sha512(_CTX + b"/head|" + head).digest()[:32]
     resources.stage("file-kdf", "Datei: Schlüssel ableiten", 2.5 if stage == 3 else 1.0)
     K = _Keys(stage, master2, master3, extra, n2, salt3 or None, n3 or None)
-    st = os.stat(src)
-    meta = dict(name=os.path.basename(src), size=size, mtime=int(st.st_mtime), typ=kind["desc"], komprimiert=bool(compress))
+    if source is not None:
+        meta = dict(name=source.name, size=size, mtime=int(source.mtime), typ=kind["desc"], komprimiert=bool(compress))
+    else:
+        st = os.stat(src)
+        meta = dict(name=os.path.basename(src), size=size, mtime=int(st.st_mtime), typ=kind["desc"], komprimiert=bool(compress))
+    if meta_extra: meta.update(meta_extra)
     mb = json.dumps(meta, ensure_ascii=False).encode("utf-8")
     mb += b" " * (-len(mb) % 64)
     if len(mb) > resources.MAX_FILE_META: raise ValueError("Datei: Metadaten zu groß.")
@@ -129,7 +135,8 @@ def encrypt_file(src: str, dst: str, stage: int, master2: str, master3: str = ""
             out.write(rec)
             if mac: mac.update(rec)
         done = 0
-        with open(src, "rb") as f:
+        import contextlib
+        with (contextlib.nullcontext(source) if source is not None else open(src, "rb")) as f:
             cur = f.read(chunk)
             put(0, not cur, mb)                               # Metadaten; „letzter“ nur bei leerer Datei
             i = 1
@@ -171,7 +178,7 @@ def peek_file(path: str) -> dict:
 
 
 def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = "", extra: Optional[bytes] = None,
-                 dst: Optional[str] = None) -> dict:
+                 dst: Optional[str] = None, extract_folder: bool = True) -> dict:
     """Entschlüsselt src. Ziel: dst oder out_dir/<ursprünglicher Name> (gibt es ihn schon: „ (entschlüsselt)“, dann
        „ (2)“ …). Erst nach vollständiger Prüfung wird die Datei angelegt (atomar). Rückgabe: Info-dict."""
     _need_x()
@@ -219,10 +226,16 @@ def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = 
             raise DecodeError("Tropfen-Datei: Metadaten unlesbar.") from None
         name = "".join(c if c not in '<>:"/\\|?*\0' and ord(c) >= 32 else "_" for c in name)[:200]
         if name in (".", "..") or not name: name = "entschluesselt.bin"
+        folder_mode = bool(extract_folder and meta.get("ordner") is True)
+        if folder_mode and name.lower().endswith(".tar"): name = name[:-4] or "Ordner"
         if dst is None:
             dst = _free_name(os.path.join(out_dir or os.path.dirname(os.path.abspath(src)), name))
         resources.stage("file-dec", "Datei entschlüsseln", max(1.0, total / 60e6 * (2 if stage == 3 else 1)))
-        tmp, out = _temp_beside(dst)
+        if folder_mode:                                       # (3.9) Ordner: tar-Strom direkt entpacken
+            from tropfen.core.folder import FolderSink
+            tmp, out = None, FolderSink(dst)
+        else:
+            tmp, out = _temp_beside(dst)
         ok = False
         try:
             i, done = 1, 0
@@ -250,7 +263,8 @@ def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = 
             if done != size: raise DecodeError("Tropfen-Datei: Größe stimmt nicht (abgeschnitten oder verändert).")
             ok = True
         finally:
-            _finish_temp(tmp, out, dst, ok)
+            if folder_mode: out.finish(ok)
+            else: _finish_temp(tmp, out, dst, ok)
     try:
         if "mtime" in meta: os.utime(dst, (time.time(), int(meta["mtime"])))
     except (OSError, ValueError, TypeError):

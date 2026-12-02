@@ -102,9 +102,16 @@ def build_parser():
     p.add_argument("--kompression", choices=["auto", "an", "aus"], default="auto")
     _keys(p)
 
+    p = sub.add_parser("ordner-verschluesseln", help="(3.9) ganzen Ordner verschlüsseln – als ein Strom (beliebig groß) oder einzeln")
+    p.add_argument("ordner"); p.add_argument("--ziel", help="Ausgabe: .trpf (Strom) bzw. Zielordner (--einzeln)")
+    p.add_argument("--einzeln", action="store_true", help="jede Datei einzeln als .trpf (gleiche Unterordner)")
+    p.add_argument("--stufe", type=int, default=2, choices=[2, 3])
+    _keys(p)
+
     p = sub.add_parser("datei-entschluesseln", help=".trpf entschlüsseln (Originalname wird wiederhergestellt)")
     p.add_argument("datei"); p.add_argument("--ordner", help="Zielordner (Standard: neben der .trpf)")
     p.add_argument("--ziel", help="genauer Zielpfad (statt Originalname)")
+    p.add_argument("--nicht-entpacken", action="store_true", help="verschlüsselten Ordner als .tar ausgeben statt auszupacken")
     _keys(p)
 
     p = sub.add_parser("datei-funk", help="Datei verschlüsseln und als OFDM-WAV(s) für den Funk ausgeben")
@@ -341,6 +348,24 @@ def cmd_datei_verschluesseln(a):
     return 0
 
 
+def cmd_ordner_verschluesseln(a):
+    from tropfen.core import folder as F
+    from tropfen.core.filecrypt import FILE_EXT
+    from tropfen.data.filetypes import human_size
+    from tropfen.app.jobs import file_plan
+    k = _secrets(a)
+    if a.einzeln:
+        out = a.ziel or a.ordner.rstrip("/\\") + "_verschluesselt"
+        info = F.encrypt_folder_each(a.ordner, out, a.stufe, k["master2"], k["master3"], k["extra3"], log=_say)
+        _say(f"{info['dateien']} Dateien einzeln verschlüsselt → {out}"); return 0
+    dst = a.ziel or a.ordner.rstrip("/\\") + FILE_EXT
+    total = F.plan(a.ordner)[1]
+    info = _run(a, lambda: F.encrypt_folder(a.ordner, dst, a.stufe, k["master2"], k["master3"], k["extra3"]),
+                file_plan(a.stufe, total, "enc"))
+    _say(f"Ordner verschlüsselt (Stufe {a.stufe}): {info['dateien']} Dateien, {human_size(info['size'])} → {dst}")
+    return 0
+
+
 def cmd_datei_entschluesseln(a):
     from tropfen.core.filecrypt import decrypt_file
     from tropfen.data.filetypes import human_size
@@ -348,7 +373,8 @@ def cmd_datei_entschluesseln(a):
     from tropfen.core.filecrypt import peek_file
     k = _secrets(a)
     head = peek_file(a.datei)
-    info = _run(a, lambda: decrypt_file(a.datei, a.ordner, k["master2"], k["master3"], k["extra3"], dst=a.ziel),
+    info = _run(a, lambda: decrypt_file(a.datei, a.ordner, k["master2"], k["master3"], k["extra3"], dst=a.ziel,
+                                             extract_folder=not a.nicht_entpacken),
                 file_plan(head["stage"], head["size"], "dec"))
     _say(f"entschlüsselt und geprüft (Stufe {info['stage']}): {info['path']} ({info.get('typ') or 'Datei'}, "
          f"{human_size(int(info.get('size', 0)))})")
@@ -540,7 +566,7 @@ def cmd_sync(a):
     return 0
 
 
-COMMANDS = {"sync": cmd_sync, "verschluesseln": cmd_verschluesseln, "entschluesseln": cmd_entschluesseln,
+COMMANDS = {"ordner-verschluesseln": cmd_ordner_verschluesseln, "sync": cmd_sync, "verschluesseln": cmd_verschluesseln, "entschluesseln": cmd_entschluesseln,
             "datei-verschluesseln": cmd_datei_verschluesseln, "datei-entschluesseln": cmd_datei_entschluesseln,
             "datei-funk": cmd_datei_funk, "kanaltest-erzeugen": cmd_kanaltest_erzeugen,
             "kanaltest-auswerten": cmd_kanaltest_auswerten, "bund-erzeugen": cmd_bund_erzeugen,

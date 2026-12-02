@@ -55,6 +55,22 @@ const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }
 const trpf = fs.readFileSync(await dl.path());
 const [dec] = py("pyref.py", [{ op: "fdec", data: trpf.toString("base64"), kr: ANNA }]);
 ok(dec.name === "brief.txt" && Buffer.from(dec.data, "base64").toString() === "Geheimer Brief\n".repeat(50), "Datei: Web → .trpf → App entschlüsselt (" + dl.suggestedFilename() + ")");
+// Ordner im Browser verschlüsseln -> App packt ihn aus
+const od = fs.mkdtempSync(path.join(os.tmpdir(), "od")), top = path.join(od, "Fotos");
+fs.mkdirSync(path.join(top, "sub", "x".repeat(110)), { recursive: true });
+fs.writeFileSync(path.join(top, "a.txt"), "eins"); fs.writeFileSync(path.join(top, "sub", "x".repeat(110), "bild.bin"), Buffer.alloc(70000, 7));
+const p2 = await ctx.newPage(); await p2.goto(base + "#datei"); await p2.waitForSelector("nav button");
+await p2.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
+await p2.getByText("📁 Ordner wählen & verschlüsseln …").click();
+const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 }), p2.setInputFiles("input[webkitdirectory]", top)]);
+await p2.close();
+fs.writeFileSync(path.join(od, "o.trpf"), fs.readFileSync(await dl2.path()));
+const outd = path.join(od, "aus"); fs.mkdirSync(outd);
+execFileSync("python3", ["-c", `import sys; sys.path[:0]=['/home/claude/w/Tropfen-Repo']; sys.path.append('/home/claude/w/Tropfen-Repo/tests/stubs_full')
+from tropfen.core.filecrypt import decrypt_file; from tropfen.core.keys import parse_extra
+print(decrypt_file(sys.argv[1], sys.argv[2], ${JSON.stringify(ANNA.s2_master)}, ${JSON.stringify(ANNA.s3_master)}, parse_extra(${JSON.stringify(ANNA.s3_zusatzschluessel)}))["path"])`, path.join(od, "o.trpf"), outd]);
+ok(fs.readFileSync(path.join(outd, "Fotos", "a.txt"), "utf8") === "eins" && fs.readFileSync(path.join(outd, "Fotos", "sub", "x".repeat(110), "bild.bin")).length === 70000,
+  "Ordner im Browser verschlüsselt (lange Pfade) → die App packt ihn wieder als Ordner aus");
 // Sync mit eigenem Server (CORS) – gleicher Tresor wie die App
 const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 19765 + Math.floor(Math.random() * 500);
 const sp = spawn("python3", ["/home/claude/w/Tropfen-Repo/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });

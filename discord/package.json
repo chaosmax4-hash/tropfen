@@ -1,0 +1,13 @@
+{
+  "name": "tropfen-discord",
+  "private": true,
+  "type": "module",
+  "description": "Tropfen-Kern in JS/WebAssembly: Discord-Plugin (BetterDiscord/Vencord), Web-App, Browser-Erweiterung",
+  "scripts": {
+    "build": "node build.mjs && node build-web.mjs ..",
+    "fuzz": "node test/fuzz.mjs 2000"
+  },
+  "dependencies": { "pako": "2.1.0" },
+  "devDependencies": { "esbuild": "0.24.0" },
+  "license": "MIT"
+}

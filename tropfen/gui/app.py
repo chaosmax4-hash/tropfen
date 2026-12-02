@@ -199,8 +199,8 @@ class App(_TkBase):
         df = ttk.LabelFrame(main, text="Dateien – jede Größe und Art (Video wie AV1/MKV, Bilder, PDF, Archive …), "
                                        "verschlüsselt mit Stufe 2 bzw. 3 (nach „Bis Stufe“)")
         df.pack(fill="x", pady=4)
-        for txt, cmd in (("Datei verschlüsseln…", self.file_encrypt), ("Datei entschlüsseln…", self.file_decrypt),
-                         ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
+        for txt, cmd in (("Datei verschlüsseln…", self.file_encrypt), ("Ordner verschlüsseln…", self.folder_encrypt),
+                         ("Datei entschlüsseln…", self.file_decrypt), ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
             b = ttk.Button(df, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
         self.file_info = tk.StringVar(value="Ergebnis: Datei „name.ext.trpf“ – Name, Größe und Datum sind mitverschlüsselt.")
         ttk.Label(df, textvariable=self.file_info).pack(side="left", padx=8)
@@ -1373,6 +1373,52 @@ class App(_TkBase):
             self.file_info.set(msg.split(" in ")[0]); self._set_status(msg, "warn" if "⚠" in msg else "ok")
         self._run_bg(f"Verschlüssele {os.path.basename(src)} ({human_size(size)}) …", work, done,
                      plan=self._file_plan(stage, size, "enc"))
+
+    def folder_encrypt(self, src: str = None, mode: str = None):
+        """(3.9) Ganzer Ordner – als ein Archiv-Strom (beliebig groß, wenig Speicher) oder jede Datei einzeln."""
+        from tropfen.core import folder as F
+        src = src or filedialog.askdirectory(title="Ordner zum Verschlüsseln wählen", initialdir=self._dir())
+        if not src: return
+        stage = self._file_stage()
+        try:
+            m2, m3, extra = self._file_keys()
+        except ValueError as e:
+            self._fail("Ordner verschlüsseln", e); return
+        if mode is None:
+            a = messagebox.askyesnocancel("Ordner verschlüsseln", (
+                f"„{os.path.basename(src)}“ verschlüsseln:\n\nJa = als EINE Datei (Archiv-Strom .trpf – beliebig groß, auch viele TB; "
+                "Tropfen packt sie beim Entschlüsseln wieder als Ordner aus)\n\nNein = jede Datei einzeln (.trpf je Datei, "
+                "gleiche Unterordner im Ziel)"), parent=self)
+            if a is None: return
+            mode = "strom" if a else "einzeln"
+        if mode == "strom":
+            dst = filedialog.asksaveasfilename(title="Verschlüsselten Ordner speichern als", defaultextension=FILE_EXT,
+                                               initialfile=os.path.basename(src.rstrip("/\\")) + FILE_EXT,
+                                               initialdir=os.path.dirname(src), filetypes=[("Tropfen-Datei", FILE_EXT)])
+            if not dst: return
+            try:
+                total = F.plan(src)[1]
+            except (OSError, F.FolderError) as e:
+                self._fail("Ordner verschlüsseln", e); return
+
+            def done(info, err):
+                if err is not None: self._fail("Ordner verschlüsseln", err); return
+                msg = (f"Ordner verschlüsselt (Stufe {stage}): {info['dateien']} Dateien, {human_size(info['size'])} → "
+                       f"{os.path.basename(dst)}" + (f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen" if info["uebersprungen"] else "") + ".")
+                self.file_info.set(msg); self._set_status(msg, "ok")
+            self._run_bg(f"Verschlüssele Ordner {os.path.basename(src)} ({human_size(total)}) …",
+                         lambda: F.encrypt_folder(src, dst, stage, m2, m3, extra), done, plan=self._file_plan(stage, total, "enc"))
+        else:
+            out = filedialog.askdirectory(title="Zielordner für die verschlüsselten Dateien (nicht im Quellordner)",
+                                          initialdir=os.path.dirname(src))
+            if not out: return
+
+            def done(info, err):
+                if err is not None: self._fail("Ordner verschlüsseln", err); return
+                msg = f"{info['dateien']} Dateien einzeln verschlüsselt (Stufe {stage}) → {info['ziel']}."
+                self.file_info.set(msg); self._set_status(msg, "ok")
+            self._run_bg(f"Verschlüssele jede Datei in {os.path.basename(src)} …",
+                         lambda: F.encrypt_folder_each(src, out, stage, m2, m3, extra), done)
 
     def file_decrypt(self):
         src = filedialog.askopenfilename(title="Tropfen-Datei (.trpf) wählen", initialdir=self._dir(),

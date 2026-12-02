@@ -653,6 +653,20 @@ export function createTropfen(host) {
             res.className = "trpf-box"; res.textContent = `🔒 ${file.name}.trpf gespeichert (S${st}, „${k.name}“, ${fmtSize(enc.length)}).`;
           } catch (e) { res.className = "trpf-box err"; res.textContent = e.message; }
         } }, "🔒 Datei wählen, verschlüsseln & speichern …"),
+        h("button", { onclick: async () => {
+          const files = await new Promise(res => { const i = h("input", { type: "file", webkitdirectory: true, multiple: true, style: "position:fixed;left:-9999px", onchange: () => { res([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
+          if (!files.length) return;
+          const k = krById(sel.value) || STD, st = Math.max(2, stageFor()), top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || "Ordner";
+          busy(`📁 ${top}: ${files.length} Dateien packen & verschlüsseln (S${st}) …`);
+          try {
+            const dirs = new Set(); for (const f of files) { const p = (f.webkitRelativePath || f.name).split("/"); for (let i = 1; i < p.length; i++) dirs.add(p.slice(0, i).join("/")); }
+            const list = []; for (const f of files) list.push({ path: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()), mtime: f.lastModified / 1000 });
+            const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
+            const enc = await engine.call("encryptFile", tar, top + ".tar", st, k, { compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
+            download(enc, top + ".trpf");
+            res.className = "trpf-box"; res.textContent = `📁 ${top}.trpf gespeichert (${files.length} Dateien, S${st}, ${fmtSize(enc.length)}) – die Tropfen-App packt ihn wieder als Ordner aus.`;
+          } catch (e) { res.className = "trpf-box err"; res.textContent = e.message; }
+        } }, "📁 Ordner wählen, verschlüsseln & speichern …"),
         cid ? h("button", { onclick: () => sendFile(cid, krById(sel.value)) }, "📎 … und gleich in den Chat legen") : null,
         res, h("div", { style: "text-align:right" }, back()));
     }

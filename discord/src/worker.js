@@ -35,7 +35,7 @@ export const OPS = {
     return out;
   },
   async decode(s, kr, allowS1) { return T.decodeText(s, kr, allowS1); },
-  async encryptFile(data, name, stage, kr) { return T.encryptFile(data, name, stage, kr); },
+  async encryptFile(data, name, stage, kr, opts) { return T.encryptFile(data, name, stage, kr, opts || {}); },
   async decryptFile(data, kr) { return T.decryptFile(data, kr); },
   fingerprint(kr) { return T.fingerprint(kr); },
   bundleToJson(kr) { return T.bundleToJson(kr); },
@@ -54,6 +54,7 @@ export const OPS = {
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },
   forget() { T.forgetKeys(); return true; },
+  tarBuild(files, dirs) { return T.tarBuild(files, dirs); },
   // Geräte-Sync (Argon2id 64 MiB + Zusammenführen im Rechen-Thread)
   sync_run(keyrings, dev, blobs, pw) {
     dev = dev && dev.dev ? dev : SY.newDevice();

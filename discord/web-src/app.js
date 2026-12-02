@@ -30,7 +30,7 @@ function download(bytes, name, type = "application/octet-stream") {
   const url = URL.createObjectURL(new Blob([bytes], { type })); const a = h("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, onchange: () => res([...i.files]) }); i.click(); });
+const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
 const fmtSize = n => n >= 1 << 20 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
 
 export async function startApp(root, opts = {}) {
@@ -124,7 +124,22 @@ export async function startApp(root, opts = {}) {
             try { const enc = await engine.call("encryptFile", new Uint8Array(await f.arrayBuffer()), f.name, stg, kr); download(enc, f.name + ".trpf"); say(`🔒 ${f.name}.trpf gespeichert (${fmtSize(enc.length)}).`); }
             catch (e) { say(e.message, true); return; }
           }
-        } }, "🔒 Dateien wählen & verschlüsseln …"), res);
+        } }, "🔒 Dateien wählen & verschlüsseln …"),
+        h("button", { onclick: async () => {
+          const files = await new Promise(res => { const i = h("input", { type: "file", webkitdirectory: true, multiple: true, style: "position:fixed;left:-9999px;top:0", onchange: () => { res([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
+          if (!files.length) return;
+          const kr = sel.value ? byId(sel.value) : (keyrings[0] || STD), stg = Math.max(2, settings.stage || 3);
+          const top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || "Ordner";
+          say(`📁 ${top}: ${files.length} Dateien packen …`);
+          try {
+            const dirs = new Set(); for (const f of files) { const p = (f.webkitRelativePath || f.name).split("/"); for (let i = 1; i < p.length; i++) dirs.add(p.slice(0, i).join("/")); }
+            const list = []; for (const f of files) list.push({ path: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()), mtime: f.lastModified / 1000 });
+            const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
+            say(`🔒 ${top} (${fmtSize(tar.length)}, S${stg}) …`);
+            const enc = await engine.call("encryptFile", tar, top + ".tar", stg, kr, { compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
+            download(enc, top + ".trpf"); say(`🔒 Ordner „${top}“ → ${top}.trpf (${files.length} Dateien, ${fmtSize(enc.length)}). Die Tropfen-App packt ihn beim Entschlüsseln wieder aus.`);
+          } catch (e) { say(e.message, true); }
+        } }, "📁 Ordner wählen & verschlüsseln …"), res);
     } else if (tab === "bunde") {
       if (editK) {
         const k = editK === "neu" ? {} : editK, f = {};

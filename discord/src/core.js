@@ -659,6 +659,7 @@ export async function encryptFile(data, name, stage, kr, opts = {}) {
   const hh = sha512(cat(FCTX, utf8("/head|"), head)).subarray(0, 32);
   const K = fileKeys(stage, kr, n2, salt3, n3);
   const meta = { name: (name || "datei.bin").split(/[\\/]/).pop(), size: data.length, mtime: Math.floor((opts.mtime ?? Date.now()) / 1000), typ: opts.typ || "", komprimiert: !!compress };
+  if (opts.metaExtra) Object.assign(meta, opts.metaExtra);              // (3.9) z. B. {ordner: true, dateien: n}
   let mb = utf8(pyDump(meta, null));
   mb = cat(mb, new Uint8Array((64 - (mb.length % 64)) % 64).fill(0x20));
   if (mb.length > (64 << 10)) throw new TropfenError("Datei: Metadaten zu groß.", "input");
@@ -749,3 +750,33 @@ export async function decryptFile(b, kr, opts = {}) {
   return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, data: cat(...parts) };
 }
 
+
+// (3.9) Ordner als tar (POSIX/PAX, UTF-8-Namen) – wie tropfen/core/folder.py; files: [{path: "Ordner/a/b.txt", data, mtime}]
+export function tarBuild(files, dirs = []) {
+  const parts = [], enc = s => utf8(s);
+  const oct = (n, len) => utf8(n.toString(8).padStart(len - 1, "0") + "\0");
+  function header(name, size, mtime, type) {
+    const h = new Uint8Array(512), put = (b, off) => h.set(b.subarray(0, Math.min(b.length, 512 - off)), off);
+    const nb = enc(name), ascii = /^[\x20-\x7e]*$/.test(name);
+    let pax = null;
+    if (nb.length > 100 || !ascii || size > 0o77777777777) {
+      const rec = k => { const body = ` ${k}\n`; let len = enc(body).length; let L = len + String(len).length; if (String(L).length !== String(L - String(len).length).length) L++; return `${L}${body}`; };
+      pax = enc(rec(`path=${name}`) + (size > 0o77777777777 ? rec(`size=${size}`) : ""));
+    }
+    put(enc(ascii && nb.length <= 100 ? name : name.replace(/[^\x20-\x7e]/g, "_").slice(-99)), 0);
+    put(oct(type === "5" ? 0o755 : 0o644, 8), 100); put(oct(0, 8), 108); put(oct(0, 8), 116);
+    put(oct(size > 0o77777777777 ? 0 : size, 12), 124); put(oct(Math.max(0, Math.floor(mtime)), 12), 136);
+    h.fill(0x20, 148, 156); h[156] = type.charCodeAt(0); put(enc("ustar\0"), 257); put(enc("00"), 263);
+    let sum = 0; for (const x of h) sum += x; put(utf8(sum.toString(8).padStart(6, "0") + "\0 "), 148);
+    return { h, pax };
+  }
+  const add = (name, data, mtime, type) => {
+    const { h, pax } = header(name, data.length, mtime, type);
+    if (pax) { const ph = header("././@PaxHeader", pax.length, mtime, "x").h; parts.push(ph, pax, new Uint8Array((512 - pax.length % 512) % 512)); }
+    parts.push(h, data, new Uint8Array((512 - data.length % 512) % 512));
+  };
+  for (const d of dirs) add(d.path.replace(/\/?$/, "/"), new Uint8Array(0), d.mtime || Date.now() / 1000, "5");
+  for (const f of files) add(f.path, f.data, f.mtime || Date.now() / 1000, "0");
+  parts.push(new Uint8Array(1024));
+  return cat(...parts);
+}
