@@ -4,6 +4,7 @@ import { Engine } from "../src/engine.js";
 import { target as syncTarget, syncOnce } from "../src/syncnet.js";
 import { pick as pickLang, languages, validLang, translateDom } from "../src/i18n.js";
 import "../src/lang/index.js";
+import { qrShow, qrTake, looksLike as looksLikeQR } from "../src/qrui.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 // (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
@@ -91,6 +92,24 @@ export async function startApp(root, opts = {}) {
     const q = new URLSearchParams(location.search), shared = [q.get("text"), q.get("url")].filter(Boolean).join("\n");
     if (shared) { opts.text = shared; opts.tab = "text"; history.replaceState(null, "", location.pathname + "#text"); }
   }
+  // (34) Einmal-QR: Link aus der Handy-Kamera (#qr1=…) oder eingefügt
+  let qrUsed = store.get("qr_benutzt", []), qrPending = "";
+  if (!opts.embedded && looksLikeQR(location.href)) { qrPending = location.href; history.replaceState(null, "", location.pathname + "#bunde"); opts.tab = "bunde"; }
+  function qrBox() {
+    const inp = h("input", { type: "text", placeholder: "Einmal-QR-Link einfügen …", value: qrPending, autocomplete: "off" });
+    const code = h("input", { type: "text", placeholder: "Code zum QR (8 Zeichen)", style: "display:none", autocomplete: "off" });
+    const run = async () => {
+      if (!inp.value.trim()) return;
+      try {
+        const r = await qrTake({ engine, used: qrUsed, saveUsed: l => store.set("qr_benutzt", l), addKeyring }, inp.value.trim(), code);
+        if (r.needCode) return say("Dieser QR ist mit einem Code geschützt – bitte den Code eingeben.", true);
+        qrPending = ""; say(`„${r.k.name}“ übernommen (${r.k.fingerabdruck}).`); draw();
+      } catch (e) { say(e.message, true); }
+    };
+    const el = h("div", { class: "row" }, inp, code, h("button", { class: "pri", onclick: run }, "QR übernehmen"));
+    if (qrPending) setTimeout(run, 50);
+    return el;
+  }
   let tab = opts.tab || location.hash.slice(1) || "text", editK = null;
   const tabs = [["text", "📝 Text"], ["datei", "📂 Dateien"], ["bunde", "🔑 Schlüsselbunde"], ["sync", "⟳ Sync"], ["info", "ℹ Info"]];
   function draw() {
@@ -165,6 +184,11 @@ export async function startApp(root, opts = {}) {
           } catch (e) { say(e.message, true); }
         } }, "📁 Ordner wählen & verschlüsseln …"), res);
     } else if (tab === "bunde") {
+      if (editK && editK.qr) {
+        box.append(h("h3", {}, "▦ Einmal-QR – " + editK.qr.name), qrShow({ h, T, engine, onError: e => say(e.message, true) }, editK.qr),
+          h("div", { class: "row" }, h("button", { onclick: () => { editK = null; draw(); } }, "← Zurück")));
+        return box;
+      }
       if (editK) {
         const k = editK === "neu" ? {} : editK, f = {};
         const field = (key, label) => h("label", {}, label, f[key] = h("input", { type: key === "name" ? "text" : "password", value: k[key] || "", autocomplete: "off" }));
@@ -187,8 +211,10 @@ export async function startApp(root, opts = {}) {
         h("ul", { class: "list" }, h("li", {}, h("b", {}, STD.name), h("span", { class: "fp" }, "öffentlich – nur Tarnung")),
           keyrings.map(k => h("li", {}, h("b", {}, k.name), h("span", { class: "fp" }, k.fingerabdruck),
             h("button", { onclick: () => { editK = k; draw(); } }, "Bearbeiten"),
+            h("button", { title: "Einmal-QR: Schlüsselbund per Kamera an ein anderes Gerät geben", onclick: () => { editK = { qr: k }; draw(); } }, "▦ QR"),
             h("button", { onclick: async () => download(new TextEncoder().encode(await engine.call("bundleToJson", k)), (k.name || "bund").replace(/[^\w.-]+/g, "_") + ".json", "application/json") }, "Exportieren"),
             h("button", { class: "bad", onclick: () => { if (!confirm(`„${k.name}“ löschen?`)) return; keyrings = keyrings.filter(x => x !== k); save(); syncSoon(); draw(); } }, "Löschen")))),
+        qrBox(),
         h("p", { class: "note" }, "Schlüsselbunde liegen nur in diesem Browser (unverschlüsselt, wie in der App). Mit „⟳ Sync“ auf allen Geräten gleich halten."));
     } else if (tab === "sync") {
       const z = cfg, inp = (v, ph, type = "text") => h("input", { type, value: v || "", placeholder: ph || "", autocomplete: "off" });

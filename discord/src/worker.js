@@ -3,6 +3,7 @@ import * as T from "./core.js";
 import { LiveRunnerW } from "./funk/runner.js";
 import * as SY from "./sync.js";
 import * as IX from "./searchidx.js";
+import * as QB from "./qrbund.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -31,6 +32,9 @@ export const OPS = {
   ping() { return "pong"; },
   idxSeal(kr, entries) { return IX.seal(kr, entries); },
   idxOpen(kr, box) { return IX.open(kr, box); },
+  qrMake(kr, minutes, code) { return QB.make(JSON.parse(T.bundleToJson(kr)), minutes, code); },
+  qrPeek(text) { const h = QB.peek(text); return { id: h.id, exp: h.exp, needsCode: h.needsCode }; },
+  qrOpen(text, code, used, name) { const r = QB.open(text, code, used || []); return { id: r.id, k: T.bundleParse(JSON.stringify(r.bund), name || r.bund.name || "") }; },
   async encode(text, kr, until) { return T.encodeText(text, kr, until); },
   async encodeParts(text, kr, until, limit) {
     const parts = splitParts(text, kr, until, limit), out = [];

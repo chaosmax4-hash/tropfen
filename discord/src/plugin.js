@@ -7,6 +7,7 @@ import { createLiveUI, LIVE_CSS } from "./liveui.js";
 import { syncOnce } from "./syncnet.js";
 import { pick as pickLang, languages, validLang } from "./i18n.js";
 import "./lang/index.js";
+import { qrShow, qrTake, looksLike as looksLikeQR } from "./qrui.js";
 import { search as idxSearch, snippet as idxSnippet, snowflakeTime, MAX_ENTRIES, MAX_TEXT } from "./searchidx.js";
 
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
@@ -94,10 +95,11 @@ export function createTropfen(host) {
     settings = { ...DEF_SETTINGS, ...((await host.load("settings")) || {}) };
     syncCfg = (await host.load("sync")) || {};
     customLangs = (await host.load("sprachen")) || {};
+    qrUsed = (await host.load("qr_benutzt")) || [];
     applyLang();
   }
   // (38) Sprache: automatisch wie Discord (oder Browser), Deutsch, Englisch oder eigene Sprachdatei (gleiches Format wie die App)
-  let customLangs = {};
+  let customLangs = {}, qrUsed = [];
   function applyLang() {
     let loc = "";
     try { loc = (host.locale && host.locale()) || document.documentElement.lang || navigator.language; } catch {}
@@ -620,6 +622,7 @@ export function createTropfen(host) {
           saveChannels(); cache.clear(); draw(); } }, "Löschen");
         root.append(h("div", { class: "trpf-row" }, h("span", { class: "n", title: k.name }, k.name), h("span", { class: "fp" }, k.fingerabdruck),
           h("button", { onclick: () => go({ name: "edit", k }) }, "Bearbeiten"),
+          h("button", { title: "Einmal-QR: Schlüsselbund per Kamera an ein anderes Gerät geben", onclick: () => go({ name: "qr", k }) }, "▦ QR"),
           h("button", { onclick: async () => download(new TextEncoder().encode(await engine.call("bundleToJson", strip(k))), safeFile(k.name) + ".json", "application/json") }, "Exportieren"),
           del));
       }
@@ -684,13 +687,27 @@ export function createTropfen(host) {
     }
 
     function viewPaste() {
-      const ta = h("textarea", { placeholder: '{"format": "Tropfen-Schluesselbund", …}' }), name = h("input", { type: "text", placeholder: "Name (falls nicht im JSON)" });
-      root.append(h("h2", {}, "Schlüsselbund einfügen"), ta, name, status,
+      const ta = h("textarea", { placeholder: '{"format": "Tropfen-Schluesselbund", …} – oder Einmal-QR-Link' }), name = h("input", { type: "text", placeholder: "Name (falls nicht im JSON)" });
+      const code = h("input", { type: "text", placeholder: "Code zum QR (8 Zeichen)", style: "display:none", autocomplete: "off" });
+      root.append(h("h2", {}, "Schlüsselbund einfügen"), ta, name, code, status,
         h("div", { style: "text-align:right" }, back(),
           h("button", { class: "pri", onclick: async () => {
+            if (looksLikeQR(ta.value)) {
+              try {
+                const r = await qrTake({ engine, used: qrUsed, saveUsed: l => host.save("qr_benutzt", l), addKeyring }, ta.value.trim(), code, name.value.trim());
+                if (r.needCode) return say("Dieser QR ist mit einem Code geschützt – bitte den Code eingeben.", true);
+                toast(`„${r.k.name}“ übernommen.`); go({ name: "main" });
+              } catch (e) { say(e.message, true); }
+              return;
+            }
             try { const k = await engine.call("bundleParse", ta.value, name.value.trim()); if (!k.name) throw new Error("Bitte einen Namen angeben."); await addKeyring(k); toast(`„${k.name}“ übernommen.` + (k.warn ? " " + k.warn : ""), !!k.warn); go({ name: "main" }); }
             catch (e) { say(e.message, true); }
           } }, "Übernehmen")));
+    }
+
+    function viewQR(k) {
+      root.append(h("h2", {}, "▦ Einmal-QR – " + k.name), qrShow({ h, T, engine, onError: e => say(e.message, true) }, k), status,
+        h("div", { style: "text-align:right" }, back()));
     }
 
     function viewText() {
@@ -847,6 +864,7 @@ export function createTropfen(host) {
       else if (view.name === "file") viewFile();
       else if (view.name === "sync") viewSync();
       else if (view.name === "search") viewSearch();
+      else if (view.name === "qr") viewQR(view.k);
       else viewMain();
       if (close && view.name === "main") root.append(h("div", { style: "text-align:right" }, h("button", { onclick: close }, "Schließen")));
     }

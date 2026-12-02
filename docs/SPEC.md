@@ -143,7 +143,19 @@ ID   = "bund:" ‖ hex(SHA-256(UTF-8(lower(clean_name(name)))))[0:16]
 Storage: a cloud-synced folder (plus conflict copies `tropfen-sync*.trps`), a secret GitHub gist (file `tropfen-sync.trps`),
 a file in a private repository, or an HTTP server (`GET`/`PUT` with `ETag`/`If-Match`, see `tools/sync_server.py`).
 
-## 8. Audio transport (informative)
+## 8. One-time QR (keyring transfer, 3.9)
+A static QR code (byte mode, error correction M; `tropfen/data/qr.py` = `discord/src/qr.js`, identical matrices) whose text is
+```
+https://chaosmax4-hash.github.io/tropfen/#qr1=<base64url(zlib(canon(body)))>          (no padding)
+body = {"v":1,"id":hex(12 random bytes),"exp":unix seconds,"b":<keyring JSON object, §6>}
+   or {"v":1,"id","exp","s":b64u(salt16),"n":b64u(nonce24),"c":b64u(ct)}            (with code)
+ct   = XC(Argon2id(code, salt, t=3, m=65536 KiB, p=1, 32), nonce, aad = "Tropfen/qr1|" ‖ id ‖ "|" ‖ exp)(zlib(canon(keyring)))
+code = 8 characters of ABCDEFGHJKLMNPQRSTUVWXYZ23456789, compared after removing everything but letters/digits, upper case
+```
+Readers MUST reject expired codes (`now > exp`) and MUST remember accepted `id`s per device and reject them again ("one-time").
+The fragment is never sent to a server; the web app removes it from the address bar immediately.
+
+## 9. Audio transport (informative)
 BFSK and the OFDM modem (profiles P0–P2, LDPC IRA codes derived via SHAKE, QAM, fountain sessions) and the direct link
 protocol v2 (X25519 + ML-KEM-768 key exchange with SAS, ARQ) are specified by `tropfen/audio/*.py`; the JavaScript port
 in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_compat.mjs`, `link_compat.mjs`).

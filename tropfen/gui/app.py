@@ -160,7 +160,7 @@ class App(_TkBase):
         self.kontakt_box.pack(side="left", padx=4)
         self.kontakt_box.bind("<<ComboboxSelected>>", lambda e: self.kontakt_use())
         for txt, cmd in (("Einsetzen", self.kontakt_use), ("Aktuellen speichern als…", self.kontakt_save),
-                         ("Löschen…", self.kontakt_delete), ("⟳ Geräte-Sync…", self.sync_open)):
+                         ("Löschen…", self.kontakt_delete), ("⟳ Geräte-Sync…", self.sync_open), ("▦ Einmal-QR…", self.qr_open)):
             ttk.Button(kc, text=txt, command=cmd).pack(side="left", padx=4)
         self.kontakt_txt = tk.StringVar(value="")
         ttk.Label(kc, textvariable=self.kontakt_txt, foreground="#555555").pack(side="left", padx=8)
@@ -898,9 +898,17 @@ class App(_TkBase):
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
 
+    def qr_open(self):
+        """(3.9) Einmal-QR: Schlüsselbund als QR zeigen bzw. QR-Link übernehmen."""
+        from tropfen.gui import qrdlg
+        qrdlg.open_dialog(self)
+
     def receive_shared(self, text: str, files):
         """(3.9) Geteilt aus einer anderen App (Android) bzw. eingefügt: Text → Eingabe (Tropfen-Code → gleich
            entschlüsseln), Dateien → wie Drag & Drop."""
+        if text and _qr_link(text):
+            from tropfen.gui import qrdlg
+            qrdlg.import_text(self, text.strip()); text = ""
         if text:
             self.input.delete("1.0", "end"); self.input.insert("1.0", text)
             if _looks_like_code(text): self.on_decode()
@@ -915,6 +923,9 @@ class App(_TkBase):
             t = ""
         if not t.strip():
             self._set_status("Zwischenablage ist leer.", "warn"); return
+        if _qr_link(t):                                            # (3.9) Einmal-QR-Link aus der Handy-Kamera
+            from tropfen.gui import qrdlg
+            qrdlg.import_text(self, t.strip()); return
         self.input.delete("1.0", "end"); self.input.insert("1.0", t); self.on_decode()
 
     def open_paths(self, paths, verb: str = "--oeffnen"):
@@ -1699,6 +1710,11 @@ def _looks_like_code(text: str) -> bool:
 
 
 CURRENT = None
+
+
+def _qr_link(text: str) -> bool:
+    from tropfen.data import qrbund
+    return qrbund.looks_like(text.strip()) and len(text) < 8000
 
 
 def setup_language(code=None):
