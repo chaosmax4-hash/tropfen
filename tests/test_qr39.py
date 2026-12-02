@@ -58,6 +58,8 @@ try:
     tk.Tk().destroy()
 except Exception as e:
     print("SKIP Tk:", e); print("ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)
+from tropfen.data.config import save_config
+save_config({"hinweis_gesehen": True, "updates": "aus"})
 from tropfen.gui import app as A, qrdlg
 from tkinter import simpledialog, messagebox
 app = A.App(); app.update()

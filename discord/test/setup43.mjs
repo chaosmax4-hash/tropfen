@@ -1,0 +1,24 @@
+// Einrichtungshilfe (43) im Plugin: Schleifentest läuft im Live-Fenster (Chromium mit Test-Mikrofon) und zeigt ein Ergebnis
+import { createRequire } from "module";
+import { serve } from "./serve.mjs";
+const require = createRequire(import.meta.url);
+const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
+const srv = await serve();
+const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+const ctx = await browser.newContext(); await ctx.grantPermissions(["microphone"]);
+const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
+await page.goto(`http://127.0.0.1:${srv.address().port}/`);
+await page.evaluate(async () => { BdApi.Data.save("Tropfen", "settings", { notice: 1 }); const P = await loadBD(); window.plug = new P(); window.plug.start(); });
+await page.waitForSelector(".trpf-livebtn", { timeout: 20000 });
+await page.click(".trpf-livebtn");
+await page.click("text=🧭 Einrichtungshilfe (Schleifentest)");
+await page.waitForSelector("text=Prüfen über:");
+await page.click("text=▶ Schleifentest");
+await page.waitForFunction(() => /[✓◐✗] Schleifentest|Schleifentest nicht möglich/.test(document.querySelector(".trpf-live").innerText), null, { timeout: 20000 });
+const txt = await page.$eval(".trpf-live", e => e.innerText);
+const line = (txt.match(/[✓◐✗] Schleifentest[^\n]*/) || txt.match(/Schleifentest nicht möglich[^\n]*/) || [""])[0];
+ok(!!line, "Ergebnis erscheint: " + line);
+ok(errs.length === 0, "keine Seitenfehler " + JSON.stringify(errs));
+await browser.close(); srv.close();
+console.log(fails ? `${fails} FEHLER` : "ALLES OK"); process.exit(fails ? 1 : 0);

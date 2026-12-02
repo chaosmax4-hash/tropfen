@@ -6628,10 +6628,10 @@ function sync(y, P2, t0, nc, S) {
   }
   const margin = 4 * N, cnt = Math.ceil(tPost + N + 2 * margin - t0) + N;
   if (rho === 1 && S >= 8) {
-    const r1 = driftFromPilots(y, P2, t0, S);
-    if (r1 !== null && Math.abs(r1 - 1) > 2e-6) {
-      const r2 = driftFromPilots(fracResample(y, t0 - margin * r1, r1, cnt), P2, margin, S);
-      rho = r1 * (r2 !== null && Math.abs(r2 - 1) < 5e-5 ? r2 : 1);
+    const r12 = driftFromPilots(y, P2, t0, S);
+    if (r12 !== null && Math.abs(r12 - 1) > 2e-6) {
+      const r2 = driftFromPilots(fracResample(y, t0 - margin * r12, r12, cnt), P2, margin, S);
+      rho = r12 * (r2 !== null && Math.abs(r2 - 1) < 5e-5 ? r2 : 1);
     }
   }
   if (Math.abs(rho - 1) > 1e-6) return { y: fracResample(y, t0 - margin * rho, rho, cnt), t0: margin, rho };
@@ -7685,8 +7685,8 @@ var LiveEngine = class {
   feed(b) {
     this.rx.feed(b);
   }
-  send(signal, what) {
-    this.tx.push([signal, what]);
+  send(signal2, what) {
+    this.tx.push([signal2, what]);
   }
   log(text) {
     this.events.push(["log", text]);
@@ -8925,10 +8925,10 @@ var LinkEngine = class extends LiveEngine {
     this.state = st;
     this._say(st, text);
   }
-  send(signal, what) {
+  send(signal2, what) {
     const t = this.now();
-    this.txEnd = Math.max(t, this.txEnd) + signal.length / this.fs + 0.3;
-    super.send(signal, what);
+    this.txEnd = Math.max(t, this.txEnd) + signal2.length / this.fs + 0.3;
+    super.send(signal2, what);
   }
   get connected() {
     return this.state === "verbunden";
@@ -10640,6 +10640,144 @@ var Engine = class {
   }
 };
 
+// src/looptest.js
+var TONES = [700, 1100, 1700, 2600];
+var PRE = 0.3;
+var SEG2 = 0.4;
+var POST2 = 0.3;
+var RAMP = 0.01;
+var AMP = 10 ** (-12 / 20);
+function signal(fs) {
+  const nPre = Math.floor(PRE * fs), nSeg = Math.floor(SEG2 * fs), nPost = Math.floor(POST2 * fs), nR = Math.max(1, Math.floor(RAMP * fs));
+  const out = new Float32Array(nPre + 4 * nSeg + nPost);
+  let k = nPre;
+  for (const f of TONES) {
+    const w = 2 * Math.PI * f / fs;
+    for (let i = 0; i < nSeg; i++) out[k++] = AMP * Math.min(1, i / nR, (nSeg - 1 - i) / nR) * Math.sin(w * i);
+  }
+  return out;
+}
+function goertzel(x, start, n, f, fs) {
+  const w = 2 * Math.PI * f / fs, c = 2 * Math.cos(w);
+  let s1 = 0, s2 = 0;
+  for (let i = start; i < start + n; i++) {
+    const s0 = x[i] + c * s1 - s2;
+    s2 = s1;
+    s1 = s0;
+  }
+  return Math.max(s1 * s1 + s2 * s2 - c * s1 * s2, 1e-30) / (n * n);
+}
+var db = (p) => 10 * Math.log10(Math.max(p, 1e-30));
+var r1 = (v) => Math.round(v * 10) / 10;
+function analyze(x, fs) {
+  const n = x.length;
+  const res = { ok: false, stufe: "nichts", pegel_db: -120, spitze_db: -120, snr_db: 0, verzoegerung_ms: null, gang_db: 0, tipps: [] };
+  if (n < Math.floor(0.5 * fs)) {
+    res.tipps.push("Aufnahme zu kurz.");
+    return res;
+  }
+  let peak = 0;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(x[i]));
+  peak = peak || 1e-9;
+  res.spitze_db = r1(20 * Math.log10(peak));
+  const win2 = Math.max(1, Math.floor(0.01 * fs)), en = [];
+  for (let i = 0; i < n - win2; i += win2) en.push(goertzel(x, i, win2, TONES[0], fs));
+  if (!en.length) {
+    res.tipps.push("Aufnahme zu kurz.");
+    return res;
+  }
+  const floor = [...en].sort((a, b) => a - b)[Math.floor(en.length / 2)];
+  const thr = Math.max(10 ** (-75 / 10), floor * 10 ** 1.2);
+  let onset = null;
+  for (let k = 0; k + 2 < en.length; k++) if (en[k] > thr && en[k + 1] > thr && en[k + 2] > thr) {
+    onset = k;
+    break;
+  }
+  const seg = Math.floor(SEG2 * fs);
+  if (onset === null || peak < 10 ** (-60 / 20)) {
+    res.tipps.push(
+      "Nichts empfangen: „Hören von“ ist nicht das Gegenstück zu „Senden an“ (bei VB-CABLE: Senden an „CABLE Input“, Hören von „CABLE Output“) oder das Kabel ist nicht installiert.",
+      "Windows: Einstellungen → Datenschutz → Mikrofon: Zugriff für Apps erlauben."
+    );
+    return res;
+  }
+  const start = onset * win2;
+  res.verzoegerung_ms = Math.round(Math.max(0, start / fs - PRE) * 1e3);
+  if (start + 4 * seg > n) {
+    res.tipps.push("Aufnahme endet zu früh (Verzögerung zu groß?).");
+    return res;
+  }
+  const snrs = [], levels = [], m = Math.floor(seg * 0.6), off = Math.floor(seg * 0.2);
+  TONES.forEach((f, k) => {
+    const s0 = start + k * seg + off, p = goertzel(x, s0, m, f, fs);
+    const other = TONES.filter((g) => g !== f).reduce((a, g) => a + goertzel(x, s0, m, g, fs), 0) / 3;
+    let tot = 0;
+    for (let i = s0; i < s0 + m; i++) tot += x[i] * x[i];
+    tot /= m;
+    const noise = Math.max(other, tot - 2 * p, 1e-12);
+    snrs.push(Math.max(-30, db(2 * p / noise)));
+    levels.push(db(2 * p));
+  });
+  let rms2 = 0;
+  for (let i = start; i < start + 4 * seg; i++) rms2 += x[i] * x[i];
+  rms2 /= 4 * seg;
+  res.pegel_db = r1(db(rms2));
+  res.snr_db = r1(Math.min(...snrs));
+  res.gang_db = r1(Math.max(...levels) - Math.min(...levels));
+  if (res.spitze_db > -0.5) res.tipps.push("Übersteuert: Pegel am Ausgang oder Eingang verringern.");
+  if (res.pegel_db < -45) res.tipps.push("Sehr leise: Lautstärke von „Senden an“ und Aufnahmepegel von „Hören von“ (Windows-Sound) erhöhen.");
+  if (res.gang_db > 12) res.tipps.push("Töne sehr ungleich laut: Klangverbesserungen/Equalizer am Gerät ausschalten (Windows-Sound → Eigenschaften → Erweitert).");
+  if (res.snr_db < 15) res.tipps.push("Viel Störung: Rauschunterdrückung/Echo-Unterdrückung aus, keine anderen Programme auf diesem Kabel.");
+  res.stufe = res.snr_db >= 30 && res.pegel_db >= -40 && res.spitze_db <= -0.5 ? "gut" : res.snr_db >= 15 ? "mittel" : "schlecht";
+  res.ok = res.stufe === "gut" || res.stufe === "mittel";
+  return res;
+}
+var LABELS = { gut: "Gut", mittel: "Mittel", schlecht: "Schlecht" };
+function summary(r, T2 = (s) => s) {
+  if (r.stufe === "nichts") return T2("✗ Schleifentest: nichts empfangen.");
+  const icon = { gut: "✓", mittel: "◐", schlecht: "✗" }[r.stufe];
+  return T2(`${icon} Schleifentest: ${T2(LABELS[r.stufe])} – Pegel ${Math.round(r.pegel_db)} dBFS, Störabstand ${Math.round(r.snr_db)} dB, Verzögerung ${r.verzoegerung_ms} ms.`);
+}
+async function runWebAudio(outId, inId) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: inId ? { exact: inId } : void 0, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  const ctx = new AudioContext({ latencyHint: "interactive" });
+  try {
+    if (outId && ctx.setSinkId) await ctx.setSinkId(outId);
+    const fs = ctx.sampleRate, sig = signal(fs);
+    const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
+    proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    src.connect(proc);
+    proc.connect(sink);
+    sink.connect(ctx.destination);
+    const buf = ctx.createBuffer(1, sig.length, fs);
+    buf.copyToChannel(sig, 0);
+    const play = ctx.createBufferSource();
+    play.buffer = buf;
+    play.connect(ctx.destination);
+    await new Promise((r) => setTimeout(r, 150));
+    const before = chunks.reduce((a, c) => a + c.length, 0);
+    play.start();
+    await new Promise((r) => setTimeout(r, (sig.length / fs + 0.9) * 1e3));
+    proc.disconnect();
+    src.disconnect();
+    const len = chunks.reduce((a, c) => a + c.length, 0), rec = new Float32Array(len);
+    let k = 0;
+    for (const c of chunks) {
+      rec.set(c, k);
+      k += c.length;
+    }
+    const res = analyze(rec, fs);
+    if (res.verzoegerung_ms != null) res.verzoegerung_ms = Math.max(0, Math.round(res.verzoegerung_ms - before / fs * 1e3));
+    return res;
+  } finally {
+    stream.getTracks().forEach((t) => t.stop());
+    ctx.close().catch(() => {
+    });
+  }
+}
+
 // src/liveui.js
 var STUFEN = [["chat", "Discord / Sprach-Chat (Opus) – Standard"], ["fm", "Kabel ohne Codec (direkt, breit)"], ["walkie", "Walkie-Talkie"], ["frei", "frei (alle Stufen)"]];
 var LOOPBACK = /stereo ?mix|stereomix|what u hear|loopback|hi-?fi cable output|cable-[ab] output|voicemeeter out|aux output/i;
@@ -11096,8 +11234,42 @@ function createLiveUI(ctx) {
         ctx.saveSettings();
         start({ kr: krSel.value, inId: inSel.value, outId: outSel.value, stufen: stSel.value, kex: kex.checked });
       } }, "▶ Live starten"),
-      h2("button", { onclick: () => setupDiscord() }, "Discord-Sprache dafür einstellen")
+      h2("button", { onclick: () => setupDiscord() }, "Discord-Sprache dafür einstellen"),
+      h2("button", { onclick: () => wizard() }, "🧭 Einrichtungshilfe (Schleifentest)")
     );
+    const wiz = h2("div", {});
+    setupEl.append(wiz);
+    async function wizard() {
+      const chk = h2("select", {}), res = h2("div", { class: "trpf-note" }), go = h2("button", { class: "pri" }, "▶ Schleifentest");
+      wiz.replaceChildren(
+        h2("div", { class: "trpf-note" }, "„Senden an“ wie oben. „Prüfen über“: wo das Gesendete wieder ankommt – beim virtuellen Kabel „CABLE Output“. Tropfen spielt 2 Sekunden Prüftöne und hört mit (gleicher Test wie in der Tropfen-App)."),
+        h2("label", {}, "Prüfen über:", chk),
+        go,
+        res
+      );
+      try {
+        const { ins } = await listDevices();
+        for (const d of ins) chk.append(h2("option", { value: d.id, selected: /cable output|blackhole/i.test(d.label) }, d.label));
+      } catch {
+      }
+      go.onclick = async () => {
+        go.disabled = true;
+        res.textContent = ctx.t ? ctx.t("Prüftöne laufen …") : "Prüftöne laufen …";
+        try {
+          const r = await runWebAudio(outSel.value, chk.value);
+          const T2 = ctx.t || ((x) => x);
+          res.replaceChildren(h2("b", {}, document.createTextNode(summary(r, T2))), ...r.tipps.map((x) => h2("div", {}, "• " + T2(x))));
+          if (r.ok) {
+            S.liveOut = outSel.value;
+            ctx.saveSettings();
+          }
+        } catch (e) {
+          res.textContent = (ctx.t ? ctx.t("Schleifentest nicht möglich: {0}") : "Schleifentest nicht möglich: {0}").replace("{0}", e.message);
+        } finally {
+          go.disabled = false;
+        }
+      };
+    }
     try {
       const { ins, outs } = await listDevices();
       for (const d of outs) outSel.append(h2("option", { value: d.id, selected: S.liveOut ? S.liveOut === d.id : /cable input/i.test(d.label) }, d.label));
@@ -12022,6 +12194,7 @@ var en_default = {
     "Live-Funk: Nachricht empfangen – entschlüsselt in der Ausgabe (sonst „Decodieren“).": "Live radio: message received – decrypted in the output (otherwise “Decode”).",
     "Hören von:": "Listen from:",
     "Senden an:": "Send to:",
+    "🧭 Einrichtungshilfe…": "🧭 Setup help…",
     "{0} Eingänge, {1} Ausgänge gefunden": "{0} inputs, {1} outputs found",
     "{0}\n\nStattdessen die Herstellerseite öffnen und VB-CABLE von Hand installieren (entpacken, Setup als Administrator starten, „Install Driver“)?": "{0}\n\nOpen the vendor page instead and install VB-CABLE manually (unzip, run setup as administrator, “Install Driver”)?",
     " (während Live läuft nicht neu – erst „Trennen / aus“)": " (not while live is running – “Disconnect / off” first)",
@@ -12094,6 +12267,29 @@ var en_default = {
     Übernehmen: "Apply",
     "Code: ": "Code: ",
     "noch {0}:{1}": "{0}:{1} left",
+    "1. „Senden an“: wohin Tropfen sendet – für Discord/Spiele das virtuelle Kabel „CABLE Input“, für Funk die Soundkarte am Funkgerät.\n2. „Prüfen über“: wo das Gesendete wieder ankommt – beim Kabel „CABLE Output“, bei einer Soundkarte deren Eingang (Kabel Line-Out → Line-In) oder ein zweites Gerät.\n3. „Schleifentest“: Tropfen spielt 2 Sekunden Prüftöne und hört mit.": "1. “Send to”: where Tropfen sends – for Discord/games the virtual cable “CABLE Input”, for radio the sound card at the radio.\n2. “Check via”: where the sent audio arrives again – for the cable “CABLE Output”, for a sound card its input (cable line-out → line-in) or a second device.\n3. “Loop test”: Tropfen plays 2 seconds of test tones and listens.",
+    "Einrichtungshilfe Live-Link": "Live Link setup help",
+    "▶ Schleifentest": "▶ Loop test",
+    "Prüftöne laufen …": "Test tones playing …",
+    Live: "",
+    "Bitte beide Geräte wählen.": "Please choose both devices.",
+    "Einrichtung übernommen: Senden an „{0}“.": "Setup applied: send to “{0}”.",
+    "Prüfen über:": "Check via:",
+    "Keine Geräte gefunden – „Geräte neu einlesen“ oder sounddevice installieren.": "No devices found – “Re-read devices” or install sounddevice.",
+    "Schleifentest nicht möglich: {0}": "Loop test not possible: {0}",
+    Gut: "Good",
+    Mittel: "Medium",
+    Schlecht: "Poor",
+    "{0} Schleifentest: {1} – Pegel {2} dBFS, Störabstand {3} dB, Verzögerung {4} ms.": "{0} Loop test: {1} – level {2} dBFS, signal-to-noise {3} dB, delay {4} ms.",
+    "Aufnahme zu kurz.": "Recording too short.",
+    "Nichts empfangen: „Hören von“ ist nicht das Gegenstück zu „Senden an“ (bei VB-CABLE: Senden an „CABLE Input“, Hören von „CABLE Output“) oder das Kabel ist nicht installiert.": "Nothing received: “Listen from” is not the counterpart of “Send to” (with VB-CABLE: send to “CABLE Input”, listen from “CABLE Output”) or the cable is not installed.",
+    "Windows: Einstellungen → Datenschutz → Mikrofon: Zugriff für Apps erlauben.": "Windows: Settings → Privacy → Microphone: allow apps to access the microphone.",
+    "Aufnahme endet zu früh (Verzögerung zu groß?).": "Recording ends too early (delay too large?).",
+    "Übersteuert: Pegel am Ausgang oder Eingang verringern.": "Overdriven: lower the level at the output or input.",
+    "Sehr leise: Lautstärke von „Senden an“ und Aufnahmepegel von „Hören von“ (Windows-Sound) erhöhen.": "Very quiet: raise the volume of “Send to” and the recording level of “Listen from” (Windows Sound).",
+    "Töne sehr ungleich laut: Klangverbesserungen/Equalizer am Gerät ausschalten (Windows-Sound → Eigenschaften → Erweitert).": "Tones very uneven: turn off enhancements/equalizer on the device (Windows Sound → Properties → Advanced).",
+    "Viel Störung: Rauschunterdrückung/Echo-Unterdrückung aus, keine anderen Programme auf diesem Kabel.": "Lots of interference: noise suppression/echo cancellation off, no other programs on this cable.",
+    "✗ Schleifentest: nichts empfangen.": "✗ Loop test: nothing received.",
     "Das OFDM-Funkmodem braucht numpy:  python -m pip install numpy": "The OFDM radio modem needs numpy:  python -m pip install numpy",
     "Live-Audio braucht sounddevice:  python -m pip install sounddevice": "Live audio needs sounddevice:  python -m pip install sounddevice",
     "PTT über die serielle Schnittstelle braucht pyserial:  python -m pip install pyserial": "PTT via the serial port needs pyserial:  python -m pip install pyserial",
@@ -12629,6 +12825,8 @@ var en_default = {
     " Discord-Audiofilter beim Start automatisch aus und beim Stopp wieder an": " Turn Discord audio filters off automatically at start and back on at stop",
     "▶ Live starten": "▶ Start live",
     "Discord-Sprache dafür einstellen": "Set up Discord voice for this",
+    "🧭 Einrichtungshilfe (Schleifentest)": "🧭 Setup help (loop test)",
+    "„Senden an“ wie oben. „Prüfen über“: wo das Gesendete wieder ankommt – beim virtuellen Kabel „CABLE Output“. Tropfen spielt 2 Sekunden Prüftöne und hört mit (gleicher Test wie in der Tropfen-App).": "“Send to” as above. “Check via”: where the sent audio arrives again – with the virtual cable “CABLE Output”. Tropfen plays 2 seconds of test tones and listens (same test as in the Tropfen app).",
     "Kein virtuelles Kabel gefunden. Am PC: in der Tropfen-App „Als Spiel-Mikrofon…“ (installiert VB-CABLE) – oder VB-CABLE von vb-audio.com.": "No virtual cable found. On the PC: in the Tropfen app “As game microphone…” (installs VB-CABLE) – or VB-CABLE from vb-audio.com.",
     "Echounterdrückung aus": "Echo cancellation off",
     "Rauschunterdrückung aus": "Noise suppression off",

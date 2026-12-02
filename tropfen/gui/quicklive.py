@@ -61,6 +61,7 @@ class QuickLive:
         self.rescan_btn.pack(side="left", padx=6)
         self.game_btn = ttk.Button(r, text="Als Spiel-Mikrofon…", command=self.game_mic)
         self.game_btn.pack(side="left", padx=2)
+        ttk.Button(r, text="🧭 Einrichtungshilfe…", command=self.setup_help).pack(side="left", padx=2)
         self.dev_txt = tk.StringVar(value="")
         ttk.Label(r, textvariable=self.dev_txt, foreground="#555555").pack(side="left", padx=4)
         ttk.Label(f, text=CABLE_HINT, foreground="#555555", wraplength=1040, justify="left").pack(anchor="w", padx=6)
@@ -98,6 +99,11 @@ class QuickLive:
         self._pending_test = None                          # Live-Funk-Kanaltest: Kennung der laufenden Messung
         self._mic_busy = False
         self.refresh()
+
+    def setup_help(self):
+        """(3.9) Einrichtungshilfe mit Schleifentest (Punkt 43)"""
+        from tropfen.gui import setupwiz
+        setupwiz.open_wizard(self.app, self)
 
     # ---------------------------------------------------------------- Geräte
     def refresh(self, rescan: bool = False):

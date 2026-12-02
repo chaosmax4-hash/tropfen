@@ -65,6 +65,7 @@ export async function listDevices() {
   return { ins: clean("audioinput"), outs: clean("audiooutput") };
 }
 
+import { runWebAudio as runLoopTest, summary as loopSummary } from "./looptest.js";
 export function createLiveUI(ctx) {
   // ctx: {h, toast, download, keyrings(), allKeyrings(), krById, chanKr(cid), curCid(), addKeyring(k), settings, saveSettings(), host, stage()}
   const { h, toast } = ctx;
@@ -248,7 +249,26 @@ export function createLiveUI(ctx) {
         Object.assign(S, { liveKr: krSel.value, liveIn: inSel.value, liveOut: outSel.value, liveStufen: stSel.value, liveKex: kex.checked }); ctx.saveSettings();
         start({ kr: krSel.value, inId: inSel.value, outId: outSel.value, stufen: stSel.value, kex: kex.checked });
       } }, "▶ Live starten"),
-      h("button", { onclick: () => setupDiscord() }, "Discord-Sprache dafür einstellen"));
+      h("button", { onclick: () => setupDiscord() }, "Discord-Sprache dafür einstellen"),
+      h("button", { onclick: () => wizard() }, "🧭 Einrichtungshilfe (Schleifentest)"));
+    const wiz = h("div", {}); setupEl.append(wiz);
+    // (43) Einrichtungshilfe: Prüftöne auf „Senden an“ spielen und über „Prüfen über“ (z. B. CABLE Output) mithören
+    async function wizard() {
+      const chk = h("select", {}), res = h("div", { class: "trpf-note" }), go = h("button", { class: "pri" }, "▶ Schleifentest");
+      wiz.replaceChildren(h("div", { class: "trpf-note" }, "„Senden an“ wie oben. „Prüfen über“: wo das Gesendete wieder ankommt – beim virtuellen Kabel „CABLE Output“. Tropfen spielt 2 Sekunden Prüftöne und hört mit (gleicher Test wie in der Tropfen-App)."),
+        h("label", {}, "Prüfen über:", chk), go, res);
+      try { const { ins } = await listDevices(); for (const d of ins) chk.append(h("option", { value: d.id, selected: /cable output|blackhole/i.test(d.label) }, d.label)); } catch {}
+      go.onclick = async () => {
+        go.disabled = true; res.textContent = ctx.t ? ctx.t("Prüftöne laufen …") : "Prüftöne laufen …";
+        try {
+          const r = await runLoopTest(outSel.value, chk.value);
+          const T = ctx.t || (x => x);
+          res.replaceChildren(h("b", {}, document.createTextNode(loopSummary(r, T))), ...r.tipps.map(x => h("div", {}, "• " + T(x))));
+          if (r.ok) { S.liveOut = outSel.value; ctx.saveSettings(); }
+        } catch (e) { res.textContent = (ctx.t ? ctx.t("Schleifentest nicht möglich: {0}") : "Schleifentest nicht möglich: {0}").replace("{0}", e.message); }
+        finally { go.disabled = false; }
+      };
+    }
     try {
       const { ins, outs } = await listDevices();
       for (const d of outs) outSel.append(h("option", { value: d.id, selected: S.liveOut ? S.liveOut === d.id : /cable input/i.test(d.label) }, d.label));
