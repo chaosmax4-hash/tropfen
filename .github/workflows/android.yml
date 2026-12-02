@@ -123,6 +123,39 @@ jobs:
           path: android/devtools/_out/shots/
           if-no-files-found: ignore
 
+  build32:
+    name: APK 32 Bit (armeabi-v7a, Python 3.11)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.6.0"
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Signierschlüssel
+        env:
+          KS: ${{ secrets.TROPFEN_KEYSTORE_B64 }}
+        run: if [ -n "$KS" ]; then mkdir -p android/keystore && echo "$KS" | base64 -d > android/keystore/tropfen.jks; fi
+      - name: APK bauen (32 Bit)
+        working-directory: android
+        run: gradle assembleRelease -Ptropfen32 --stacktrace --no-daemon
+      - run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          mkdir -p apk32 && cp android/app/build/outputs/apk/release/app-release.apk "apk32/Tropfen-$V-android-32bit.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tropfen-apk-32bit
+          path: apk32/*.apk
+
   emulator:
     name: Test im Android-Emulator
     needs: build
@@ -198,8 +231,8 @@ jobs:
 
   anhaengen:
     name: APK an das Versions-Release hängen
-    needs: [build, emulator]
-    if: github.ref == 'refs/heads/main'
+    needs: [build, emulator, build32]
+    if: always() && needs.build.result == 'success' && needs.emulator.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -211,6 +244,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: tropfen-apk
+          path: apk
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: tropfen-apk-32bit
           path: apk
 
       - name: Herkunftsnachweis (GitHub-Attestation)

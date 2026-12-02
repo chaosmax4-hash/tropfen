@@ -1,0 +1,21 @@
+# PyPI (Punkt 57): bei jedem Release „pip install tropfen“. Einmalig auf pypi.org einrichten: Projekt „tropfen“ →
+# Publishing → Trusted Publisher: GitHub, Repository chaosmax4-hash/tropfen, Workflow pypi.yml, Umgebung „pypi“.
+name: PyPI
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build && python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1

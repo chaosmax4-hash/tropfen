@@ -5,6 +5,10 @@ plugins {
     id("com.chaquo.python")
 }
 
+// (3.9) 32-Bit-Handys: gradle assembleRelease -Ptropfen32  → Python 3.11 (Chaquopy hat 32 Bit nur bis 3.11),
+// armeabi-v7a/x86, eigener versionCode (−1). Ohne den Schalter bleibt alles wie bisher (64 Bit, Python 3.13).
+val tropfen32 = project.hasProperty("tropfen32")
+
 android {
     namespace = "de.tropfen.app"
     compileSdk = 37
@@ -13,11 +17,11 @@ android {
         applicationId = "de.tropfen.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3900
+        versionCode = if (tropfen32) 3899 else 3900
         versionName = "3.9"
         ndk {
             // 64-Bit-Handys (arm64-v8a) und der Emulator (x86_64). Python 3.12+ gibt es nur für 64 Bit.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += if (tropfen32) listOf("armeabi-v7a", "x86") else listOf("arm64-v8a", "x86_64")
         }
     }
 
@@ -78,15 +82,19 @@ File(tropfenPy, "tropfen").let { dst ->
 
 chaquopy {
     defaultConfig {
-        version = "3.13"
+        version = if (tropfen32) "3.11" else "3.13"
         // Python 3.13 auf dem Bau-Rechner (für pip); sonst sucht Chaquopy selbst („py -3.13“ bzw. „python3.13“)
         System.getenv("TROPFEN_BUILD_PYTHON")?.let { buildPython(it) }
         pip {
-            install("numpy==1.26.2")
-            install("cryptography==42.0.8")
-            install("pynacl==1.5.0")
-            install("argon2-cffi-bindings==21.2.0")
-            install("argon2-cffi==23.1.0")
+            if (tropfen32) {                       // 32 Bit: was Chaquopy für Python 3.11 / armeabi-v7a anbietet
+                install("numpy"); install("cryptography"); install("pynacl"); install("argon2-cffi")
+            } else {
+                install("numpy==1.26.2")
+                install("cryptography==42.0.8")
+                install("pynacl==1.5.0")
+                install("argon2-cffi-bindings==21.2.0")
+                install("argon2-cffi==23.1.0")
+            }
         }
     }
     sourceSets {

@@ -1,0 +1,7 @@
+# winget (Punkt 58) – Vorlage für einen Pull Request an github.com/microsoft/winget-pkgs
+# (Ordner manifests/c/chaosmax4-hash/Tropfen/<Version>/). Werte werden pro Release angepasst (InstallerSha256 aus SHA256SUMS.txt).
+PackageIdentifier: chaosmax4-hash.Tropfen
+PackageVersion: 3.9.0
+DefaultLocale: de-DE
+ManifestType: version
+ManifestVersion: 1.6.0

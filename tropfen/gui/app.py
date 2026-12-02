@@ -356,6 +356,7 @@ class App(_TkBase):
         try: self.bind_class("Toplevel", "<Map>", lambda e: self.after(30, self.apply_theme), add="+")
         except Exception: pass
         self.after(60, self.apply_theme)
+        self.after(5000, self.update_check)                 # (3.9) Updates (höchstens einmal am Tag)
         self.after(200, lambda: setattr(self, "_drop_ok", __import__("tropfen.gui.winshell", fromlist=["x"]).enable_drop(self, self.open_paths)))
         if self.kontakt.get():                              # (3.8.6) zuletzt benutzten Schlüsselbund wieder einsetzen
             self.kontakt_use()
@@ -405,6 +406,12 @@ class App(_TkBase):
 
     def _finish_close(self):
         self.save_settings()
+        if getattr(self, "_pending_update", None):                 # (3.9) geprüftes Update still installieren
+            try:
+                from tropfen.data import update
+                update.install_on_exit(self._pending_update)
+            except Exception:
+                pass
         self.destroy()
 
     def _until_val(self) -> int:
@@ -713,6 +720,8 @@ class App(_TkBase):
         if k is not None: v["wav_stufe"] = k
         if self._config.get("bund_name"): v["bund_name"] = self._config["bund_name"]
         if self._config.get("hinweis_gesehen"): v["hinweis_gesehen"] = True
+        for k in ("updates", "update_geprueft"):
+            if k in self._config: v[k] = self._config[k]
         for k in ("ui_modus", "ui_scale", "ui_kontrast"):
             if k in self._config: v[k] = self._config[k]
         v["wav_cr"] = self._wav_ri(); v["ton_details"] = bool(self.show_details.get()); v["s3_standard"] = True
@@ -906,6 +915,36 @@ class App(_TkBase):
                 done = winshell.install(); self._set_status("Explorer-Einbindung: " + ", ".join(done) + ".", "ok")
         except Exception as e:
             self._fail("Explorer-Einbindung", e)
+
+    def update_check(self, force: bool = False):
+        """(3.9) Neues Release? Installiert (MSI) + „automatisch“: laden, prüfen, beim Beenden still installieren."""
+        mode = self._config.get("updates", "auto")
+        if mode == "aus" and not force: return
+        from tropfen.data import update
+        st = {"geprueft": self._config.get("update_geprueft", 0)}
+        def bg():
+            try:
+                info = update.check(st, force=force)
+                path = update.download(info) if info and mode == "auto" and update.installed_via_msi() else None
+                res = (info, path, None)
+            except Exception as e:
+                res = (None, None, e)
+            try: self.after(0, lambda: done(*res))
+            except Exception: pass
+        def done(info, path, err):
+            self._config["update_geprueft"] = st.get("geprueft", 0)
+            if err is not None:
+                if force: self._set_status(f"Update-Prüfung nicht möglich: {err}", "warn")
+                return
+            if not info:
+                if force: self._set_status(f"Tropfen {VERSION} ist aktuell.", "ok")
+                return
+            if path:
+                self._pending_update = path
+                self._set_status(f"Tropfen {info['version']} ist geladen und geprüft – wird beim Beenden still installiert.", "ok")
+            else:
+                self._set_status(f"Neue Version: Tropfen {info['version']} – {info['url']}", "warn")
+        threading.Thread(target=bg, daemon=True).start()
 
     def apply_theme(self):
         from tropfen.gui import theme

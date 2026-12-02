@@ -37,6 +37,8 @@ Schlüsselbunde .json). Alles läuft im Plugin selbst, die App muss nicht laufen
 
 INSTALLIEREN
 ------------
+macOS/Linux:    BD_INSTALLIEREN.sh bzw. VENCORD_INSTALLIEREN.sh (im Terminal: bash BD_INSTALLIEREN.sh).
+                Live-Link-Tonwege mit BlackHole (Mac) bzw. PipeWire (Linux): docs/LIVE-LINK-MAC-LINUX.md im Repository.
 BetterDiscord:  BD_INSTALLIEREN.bat doppelklicken
                 -> Discord: Einstellungen > Plugins > „Tropfen“ einschalten.
                 (Oder Tropfen.plugin.js selbst nach %APPDATA%\BetterDiscord\plugins kopieren.)

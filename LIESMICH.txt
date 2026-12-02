@@ -41,6 +41,10 @@ ANDROID (NEU)
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
 
 NEU IN 3.9
+  • Installer ohne Python: Windows .msi (64 und 32 Bit, ohne Admin) oder portable .zip, macOS .dmg, Linux .AppImage;
+    außerdem pip install tropfen und Scoop. Android zusätzlich als 32-Bit-APK für ältere Handys.
+  • Updates: Tropfen schaut einmal am Tag nach einer neuen Version. Die installierte Windows-Version lädt sie, prüft die
+    Prüfsumme und installiert still beim Beenden (Einstellung „updates“: auto / hinweis / aus).
   • Dateien und Ordner aufs Fenster oder aufs Tropfen-Symbol ziehen: .trpf wird entschlüsselt, alles andere verschlüsselt.
     Windows: Knopf „Explorer-Einbindung…“ – Doppelklick auf .trpf, Rechtsklick „Mit Tropfen verschlüsseln“ (Dateien
     und Ordner), „Senden an → Tropfen“. Nur für deinen Benutzer, ohne Admin-Rechte, mit demselben Knopf wieder weg.

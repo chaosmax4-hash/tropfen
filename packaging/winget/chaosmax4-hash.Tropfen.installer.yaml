@@ -1,0 +1,13 @@
+PackageIdentifier: chaosmax4-hash.Tropfen
+PackageVersion: 3.9.0
+InstallerType: wix
+Scope: user
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/chaosmax4-hash/tropfen/releases/download/v3.9/Tropfen-3.9-windows-x64.msi
+    InstallerSha256: <aus SHA256SUMS.txt>
+  - Architecture: x86
+    InstallerUrl: https://github.com/chaosmax4-hash/tropfen/releases/download/v3.9/Tropfen-3.9-windows-x86.msi
+    InstallerSha256: <aus SHA256SUMS.txt>
+ManifestType: installer
+ManifestVersion: 1.6.0

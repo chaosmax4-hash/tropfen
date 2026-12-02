@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tropfen
+Comment=Verschlüsselung S1/S2/S3 für Text und Dateien
+Exec=Tropfen %F
+Icon=tropfen
+Categories=Utility;Security;
+MimeType=application/x-tropfen;

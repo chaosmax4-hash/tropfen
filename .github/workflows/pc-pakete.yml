@@ -1,0 +1,99 @@
+# PC-Pakete für jedes Release (Punkte 53/54, 44, 74): Windows MSI + portables Zip (64 und 32 Bit), macOS (.dmg,
+# Apple Silicon und Intel), Linux (AppImage + tar.gz) – ohne installiertes Python. Hängt alles ans Release.
+# Code-Signatur (54): Wird ein Zertifikat als Secret WINDOWS_CERT_PFX_B64 (+ WINDOWS_CERT_PASSWORD) hinterlegt,
+# werden EXE und MSI signiert; sonst unsigniert (Windows SmartScreen fragt dann einmal nach).
+name: PC-Pakete
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release-Tag, z. B. v3.9"
+        required: true
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  bauen:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64, py: "3.13", name: windows-x64 }
+          - { os: windows-latest, arch: x86, py: "3.12", name: windows-x86 }
+          - { os: macos-latest, arch: arm64, py: "3.13", name: macos-arm64 }
+          - { os: macos-13, arch: x64, py: "3.13", name: macos-x64 }
+          - { os: ubuntu-22.04, arch: x64, py: "3.13", name: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      T: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.py }}
+          architecture: ${{ matrix.arch == 'arm64' && 'arm64' || matrix.arch }}
+      - name: Linux-Bibliotheken
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2 python3-tk libfuse2
+      - name: Pakete
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller pynacl cryptography argon2-cffi sounddevice pyserial
+          python -m pip install numpy || echo "::warning::numpy fehlt für ${{ matrix.name }} – OFDM-Funk in diesem Paket aus"
+      - name: Bauen (PyInstaller)
+        run: python packaging/build_pc.py
+      - name: Selbsttest des Pakets
+        shell: bash
+        run: |
+          V=$(python -c "import re;print(re.search(r'VERSION = \"([^\"]+)\"',open('tropfen/version.py').read()).group(1))")
+          echo "V=$V" >> $GITHUB_ENV
+          if [ "$RUNNER_OS" = "macOS" ]; then B=dist/Tropfen.app/Contents/MacOS/Tropfen; else B=dist/Tropfen/Tropfen; fi
+          [ "$RUNNER_OS" = "Windows" ] && B=dist/Tropfen/Tropfen.exe
+          "$B" selbsttest || echo "::warning::Selbsttest des Pakets meldet Fehler"
+      - name: Windows – signieren (falls Zertifikat), MSI + Zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.WINDOWS_CERT_PFX_B64 }}
+          PFXPW: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $V3 = if ($env:V -match '^\d+\.\d+$') { "$env:V.0" } else { $env:V }
+          if ($env:PFX) { [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:PFX))
+            & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe" sign /f cert.pfx /p $env:PFXPW /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Tropfen\Tropfen.exe }
+          dotnet tool install --global wix --version 5.0.2
+          wix build packaging\windows\tropfen.wxs -d Version=$V3 -d Dist=dist\Tropfen -arch ${{ matrix.arch }} -o "Tropfen-$env:V-${{ matrix.name }}.msi"
+          if ($env:PFX) { & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe" sign /f cert.pfx /p $env:PFXPW /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "Tropfen-$env:V-${{ matrix.name }}.msi"; Remove-Item cert.pfx }
+          Compress-Archive -Path dist\Tropfen -DestinationPath "Tropfen-$env:V-${{ matrix.name }}-portable.zip"
+          New-Item -ItemType Directory -Force out | Out-Null; Move-Item *.msi,*-portable.zip out\
+      - name: macOS – .dmg
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p out dmg && cp -R dist/Tropfen.app dmg/ && ln -s /Applications dmg/Programme
+          hdiutil create -volname "Tropfen $V" -srcfolder dmg -ov -format UDZO "out/Tropfen-$V-${{ matrix.name }}.dmg"
+      - name: Linux – AppImage + tar.gz
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p out && tar czf "out/Tropfen-$V-${{ matrix.name }}.tar.gz" -C dist Tropfen
+          mkdir -p AppDir/usr/bin && cp -r dist/Tropfen/* AppDir/usr/bin/
+          cp packaging/linux/tropfen.desktop AppDir/ && cp packaging/linux/tropfen.png AppDir/tropfen.png
+          printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/Tropfen" "$@"\n' > AppDir/AppRun && chmod +x AppDir/AppRun
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool && chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "out/Tropfen-$V-${{ matrix.name }}.AppImage"
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: out/*
+      - name: Ans Release hängen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$T" out/* --clobber --repo "$GITHUB_REPOSITORY"
+          mkdir -p alle && gh release download "$T" --repo "$GITHUB_REPOSITORY" -D alle --skip-existing || true
+          (cd alle && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt 2>/dev/null || shasum -a 256 * > SHA256SUMS.txt)
+          gh release upload "$T" alle/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
