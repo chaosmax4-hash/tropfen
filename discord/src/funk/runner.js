@@ -1,3 +1,4 @@
+import { LAST_CONST } from "./ofdm.js";
 // Live-Link im Worker: wie LiveRunner der App (Halbduplex: Eingang stumm während der eigenen Sendung, „erst hören,
 // dann senden“), nur ohne Geräte – Audio kommt per Nachricht vom Hauptthread, Sendungen gehen dorthin zurück.
 import { decodeText, b32Encode, encodeText, b32Decode, encryptFile, decryptFile } from "../core.js";
@@ -30,7 +31,12 @@ export class LiveRunnerW {
     e.feed(blk);
     for (const [k, d] of e.step()) this._event(k, d);
     const t = e.now();
-    if (t - this.lastLevel > 0.25) { this.lastLevel = t; this.ev("pegel", { db: e.rx.levelDb(), status: e.status() }); }
+    if (t - this.lastLevel > 0.25) {
+      this.lastLevel = t;
+      const d = { db: e.rx.levelDb(), status: e.status() };
+      if (LAST_CONST.seq !== this.constSeq && LAST_CONST.pts) { this.constSeq = LAST_CONST.seq; d.konst = { b: LAST_CONST.b, pts: Array.from(LAST_CONST.pts) }; }
+      this.ev("pegel", d);
+    }
     while (e.tx.length) {
       if (!e.duplexActive && e.channelBusy() && t < this.busySince + MAX_WAIT_S) {
         if (!this.waiting) { this.ev("log", "Kanal belegt – warte mit dem Senden."); this.waiting = true; }

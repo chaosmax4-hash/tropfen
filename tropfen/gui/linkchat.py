@@ -557,7 +557,9 @@ class LinkChat:
                                             + (" – von Hand vorgegeben" if d.get("hand_empfangen") else ""))
         elif d.get("hand_empfangen"): parts.append("Empfangen: von Hand vorgegeben")
         if d.get("test"): parts.append("Qualitätstest läuft")
-        if d.get("snr_db") is not None: parts.append(f"Signal {_de(d['snr_db'], 0)} dB")
+        if d.get("snr_db") is not None:                       # (3.9) Ampel wie im Discord-Plugin
+            snr = float(d["snr_db"])
+            parts.append(("🟢" if snr >= 15 else "🟡" if snr >= 8 else "🔴") + f" Signal {_de(d['snr_db'], 0)} dB")
         parts.append(f"Reserve {_de(d.get('reserve', 0), 0)} dB")
         parts.append("Vollduplex" if d.get("duplex") else "abwechselnd")
         if d.get("modus") == "kex": parts.append("getauschte Schlüssel" + (" (PQ)" if d.get("pq") else ""))
@@ -568,6 +570,16 @@ class LinkChat:
         self.xfer.set(done / tot)
         size = int(d.get("groesse") or 0)
         amount = f"{human_size(int(size * done / tot))} von {human_size(size)}" if size > 4096 else f"{done}/{tot} Teile"
+        # (3.9) Tempo und Restzeit aus den letzten Meldungen dieser Übertragung
+        import time as _t
+        hist = self.__dict__.setdefault("_xhist", {}).setdefault((d.get("richtung"), d.get("tid")), [])
+        hist.append((_t.monotonic(), done)); del hist[:-8]
+        if len(hist) >= 2 and hist[-1][0] > hist[0][0] and hist[-1][1] > hist[0][1]:
+            rate = (hist[-1][1] - hist[0][1]) / (hist[-1][0] - hist[0][0])
+            eta = (tot - done) / rate
+            eta_txt = f"{int(eta // 60)} min {int(eta % 60)} s" if eta >= 60 else f"{max(1, int(eta))} s"
+            amount += f", {human_size(int(rate * size / tot))}/s, noch {eta_txt}" if size > 4096 else f", noch {eta_txt}"
+        if done >= tot: self.__dict__.get("_xhist", {}).pop((d.get("richtung"), d.get("tid")), None)
         if d.get("richtung") == "aus":
             if d.get("art") != "datei": return
             self.xfer_txt.set(f"senden: „{d.get('name')}“ {amount} ({100 * done // tot} %)")

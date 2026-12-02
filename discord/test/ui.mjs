@@ -186,7 +186,7 @@ await page.evaluate(() => plug.stop());
 // Vencord-Modul (ESM, generischer Patch)
 const vres = await page.evaluate(async () => {
   const m = await import("/tropfen.js");
-  const store = {};
+  const store = { settings: { notice: 1 } };
   const t = m.createTropfen({ client: "Vencord", load: async k => store[k], save: async (k, v) => { store[k] = v; }, messageActions: () => MessageActions, uploadActions: () => null,
     messageStore: () => MessageStore, channelStore: () => ChannelStore, selectedChannelId: () => "222", currentUserId: () => "u1", patch: m.genericPatch,
     fetchBytes: async u => new Uint8Array(await (await fetch(u)).arrayBuffer()), upload: (f, c) => m.uploadVia(UploadHandler, ChannelStore, f, c) });

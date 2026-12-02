@@ -8,10 +8,15 @@ import { syncOnce } from "./syncnet.js";
 
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
   s3_zusatzschluessel: "ÖLLERS55", kalender: null, fingerabdruck: "" };
-const DEF_SETTINGS = { stage: 3, limit: 2000, auto: true, tryAll: true, hide: true };
+const DEF_SETTINGS = { stage: 3, limit: "auto", auto: true, tryAll: true, hide: true, rim: true, badge: true };
 const PLAIN_WARN = { kind: "err", err: "⚠ diese Nachricht ging UNVERSCHLÜSSELT raus (Discord-Update? Tropfen konnte das Senden nicht abfangen)" };
 const GEN = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const CSS = `
+.trpf-rim{box-shadow:0 0 0 2px var(--trpf-rim,#3ba55d)!important;border-radius:8px;position:relative}
+.trpf-rim1{--trpf-rim:#faa61a}.trpf-rim2{--trpf-rim:#5865f2}.trpf-rim3{--trpf-rim:#3ba55d}
+.trpf-rim::after{content:attr(data-trpf-rim);position:absolute;right:8px;top:-9px;font-size:10px;line-height:14px;padding:0 6px;border-radius:7px;
+ background:var(--trpf-rim,#3ba55d);color:#fff;pointer-events:none;z-index:2}
+.trpf-meta.trpf-s1{color:#faa61a}.trpf-meta.trpf-s2{color:#7983f5}.trpf-meta.trpf-s3{color:#3ba55d}
 .trpf-btn{display:flex;align-items:center;justify-content:center;gap:2px;height:32px;min-width:32px;padding:0 6px;margin:0 2px;border:0;border-radius:6px;
  background:none;color:var(--interactive-normal,#b5bac1);cursor:pointer;font-size:16px;line-height:1;align-self:center}
 .trpf-btn:hover{color:var(--interactive-hover,#fff);background:var(--background-modifier-hover,rgba(255,255,255,.06))}
@@ -79,6 +84,11 @@ export function createTropfen(host) {
     syncCfg = (await host.load("sync")) || {};
   }
   const saveSync = () => host.save("sync", syncCfg);
+  // (1.4) Zeichenlimit: „auto“ = 4000 mit Nitro, sonst 2000
+  function limitNow() {
+    if (settings.limit !== "auto") return Math.max(500, +settings.limit || 2000);
+    try { const u = host.userStore()?.getCurrentUser?.(); return u && u.premiumType > 0 ? 4000 : 2000; } catch { return 2000; }
+  }
   const saveKeyrings = () => host.save("keyrings", keyrings);
   const saveChannels = () => host.save("channels", channels);
   const saveSettings = () => host.save("settings", settings);
@@ -139,7 +149,7 @@ export function createTropfen(host) {
       return (async () => {
         toast(`🔒 Tropfen verschlüsselt (S${st}${st === 3 ? ", ein paar Sekunden" : ""}) …`, false, 15000);
         let parts;
-        try { parts = await engine.call("encodeParts", text, kr, st, Math.max(500, +settings.limit || 2000)); }
+        try { parts = await engine.call("encodeParts", text, kr, st, limitNow()); }
         catch (e) { toastEl && toastEl.remove(); failSend(text, e); return undefined; }
         toastEl && toastEl.remove();
         let res;
@@ -160,7 +170,7 @@ export function createTropfen(host) {
       const text = body.content;
       return (async () => {
         let parts;
-        try { parts = await engine.call("encodeParts", text, needKr(cid), stageFor(), Math.max(500, +settings.limit || 2000)); }
+        try { parts = await engine.call("encodeParts", text, needKr(cid), stageFor(), limitNow()); }
         catch (e) { failSend(text, e); return undefined; }
         if (parts.length > 1) { failSend(text, "Zu lang für eine bearbeitete Nachricht (Teile nur beim Senden)."); return undefined; }
         own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(cid).name });
@@ -175,7 +185,7 @@ export function createTropfen(host) {
       const text = pm.content;
       return (async () => {
         let parts;
-        try { parts = await engine.call("encodeParts", text, needKr(o.channelId), stageFor(), Math.max(500, +settings.limit || 2000)); if (parts.length > 1) throw new Error("Bildunterschrift zu lang"); }
+        try { parts = await engine.call("encodeParts", text, needKr(o.channelId), stageFor(), limitNow()); if (parts.length > 1) throw new Error("Bildunterschrift zu lang"); }
         catch (e) { failSend(text, e); return undefined; }
         own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(o.channelId).name });
         return orig({ ...o, parsedMessage: { ...pm, content: parts[0].code } }, ...args.slice(1));
@@ -244,7 +254,7 @@ export function createTropfen(host) {
     box.dataset.key = key; box.textContent = "";
     box.className = "trpf-box" + (st.kind === "wait" ? " wait" : st.kind === "err" ? " err" : "");
     if (st.kind === "wait") box.append(h("span", { class: "trpf-meta" }, `🔒 Tropfen S${st.stage || "?"} – entschlüssele …`));
-    else if (st.kind === "ok") { box.append(h("span", { class: "trpf-meta" }, `🔓 Tropfen S${st.stage} · ${st.kr}`)); box.append(st.plain); }
+    else if (st.kind === "ok") { if (settings.badge !== false) box.append(h("span", { class: "trpf-meta trpf-s" + st.stage }, `🔓 Tropfen S${st.stage} · ${st.kr}`)); box.append(st.plain); }
     else if (st.kind === "err") {
       box.append(h("span", { class: "trpf-meta" }, `🔒 Tropfen${st.stage ? " S" + st.stage : ""} – ${st.err}`));
       box.append(h("button", { onclick: () => openPanel(info.cid) }, "Schlüsselbund wählen …"),
@@ -367,6 +377,14 @@ export function createTropfen(host) {
         : "Tropfen AUS – Nachrichten gehen unverschlüsselt raus (Klick: an · Rechtsklick: Einstellungen)";
       b.replaceChildren(on ? "🔒" : "🔓", on ? h("small", {}, "S" + stageFor()) : "");
     }
+    // (1.4) farbiger Rand ums Eingabefeld: zeigt Stufe und dass verschlüsselt wird (abschaltbar)
+    const on = cid && isOn(cid) && settings.rim !== false;
+    for (const f of document.querySelectorAll('[class*="channelTextArea"]')) {
+      if (f.parentElement && f.parentElement.closest('[class*="channelTextArea"]')) continue;
+      f.classList.toggle("trpf-rim", !!on);
+      for (const n of [1, 2, 3]) f.classList.toggle("trpf-rim" + n, !!on && stageFor() === n);
+      if (on) f.dataset.trpfRim = `🔒 S${stageFor()} · ${(chanKr(cid) || STD).name}`; else delete f.dataset.trpfRim;
+    }
   }
   function toggle(cid) {
     if (!cid) return toast("Erst einen Kanal öffnen.", true);
@@ -444,6 +462,20 @@ export function createTropfen(host) {
 
   /** Einstellungs-Oberfläche – im Fenster (Rechtsklick auf 🔒) und in den Plugin-Einstellungen. Alles in EINEM Fenster
       (Unteransichten statt weiterer Fenster), damit Eingabefelder auch in Discords Einstellungs-Dialog funktionieren. */
+  // ---------- (1.4) Hinweise beim ersten Start ----------
+  function showNotice() {
+    const root = h("div", {});
+    const bg = modal(root);
+    root.append(h("h2", {}, "Tropfen – bitte einmal lesen"),
+      h("ul", { style: "margin:0 0 10px 18px;line-height:1.5" },
+        h("li", {}, "Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Discord-Nutzungsbedingungen. Gesperrt wird dafür selten – das Risiko trägst du."),
+        h("li", {}, "Die Standard-Schlüssel sind öffentlich (nur Tarnung). Für echte Geheimhaltung einen eigenen Schlüsselbund anlegen und nur persönlich/über den Schlüsseltausch weitergeben."),
+        h("li", {}, "Die Verschlüsselung ist gegen Testvektoren und die Tropfen-App geprüft, aber nicht von unabhängiger Seite auditiert. Keine Gewähr (MIT-Lizenz)."),
+        h("li", {}, "Live-Link über Funkgeräte: Im Amateurfunk ist Verschlüsselung verboten; PMR446/Freenet/CB je nach Land eingeschränkt."),
+        h("li", {}, "Weitergabe/Nutzung in anderen Ländern: dort geltende Gesetze zu Verschlüsselung beachten.")),
+      h("div", { style: "text-align:right" }, h("button", { class: "pri", onclick: () => { settings.notice = 1; saveSettings(); bg.close(); } }, "Verstanden")));
+  }
+
   // ---------- Geräte-Sync (wie die App 3.9) ----------
   const syncReady = () => syncCfg.auto && syncCfg.pw && ["gist", "repo", "server"].includes(syncCfg.art);
   function syncSoon() { if (!syncReady()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync(true).catch(() => {}), 3000); }
@@ -522,13 +554,15 @@ export function createTropfen(host) {
         "Wie in der App unverschlüsselt gespeichert. Schlüssel nie über Discord schicken – persönlich, per USB oder per Tropfen-Tausch."));
       const stSel = h("select", { onchange: () => { settings.stage = +stSel.value; saveSettings(); refreshButtons(); } },
         [3, 2, 1].map(s => h("option", { value: s, selected: stageFor() === s }, s === 3 ? "S3 – höchste Sicherheit (Standard, ein paar Sekunden je Nachricht)" : s === 2 ? "S2 – schnell, stark" : "S1 – nur Tarnung")));
-      const limSel = h("select", { onchange: () => { settings.limit = +limSel.value; saveSettings(); } },
-        [[2000, "2000 Zeichen (normal)"], [4000, "4000 Zeichen (Nitro)"]].map(([v, t]) => h("option", { value: v, selected: +settings.limit === v }, t)));
+      const limSel = h("select", { onchange: () => { settings.limit = limSel.value === "auto" ? "auto" : +limSel.value; saveSettings(); } },
+        [["auto", `automatisch (jetzt ${limitNow()})`], [2000, "2000 Zeichen (normal)"], [4000, "4000 Zeichen (Nitro)"]].map(([v, t]) => h("option", { value: v, selected: String(settings.limit) === String(v) }, t)));
       const cb = (key, text) => h("label", {}, h("input", { type: "checkbox", checked: !!settings[key], onchange: e => { settings[key] = e.target.checked; saveSettings(); cache.clear(); scanSoon(); } }), " " + text);
       root.append(h("h3", {}, "Einstellungen"), h("label", {}, "Bis Stufe:", stSel), h("label", {}, "Nachrichtenlänge:", limSel),
         cb("auto", "Empfangene Tropfen-Nachrichten automatisch entschlüsseln"),
         cb("tryAll", "Passt der Kanal-Schlüsselbund nicht: alle anderen probieren"),
-        cb("hide", "Geheimtext unter der entschlüsselten Nachricht klein machen"));
+        cb("hide", "Geheimtext unter der entschlüsselten Nachricht klein machen"),
+        cb("rim", "Farbigen Rand ums Eingabefeld zeigen, solange verschlüsselt wird (mit Stufe und Schlüsselbund)"),
+        cb("badge", "Stufe und Schlüsselbund an jeder entschlüsselten Nachricht anzeigen"));
       root.append(h("div", { class: "trpf-note" }, `Rechenwerk: ${engine.mode === "worker" ? "eigener Thread (Discord bleibt flüssig)" : "Hauptthread – S3 nur auf Klick"} · ${host.client}. ` +
         "Erwähnungen, Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht. Client-Mods verstoßen gegen die Discord-Nutzungsbedingungen."));
     }
@@ -726,6 +760,7 @@ export function createTropfen(host) {
       observer.observe(document.body, { childList: true, subtree: true });
       scan();
       if (syncReady()) setTimeout(() => runSync(true).catch(() => {}), 4000);
+      if (settings.notice !== 1) setTimeout(() => showNotice(), 1500);
     },
     stop() {
       alive = false; clearTimeout(syncTimer);

@@ -3,6 +3,7 @@
 import { shake256, cat, utf8 } from "../core.js";
 import { ldpcCode } from "./ldpc.js";
 import { fft, rfft, irfft, nextSmooth } from "./fft.js";
+export const LAST_CONST = { seq: 0, b: 0, pts: null };
 
 export const PILOT_SPACING = 12, PILOT_SHIFT = 3, PILOT_PERIOD = 4, PILOT_BOOST = 4 / 3;
 export const OFDM_PROFILE_DEFS = {
@@ -647,6 +648,11 @@ function decodePayload(dm, P, hdr, dims, tag) {
   let lastOk = 0;
   for (let it = 0; it < 3; it++) {
     const { xr, xi, v } = dm.equalize(dmask);
+    if (it === 0) {                                   // (1.4) Konstellation für die Anzeige: bis 400 entzerrte Punkte
+      const n = Math.min(400, dims.nq), step = Math.max(1, Math.floor(dims.nq / n)), pts = new Float32Array(2 * n);
+      for (let i = 0; i < n; i++) { pts[2 * i] = xr[i * step]; pts[2 * i + 1] = xi[i * step]; }
+      LAST_CONST.seq++; LAST_CONST.b = b; LAST_CONST.pts = pts;
+    }
     const L = qamLlr(xr, xi, v, b, dims.nq);
     const cwl = new Float64Array(nbits);
     for (let i = 0; i < nbits; i++) cwl[perm[i]] = clamp30(L[i]) * (1 - 2 * scr[i]);

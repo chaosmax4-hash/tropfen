@@ -40,6 +40,7 @@ SCHEMA = {
     # 3.8.5: Ton-Datei = Tempo-Stufe + Fehlerschutz; Standard S3 (einmalig übernommen)
     "wav_stufe": _ONE(*range(1, 14)), "wav_cr": _ONE(0, 1, 2, 3), "s3_standard": _BOOL,
     "bund_name": _STR(80),                                           # 3.8.6: zuletzt benutzter gespeicherter Schlüsselbund
+    "hinweis_gesehen": _BOOL,                                        # 3.9: Hinweise beim ersten Start bestätigt
 }
 
 

@@ -337,6 +337,7 @@ class App(_TkBase):
         self._apply_config(self._config)
         self.kontakte_refresh(select=self._config.get("bund_name", ""))
         self.after(1500, lambda: syncdlg.auto_sync(self, self._kontakt_dir()))       # (3.9) Geräte-Sync beim Start
+        if not self._config.get("hinweis_gesehen"): self.after(700, self._first_notice)
         if self.kontakt.get():                              # (3.8.6) zuletzt benutzten Schlüsselbund wieder einsetzen
             self.kontakt_use()
         if "ofdm_pid" not in self._config:                 # (3.8.5) erster Start: OFDM nach „Tempo“ + Fehlerschutz 1/2
@@ -692,6 +693,7 @@ class App(_TkBase):
         k = self._wav_stufe()
         if k is not None: v["wav_stufe"] = k
         if self._config.get("bund_name"): v["bund_name"] = self._config["bund_name"]
+        if self._config.get("hinweis_gesehen"): v["hinweis_gesehen"] = True
         v["wav_cr"] = self._wav_ri(); v["ton_details"] = bool(self.show_details.get()); v["s3_standard"] = True
         if self._config.get("last_dir"): v["last_dir"] = self._config["last_dir"]
         return v
@@ -855,6 +857,21 @@ class App(_TkBase):
         self.kontakte_refresh(select="")
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
+
+    def _first_notice(self):
+        """(3.9) Einmal beim ersten Start: Standard-Schlüssel, kein Audit, Funk-Regeln, Export."""
+        messagebox.showinfo("Tropfen – bitte einmal lesen", (
+            "• Die Standard-Schlüssel sind öffentlich (nur Tarnung). Für echte Geheimhaltung einen eigenen Schlüsselbund "
+            "anlegen (bei S1/S2/S3 „Würfeln“, dann „Aktuellen speichern als…“) und nur persönlich oder über den Schlüsseltausch weitergeben.\n\n"
+            "• Die Verschlüsselung ist gegen Testvektoren geprüft, aber nicht von unabhängiger Seite auditiert. "
+            "Tropfen kommt ohne Gewähr (MIT-Lizenz).\n\n"
+            "• Funk: Im Amateurfunk sind verschlüsselte Aussendungen verboten; PMR446, Freenet und CB sind je nach Land "
+            "eingeschränkt.\n\n"
+            "• Weitergabe/Nutzung in anderen Ländern: dort geltende Gesetze zu Verschlüsselung beachten.\n\n"
+            "• Discord-Plugin: Client-Mods verstoßen gegen die Discord-Nutzungsbedingungen."), parent=self)
+        self._config["hinweis_gesehen"] = True
+        try: self.save_settings()
+        except Exception: pass
 
     def sync_open(self):
         """(3.9) Geräte-Sync: Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich halten."""
