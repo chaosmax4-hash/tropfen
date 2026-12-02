@@ -1,0 +1,20 @@
+:root{--bg:#f6f7fb;--fg:#1d2130;--card:#fff;--mut:#667;--pri:#3b6fe0;--bad:#c0392b;--ok:#1e8e4e;--bd:#d9dce6}
+@media (prefers-color-scheme:dark){:root{--bg:#16181d;--fg:#e6e8ee;--card:#1f2229;--mut:#9aa;--pri:#6d8dff;--bad:#ff6b5b;--ok:#4cc38a;--bd:#333845}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px 4px;max-width:760px;margin:auto;display:flex;align-items:center;gap:10px}header h1{font-size:20px;margin:0}
+main{max-width:760px;margin:auto;padding:0 16px 40px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}nav button{border-radius:18px}nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+section{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+textarea,input,select{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:8px;margin:4px 0}
+select{width:auto}label{display:block;margin:6px 0}label input[type=checkbox]{width:auto}
+button{font:inherit;padding:7px 12px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:inherit;cursor:pointer}
+button.pri{background:var(--pri);color:#fff;border-color:var(--pri)}button.bad{color:var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}.row label{margin:0}
+.msg{min-height:1.4em;margin:10px 2px;font-size:14px}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.note{color:var(--mut);font-size:13px}.list{list-style:none;padding:0}.list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--bd)}
+.fp{font-family:ui-monospace,Consolas,monospace;color:var(--mut);font-size:12px;flex:1}pre{white-space:pre-wrap;max-height:300px;overflow:auto}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.demo{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:640px){.demo{grid-template-columns:1fr}}
+.chat{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;min-height:260px;display:flex;flex-direction:column;gap:6px}
+.bubble{border-radius:10px;padding:6px 9px;background:var(--bg);font-size:14px}.bubble .c{font-family:ui-monospace,monospace;font-size:11px;color:var(--mut);word-break:break-all}
+.wire{background:#111;color:#7f7;font-family:ui-monospace,monospace;font-size:11px;border-radius:8px;padding:8px;word-break:break-all;min-height:60px}

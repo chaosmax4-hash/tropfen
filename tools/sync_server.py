@@ -29,8 +29,19 @@ def make_handler(folder: str, token: str):
             if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name) or name.startswith("."): return None
             return os.path.join(folder, name + ".trps")
 
+        def _cors(self):
+            # Browser (Tropfen Web / Erweiterung) dürfen zugreifen – der Tresor ist ohnehin verschlüsselt, das Token schützt
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, PUT, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match, If-None-Match")
+            self.send_header("Access-Control-Expose-Headers", "ETag")
+
+        def do_OPTIONS(self):
+            self.send_response(204); self._cors(); self.send_header("Content-Length", "0"); self.end_headers()
+
         def _send(self, code, body=b"", etag=None):
             self.send_response(code)
+            self._cors()
             if etag: self.send_header("ETag", etag)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

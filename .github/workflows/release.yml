@@ -41,6 +41,10 @@ jobs:
                 discord/vencord_installieren.ps1 discord/LIESMICH.txt LICENSE "dc/TropfenDiscord_$PM/"
           (cd dc && zip -qr "../out/TropfenDiscord_$PM.zip" "TropfenDiscord_$PM")
           cp discord/Tropfen.plugin.js out/
+          W=$(grep -oP 'WEB_VERSION = "\K[^"]+' discord/build-web.mjs)
+          (cd browser-extension && zip -qr "../out/Tropfen-Browser-Erweiterung-$W-chrome-edge.zip" . -x manifest.firefox.json)
+          mkdir -p ff && cp -r browser-extension/. ff/ && mv ff/manifest.firefox.json ff/manifest.json && (cd ff && zip -qr "../out/Tropfen-Browser-Erweiterung-$W-firefox.zip" .)
+          (cd web && zip -qr "../out/Tropfen-Web-$W.zip" .)
           ls -la out
 
       - name: Herkunftsnachweis (GitHub-Attestation)

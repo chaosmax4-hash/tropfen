@@ -9,6 +9,8 @@ Hauptfenster. Dazu ein Plugin für Discord.
 | **PC** (Windows, macOS, Linux) | das Programm (Python) – `Tropfen.pyw` starten | [Releases](../../releases): `Tropfen_3_9.zip` |
 | **Android** 7–17 (64 Bit) | fertige App | [Releases](../../releases): `Tropfen-3.9-android.apk` |
 | **Discord: BetterDiscord** | Plugin `Tropfen.plugin.js` | [Releases](../../releases) bzw. [`discord/`](discord/) |
+| **Web-App** (jeder Browser, auch iPhone/Mac/Linux, offline) | im Browser öffnen oder „Zum Startbildschirm“ | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo](https://chaosmax4-hash.github.io/tropfen/demo.html) |
+| **Browser-Erweiterung** (Chrome, Edge, Firefox) | 🔒 an jedem Textfeld, 🔓 für Geheimtext auf Webseiten (WhatsApp Web, Mail …) | [Releases](../../releases): `Tropfen-Browser-Erweiterung-…zip` |
 | **Discord: Vencord** | Userplugin (Vencord wird dafür selbst gebaut – Skript liegt bei) | [Releases](../../releases): `TropfenDiscord_1_4.zip` |
 
 * PC: Anleitung in [LIESMICH.txt](LIESMICH.txt).

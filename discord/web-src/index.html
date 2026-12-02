@@ -1,0 +1,10 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tropfen Web</title><meta name="description" content="Tropfen: Text und Dateien verschlüsseln (S1/S2/S3), Schlüsselbunde, Geräte-Sync – im Browser, offline-fähig.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#3b6fe0">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><img src="icon.svg" width="32" height="32" alt=""><h1>Tropfen</h1><span class="note">Verschlüsselung · S1 S2 S3 · offline</span><a class="note" style="margin-left:auto" href="demo.html">Demo</a></header>
+<main id="app"><p class="note">Lade …</p></main>
+<script src="app.js"></script>
+<script>Tropfen.startApp(document.getElementById("app"));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+</body></html>
