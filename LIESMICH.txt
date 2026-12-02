@@ -41,6 +41,9 @@ ANDROID (NEU)
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
 
 NEU IN 3.9
+  • Dateien und Ordner aufs Fenster oder aufs Tropfen-Symbol ziehen: .trpf wird entschlüsselt, alles andere verschlüsselt.
+    Windows: Knopf „Explorer-Einbindung…“ – Doppelklick auf .trpf, Rechtsklick „Mit Tropfen verschlüsseln“ (Dateien
+    und Ordner), „Senden an → Tropfen“. Nur für deinen Benutzer, ohne Admin-Rechte, mit demselben Knopf wieder weg.
   • Aussehen: oben rechts „Wie System“/„Hell“/„Dunkel“, „Kontrast“ (hoher Kontrast), A−/A+ (Schriftgröße, auch Strg +/−/0).
     Tastenkürzel: Strg+Eingabe = Encodieren, Strg+Umschalt+Eingabe = Decodieren, F1 = Hilfe.
   • Ordner verschlüsseln (Knopf „Ordner verschlüsseln…“, Kommandozeile „tropfen ordner-verschluesseln“): als EINE

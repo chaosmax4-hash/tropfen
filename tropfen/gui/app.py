@@ -212,7 +212,10 @@ class App(_TkBase):
         for txt, cmd in (("Datei verschlüsseln…", self.file_encrypt), ("Ordner verschlüsseln…", self.folder_encrypt),
                          ("Datei entschlüsseln…", self.file_decrypt), ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
             b = ttk.Button(df, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
-        self.file_info = tk.StringVar(value="Ergebnis: Datei „name.ext.trpf“ – Name, Größe und Datum sind mitverschlüsselt.")
+        if sys.platform.startswith("win"):
+            b = ttk.Button(df, text="Explorer-Einbindung…", command=self.shell_toggle); b.pack(side="left", padx=6, pady=4)
+        self.file_info = tk.StringVar(value="Ergebnis: Datei „name.ext.trpf“ – Name, Größe und Datum sind mitverschlüsselt. "
+                                            "Tipp: Dateien/Ordner einfach aufs Fenster ziehen.")
         ttk.Label(df, textvariable=self.file_info).pack(side="left", padx=8)
 
         fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
@@ -353,6 +356,7 @@ class App(_TkBase):
         try: self.bind_class("Toplevel", "<Map>", lambda e: self.after(30, self.apply_theme), add="+")
         except Exception: pass
         self.after(60, self.apply_theme)
+        self.after(200, lambda: setattr(self, "_drop_ok", __import__("tropfen.gui.winshell", fromlist=["x"]).enable_drop(self, self.open_paths)))
         if self.kontakt.get():                              # (3.8.6) zuletzt benutzten Schlüsselbund wieder einsetzen
             self.kontakt_use()
         if "ofdm_pid" not in self._config:                 # (3.8.5) erster Start: OFDM nach „Tempo“ + Fehlerschutz 1/2
@@ -875,6 +879,34 @@ class App(_TkBase):
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
 
+    def open_paths(self, paths, verb: str = "--oeffnen"):
+        """(3.9) Pfade aus Explorer, „Senden an“ oder Drag & Drop: .trpf → entschlüsseln, Ordner → Ordner verschlüsseln,
+           sonst Datei verschlüsseln. Mehrere Pfade nacheinander (nach jedem Auftrag der nächste)."""
+        paths = [p for p in (paths or []) if p and os.path.exists(p)]
+        if not paths: return
+        p, rest = paths[0], paths[1:]
+        try: self.deiconify(); self.lift(); self.focus_force()
+        except Exception: pass
+        if os.path.isdir(p): self.folder_encrypt(p)
+        elif p.lower().endswith(FILE_EXT) and verb != "--verschluesseln": self.file_decrypt(p)
+        else: self.file_encrypt(p)
+        if rest:
+            def nxt():
+                if self._busy_flag: self.after(500, nxt)
+                else: self.open_paths(rest, verb)
+            self.after(800, nxt)
+
+    def shell_toggle(self):
+        """(3.9) Windows: Explorer-Einbindung ein-/ausschalten."""
+        from tropfen.gui import winshell
+        try:
+            if winshell.installed():
+                winshell.uninstall(); self._set_status("Explorer-Einbindung entfernt.", "ok")
+            else:
+                done = winshell.install(); self._set_status("Explorer-Einbindung: " + ", ".join(done) + ".", "ok")
+        except Exception as e:
+            self._fail("Explorer-Einbindung", e)
+
     def apply_theme(self):
         from tropfen.gui import theme
         try: theme.apply(self, self._ui["mode"], self._ui["scale"], self._ui["contrast"])
@@ -1373,8 +1405,8 @@ class App(_TkBase):
             weak.append("S3")
         return f"  ⚠ Schwaches/Standard-Geheimnis bei {', '.join(weak)} – die Datei ist damit NICHT geschützt." if weak else ""
 
-    def file_encrypt(self):
-        src = filedialog.askopenfilename(title="Datei zum Verschlüsseln wählen", initialdir=self._dir())
+    def file_encrypt(self, src: str = None):
+        src = src or filedialog.askopenfilename(title="Datei zum Verschlüsseln wählen", initialdir=self._dir())
         if not src: return
         self._remember_dir(src)
         stage = self._file_stage()
@@ -1449,9 +1481,9 @@ class App(_TkBase):
             self._run_bg(f"Verschlüssele jede Datei in {os.path.basename(src)} …",
                          lambda: F.encrypt_folder_each(src, out, stage, m2, m3, extra), done)
 
-    def file_decrypt(self):
-        src = filedialog.askopenfilename(title="Tropfen-Datei (.trpf) wählen", initialdir=self._dir(),
-                                         filetypes=[("Tropfen-Datei", FILE_EXT), ("Alle Dateien", "*.*")])
+    def file_decrypt(self, src: str = None):
+        src = src or filedialog.askopenfilename(title="Tropfen-Datei (.trpf) wählen", initialdir=self._dir(),
+                                                filetypes=[("Tropfen-Datei", FILE_EXT), ("Alle Dateien", "*.*")])
         if not src: return
         self._remember_dir(src)
         try:
@@ -1582,13 +1614,14 @@ def _warm_up():
         pass                                              # nur eine Beschleunigung
 
 
-def run(view=None):
+def run(view=None, open_paths=None, verb="--oeffnen"):
     """Startet die Oberfläche (Doppelklick auf Tropfen.pyw oder python -m tropfen). Seit 3.7 gibt es nur noch eine
        Ansicht; view wird für alte Aufrufe (--einfach / --erweitert) angenommen und nicht mehr gebraucht."""
     if not _HAS_TK:
         sys.exit("tkinter fehlt – unter Linux z. B.: sudo apt install python3-tk")
     try:
         app = App()
+        if open_paths: app.after(400, lambda: app.open_paths(open_paths, verb))
         app.mainloop()
     except Exception:
         import traceback
