@@ -6,23 +6,42 @@ Hauptfenster. Dazu ein Plugin für Discord.
 
 | Version | Was | Download |
 |---|---|---|
-| **PC** (Windows, macOS, Linux) | das Programm (Python) – `Tropfen.pyw` starten | Releases: `Tropfen_3_8_6.zip` |
-| **Android** 7–17 | fertige App | Releases: `Tropfen-…-android.apk` |
-| **Discord: BetterDiscord** | Plugin `Tropfen.plugin.js` | Releases bzw. [`discord/`](discord/) |
-| **Discord: Vencord** | Userplugin (Vencord wird dafür selbst gebaut – Skript liegt bei) | Releases: `TropfenDiscord_1_3.zip` |
+| **PC** (Windows, macOS, Linux) | das Programm (Python) – `Tropfen.pyw` starten | [Releases](../../releases): `Tropfen_3_8_6.zip` |
+| **Android** 7–17 (64 Bit) | fertige App | [Releases](../../releases): `Tropfen-3.8.6-android.apk` |
+| **Discord: BetterDiscord** | Plugin `Tropfen.plugin.js` | [Releases](../../releases) bzw. [`discord/`](discord/) |
+| **Discord: Vencord** | Userplugin (Vencord wird dafür selbst gebaut – Skript liegt bei) | [Releases](../../releases): `TropfenDiscord_1_3.zip` |
 
 * PC: Anleitung in [LIESMICH.txt](LIESMICH.txt).
 * Android: [android/LIESMICH_ANDROID.txt](android/LIESMICH_ANDROID.txt) · für Entwickler: [android/UEBERGABE.md](android/UEBERGABE.md).
 * Discord: [discord/LIESMICH.txt](discord/LIESMICH.txt) – Nachrichten und Dateien ver-/entschlüsseln (kompatibel zur App),
   Personen-Schlüsselbunde, Live-Link über ein virtuelles Audiokabel (wie die Live-Leiste der App).
-  Client-Mods wie BetterDiscord/Vencord verstoßen gegen die Discord-Nutzungsbedingungen.
+* Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`).
 
-Rechtlicher Hinweis: Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind
-Datenaussendungen je nach Land und Kanal eingeschränkt.
+## Rechtliches / Hinweise
+
+* **Lizenz:** [MIT](LICENSE) – frei nutzbar, veränderbar und weitergebbar, auch kommerziell.
+* **Keine Gewähr:** Tropfen wird ohne jede Garantie bereitgestellt (siehe Lizenz). Die Verschlüsselung wurde gegen
+  Testvektoren und zwischen allen Versionen geprüft, aber **nicht von unabhängiger Seite auditiert**. Für Leib-und-Leben-Geheimnisse
+  bitte zusätzlich etablierte Werkzeuge (z. B. Signal) nutzen.
+* **Discord:** Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Discord-Nutzungsbedingungen. Nutzung auf eigenes Risiko.
+* **Funk:** Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind Datenaussendungen je nach
+  Land und Kanal eingeschränkt. Vor dem Senden die Regeln deines Landes prüfen.
+* **Export:** Tropfen ist frei veröffentlichte Open-Source-Kryptografie. In den meisten Ländern ist das unproblematisch; wer
+  Tropfen in andere Länder weitergibt oder dort nutzt, ist selbst für die Einhaltung der dortigen Gesetze verantwortlich.
+* **Standard-Schlüssel** (A1B2C3D4 / DULLUNGEN / DACHADUS / ÖLLERS55) sind öffentlich – nur Tarnung, keine Geheimhaltung.
 
 ---
 
-**English:** Tropfen is a three-stage (S1/S2/S3) encryption tool for text and files – as text, bits, audio (BFSK/OFDM
+## English
+
+Tropfen is a three-stage (S1/S2/S3) encryption tool for text and files – as text, bits, audio (BFSK/OFDM
 modem), live over radio or as a direct audio link between two Tropfen instances (with key exchange: X25519 + ML-KEM-768).
-Available for PC (Python), Android (APK) and as a Discord plugin (BetterDiscord / Vencord). The user interface is German.
-Note: encrypted transmissions are prohibited on amateur radio; data on PMR446/Freenet/CB is restricted depending on country.
+Available for PC (Python), Android (APK) and as a Discord plugin (BetterDiscord / Vencord), all byte-compatible with each other.
+The user interface is currently German (English is planned).
+
+* **License:** [MIT](LICENSE). Provided "as is", without warranty. The cryptography is tested against test vectors and across
+  all versions but has **not been independently audited**.
+* **Discord:** client mods (BetterDiscord, Vencord) violate Discord's Terms of Service – use at your own risk.
+* **Radio:** encrypted transmissions are prohibited on amateur radio; data on PMR446/Freenet/CB is restricted depending on country.
+* **Export:** publicly available open-source cryptography; you are responsible for complying with the laws where you use or distribute it.
+* Verify downloads with the `SHA256SUMS.txt` attached to each release.
