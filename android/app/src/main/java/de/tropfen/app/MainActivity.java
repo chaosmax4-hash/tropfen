@@ -103,6 +103,7 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/web/index.html");
         setupBack();
         startPython();
+        deliverShare(getIntent());
     }
 
     // ------------------------------------------------------------------ Python
@@ -285,6 +286,53 @@ public class MainActivity extends Activity {
 
     public boolean shareFile(String path) {
         return FileShareProvider.launch(this, path, true);
+    }
+
+    // ------------------------------------------------------------------ (3.9) Teilen → Tropfen
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        deliverShare(intent);
+    }
+
+    /** Geteilten Text bzw. Dateien an die Oberfläche geben (Dateien werden in den App-Cache kopiert). */
+    private void deliverShare(Intent it) {
+        if (it == null) return;
+        String act = it.getAction();
+        if (!Intent.ACTION_SEND.equals(act) && !Intent.ACTION_SEND_MULTIPLE.equals(act) && !Intent.ACTION_VIEW.equals(act)) return;
+        new Thread(() -> {
+            try {
+                JSONObject j = new JSONObject();
+                CharSequence txt = it.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                if (txt != null) j.put("text", txt.toString());
+                java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+                if (Intent.ACTION_VIEW.equals(act) && it.getData() != null) uris.add(it.getData());
+                if (Intent.ACTION_SEND.equals(act)) { Uri u = it.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) uris.add(u); }
+                if (Intent.ACTION_SEND_MULTIPLE.equals(act)) { java.util.ArrayList<Uri> l = it.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (l != null) uris.addAll(l); }
+                JSONArray files = new JSONArray();
+                File dir = new File(getCacheDir(), "geteilt/" + System.currentTimeMillis());
+                dir.mkdirs();
+                for (Uri u : uris) {
+                    String name = "datei";
+                    try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                        if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+                    } catch (Throwable ignore) { }
+                    name = name.replaceAll("[/\\\\:*?\"<>|\\u0000-\\u001f]", "_");
+                    File out = new File(dir, name);
+                    try (java.io.InputStream in = getContentResolver().openInputStream(u); java.io.OutputStream o = new java.io.FileOutputStream(out)) {
+                        byte[] b = new byte[1 << 16]; int n;
+                        while (in != null && (n = in.read(b)) > 0) o.write(b, 0, n);
+                    }
+                    files.put(out.getAbsolutePath());
+                }
+                j.put("files", files);
+                for (int k = 0; k < 100 && pyMain == null; k++) Thread.sleep(100);
+                if (pyMain != null) pyMain.callAttr("on_share", j.toString());
+            } catch (Throwable t) {
+                Log.e(TAG, "Teilen", t);
+            }
+        }, "Tropfen-Teilen").start();
     }
 
     // ------------------------------------------------------------------ Lebenszyklus

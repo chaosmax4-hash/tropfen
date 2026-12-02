@@ -125,6 +125,24 @@ def _on_call(msg):
 
 
 # ------------------------------------------------------------------ Aufrufe aus Java
+def on_share(json_text):
+    """(3.9) „Teilen → Tropfen“ aus anderen Apps: Text ins Eingabefeld (Tropfen-Code wird gleich entschlüsselt),
+       Dateien wie Drag & Drop (.trpf entschlüsseln, sonst verschlüsseln)."""
+    try:
+        d = json.loads(json_text or "{}")
+    except ValueError:
+        return
+    def go(tries=[0]):
+        from tropfen.gui import app as A
+        a = getattr(A, "CURRENT", None)
+        if a is None:
+            if tries[0] < 50:
+                tries[0] += 1; threading.Timer(0.2, go).start()
+            return
+        a.after(0, lambda: a.receive_shared(d.get("text") or "", list(d.get("files") or [])))
+    go()
+
+
 def on_message(text):
     """WebView -> Python (JavaBridge-Faden): nur einreihen."""
     from tkweb import core

@@ -323,6 +323,7 @@ class App(_TkBase):
 
         btns = ttk.Frame(main); btns.pack(fill="x", pady=6)
         for txt, cmd in (("Encodieren", self.on_encode), ("Decodieren", self.on_decode),
+                         ("Aus Zwischenablage entschlüsseln", self.paste_decrypt),
                          ("Kopieren Ausgabe", self.copy_out), ("Speichern…", self.save_out),
                          ("Laden… (Text/WAV)", self.load_in)):
             b = ttk.Button(btns, text=txt, command=cmd); b.pack(side="left", padx=6); self._buttons.append(b)
@@ -887,6 +888,25 @@ class App(_TkBase):
         self.kontakte_refresh(select="")
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
+
+    def receive_shared(self, text: str, files):
+        """(3.9) Geteilt aus einer anderen App (Android) bzw. eingefügt: Text → Eingabe (Tropfen-Code → gleich
+           entschlüsseln), Dateien → wie Drag & Drop."""
+        if text:
+            self.input.delete("1.0", "end"); self.input.insert("1.0", text)
+            if _looks_like_code(text): self.on_decode()
+            else: self._set_status("Geteilter Text steht in der Eingabe – „Encodieren“ verschlüsselt ihn.", "ok")
+        if files: self.open_paths(files)
+
+    def paste_decrypt(self):
+        """(3.9) Entschlüsseln aus der Zwischenablage (ein Klick)."""
+        try:
+            t = self.clipboard_get()
+        except Exception:
+            t = ""
+        if not t.strip():
+            self._set_status("Zwischenablage ist leer.", "warn"); return
+        self.input.delete("1.0", "end"); self.input.insert("1.0", t); self.on_decode()
 
     def open_paths(self, paths, verb: str = "--oeffnen"):
         """(3.9) Pfade aus Explorer, „Senden an“ oder Drag & Drop: .trpf → entschlüsseln, Ordner → Ordner verschlüsseln,
@@ -1653,6 +1673,18 @@ def _warm_up():
         pass                                              # nur eine Beschleunigung
 
 
+def _looks_like_code(text: str) -> bool:
+    """Tropfen-Geheimtext (S2/S3: QWERTZ32, lang) oder S1 (Symbol-Alphabet)?"""
+    import re
+    t = "".join(text.split())
+    if len(t) >= 60 and re.fullmatch(r"[qwertzuiopasdfghjklyxcvbnm234567]+", t, re.I): return True
+    from tropfen.core.s1 import RESERVED_CHARS
+    return sum(1 for c in t if c in RESERVED_CHARS) >= max(3, len(t) // 3)
+
+
+CURRENT = None
+
+
 def run(view=None, open_paths=None, verb="--oeffnen"):
     """Startet die Oberfläche (Doppelklick auf Tropfen.pyw oder python -m tropfen). Seit 3.7 gibt es nur noch eine
        Ansicht; view wird für alte Aufrufe (--einfach / --erweitert) angenommen und nicht mehr gebraucht."""
@@ -1660,6 +1692,8 @@ def run(view=None, open_paths=None, verb="--oeffnen"):
         sys.exit("tkinter fehlt – unter Linux z. B.: sudo apt install python3-tk")
     try:
         app = App()
+        global CURRENT
+        CURRENT = app
         if open_paths: app.after(400, lambda: app.open_paths(open_paths, verb))
         app.mainloop()
     except Exception:

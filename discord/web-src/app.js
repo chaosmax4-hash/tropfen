@@ -73,6 +73,10 @@ export async function startApp(root, opts = {}) {
   }
   const syncMsg = st => `${st.neu} neu, ${st.geaendert} geändert, ${st.geloescht} gelöscht – ${st.eintraege} Schlüsselbunde auf allen Geräten.`;
 
+  if (!opts.embedded) {                                  // (3.9) „Teilen → Tropfen“ (installierte Web-App, Android)
+    const q = new URLSearchParams(location.search), shared = [q.get("text"), q.get("url")].filter(Boolean).join("\n");
+    if (shared) { opts.text = shared; opts.tab = "text"; history.replaceState(null, "", location.pathname + "#text"); }
+  }
   let tab = opts.tab || location.hash.slice(1) || "text", editK = null;
   const tabs = [["text", "📝 Text"], ["datei", "📂 Dateien"], ["bunde", "🔑 Schlüsselbunde"], ["sync", "⟳ Sync"], ["info", "ℹ Info"]];
   function draw() {
@@ -101,7 +105,13 @@ export async function startApp(root, opts = {}) {
             try { const r = await decodeAny(inp.value, sel.value); out.value = r.plain; say(`🔓 S${r.stage} · ${r.kr}`); opts.onResult && opts.onResult(r.plain, true); }
             catch (e) { out.value = ""; say(e.kind === "auth" ? "Kein Schlüsselbund passt." : e.message, true); }
           } }, "🔓 Entschlüsseln"),
-          h("button", { onclick: () => { navigator.clipboard?.writeText(out.value); say("Kopiert."); } }, "Kopieren")), out);
+          h("button", { onclick: () => { navigator.clipboard?.writeText(out.value); say("Kopiert."); } }, "Kopieren"),
+          h("button", { onclick: async () => {
+            try { inp.value = await navigator.clipboard.readText(); } catch { return say("Zwischenablage nicht lesbar – bitte einfügen (Strg+V).", true); }
+            say("Entschlüssele …");
+            try { const r = await decodeAny(inp.value, sel.value); out.value = r.plain; say(`🔓 S${r.stage} · ${r.kr}`); }
+            catch (e) { out.value = ""; say(e.kind === "auth" ? "Kein Schlüsselbund passt." : e.message, true); }
+          } }, "📋 Aus Zwischenablage entschlüsseln")), out);
     } else if (tab === "datei") {
       const sel = krSel("", true), res = h("div", {});
       box.append(h("h3", {}, "Entschlüsseln (.trpf)"), h("button", { class: "pri", onclick: async () => {

@@ -41,6 +41,8 @@ ANDROID (NEU)
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
 
 NEU IN 3.9
+  • Android: „Teilen → Tropfen“ aus jeder App (Text, Bilder, Dateien) – Tropfen-Code wird gleich entschlüsselt, alles
+    andere zum Verschlüsseln angeboten; .trpf „Öffnen mit Tropfen“. Knopf „Aus Zwischenablage entschlüsseln“ (alle Geräte).
   • Installer ohne Python: Windows .msi (64 und 32 Bit, ohne Admin) oder portable .zip, macOS .dmg, Linux .AppImage;
     außerdem pip install tropfen und Scoop. Android zusätzlich als 32-Bit-APK für ältere Handys.
   • Updates: Tropfen schaut einmal am Tag nach einer neuen Version. Die installierte Windows-Version lädt sie, prüft die
