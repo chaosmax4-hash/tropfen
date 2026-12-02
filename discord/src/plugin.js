@@ -75,6 +75,16 @@ function h(tag, props, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : typeof c === "string" ? T(c) : String(c));
   return e;
 }
+/** (62c) Ergebnis aus dem Fenster auf Desktop/Ordner ziehen (Chromium/Electron: DownloadURL) */
+function dragOut(el, name, type, data) {
+  el.draggable = true; el.title = "Klicken zum Speichern – oder auf den Desktop/in einen Ordner ziehen";
+  el.addEventListener("dragstart", e => {
+    const url = URL.createObjectURL(new Blob([data], { type: type || "application/octet-stream" }));
+    e.dataTransfer.setData("DownloadURL", `${type || "application/octet-stream"}:${name.replace(/:/g, "_")}:${url}`);
+    e.dataTransfer.effectAllowed = "copy"; setTimeout(() => URL.revokeObjectURL(url), 120000);
+  });
+  return el;
+}
 const genSecret = groups => Array.from({ length: groups }, () => Array.from(crypto.getRandomValues(new Uint32Array(5)), x => GEN[x % GEN.length]).join("")).join("-");
 const fold = s => (s || "").normalize("NFKC").toLocaleLowerCase();
 
@@ -304,6 +314,7 @@ export function createTropfen(host) {
         const type = mimeOf(out.name);
         btn.textContent = T(`💾 ${out.name} speichern`); btn.disabled = false;
         btn.onclick = () => download(out.data, out.name, type);
+        dragOut(btn, out.name, type, out.data);
         wrap.append(h("span", { class: "trpf-meta" }, `🔓 S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`));
         const url = URL.createObjectURL(new Blob([out.data], { type }));
         if (type.startsWith("image/")) wrap.append(h("img", { src: url }));
@@ -522,7 +533,7 @@ export function createTropfen(host) {
   function preview(out) {
     const type = mimeOf(out.name), wrap = h("div", {});
     wrap.append(h("span", { class: "trpf-meta" }, `🔓 S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`),
-      h("button", { class: "pri", onclick: () => download(out.data, out.name, type) }, `💾 ${out.name} speichern`));
+      dragOut(h("button", { class: "pri", onclick: () => download(out.data, out.name, type) }, `💾 ${out.name} speichern`), out.name, type, out.data));
     const url = URL.createObjectURL(new Blob([out.data], { type }));
     if (type.startsWith("image/")) wrap.append(h("img", { src: url }));
     else if (type.startsWith("video/")) wrap.append(h("video", { src: url, controls: true }));

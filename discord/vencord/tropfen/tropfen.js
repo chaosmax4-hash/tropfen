@@ -11747,6 +11747,7 @@ var en_default = {
     "Datei entschlüsseln…": "Decrypt file…",
     "Datei per Funk (OFDM-WAV)…": "File via radio (OFDM WAV)…",
     "Ergebnis: Datei „name.ext.trpf“ – Name, Größe und Datum sind mitverschlüsselt. Tipp: Dateien/Ordner einfach aufs Fenster ziehen.": "Result: file “name.ext.trpf” – name, size and date are encrypted too. Tip: just drag files/folders onto the window.",
+    "📂 Ergebnis zeigen": "📂 Show result",
     "Ausgabe-Format": "Output format",
     "Text/Code": "Text/code",
     "Binär (0/1)": "Binary (0/1)",
@@ -12565,6 +12566,7 @@ var en_default = {
     "Standard (öffentlich)": "Default (public)",
     ÖLLERS55: "",
     "⚠ diese Nachricht ging UNVERSCHLÜSSELT raus (Discord-Update? Tropfen konnte das Senden nicht abfangen)": "⚠ this message went out UNENCRYPTED (Discord update? Tropfen could not intercept sending)",
+    "Klicken zum Speichern – oder auf den Desktop/in einen Ordner ziehen": "Click to save – or drag onto the desktop/into a folder",
     Direktnachricht: "Direct message",
     Kanal: "Channel",
     "Tropfen: nicht gesendet": "Tropfen: not sent",
@@ -13430,6 +13432,17 @@ function h(tag, props, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : typeof c === "string" ? T(c) : String(c));
   return e;
 }
+function dragOut(el, name, type, data) {
+  el.draggable = true;
+  el.title = "Klicken zum Speichern – oder auf den Desktop/in einen Ordner ziehen";
+  el.addEventListener("dragstart", (e) => {
+    const url = URL.createObjectURL(new Blob([data], { type: type || "application/octet-stream" }));
+    e.dataTransfer.setData("DownloadURL", `${type || "application/octet-stream"}:${name.replace(/:/g, "_")}:${url}`);
+    e.dataTransfer.effectAllowed = "copy";
+    setTimeout(() => URL.revokeObjectURL(url), 12e4);
+  });
+  return el;
+}
 var genSecret = (groups) => Array.from({ length: groups }, () => Array.from(crypto.getRandomValues(new Uint32Array(5)), (x) => GEN2[x % GEN2.length]).join("")).join("-");
 var fold = (s) => (s || "").normalize("NFKC").toLocaleLowerCase();
 function createTropfen(host) {
@@ -13745,6 +13758,7 @@ function createTropfen(host) {
         btn.textContent = T(`💾 ${out.name} speichern`);
         btn.disabled = false;
         btn.onclick = () => download(out.data, out.name, type);
+        dragOut(btn, out.name, type, out.data);
         wrap.append(h("span", { class: "trpf-meta" }, `🔓 S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`));
         const url = URL.createObjectURL(new Blob([out.data], { type }));
         if (type.startsWith("image/")) wrap.append(h("img", { src: url }));
@@ -14072,7 +14086,7 @@ function createTropfen(host) {
     const type = mimeOf(out.name), wrap = h("div", {});
     wrap.append(
       h("span", { class: "trpf-meta" }, `🔓 S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`),
-      h("button", { class: "pri", onclick: () => download(out.data, out.name, type) }, `💾 ${out.name} speichern`)
+      dragOut(h("button", { class: "pri", onclick: () => download(out.data, out.name, type) }, `💾 ${out.name} speichern`), out.name, type, out.data)
     );
     const url = URL.createObjectURL(new Blob([out.data], { type }));
     if (type.startsWith("image/")) wrap.append(h("img", { src: url }));

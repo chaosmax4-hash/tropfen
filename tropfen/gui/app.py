@@ -225,6 +225,12 @@ class App(_TkBase):
             b = ttk.Button(df, text="Explorer-Einbindung…", command=self.shell_toggle); b.pack(side="left", padx=6, pady=4)
         self.file_info = tk.StringVar(value="Ergebnis: Datei „name.ext.trpf“ – Name, Größe und Datum sind mitverschlüsselt. "
                                             "Tipp: Dateien/Ordner einfach aufs Fenster ziehen.")
+        # (3.9, Punkt 62c) Ergebnis herausziehen bzw. im Ordner zeigen
+        self.result_path = None
+        self.result_btn = ttk.Button(df, text="📂 Ergebnis zeigen", command=self.result_show, state="disabled")
+        self.result_btn.pack(side="left", padx=6, pady=4)
+        from tropfen.gui import winshell as _ws
+        _ws.enable_drag_out(self.result_btn, lambda: self.result_path)
         ttk.Label(df, textvariable=self.file_info).pack(side="left", padx=8)
 
         fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
@@ -898,6 +904,16 @@ class App(_TkBase):
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
 
+    def _result(self, path):
+        """(3.9) Letztes Ergebnis merken: Knopf „Ergebnis zeigen“ (Klick = im Ordner zeigen, Ziehen = Datei herausziehen)."""
+        self.result_path = path if path and os.path.exists(path) else None
+        try: self.result_btn.configure(state="normal" if self.result_path else "disabled")
+        except Exception: pass
+
+    def result_show(self):
+        from tropfen.gui import winshell
+        if self.result_path: winshell.reveal(self.result_path)
+
     def qr_open(self):
         """(3.9) Einmal-QR: Schlüsselbund als QR zeigen bzw. QR-Link übernehmen."""
         from tropfen.gui import qrdlg
@@ -1517,7 +1533,7 @@ class App(_TkBase):
                    f"{os.path.basename(dst)} ({human_size(info['out_size'])}"
                    + (", vorher komprimiert" if info["komprimiert"] else "") + f") in {_de(info['seconds'])} s."
                    + self._weak_file_hint(stage, m2, m3))
-            self.file_info.set(msg.split(" in ")[0]); self._set_status(msg, "warn" if "⚠" in msg else "ok")
+            self.file_info.set(msg.split(" in ")[0]); self._set_status(msg, "warn" if "⚠" in msg else "ok"); self._result(dst)
         self._run_bg(f"Verschlüssele {os.path.basename(src)} ({human_size(size)}) …", work, done,
                      plan=self._file_plan(stage, size, "enc"))
 
@@ -1552,7 +1568,7 @@ class App(_TkBase):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
                 msg = (f"Ordner verschlüsselt (Stufe {stage}): {info['dateien']} Dateien, {human_size(info['size'])} → "
                        f"{os.path.basename(dst)}" + (f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen" if info["uebersprungen"] else "") + ".")
-                self.file_info.set(msg); self._set_status(msg, "ok")
+                self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst)
             self._run_bg(f"Verschlüssele Ordner {os.path.basename(src)} ({human_size(total)}) …",
                          lambda: F.encrypt_folder(src, dst, stage, m2, m3, extra), done, plan=self._file_plan(stage, total, "enc"))
         else:
@@ -1563,7 +1579,7 @@ class App(_TkBase):
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
                 msg = f"{info['dateien']} Dateien einzeln verschlüsselt (Stufe {stage}) → {info['ziel']}."
-                self.file_info.set(msg); self._set_status(msg, "ok")
+                self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["ziel"])
             self._run_bg(f"Verschlüssele jede Datei in {os.path.basename(src)} …",
                          lambda: F.encrypt_folder_each(src, out, stage, m2, m3, extra), done)
 
@@ -1584,7 +1600,7 @@ class App(_TkBase):
             if err is not None: self._fail("Datei entschlüsseln", err); return
             msg = (f"Datei entschlüsselt und vollständig geprüft (Stufe {info['stage']}): gespeichert als {info['path']} "
                    f"({info.get('typ') or 'Datei'}, {human_size(int(info.get('size', 0)))}).")
-            self.file_info.set(msg); self._set_status(msg, "ok")
+            self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["path"])
         self._run_bg(f"Entschlüssele {os.path.basename(src)} …", lambda: decrypt_file(src, out_dir, m2, m3, extra), done,
                      plan=self._file_plan(head["stage"], head["size"], "dec"))
 

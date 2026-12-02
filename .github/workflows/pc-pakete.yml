@@ -45,6 +45,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install pyinstaller pynacl cryptography argon2-cffi sounddevice pyserial
+          python -m pip install tkinterdnd2 || echo "::warning::tkinterdnd2 fehlt – Ergebnis herausziehen nur über „Ergebnis zeigen“"
           python -m pip install numpy || echo "::warning::numpy fehlt für ${{ matrix.name }} – OFDM-Funk in diesem Paket aus"
       - name: Bauen (PyInstaller)
         run: python packaging/build_pc.py

@@ -20,6 +20,16 @@ function h(tag, props = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : typeof c === "string" ? T(c) : String(c));
   return e;
 }
+/** (62c) Ergebnis aus dem Fenster auf Desktop/Ordner ziehen (Chromium/Electron: DownloadURL) */
+function dragOut(el, name, type, data) {
+  el.draggable = true; el.title = "Klicken zum Speichern – oder auf den Desktop/in einen Ordner ziehen";
+  el.addEventListener("dragstart", e => {
+    const url = URL.createObjectURL(new Blob([data], { type: type || "application/octet-stream" }));
+    e.dataTransfer.setData("DownloadURL", `${type || "application/octet-stream"}:${name.replace(/:/g, "_")}:${url}`);
+    e.dataTransfer.effectAllowed = "copy"; setTimeout(() => URL.revokeObjectURL(url), 120000);
+  });
+  return el;
+}
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55", kalender: null };
 const GEN = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const genSecret = n => Array.from({ length: n }, () => Array.from(crypto.getRandomValues(new Uint32Array(5)), x => GEN[x % GEN.length]).join("")).join("-");
@@ -152,7 +162,7 @@ export async function startApp(root, opts = {}) {
           try {
             const r = await decryptAny(new Uint8Array(await f.arrayBuffer()), sel.value);
             const url = URL.createObjectURL(new Blob([r.data], { type: r.typ || "application/octet-stream" }));
-            res.replaceChildren(h("p", {}, `🔓 ${r.name} (${fmtSize(r.data.length)}, S${r.stage}, „${r.kr}“) `, h("a", { href: url, download: r.name }, "💾 speichern")),
+            res.replaceChildren(h("p", {}, `🔓 ${r.name} (${fmtSize(r.data.length)}, S${r.stage}, „${r.kr}“) `, dragOut(h("a", { href: url, download: r.name }, "💾 speichern"), r.name, r.typ, r.data)),
               /^image\//.test(r.typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(r.typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
               : /^audio\//.test(r.typ) ? h("audio", { src: url, controls: true }) : /^text\//.test(r.typ) && r.data.length < 200000 ? h("pre", {}, new TextDecoder().decode(r.data)) : null);
             say("Fertig.");

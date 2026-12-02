@@ -102,6 +102,7 @@ def enable_drop(root, on_paths) -> bool:
         except Exception:
             return False
     try:                                                     # tkdnd (falls installiert, z. B. über tkinterdnd2)
+        _tkdnd_path(root)
         root.tk.call("package", "require", "tkdnd")
         cmd = root.register(lambda data: (on_paths(list(root.tk.splitlist(data))), "copy")[1])
         root.tk.call("tkdnd::drop_target", "register", root, "DND_Files")
@@ -144,3 +145,45 @@ def _win_drop(root, on_paths) -> bool:
     shell32.DragAcceptFiles(hwnd, True)
     root._tropfen_drop = state
     return True
+
+
+# ---------------------------------------------------------------- (3.9, Punkt 62c) Ergebnis herausziehen / zeigen
+def reveal(path: str) -> bool:
+    """Datei im Dateimanager zeigen (markiert): Windows Explorer, macOS Finder, Linux Ordner öffnen."""
+    import subprocess
+    try:
+        if sys.platform.startswith("win"):
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", path])
+        else:
+            subprocess.Popen(["xdg-open", path if os.path.isdir(path) else os.path.dirname(path) or "."])
+        return True
+    except Exception:
+        return False
+
+
+def _tkdnd_path(w):
+    """tkdnd aus tkinterdnd2 (pip bzw. im Installer) für Tk auffindbar machen."""
+    try:
+        import tkinterdnd2
+        w.tk.call("lappend", "auto_path", os.path.join(os.path.dirname(tkinterdnd2.__file__), "tkdnd"))
+    except Exception:
+        pass
+
+
+def enable_drag_out(widget, get_path) -> bool:
+    """Widget als Ziehquelle: Ergebnis-Datei in Explorer/Finder/Discord/Mail ziehen. Braucht das Tk-Paket „tkdnd“
+       (in den Installern enthalten, sonst über tkinterdnd2). Ohne tkdnd bleibt der Klick „im Ordner zeigen“."""
+    try:
+        _tkdnd_path(widget)
+        widget.tk.call("package", "require", "tkdnd")
+        widget.tk.call("tkdnd::drag_source", "register", widget, "DND_Files")
+        def init(*_a):
+            p = get_path()
+            return ("copy", "DND_Files", widget.tk.call("list", p)) if p else "refuse_drop"
+        cmd = widget.register(init)
+        widget.tk.call("bind", widget, "<<DragInitCmd>>", cmd)
+        return True
+    except Exception:
+        return False
