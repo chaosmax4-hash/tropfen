@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 75
     outputs:
       ui: ${{ steps.ui.outcome }}
+      signiert: ${{ steps.schluessel.outputs.signiert }}
     steps:
       - uses: actions/checkout@v7
 
@@ -75,6 +76,21 @@ jobs:
 
       - name: Android-SDK-Lizenzen
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Signierschlüssel aus dem Secret holen
+        id: schluessel
+        env:
+          KS: ${{ secrets.TROPFEN_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p android/keystore
+            echo "$KS" | base64 -d > android/keystore/tropfen.jks
+            echo "signiert=ja" >> "$GITHUB_OUTPUT"
+            echo "Offizieller Tropfen-Schlüssel gesetzt."
+          else
+            echo "signiert=nein" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secret TROPFEN_KEYSTORE_B64 fehlt – Test-APK mit Debug-Schlüssel, kein Release."
+          fi
 
       - name: APK bauen
         working-directory: android
@@ -144,6 +160,7 @@ jobs:
   release:
     name: Veröffentlichen
     needs: [build, emulator]
+    if: needs.build.outputs.signiert == 'ja'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
