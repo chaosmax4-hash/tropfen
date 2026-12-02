@@ -21,10 +21,17 @@ android {
         }
     }
 
+    // Fester Schlüssel, damit spätere Versionen sich über die alte installieren lassen.
+    // Er liegt NICHT im öffentlichen Repository (keystore/ steht in .gitignore). Auf GitHub legt der
+    // Workflow ihn aus dem Secret TROPFEN_KEYSTORE_B64 an. Fehlt er, wird mit dem Debug-Schlüssel signiert
+    // (Test-APK – lässt sich nicht über eine offizielle Tropfen-Installation drüberinstallieren).
+    val tropfenKeystore = rootProject.file("keystore/tropfen.jks")
+    val tropfenSigned = tropfenKeystore.exists()
+    if (!tropfenSigned) logger.warn("Tropfen: keystore/tropfen.jks fehlt – APK wird mit dem Debug-Schlüssel signiert.")
+
     signingConfigs {
         create("tropfen") {
-            // Fester Schlüssel, damit spätere Versionen sich über die alte installieren lassen.
-            storeFile = rootProject.file("keystore/tropfen.jks")
+            storeFile = tropfenKeystore
             storePassword = "tropfen-android"
             keyAlias = "tropfen"
             keyPassword = "tropfen-android"
@@ -34,10 +41,10 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("tropfen")
+            signingConfig = signingConfigs.getByName(if (tropfenSigned) "tropfen" else "debug")
         }
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("tropfen")
+            signingConfig = signingConfigs.getByName(if (tropfenSigned) "tropfen" else "debug")
         }
     }
 
