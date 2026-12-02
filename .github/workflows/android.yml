@@ -7,6 +7,7 @@ name: Android-APK
 on:
   push:
     branches: [main, master]
+    paths-ignore: ["**.md", "LICENSE", "docs/**", "**/LIESMICH*.txt"]
   workflow_dispatch:
 
 permissions:
@@ -162,18 +163,30 @@ jobs:
     needs: [build, emulator]
     if: needs.build.outputs.signiert == 'ja'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write        # Herkunftsnachweis (Attestation)
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: tropfen-apk
           path: apk
 
+      - name: Prüfsummen (SHA-256)
+        run: cd apk && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Herkunftsnachweis (GitHub-Attestation)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: apk/*.apk
+
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           UI="bestanden"; [ "${{ needs.build.outputs.ui }}" = "success" ] || UI="nicht bestanden – siehe Actions"
-          gh release create "android-${{ github.run_number }}" apk/*.apk \
+          gh release create "android-${{ github.run_number }}" apk/*.apk apk/SHA256SUMS.txt \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Tropfen 3.8.6 für Android (Build ${{ github.run_number }})" \
