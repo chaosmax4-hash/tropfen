@@ -194,3 +194,54 @@ jobs:
 
           Installieren: Datei „Tropfen-3.8.6-android.apk“ auf dem Handy antippen → Herunterladen → Öffnen → „Aus dieser Quelle installieren“ erlauben. Mehr in android/LIESMICH_ANDROID.txt." \
             --latest
+
+  anhaengen:
+    name: APK an das Versions-Release hängen
+    needs: [build, emulator]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: tropfen-apk
+          path: apk
+
+      - name: Herkunftsnachweis (GitHub-Attestation)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: apk/*.apk
+
+      - name: APK an Release v<Version> hängen (nur wenn dort noch keine APK ist)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNIERT: ${{ needs.build.outputs.signiert }}
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          T="v$V"; R="$GITHUB_REPOSITORY"
+          gh release view "$T" --repo "$R" > /dev/null 2>&1 || { echo "Kein Release $T – nichts zu tun."; exit 0; }
+          if gh release view "$T" --repo "$R" --json assets -q '.assets[].name' | grep -q '\.apk$'; then
+            echo "Release $T hat schon eine APK."; exit 0
+          fi
+          mkdir -p alle && gh release download "$T" --repo "$R" -D alle
+          cp apk/*.apk alle/
+          (cd alle && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release upload "$T" apk/*.apk alle/SHA256SUMS.txt --repo "$R" --clobber
+          if [ "$SIGNIERT" != "ja" ]; then
+            gh release view "$T" --repo "$R" --json body -q .body > notes.md
+            cat >> notes.md <<'TXT'
+
+          > **Android-APK:** automatisch von GitHub gebaut und im Android-Emulator geprüft. Sie ist mit einem anderen
+          > Schlüssel signiert als die älteren Tropfen-APKs (3.7 / 3.8.5). Ist eine ältere Version installiert und meldet
+          > Android „App nicht installiert“: zuerst in der alten App die Schlüsselbunde exportieren, dann die alte App
+          > deinstallieren und diese installieren. *(Built and tested by GitHub Actions; signed with a different key than
+          > older APKs – export your keyrings and uninstall the old version if Android refuses the update.)*
+          TXT
+            sed -i 's/^          //' notes.md
+            gh release edit "$T" --repo "$R" --notes-file notes.md
+          fi
