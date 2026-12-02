@@ -1,0 +1,10 @@
+<p><b>Tropfen</b> verschlüsselt Texte und Dateien in drei Stufen – komplett auf dem Gerät, ohne Konto und ohne Server.</p>
+<ul>
+<li><b>S1</b> Tarnung, <b>S2</b> XChaCha20-Poly1305, <b>S3</b> Hochsicherheit (Argon2id + scrypt, SHAKE256 → XChaCha20-Poly1305 → AES-256, HMAC-SHA-512)</li>
+<li>Dateien jeder Größe und ganze Ordner als <i>.trpf</i></li>
+<li>Gespeicherte Schlüsselbunde, Einmal-QR zum Übertragen, verschlüsselter Geräte-Sync (Ordner, GitHub-Gist/-Repository, eigener Server)</li>
+<li>Funk/Ton: BFSK und OFDM-Modem als WAV oder live, Direktverbindung mit Schlüsseltausch (X25519 + ML-KEM-768)</li>
+<li>„Teilen → Tropfen“ aus jeder App, Entschlüsseln aus der Zwischenablage</li>
+<li>Gleiche Formate wie Tropfen für Windows/macOS/Linux, das Discord-Plugin und Tropfen Web</li>
+</ul>
+<p>Hinweis: Im Amateurfunk sind verschlüsselte Aussendungen verboten. Die Verschlüsselung ist gegen Testvektoren geprüft, aber nicht unabhängig auditiert. MIT-Lizenz.</p>

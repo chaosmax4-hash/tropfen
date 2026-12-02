@@ -1,0 +1,30 @@
+# Vorlage für fdroiddata (gitlab.com/fdroid/fdroiddata → metadata/de.tropfen.app.yml). Einreichen: Merge-Request dort
+# (braucht ein GitLab-Konto). Beschreibung/Bilder liest F-Droid aus fastlane/metadata/android/ in diesem Repository.
+Categories:
+  - Security
+  - Connectivity
+License: MIT
+AuthorName: Tropfen
+SourceCode: https://github.com/chaosmax4-hash/tropfen
+IssueTracker: https://github.com/chaosmax4-hash/tropfen/issues
+Changelog: https://github.com/chaosmax4-hash/tropfen/releases
+
+AutoName: Tropfen
+
+RepoType: git
+Repo: https://github.com/chaosmax4-hash/tropfen.git
+
+Builds:
+  - versionName: '3.9'
+    versionCode: 3900
+    commit: v3.9
+    subdir: android/app
+    gradle:
+      - yes
+    # Chaquopy (MIT) lädt Python + Pakete (PyNaCl, cryptography, argon2-cffi) beim Bauen aus seinem Maven-Repository;
+    # F-Droid verlangt ggf. scanignore/Quellbau dieser Pakete – im Merge-Request klären.
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: '3.9'
+CurrentVersionCode: 3900

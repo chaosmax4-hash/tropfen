@@ -1,0 +1,29 @@
+name: Reproduzierbar
+# (Punkt 20) Plugin, Web-App und Erweiterung zweimal frisch bauen und mit den Dateien im Repository vergleichen.
+on:
+  push:
+    paths: ["discord/**", ".github/workflows/repro.yml"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vergleich:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Zweimal bauen und vergleichen
+        working-directory: discord
+        run: |
+          npm ci || npm install
+          export ESBUILD="$PWD/node_modules/esbuild"
+          node build.mjs && node build-web.mjs ..
+          cp dist/Tropfen.plugin.js /tmp/a.js
+          git -C .. status --short -- web browser-extension discord/Tropfen.plugin.js discord/vencord/tropfen/tropfen.js
+          (cd .. && sha256sum web/* browser-extension/* > /tmp/h1)
+          node build.mjs && node build-web.mjs ..
+          cmp dist/Tropfen.plugin.js /tmp/a.js && (cd .. && sha256sum -c /tmp/h1 --quiet)
+          echo "zweimal gebaut: byte-gleich ✓"
+          cmp dist/Tropfen.plugin.js Tropfen.plugin.js || echo "::warning::discord/Tropfen.plugin.js im Repository weicht vom frischen Build ab (vor dem Commit npm run build ausführen)"

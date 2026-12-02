@@ -18,7 +18,10 @@ const web = `${OUT}/web`; fs.mkdirSync(web, { recursive: true });
 await esbuild.build({ entryPoints: [`${D}/web-src/entry.js`], bundle: true, format: "iife", globalName: "Tropfen", target: "es2020", plugins: [virt],
   outfile: `${web}/app.js`, legalComments: "none", charset: "utf8", minify: true, banner });
 for (const f of ["index.html", "demo.html", "style.css", "icon.svg", "icon192.png", "icon512.png", "manifest.webmanifest"]) fs.copyFileSync(`${D}/web-src/${f}`, `${web}/${f}`);
-fs.writeFileSync(`${web}/sw.js`, fs.readFileSync(`${D}/web-src/sw.js`, "utf8").replace("__VER__", WEB_VERSION + "-" + Date.now().toString(36)));
+// (20) reproduzierbar: Cache-Version = Prüfsumme der Dateien statt Uhrzeit
+const hash = require("crypto").createHash("sha256");
+for (const f of ["app.js", "index.html", "demo.html", "style.css", "manifest.webmanifest"]) hash.update(fs.readFileSync(`${web}/${f}`));
+fs.writeFileSync(`${web}/sw.js`, fs.readFileSync(`${D}/web-src/sw.js`, "utf8").replace("__VER__", WEB_VERSION + "-" + hash.digest("hex").slice(0, 10)));
 // Browser-Erweiterung
 const ext = `${OUT}/browser-extension`; fs.mkdirSync(ext, { recursive: true });
 await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],

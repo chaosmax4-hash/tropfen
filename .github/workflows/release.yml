@@ -36,13 +36,16 @@ jobs:
           mkdir -p out "pc/Tropfen_$VU" "dc/TropfenDiscord_$PM"
           cp -r tropfen tools Tropfen.pyw LIESMICH.txt pyproject.toml LICENSE "pc/Tropfen_$VU/"
           find pc -name __pycache__ -prune -exec rm -rf {} +
+          # (20) reproduzierbar: feste Zeitstempel (Commit-Zeit), Zip ohne Zusatzfelder, sortierte Reihenfolge
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct); export TZ=UTC
+          zip() { local a=$1; shift; local out=$1; shift; find "$@" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} + 2>/dev/null; find "$@" -type f | LC_ALL=C sort | command zip -qX "$out" -@; }
           (cd pc && zip -qr "../out/Tropfen_$VU.zip" "Tropfen_$VU")
           cp -r discord/Tropfen.plugin.js discord/vencord discord/BD_INSTALLIEREN.bat discord/VENCORD_INSTALLIEREN.bat \
                 discord/vencord_installieren.ps1 discord/BD_INSTALLIEREN.sh discord/VENCORD_INSTALLIEREN.sh discord/LIESMICH.txt LICENSE "dc/TropfenDiscord_$PM/"
           (cd dc && zip -qr "../out/TropfenDiscord_$PM.zip" "TropfenDiscord_$PM")
           cp discord/Tropfen.plugin.js out/
           W=$(grep -oP 'WEB_VERSION = "\K[^"]+' discord/build-web.mjs)
-          (cd browser-extension && zip -qr "../out/Tropfen-Browser-Erweiterung-$W-chrome-edge.zip" . -x manifest.firefox.json)
+          mkdir -p ce && cp -r browser-extension/. ce/ && rm ce/manifest.firefox.json && (cd ce && zip -qr "../out/Tropfen-Browser-Erweiterung-$W-chrome-edge.zip" .)
           mkdir -p ff && cp -r browser-extension/. ff/ && mv ff/manifest.firefox.json ff/manifest.json && (cd ff && zip -qr "../out/Tropfen-Browser-Erweiterung-$W-firefox.zip" .)
           (cd web && zip -qr "../out/Tropfen-Web-$W.zip" .)
           ls -la out

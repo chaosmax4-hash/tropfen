@@ -1,5 +1,5 @@
 /*
- * Tropfen für Vencord – Text und Dateien mit Tropfen S1/S2/S3 ver- und entschlüsseln (kompatibel zur Tropfen-App 3.8.6).
+ * Tropfen für Vencord – Text und Dateien mit Tropfen S1/S2/S3 ver- und entschlüsseln (kompatibel zur Tropfen-App 3.9).
  * Bedienung: 🔒 in der Chat-Leiste (Klick an/aus, Rechtsklick: Schlüsselbunde & Einstellungen).
  */
 import * as DataStore from "@api/DataStore";

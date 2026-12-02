@@ -61,6 +61,12 @@ android {
         jniLibs { useLegacyPackaging = false }
     }
 
+    // (3.9, Punkt 20/67) reproduzierbar + F-Droid: keine verschlüsselten Abhängigkeits-Metadaten im APK
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     lint {
         // Lint soll den Build nicht abbrechen (z. B. Hinweis zu MANAGE_EXTERNAL_STORAGE, das hier gewollt ist).
         checkReleaseBuilds = false
@@ -102,4 +108,10 @@ chaquopy {
             srcDir(tropfenPy.absolutePath)
         }
     }
+}
+
+// (3.9, Punkt 20) Archive mit fester Reihenfolge und ohne Zeitstempel
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }

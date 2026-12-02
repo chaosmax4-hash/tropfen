@@ -1,5 +1,7 @@
 # Tropfen 3.9
 
+![Tropfen](docs/social-preview.png)
+
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien – als Text, Bits, Ton (BFSK/OFDM), live über ein
 Funkgerät oder per Direktverbindung von Programm zu Programm (mit Schlüsseltausch). Live-Funk in 1–3 Klicks direkt im
 Hauptfenster. Dazu ein Plugin für Discord.
@@ -7,7 +9,7 @@ Hauptfenster. Dazu ein Plugin für Discord.
 | Version | Was | Download |
 |---|---|---|
 | **PC** (Windows, macOS, Linux) | Installer ohne Python: Windows `.msi` (64/32 Bit) oder portable `.zip`, macOS `.dmg`, Linux `.AppImage` – oder der Quelltext (`Tropfen.pyw`) | [Releases](../../releases) · `pip install tropfen` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
-| **Android** 7–17 (64 Bit) | fertige App | [Releases](../../releases): `Tropfen-3.9-android.apk` |
+| **Android** 7–17 (64 und 32 Bit) | fertige App, automatische Updates mit [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) (F-Droid in Vorbereitung) | [Releases](../../releases): `Tropfen-3.9-android.apk` |
 | **Discord: BetterDiscord** | Plugin `Tropfen.plugin.js` | [Releases](../../releases) bzw. [`discord/`](discord/) |
 | **Web-App** (jeder Browser, auch iPhone/Mac/Linux, offline) | im Browser öffnen oder „Zum Startbildschirm“ | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo](https://chaosmax4-hash.github.io/tropfen/demo.html) |
 | **Browser-Erweiterung** (Chrome, Edge, Firefox) | 🔒 an jedem Textfeld, 🔓 für Geheimtext auf Webseiten (WhatsApp Web, Mail …) | [Releases](../../releases): `Tropfen-Browser-Erweiterung-…zip` |
@@ -21,7 +23,9 @@ Hauptfenster. Dazu ein Plugin für Discord.
   Cloud-Ordner, einen privaten GitHub-Gist/-Repository, einen eigenen Server (`tools/sync_server.py`) oder als Datei.
   Am Ablageort liegen nur verschlüsselte Daten (Argon2id + XChaCha20-Poly1305).
 * Formate für Nachbauten: [docs/SPEC.md](docs/SPEC.md) (Englisch) mit Testvektoren in `tests/vectors/`.
-* Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`).
+* Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`); selbst nachbauen: [docs/REPRODUZIERBAR.md](docs/REPRODUZIERBAR.md).
+* **Neu in 3.9 außerdem:** Englisch (automatisch, weitere Sprachen per Datei), Einmal-QR für Schlüsselbunde, Such-Index im Plugin,
+  Einrichtungshilfe mit Schleifentest, Ordner verschlüsseln, Dunkelmodus, Drag & Drop. Alle Dokumente: [docs/](docs/README.md).
 
 ## Rechtliches / Hinweise
 

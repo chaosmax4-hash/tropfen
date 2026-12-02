@@ -1,0 +1,10 @@
+<p><b>Tropfen</b> encrypts text and files in three stages – entirely on the device, without an account or server.</p>
+<ul>
+<li><b>S1</b> camouflage, <b>S2</b> XChaCha20-Poly1305, <b>S3</b> high security (Argon2id + scrypt, SHAKE256 → XChaCha20-Poly1305 → AES-256, HMAC-SHA-512)</li>
+<li>Files of any size and whole folders as <i>.trpf</i></li>
+<li>Saved keyrings, one-time QR for transfer, encrypted device sync (folder, GitHub gist/repository, own server)</li>
+<li>Radio/sound: BFSK and OFDM modem as WAV or live, direct link with key exchange (X25519 + ML-KEM-768)</li>
+<li>“Share → Tropfen” from any app, decrypt from the clipboard</li>
+<li>Same formats as Tropfen for Windows/macOS/Linux, the Discord plugin and Tropfen Web</li>
+</ul>
+<p>Note: encrypted transmissions are forbidden in amateur radio. The encryption is checked against test vectors but not independently audited. MIT license.</p>

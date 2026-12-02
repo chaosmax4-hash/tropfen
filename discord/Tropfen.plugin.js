@@ -1,7 +1,7 @@
 /**
  * @name Tropfen
  * @author Tropfen
- * @description Tropfen-Verschlüsselung in Discord: Nachrichten und Dateien mit S1/S2/S3 (kompatibel zur Tropfen-App 3.8.6), Personen-Schlüsselbunde. 🔒 in der Chat-Leiste – Rechtsklick für Einstellungen.
+ * @description Tropfen-Verschlüsselung in Discord: Nachrichten und Dateien mit S1/S2/S3 (kompatibel zur Tropfen-App 3.9), Personen-Schlüsselbunde. 🔒 in der Chat-Leiste – Rechtsklick für Einstellungen.
  * @version 1.4.0
  */
 
