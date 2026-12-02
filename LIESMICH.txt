@@ -1,4 +1,4 @@
-TROPFEN 3.8.6
+TROPFEN 3.9
 =============
 
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Bits, Ton
@@ -39,6 +39,13 @@ ANDROID (NEU)
   Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
   Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbünde und Ton-Formate). Gebaut wird die APK
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+
+NEU IN 3.9
+  • Geräte-Sync: Knopf „⟳ Geräte-Sync…“ bei den gespeicherten Schlüsselbunden. PC, Handy und das Discord-Plugin
+    teilen einen verschlüsselten Tresor (Argon2id + XChaCha20-Poly1305) – neue, geänderte und gelöschte
+    Schlüsselbunde wandern automatisch mit. Ablageort frei wählbar: Ordner (OneDrive, Dropbox, Google Drive, USB …),
+    privater GitHub-Gist, privates GitHub-Repository, eigener Sync-Server (tools/sync_server.py) – oder Tresor als
+    Datei exportieren/importieren. Kommandozeile: tropfen sync --ordner … / --gist / --repo / --server / --export.
 
 NEU IN 3.8.6
   • Gespeicherte Schlüsselbunde: für jede Person einen eigenen Schlüsselbund unter einem Namen ablegen, mit einem

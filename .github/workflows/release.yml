@@ -1,0 +1,56 @@
+# Release-Pakete: Sobald auf GitHub ein Release veröffentlicht wird (z. B. Tag v3.9), baut dieser Ablauf die Downloads
+# und hängt sie an: PC-Programm (Windows/macOS/Linux, Python), Discord-Plugin (BetterDiscord + Vencord) und – über den
+# Android-Ablauf – die APK samt SHA256SUMS.txt. Jede Datei bekommt einen GitHub-Herkunftsnachweis.
+name: Release-Pakete
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release-Tag, z. B. v3.9"
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+  id-token: write
+  attestations: write
+
+jobs:
+  pakete:
+    name: PC- und Discord-Pakete ans Release
+    runs-on: ubuntu-latest
+    env:
+      T: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Pakete bauen
+        run: |
+          V=$(grep -oP 'VERSION = "\K[^"]+' tropfen/version.py); VU=${V//./_}
+          P=$(grep -oP 'const VERSION = "\K[^"]+' discord/build.mjs); PM=$(echo "$P" | cut -d. -f1-2 | tr . _)
+          mkdir -p out "pc/Tropfen_$VU" "dc/TropfenDiscord_$PM"
+          cp -r tropfen tools Tropfen.pyw LIESMICH.txt pyproject.toml LICENSE "pc/Tropfen_$VU/"
+          find pc -name __pycache__ -prune -exec rm -rf {} +
+          (cd pc && zip -qr "../out/Tropfen_$VU.zip" "Tropfen_$VU")
+          cp -r discord/Tropfen.plugin.js discord/vencord discord/BD_INSTALLIEREN.bat discord/VENCORD_INSTALLIEREN.bat \
+                discord/vencord_installieren.ps1 discord/LIESMICH.txt LICENSE "dc/TropfenDiscord_$PM/"
+          (cd dc && zip -qr "../out/TropfenDiscord_$PM.zip" "TropfenDiscord_$PM")
+          cp discord/Tropfen.plugin.js out/
+          ls -la out
+
+      - name: Herkunftsnachweis (GitHub-Attestation)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: out/*
+
+      - name: Ans Release hängen, dann die Android-APK bauen lassen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$T" out/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh workflow run android.yml --ref main --repo "$GITHUB_REPOSITORY" || echo "Android-Ablauf bitte von Hand starten."

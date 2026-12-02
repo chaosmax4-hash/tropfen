@@ -100,7 +100,8 @@ jobs:
       - name: APK bereitstellen
         run: |
           mkdir -p apk
-          cp android/app/build/outputs/apk/release/app-release.apk apk/Tropfen-3.8.6-android.apk
+          V=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          cp android/app/build/outputs/apk/release/app-release.apk "apk/Tropfen-$V-android.apk"
           ls -la apk
           mkdir -p ci-tools && cp android/ci/*.sh ci-tools/
 
@@ -189,10 +190,10 @@ jobs:
           gh release create "android-${{ github.run_number }}" apk/*.apk apk/SHA256SUMS.txt \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "Tropfen 3.8.6 für Android (Build ${{ github.run_number }})" \
+            --title "Tropfen $(ls apk/*.apk | head -1 | sed -E 's/.*Tropfen-(.*)-android.apk/\1/') für Android (Build ${{ github.run_number }})" \
             --notes "Für Android 7 bis 17 (64 Bit). Im Android-Emulator geprüft (Selbsttest: Verschlüsselung S1–S3, Dateien, BFSK/OFDM, Direktverbindung mit Schlüsseltausch, Android-Audio; Oberfläche gezeichnet). Browser-Test der Oberfläche: ${UI}.
 
-          Installieren: Datei „Tropfen-3.8.6-android.apk“ auf dem Handy antippen → Herunterladen → Öffnen → „Aus dieser Quelle installieren“ erlauben. Mehr in android/LIESMICH_ANDROID.txt." \
+          Installieren: die APK-Datei auf dem Handy antippen → Herunterladen → Öffnen → „Aus dieser Quelle installieren“ erlauben. Mehr in android/LIESMICH_ANDROID.txt." \
             --latest
 
   anhaengen:

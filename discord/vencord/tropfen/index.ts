@@ -60,6 +60,12 @@ export default definePlugin({
                 if (!n) throw new Error("Download blockiert (CORS) und kein native-Teil");
                 return new Uint8Array(await n.fetchBytes(url));
             },
+            async http(method: string, url: string, headers: Record<string, string> = {}, body?: Uint8Array) {
+                const n = native();
+                if (!n?.syncHttp) throw new Error("Geräte-Sync braucht den native-Teil – VENCORD_INSTALLIEREN.bat nochmal ausführen.");
+                const r = await n.syncHttp(method, url, headers, body ?? null);
+                return { status: r.status, headers: r.headers, body: new Uint8Array(r.body) };
+            },
             upload: (file: File, cid: string) => uploadVia(UploadHandler, ChannelStore, file, cid),
         });
         t.start().catch((e: any) => console.error("[Tropfen]", e));

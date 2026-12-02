@@ -1,5 +1,14 @@
-TROPFEN FÜR DISCORD 1.3  (BetterDiscord und Vencord)
+TROPFEN FÜR DISCORD 1.4  (BetterDiscord und Vencord)
 =====================================================
+
+NEU IN 1.4: GERÄTE-SYNC
+- Panel (Rechtsklick aufs Schloss) → „⟳ Schlüsselbunde mit PC/Handy abgleichen“. Plugin, Tropfen-App (PC) und
+  Handy teilen einen verschlüsselten Tresor – neue, geänderte und gelöschte Schlüsselbunde wandern mit.
+- Ablageort: privater GitHub-Gist, privates GitHub-Repository oder eigener Sync-Server (tools/sync_server.py der App).
+  Cloud-Ordner (OneDrive …) kann Discord nicht selbst lesen: dort in der App den Ordner nehmen und hier Gist/Server –
+  oder „Tresor exportieren/importieren“ als Datei.
+- Sync-Passwort auf allen Geräten gleich. „automatisch“: beim Start und nach jeder Änderung.
+- Vencord: VENCORD_INSTALLIEREN.bat nochmal ausführen (der Netz-Teil für den Sync ist neu).
 
 NEU IN 1.3: LIVE-LINK ÜBER DEN AUDIOTREIBER (📡 neben dem Schloss)
 - Wie die Live-Leiste der Tropfen-App, komplett im Plugin: das OFDM-Funkmodem, die Direktverbindung
@@ -21,7 +30,7 @@ NEU IN 1.1
 - Anhänge ohne Begleittext bekommen jetzt auch den Entschlüsseln-Knopf.
 - Vencord: Tropfen hat jetzt auch ein Einstellungs-Fenster (Zahnrad beim Plugin).
 
-Tropfen-Verschlüsselung direkt in Discord – gleiche Formate wie die Tropfen-App 3.8.6:
+Tropfen-Verschlüsselung direkt in Discord – gleiche Formate wie die Tropfen-App 3.8.6/3.9:
 Was das Plugin verschlüsselt, entschlüsselt die App, und umgekehrt (Text S1/S2/S3, Dateien .trpf,
 Schlüsselbunde .json). Alles läuft im Plugin selbst, die App muss nicht laufen.
 

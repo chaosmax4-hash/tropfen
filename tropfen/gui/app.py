@@ -14,6 +14,7 @@ from tropfen.audio.session import ITYPE_BUNDLE, ITYPE_FILE, ITYPE_NAMES, ITYPE_R
 from tropfen.audio.channeltest import report_rec, report_text
 from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file, peek_file
 from tropfen.data import kontakte
+from tropfen.gui import syncdlg
 from tropfen.data.config import load_config, save_config
 from tropfen.data.filetypes import detect_file, human_size
 from tropfen.errors import Cancelled
@@ -140,7 +141,7 @@ class App(_TkBase):
         self.kontakt_box.pack(side="left", padx=4)
         self.kontakt_box.bind("<<ComboboxSelected>>", lambda e: self.kontakt_use())
         for txt, cmd in (("Einsetzen", self.kontakt_use), ("Aktuellen speichern als…", self.kontakt_save),
-                         ("Löschen…", self.kontakt_delete)):
+                         ("Löschen…", self.kontakt_delete), ("⟳ Geräte-Sync…", self.sync_open)):
             ttk.Button(kc, text=txt, command=cmd).pack(side="left", padx=4)
         self.kontakt_txt = tk.StringVar(value="")
         ttk.Label(kc, textvariable=self.kontakt_txt, foreground="#555555").pack(side="left", padx=8)
@@ -335,6 +336,7 @@ class App(_TkBase):
         self.until.trace_add("write", lambda *a: self._on_until())
         self._apply_config(self._config)
         self.kontakte_refresh(select=self._config.get("bund_name", ""))
+        self.after(1500, lambda: syncdlg.auto_sync(self, self._kontakt_dir()))       # (3.9) Geräte-Sync beim Start
         if self.kontakt.get():                              # (3.8.6) zuletzt benutzten Schlüsselbund wieder einsetzen
             self.kontakt_use()
         if "ofdm_pid" not in self._config:                 # (3.8.5) erster Start: OFDM nach „Tempo“ + Fehlerschutz 1/2
@@ -837,6 +839,7 @@ class App(_TkBase):
         self.kontakte_refresh(select=name)
         self._set_status(f"Schlüsselbund „{name}“ gespeichert ({self.fingerprint.get()}) – bleibt auch nach dem Beenden. "
                          "Die Datei ist NICHT verschlüsselt.", "ok")
+        syncdlg.auto_sync(self, self._kontakt_dir())
 
     def kontakt_delete(self):
         name = kontakte.name_from_label(self.kontakt.get())
@@ -851,6 +854,11 @@ class App(_TkBase):
         if self._config.get("bund_name") == name: self._config.pop("bund_name", None)
         self.kontakte_refresh(select="")
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
+        syncdlg.auto_sync(self, self._kontakt_dir())
+
+    def sync_open(self):
+        """(3.9) Geräte-Sync: Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich halten."""
+        syncdlg.SyncDialog(self, self._kontakt_dir())
 
     def _apply_bundle(self, d: dict, warn: Optional[str], how: str):
         self.master1.set(d["s1_master"]); self.master2.set(d["s2_master"]); self.master3.set(d["s3_master"])

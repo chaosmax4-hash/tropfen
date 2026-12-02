@@ -126,6 +126,17 @@ def build_parser():
     p.add_argument("--ausgabe", required=True, help=".json oder .wav (BFSK)")
     p.add_argument("--ueberschreiben", action="store_true")
 
+    p = sub.add_parser("sync", help="(3.9) gespeicherte Schlüsselbunde mit anderen Geräten abgleichen (verschlüsselter Tresor)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--ordner", help="Cloud-/USB-Ordner für tropfen-sync.trps")
+    g.add_argument("--gist", nargs="?", const="", metavar="GIST_ID", help="privater GitHub-Gist (ohne ID: neu anlegen)")
+    g.add_argument("--repo", metavar="BESITZER/NAME", help="privates GitHub-Repository")
+    g.add_argument("--server", metavar="URL", help="eigener Sync-Server (tools/sync_server.py)")
+    g.add_argument("--export", metavar="DATEI", help="Tresor in eine Datei schreiben (Gerät zu Gerät)")
+    g.add_argument("--import", dest="import_", metavar="DATEI", help="Tresor aus einer Datei übernehmen")
+    p.add_argument("--token", default=os.environ.get("TROPFEN_SYNC_TOKEN", ""), help="GitHub-/Server-Token (oder $TROPFEN_SYNC_TOKEN)")
+    p.add_argument("--passwort", default=os.environ.get("TROPFEN_SYNC_PASSWORT"), help="Sync-Passwort (oder $TROPFEN_SYNC_PASSWORT, sonst Abfrage)")
+
     sub.add_parser("benchmark", help="Geschwindigkeit messen (Schlüsselableitung, LDPC, Modem, Fountain)")
     sub.add_parser("selbsttest", help="kurzer Rundweg aller Stufen, Datei-Container und OFDM")
     return ap
@@ -500,7 +511,36 @@ def cmd_selbsttest(a):
     return 0 if not fails else 1
 
 
-COMMANDS = {"verschluesseln": cmd_verschluesseln, "entschluesseln": cmd_entschluesseln,
+def cmd_sync(a):
+    from tropfen.data import sync
+    pw = a.passwort
+    if not pw:
+        import getpass
+        pw = getpass.getpass("Sync-Passwort: ")
+    try:
+        if a.export:
+            with open(a.export, "wb") as f: f.write(sync.export_blob(pw))
+            _say(f"Tresor geschrieben: {a.export}"); return 0
+        if a.import_:
+            with open(a.import_, "rb") as f: st = sync.import_blob(f.read(), pw)
+        else:
+            dev = sync.load_device()
+            if a.ordner: z = {"art": "ordner", "ordner": a.ordner}
+            elif a.gist is not None: z = {"art": "gist", "token": a.token, "gist_id": a.gist}
+            elif a.repo: z = {"art": "repo", "token": a.token, "repo": a.repo}
+            elif a.server: z = {"art": "server", "url": a.server, "token": a.token}
+            elif dev.get("ziele"): z = dev["ziele"]
+            else: raise ValueError("Ablageort fehlt: --ordner, --gist, --repo, --server, --export oder --import.")
+            st = sync.sync_once(sync.target_from_config(z), pw, log=_say)
+            if st.get("gist_id") and z.get("art") == "gist" and not z.get("gist_id"):
+                _say(f"Neuer Gist angelegt – auf den anderen Geräten eintragen: {st['gist_id']}")
+    except sync.SyncError as e:
+        raise ValueError(str(e)) from None
+    _say(f"Abgeglichen: {st['neu']} neu, {st['geaendert']} geändert, {st['geloescht']} gelöscht.")
+    return 0
+
+
+COMMANDS = {"sync": cmd_sync, "verschluesseln": cmd_verschluesseln, "entschluesseln": cmd_entschluesseln,
             "datei-verschluesseln": cmd_datei_verschluesseln, "datei-entschluesseln": cmd_datei_entschluesseln,
             "datei-funk": cmd_datei_funk, "kanaltest-erzeugen": cmd_kanaltest_erzeugen,
             "kanaltest-auswerten": cmd_kanaltest_auswerten, "bund-erzeugen": cmd_bund_erzeugen,

@@ -4,6 +4,7 @@
 import { Engine } from "./engine.js";
 import { guessStage, looksLikeQ32 } from "./core.js";
 import { createLiveUI, LIVE_CSS } from "./liveui.js";
+import { syncOnce } from "./syncnet.js";
 
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
   s3_zusatzschluessel: "ÖLLERS55", kalender: null, fingerabdruck: "" };
@@ -65,7 +66,7 @@ const fold = s => (s || "").normalize("NFKC").toLocaleLowerCase();
 
 export function createTropfen(host) {
   const engine = new Engine();
-  let keyrings = [], channels = {}, settings = { ...DEF_SETTINGS };
+  let keyrings = [], channels = {}, settings = { ...DEF_SETTINGS }, syncCfg = {}, syncTimer = 0, syncBusy = false;
   const cache = new Map(), queue = [], unpatch = [], own = new Map();
   let observer = null, styleEl = null, scanTimer = 0, running = false, alive = false, toastEl = null, toastT = 0, sendOk = false;
   const sendingOwn = new WeakSet();
@@ -75,7 +76,9 @@ export function createTropfen(host) {
     keyrings = (await host.load("keyrings")) || [];
     channels = (await host.load("channels")) || {};
     settings = { ...DEF_SETTINGS, ...((await host.load("settings")) || {}) };
+    syncCfg = (await host.load("sync")) || {};
   }
+  const saveSync = () => host.save("sync", syncCfg);
   const saveKeyrings = () => host.save("keyrings", keyrings);
   const saveChannels = () => host.save("channels", channels);
   const saveSettings = () => host.save("settings", settings);
@@ -410,7 +413,7 @@ export function createTropfen(host) {
     if (same) { k.id = same.id; k.name = same.name; }
     keyrings = keyrings.filter(x => x.id !== k.id && x.id !== replaceId).concat(k).sort((a, b) => fold(a.name).localeCompare(fold(b.name)));
     if (replaceId && replaceId !== k.id) for (const c of Object.keys(channels)) if (channels[c].kr === replaceId) channels[c].kr = k.id;
-    await saveKeyrings(); saveChannels(); cache.clear(); scanSoon();
+    await saveKeyrings(); saveChannels(); cache.clear(); scanSoon(); syncSoon();
     return k;
   }
   async function decryptFileBytes(data, cid) {
@@ -441,6 +444,32 @@ export function createTropfen(host) {
 
   /** Einstellungs-Oberfläche – im Fenster (Rechtsklick auf 🔒) und in den Plugin-Einstellungen. Alles in EINEM Fenster
       (Unteransichten statt weiterer Fenster), damit Eingabefelder auch in Discords Einstellungs-Dialog funktionieren. */
+  // ---------- Geräte-Sync (wie die App 3.9) ----------
+  const syncReady = () => syncCfg.auto && syncCfg.pw && ["gist", "repo", "server"].includes(syncCfg.art);
+  function syncSoon() { if (!syncReady()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync(true).catch(() => {}), 3000); }
+  function adoptKeyrings(list, dev) {
+    keyrings = list.sort((a, b) => fold(a.name).localeCompare(fold(b.name)));
+    const ids = new Set(keyrings.map(k => k.id));
+    for (const c of Object.keys(channels)) if (channels[c].kr && !ids.has(channels[c].kr)) delete channels[c].kr;
+    syncCfg.dev = dev; saveKeyrings(); saveChannels(); cache.clear(); scanSoon();
+  }
+  const syncMsg = st => `${st.neu} neu, ${st.geaendert} geändert, ${st.geloescht} gelöscht – ${st.eintraege} Schlüsselbunde auf allen Geräten.`;
+  async function runSync(silent, pw = syncCfg.pw) {
+    if (syncBusy) throw new Error("Abgleich läuft schon.");
+    if (!host.http) throw new Error("Diese Plugin-Version kann nicht ins Netz – bitte neu installieren.");
+    if (!pw) throw new Error("Bitte das Sync-Passwort eingeben.");
+    syncBusy = true;
+    try {
+      const r = await syncOnce({ http: host.http, engine, cfg: syncCfg, keyrings, dev: syncCfg.dev, pw });
+      adoptKeyrings(r.keyrings, r.dev);
+      if (r.gist_id) syncCfg.gist_id = r.gist_id;
+      syncCfg.letzter = new Date().toLocaleString("de-DE"); saveSync();
+      if (!silent || r.stats.neu + r.stats.geaendert + r.stats.geloescht) toast("⟳ Geräte-Sync: " + syncMsg(r.stats));
+      return r;
+    } catch (e) { if (silent) toast("Geräte-Sync: " + e.message, true, 6000); throw e; }
+    finally { syncBusy = false; }
+  }
+
   function buildPanel(root, cid, hint, close, startView) {
     shield(root);
     let view = startView || { name: "main" };
@@ -468,6 +497,9 @@ export function createTropfen(host) {
       root.append(h("h3", {}, "Dateien & Text"),
         h("button", { onclick: () => go({ name: "file" }) }, "📂 Datei entschlüsseln / verschlüsseln …"),
         h("button", { onclick: () => go({ name: "text" }) }, "📝 Text ver-/entschlüsseln …"));
+      root.append(h("h3", {}, "Geräte-Sync"),
+        h("button", { onclick: () => go({ name: "sync" }) }, "⟳ Schlüsselbunde mit PC/Handy abgleichen …"),
+        h("div", { class: "trpf-note" }, syncCfg.letzter ? "Zuletzt abgeglichen: " + syncCfg.letzter : "Noch nicht eingerichtet."));
       root.append(h("h3", {}, "Schlüsselbunde (Personen)"));
       root.append(h("div", { class: "trpf-row" }, h("span", { class: "n" }, STD.name), h("span", { class: "fp" }, "öffentlich")));
       for (const k of keyrings) {
@@ -475,7 +507,7 @@ export function createTropfen(host) {
         const del = h("button", { class: "bad", onclick: () => {
           if (!armed) { armed = true; del.textContent = "Wirklich löschen?"; t = setTimeout(() => { armed = false; del.textContent = "Löschen"; }, 4000); return; }
           clearTimeout(t);
-          keyrings = keyrings.filter(x => x !== k); saveKeyrings();
+          keyrings = keyrings.filter(x => x !== k); saveKeyrings(); syncSoon();
           for (const c of Object.keys(channels)) if (channels[c].kr === k.id) delete channels[c].kr;
           saveChannels(); cache.clear(); draw(); } }, "Löschen");
         root.append(h("div", { class: "trpf-row" }, h("span", { class: "n", title: k.name }, k.name), h("span", { class: "fp" }, k.fingerabdruck),
@@ -591,12 +623,60 @@ export function createTropfen(host) {
         res, h("div", { style: "text-align:right" }, back()));
     }
 
+    function viewSync() {
+      const ARTEN = [["gist", "Privater GitHub-Gist"], ["repo", "Privates GitHub-Repository"], ["server", "Eigener Sync-Server"], ["datei", "Nur Datei (exportieren / importieren)"]];
+      const z = syncCfg, inp = (v, ph, type = "text") => h("input", { type, value: v || "", placeholder: ph || "" });
+      const art = h("select", {}, ARTEN.map(([k, l]) => h("option", { value: k, selected: (z.art || "gist") === k }, l)));
+      const token = inp(z.token, "GitHub-Token bzw. Server-Token", "password"), gid = inp(z.gist_id, "leer = neu anlegen"),
+        repo = inp(z.repo, "besitzer/name"), url = inp(z.url, "http://192.168.1.10:8765/derk"), pw = inp(z.pw, "auf allen Geräten gleich", "password");
+      const keep = h("input", { type: "checkbox", checked: !!z.pw }), auto = h("input", { type: "checkbox", checked: !!z.auto });
+      const rows = { gist: [h("label", {}, "Token:", token), h("label", {}, "Gist-ID:", gid)],
+        repo: [h("label", {}, "Token:", token), h("label", {}, "Repository:", repo)],
+        server: [h("label", {}, "Adresse:", url), h("label", {}, "Token:", token)], datei: [] };
+      const box = h("div", {});
+      const show = () => box.replaceChildren(...rows[art.value]);
+      art.onchange = show; show();
+      const store = () => {
+        Object.assign(syncCfg, { art: art.value, token: token.value.trim(), gist_id: gid.value.trim(), repo: repo.value.trim(), url: url.value.trim(), auto: auto.checked });
+        if (keep.checked && pw.value) syncCfg.pw = pw.value; else delete syncCfg.pw;
+        saveSync();
+      };
+      const busy = t => say(t);
+      root.append(h("h2", {}, "Geräte-Sync"),
+        h("div", { class: "trpf-note" }, "PC, Handy und Discord teilen einen verschlüsselten Tresor mit deinen gespeicherten Schlüsselbunden – Änderungen und Löschungen wandern mit. Am Ablageort liegen nur verschlüsselte Daten. In der Tropfen-App: „⟳ Geräte-Sync…“ mit demselben Ort und Passwort. (Cloud-Ordner wie OneDrive kann Discord nicht selbst lesen – dafür in der App den Ordner nehmen und hier Gist/Server, oder Datei exportieren/importieren.)"),
+        h("label", {}, "Ablageort:", art), box, h("label", {}, "Sync-Passwort:", pw),
+        h("label", {}, keep, " Passwort hier merken (wie die Schlüsselbunde unverschlüsselt im Discord-Speicher)"),
+        h("label", {}, auto, " beim Start und nach jeder Änderung automatisch abgleichen"),
+        h("button", { class: "pri", onclick: async () => {
+          store(); if (art.value === "datei") return say("Bei „Nur Datei“ die Knöpfe Exportieren/Importieren nehmen.", true);
+          busy("Gleiche ab … (Schlüssel aus dem Passwort ableiten, Ablage lesen/schreiben)");
+          try { const r = await runSync(false, pw.value); say("✓ " + syncMsg(r.stats) + (r.gist_id && !gid.value ? ` Gist-ID für die anderen Geräte: ${r.gist_id}` : "")); gid.value = syncCfg.gist_id || ""; }
+          catch (e) { say("⚠ " + e.message, true); }
+        } }, "⟳ Jetzt abgleichen"),
+        h("button", { onclick: async () => {
+          store(); if (!pw.value) return say("Bitte das Sync-Passwort eingeben.", true);
+          busy("Exportiere …");
+          try { const r = await engine.call("sync_export", keyrings, syncCfg.dev, pw.value); syncCfg.dev = r.dev; saveSync(); download(r.blob, "tropfen-sync.trps"); say("✓ tropfen-sync.trps gespeichert – auf dem anderen Gerät importieren (gleiches Passwort)."); }
+          catch (e) { say("⚠ " + e.message, true); }
+        } }, "Tresor exportieren …"),
+        h("button", { onclick: async () => {
+          store(); if (!pw.value) return say("Bitte das Sync-Passwort des anderen Geräts eingeben.", true);
+          const [file] = await pickFiles(".trps,*/*"); if (!file) return;
+          busy("Importiere …");
+          try { const r = await engine.call("sync_run", keyrings, syncCfg.dev, [new Uint8Array(await file.arrayBuffer())], pw.value); adoptKeyrings(r.keyrings, r.dev); saveSync(); say("✓ " + syncMsg(r.stats)); }
+          catch (e) { say("⚠ " + e.message, true); }
+        } }, "Tresor importieren …"),
+        status, h("div", { class: "trpf-note" }, syncCfg.letzter ? "Zuletzt abgeglichen: " + syncCfg.letzter : ""),
+        h("div", { style: "text-align:right" }, back()));
+    }
+
     function draw() {
       root.replaceChildren(); status.textContent = "";
       if (view.name === "edit") viewEdit(view.k);
       else if (view.name === "paste") viewPaste();
       else if (view.name === "text") viewText();
       else if (view.name === "file") viewFile();
+      else if (view.name === "sync") viewSync();
       else viewMain();
       if (close && view.name === "main") root.append(h("div", { style: "text-align:right" }, h("button", { onclick: close }, "Schließen")));
     }
@@ -645,9 +725,10 @@ export function createTropfen(host) {
       observer = new MutationObserver(scanSoon);
       observer.observe(document.body, { childList: true, subtree: true });
       scan();
+      if (syncReady()) setTimeout(() => runSync(true).catch(() => {}), 4000);
     },
     stop() {
-      alive = false;
+      alive = false; clearTimeout(syncTimer);
       try { live.stop(); } catch {}
       for (const u of unpatch.splice(0)) { try { u(); } catch {} }
       observer && observer.disconnect(); observer = null;
@@ -657,7 +738,7 @@ export function createTropfen(host) {
       engine.stop(); cache.clear(); queue.length = 0;
     },
     settingsPanel() { const root = h("div", { class: "trpf-panel", style: "width:auto;max-height:none;box-shadow:none" }); buildPanel(root, null, null, null); return root; },
-    _engine: engine, _openPanel: openPanel, _stats: stats, _live: live,
+    _engine: engine, _openPanel: openPanel, _runSync: runSync, get _keyrings() { return keyrings; }, _stats: stats, _live: live,
   };
 }
 

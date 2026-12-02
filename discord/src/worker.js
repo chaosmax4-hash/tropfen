@@ -1,6 +1,7 @@
 // Rechen-Teil: läuft im Web Worker (oder ersatzweise im Hauptthread). Nachrichten: {id, op, args} -> {id, ok, r|err}
 import * as T from "./core.js";
 import { LiveRunnerW } from "./funk/runner.js";
+import * as SY from "./sync.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -53,6 +54,21 @@ export const OPS = {
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },
   forget() { T.forgetKeys(); return true; },
+  // Geräte-Sync (Argon2id 64 MiB + Zusammenführen im Rechen-Thread)
+  sync_run(keyrings, dev, blobs, pw) {
+    dev = dev && dev.dev ? dev : SY.newDevice();
+    const remote = blobs.map(b => SY.unseal(b, pw));
+    const merged = SY.merge(SY.localState(keyrings, dev), ...remote);
+    const r = SY.applyState(merged, keyrings, dev);
+    const upload = !remote.length || remote.length > 1 || remote.some(x => !SY.sameState(x, merged)) ? SY.seal(merged, pw) : null;
+    const count = Object.values(merged.items).filter(it => !it.del).length;
+    return { keyrings: r.keyrings, stats: { ...r.stats, eintraege: count }, dev, upload };
+  },
+  sync_export(keyrings, dev, pw) {
+    dev = dev && dev.dev ? dev : SY.newDevice();
+    const st = SY.localState(keyrings, dev); SY.applyState(st, keyrings, dev);
+    return { blob: SY.seal(st, pw), dev };
+  },
 };
 
 export function setLivePost(fn) { POST = fn; }

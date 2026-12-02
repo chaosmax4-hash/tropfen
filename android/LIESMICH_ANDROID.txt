@@ -1,4 +1,4 @@
-TROPFEN 3.8.6 FÜR ANDROID
+TROPFEN 3.9 FÜR ANDROID
 =======================
 
 Dieselbe Tropfen-Oberfläche wie am PC – Hauptfenster mit Live-Leiste, Live-Funk mit Direktverbindung,
@@ -22,7 +22,7 @@ auf schmalen Bildschirmen um, Fenster füllen den Bildschirm, Dialoge erscheinen
     3. Oben auf „Actions“: der Lauf „Android-APK“ startet von selbst. Er entpackt das Projekt, prüft es, baut die APK,
        testet sie im Android-Emulator und legt sie unter „Releases“ ab (rechts auf der Startseite des Repositorys).
        Dauer etwa 30–45 Minuten.
-    4. Auf dem Handy: Repository → „Releases“ → „Tropfen-3.8.6-android.apk“ antippen. (Bei einem privaten Repository
+    4. Auf dem Handy: Repository → „Releases“ → „Tropfen-3.9-android.apk“ antippen. (Bei einem privaten Repository
        vorher im Handy-Browser bei GitHub anmelden – oder die APK am PC laden und per USB/Cloud aufs Handy kopieren.)
   Spätere Änderungen am Programm (Ordner tropfen/ oder android/) bauen bei jedem Hochladen automatisch eine neue APK.
   Selbst bauen ginge auch: Android Studio → Ordner „android“ öffnen → Build → Generate APKs. Der Ordner „tropfen“

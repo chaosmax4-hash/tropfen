@@ -1,4 +1,4 @@
-# Tropfen 3.8.6
+# Tropfen 3.9
 
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien – als Text, Bits, Ton (BFSK/OFDM), live über ein
 Funkgerät oder per Direktverbindung von Programm zu Programm (mit Schlüsseltausch). Live-Funk in 1–3 Klicks direkt im
@@ -6,15 +6,18 @@ Hauptfenster. Dazu ein Plugin für Discord.
 
 | Version | Was | Download |
 |---|---|---|
-| **PC** (Windows, macOS, Linux) | das Programm (Python) – `Tropfen.pyw` starten | [Releases](../../releases): `Tropfen_3_8_6.zip` |
-| **Android** 7–17 (64 Bit) | fertige App | [Releases](../../releases): `Tropfen-3.8.6-android.apk` |
+| **PC** (Windows, macOS, Linux) | das Programm (Python) – `Tropfen.pyw` starten | [Releases](../../releases): `Tropfen_3_9.zip` |
+| **Android** 7–17 (64 Bit) | fertige App | [Releases](../../releases): `Tropfen-3.9-android.apk` |
 | **Discord: BetterDiscord** | Plugin `Tropfen.plugin.js` | [Releases](../../releases) bzw. [`discord/`](discord/) |
-| **Discord: Vencord** | Userplugin (Vencord wird dafür selbst gebaut – Skript liegt bei) | [Releases](../../releases): `TropfenDiscord_1_3.zip` |
+| **Discord: Vencord** | Userplugin (Vencord wird dafür selbst gebaut – Skript liegt bei) | [Releases](../../releases): `TropfenDiscord_1_4.zip` |
 
 * PC: Anleitung in [LIESMICH.txt](LIESMICH.txt).
 * Android: [android/LIESMICH_ANDROID.txt](android/LIESMICH_ANDROID.txt) · für Entwickler: [android/UEBERGABE.md](android/UEBERGABE.md).
 * Discord: [discord/LIESMICH.txt](discord/LIESMICH.txt) – Nachrichten und Dateien ver-/entschlüsseln (kompatibel zur App),
   Personen-Schlüsselbunde, Live-Link über ein virtuelles Audiokabel (wie die Live-Leiste der App).
+* **Neu in 3.9 – Geräte-Sync:** gespeicherte Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich halten – über einen
+  Cloud-Ordner, einen privaten GitHub-Gist/-Repository, einen eigenen Server (`tools/sync_server.py`) oder als Datei.
+  Am Ablageort liegen nur verschlüsselte Daten (Argon2id + XChaCha20-Poly1305).
 * Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`).
 
 ## Rechtliches / Hinweise

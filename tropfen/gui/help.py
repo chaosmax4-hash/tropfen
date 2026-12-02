@@ -45,7 +45,8 @@ Inhalt: 1. Überblick · 2. Schnellstart · 3. Die drei Stufen · 4. Geheimnisse
    Abbrechen & Einstellungen · 14. Kommandozeile · 15. Automatische Korrektur · 16. Decodieren & Altformate · 17. Meldungen ·
    18. Sicherheit · 19. Technische Referenz · 20. Aufbau & Tests · 21. Installation · 22. Standardwerte · 23. Neu in 3.4 ·
    24. Direktverbindung (Programm zu Programm per Ton) · 25. Neu in 3.5 · 26. Live-Leiste & Ton-Wahl (in 1–3 Klicks) ·
-   27. Neu in 3.6 · 28. Neu in 3.7 · 29. Neu in 3.8 (Tempo je Richtung, von Hand, Qualitätstest) · 30. Neu in 3.8.5 · 31. Neu in 3.8.6 (gespeicherte Schlüsselbunde)
+   27. Neu in 3.6 · 28. Neu in 3.7 · 29. Neu in 3.8 (Tempo je Richtung, von Hand, Qualitätstest) · 30. Neu in 3.8.5 · 31. Neu in 3.8.6 (gespeicherte Schlüsselbunde) ·
+   32. Neu in 3.9 (Geräte-Sync)
 
 1. Überblick
 Tropfen verwandelt Text und Dateien in Geheimtext – als Zeichen, als 0/1-Bits, als Ton (WAV) oder live über ein
@@ -725,6 +726,24 @@ S3 – Hochsicherheit
    Ort: Einstellungsordner/schluesselbuende (Windows %APPDATA%\Tropfen\schluesselbuende; Android: privater Ordner
    der App). Jede Datei ist ein normaler Tropfen-Schlüsselbund (.json) – auch mit „Schlüsselbund laden…“ lesbar.
    Wie jeder Schlüsselbund UNVERSCHLÜSSELT: wer an das Gerät kommt, kann sie lesen.
+
+32. Neu in 3.9 – Geräte-Sync (Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich)
+   Knopf „⟳ Geräte-Sync…“ im Rahmen „Gespeicherte Schlüsselbunde“. Alle Geräte teilen EINEN verschlüsselten Tresor
+   („tropfen-sync.trps“). Am Ablageort liegen nur verschlüsselte Daten: Schlüssel = Argon2id(Sync-Passwort, 64 MiB),
+   Inhalt mit XChaCha20-Poly1305 versiegelt (Kopf als Zusatzdaten geschützt).
+   • Ablageort: Ordner, den ein Cloud-Programm abgleicht (OneDrive, Dropbox, Google Drive, Nextcloud, Syncthing, USB);
+     privater GitHub-Gist (Token mit Recht „gist“; Gist-ID leer = neu anlegen, danach auf den anderen Geräten
+     eintragen); privates GitHub-Repository (Token nur für dieses Repo, „Contents: read & write“); eigener Server
+     (python tools/sync_server.py --token GEHEIM, Adresse http://RECHNER:8765/name).
+   • Sync-Passwort: auf allen Geräten dasselbe. „Merken“ speichert es auf diesem Gerät (unverschlüsselt, wie die
+     Schlüsselbunde selbst).
+   • „Jetzt abgleichen“: Tresor lesen, mit diesem Gerät zusammenführen, beides zurückschreiben. Je Schlüsselbund gewinnt
+     die jüngste Änderung; Löschungen wandern mit. Konfliktkopien des Cloud-Dienstes werden mit eingelesen.
+   • „Automatisch“: beim Start und nach jedem Speichern/Löschen still im Hintergrund.
+   • Ohne Cloud: „Tresor exportieren…“ / „Tresor importieren…“ (Datei per USB, Live-Link-Dateiversand o. ä.).
+   • Discord-Plugin 1.4: Panel → „⟳ Schlüsselbunde mit PC/Handy abgleichen“ – gleicher Tresor, gleiches Format.
+   • Kommandozeile: tropfen sync --ordner PFAD | --gist [ID] | --repo BESITZER/NAME | --server URL  (--token, --passwort
+     oder $TROPFEN_SYNC_PASSWORT), tropfen sync --export DATEI / --import DATEI.
 """
 
 

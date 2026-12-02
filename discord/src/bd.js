@@ -31,6 +31,11 @@ export default class Tropfen {
         if (!r.ok) throw new Error("Download fehlgeschlagen (" + r.status + ")");
         return new Uint8Array(await r.arrayBuffer());
       },
+      async http(method, url, headers = {}, body) {
+        const r = await BdApi.Net.fetch(url, { method, headers, body });
+        const hd = {}; try { r.headers.forEach((v, k) => { hd[k.toLowerCase()] = v; }); } catch {}
+        return { status: r.status, headers: hd, body: new Uint8Array(await r.arrayBuffer()) };
+      },
       upload: (file, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), file, cid),
     };
     this.t = createTropfen(host);

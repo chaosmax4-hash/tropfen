@@ -1,0 +1,23 @@
+"""Referenz Geräte-Sync (tropfen/data/sync.py). stdin: JSON-Liste von Aufträgen, stdout: Ergebnisse."""
+import sys, json, base64, os
+sys.path.insert(0, "/home/claude/w/Tropfen-Repo"); sys.path.insert(1, "/home/claude/w/Tropfen-Repo/tests/stubs_full")
+from tropfen.data import kontakte, sync
+out = []
+for j in json.load(sys.stdin):
+    try:
+        op, d = j["op"], j.get("dir")
+        if op == "save":
+            for n, m1, m2, m3, ex in j["bunde"]: kontakte.save(n, m1, m2, m3, ex, folder=d)
+            r = True
+        elif op == "delete": r = kontakte.delete(j["name"], folder=d)
+        elif op == "export": r = base64.b64encode(sync.export_blob(j["pw"], d)).decode()
+        elif op == "import": r = sync.import_blob(base64.b64decode(j["blob"]), j["pw"], d)
+        elif op == "list": r = [[n, fp] for n, fp, _p in kontakte.list_all(d)]
+        elif op == "unseal": r = sync.unseal(base64.b64decode(j["blob"]), j["pw"])
+        elif op == "vec": r = base64.b64encode(sync.seal({"items": {}}, "Vektor", salt=bytes(range(16)), nonce=bytes(range(24)), t=1, m=8192, p=1)).decode()
+        elif op == "id": r = sync.item_id(j["name"])
+        elif op == "srvsync": r = sync.sync_once(sync.ServerTarget(j["url"], j["token"]), j["pw"], d)
+        out.append({"ok": True, "r": r})
+    except Exception as e:
+        out.append({"ok": False, "err": f"{type(e).__name__}: {e}"})
+print(json.dumps(out))
