@@ -2,15 +2,21 @@
 // gleiche Formate wie Tropfen-App 3.9 und Discord-Plugin 1.4. Läuft komplett im Browser (offline-fähig).
 import { Engine } from "../src/engine.js";
 import { target as syncTarget, syncOnce } from "../src/syncnet.js";
+import { pick as pickLang, languages, validLang, translateDom } from "../src/i18n.js";
+import "../src/lang/index.js";
 
 const $ = (s, r = document) => r.querySelector(s);
+// (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
+let T = s => s;
+const TRP = new Set(["title", "placeholder", "aria-label"]);
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
+  for (let [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
+    if (TRP.has(k) && typeof v === "string") v = T(v);
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "class") e.className = v; else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
   }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : typeof c === "string" ? T(c) : String(c));
   return e;
 }
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55", kalender: null };
@@ -37,8 +43,16 @@ export async function startApp(root, opts = {}) {
   const engine = new Engine(); await engine.start();
   let keyrings = store.get("keyrings", []), cfg = store.get("sync", {}), settings = store.get("settings", { stage: 3 });
   const save = () => { store.set("keyrings", keyrings); store.set("sync", cfg); store.set("settings", settings); };
+  let customLangs = store.get("sprachen", {});
+  const applyLang = () => {
+    T = pickLang(settings.lang || "auto", navigator.language, customLangs);
+    document.documentElement.lang = T.lang === "de" ? "de" : T.lang;
+    translateDom(document.body, T);                       // feste Texte der Seite (Kopf, Fuß, Erweiterungs-Panel)
+    try { const tt = document.querySelector("title"); if (tt) tt.textContent = T(tt.textContent); } catch {}
+  };
+  applyLang();
   const all = () => [STD, ...keyrings], byId = id => all().find(k => k.id === id) || STD;
-  const status = h("div", { class: "msg" }), say = (t, bad) => { status.className = "msg " + (bad ? "bad" : "ok"); status.textContent = t; };
+  const status = h("div", { class: "msg" }), say = (t, bad) => { status.className = "msg " + (bad ? "bad" : "ok"); status.textContent = T(t); };
   const krSel = (val, withAuto) => h("select", {}, withAuto ? h("option", { value: "" }, "automatisch (alle probieren)") : null,
     all().map(k => h("option", { value: k.id, selected: val === k.id }, k.id === "std" ? k.name : `${k.name} · ${k.fingerabdruck || ""}`)));
   const order = id => id ? [byId(id)] : [...keyrings, STD];
@@ -203,6 +217,17 @@ export async function startApp(root, opts = {}) {
             try { const r = await engine.call("sync_run", keyrings, cfg.dev, [new Uint8Array(await f.arrayBuffer())], pw.value); keyrings = r.keyrings; cfg.dev = r.dev; save(); say("✓ " + syncMsg(r.stats)); } catch (e) { say(e.message, true); } } }, "Tresor importieren")),
         h("p", { class: "note" }, cfg.letzter ? "Zuletzt abgeglichen: " + cfg.letzter : ""));
     } else {
+      const lg = h("select", { onchange: () => { settings.lang = lg.value; save(); location.reload(); } },
+        [["auto", "automatisch (wie der Browser)"], ...Object.entries(languages(customLangs))].map(([v, n]) => h("option", { value: v, selected: (settings.lang || "auto") === v }, n)));
+      const lgFile = h("input", { type: "file", accept: ".json,application/json", style: "display:none", onchange: async () => {
+        try {
+          const d = JSON.parse(await lgFile.files[0].text());
+          if (!validLang(d) || !d.sprache) throw new Error("Das ist keine Tropfen-Sprachdatei.");
+          const c = String(d.sprache).toLowerCase().slice(0, 12); customLangs[c] = d; store.set("sprachen", customLangs);
+          settings.lang = c; save(); location.reload();
+        } catch (e) { say(e.message, true); }
+      } });
+      box.append(h("h3", {}, "Sprache / Language"), h("div", { class: "row" }, lg, h("button", { onclick: () => lgFile.click() }, "Sprachdatei laden …"), lgFile));
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
         h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9 und das Discord-Plugin 1.4: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps."),

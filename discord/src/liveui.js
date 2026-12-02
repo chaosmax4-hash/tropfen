@@ -189,9 +189,9 @@ export function createLiveUI(ctx) {
     const names = { aus: "aus", frei: "hört zu (nicht verbunden)", ruft: "ruft …", antwortet: "antwortet …", verbindet: "verbindet …", verbunden: "verbunden ✓", getrennt: "getrennt" };
     let t = `● ${names[z] || z}`;
     if (running && st.zustand === "verbunden") t += ` · ${String((st.kbps || 0).toFixed(1)).replace(".", ",")} kbit/s` + (st.snr_db != null ? ` · SNR ${Math.round(st.snr_db)} dB` : "") + (st.duplex ? " · Vollduplex" : "");
-    statusEl.textContent = t; statusEl.className = "trpf-ls " + (z === "verbunden" ? "ok" : running ? "on" : "");
+    statusEl.textContent = ctx.t ? ctx.t(t) : t; statusEl.className = "trpf-ls " + (z === "verbunden" ? "ok" : running ? "on" : "");
     drawSignal();
-    if (meterEl) { const p = Math.max(0, Math.min(100, (level + 70) / 70 * 100)); meterEl.style.width = p + "%"; meterEl.title = `Eingang ${Math.round(level)} dBFS`; }
+    if (meterEl) { const p = Math.max(0, Math.min(100, (level + 70) / 70 * 100)); meterEl.style.width = p + "%"; meterEl.title = ctx.t ? ctx.t(`Eingang ${Math.round(level)} dBFS`) : `Eingang ${Math.round(level)} dBFS`; }
   }
   function drawControls() {
     if (!ctrlEl) return;
@@ -300,8 +300,8 @@ export function createLiveUI(ctx) {
     if (!text.trim()) return;
     try {
       const r = await engine.direct("live_text", text);
-      if (r) { log(h("span", {}, h("b", {}, "Ich: "), text), "trpf-out"); inp.value = ""; return; }
-      log(h("span", {}, h("b", {}, "Ich (Live-Funk an alle): "), text), "trpf-out"); inp.value = "";
+      if (r) { log(h("span", {}, h("b", {}, "Ich: "), document.createTextNode(text)), "trpf-out"); inp.value = ""; return; }
+      log(h("span", {}, h("b", {}, "Ich (Live-Funk an alle): "), document.createTextNode(text)), "trpf-out"); inp.value = "";
       const b = await engine.direct("live_broadcast", text, ctx.stage());
       log(`Verschlüsselt (S${ctx.stage()}, ${b.bytes} Byte) – Probe, dann Daten; wer Live an hat, bestätigt.`, "trpf-sys");
     } catch (e) { log("⚠ " + e.message, "trpf-err"); }

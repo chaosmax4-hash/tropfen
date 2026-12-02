@@ -36,6 +36,8 @@ export default class Tropfen {
         const hd = {}; try { r.headers.forEach((v, k) => { hd[k.toLowerCase()] = v; }); } catch {}
         return { status: r.status, headers: hd, body: new Uint8Array(await r.arrayBuffer()) };
       },
+      navigate: path => { const r = byKeys("transitionTo", "replaceWith"); if (!r) return false; r.transitionTo(path); },
+      locale: () => store("LocaleStore")?.locale,
       upload: (file, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), file, cid),
     };
     this.t = createTropfen(host);

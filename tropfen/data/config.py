@@ -42,6 +42,7 @@ SCHEMA = {
     "bund_name": _STR(80),                                           # 3.8.6: zuletzt benutzter gespeicherter Schlüsselbund
     "hinweis_gesehen": _BOOL,                                        # 3.9: Hinweise beim ersten Start bestätigt
     "updates": _ONE("auto", "hinweis", "aus"), "update_geprueft": _NUM(0, 1e11),       # 3.9: Updates
+    "sprache": _STR(12),                                             # 3.9: Sprache ("auto", "de", "en", …)
     "ui_modus": _ONE("system", "hell", "dunkel"), "ui_scale": _NUM(0.8, 2.5), "ui_kontrast": _BOOL,   # 3.9: Aussehen
 }
 

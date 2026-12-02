@@ -68,7 +68,7 @@ ok(true, "S2-Nachricht von Anna automatisch entschlüsselt");
 // Lange Nachricht, Stufe 2 -> Teile
 await page.evaluate(() => { const s = BdApi.Data.load("Tropfen", "settings") || {}; });
 await page.click(LOCK, { button: "right" });
-await page.locator(".trpf-bg select").nth(1).selectOption("2");
+await page.locator(".trpf-bg select").nth(2).selectOption("2");
 await page.keyboard.press("Escape");
 const long = ("Ein sehr langer Satz über Tropfen, Funk und Discord. ").repeat(60);
 const n0 = await page.evaluate(() => LOG.sent.length);

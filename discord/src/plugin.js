@@ -5,10 +5,13 @@ import { Engine } from "./engine.js";
 import { guessStage, looksLikeQ32 } from "./core.js";
 import { createLiveUI, LIVE_CSS } from "./liveui.js";
 import { syncOnce } from "./syncnet.js";
+import { pick as pickLang, languages, validLang } from "./i18n.js";
+import "./lang/index.js";
+import { search as idxSearch, snippet as idxSnippet, snowflakeTime, MAX_ENTRIES, MAX_TEXT } from "./searchidx.js";
 
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
   s3_zusatzschluessel: "ÖLLERS55", kalender: null, fingerabdruck: "" };
-const DEF_SETTINGS = { stage: 3, limit: "auto", auto: true, tryAll: true, hide: true, rim: true, badge: true };
+const DEF_SETTINGS = { stage: 3, limit: "auto", auto: true, tryAll: true, hide: true, rim: true, badge: true, index: true, lang: "auto" };
 const PLAIN_WARN = { kind: "err", err: "⚠ diese Nachricht ging UNVERSCHLÜSSELT raus (Discord-Update? Tropfen konnte das Senden nicht abfangen)" };
 const GEN = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const CSS = `
@@ -47,23 +50,28 @@ const CSS = `
 .trpf-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trpf-row .fp{font-family:monospace;font-size:12px;color:var(--text-muted,#949ba4)}
 .trpf-note{font-size:12px;color:var(--text-muted,#949ba4);margin:6px 0}
+.trpf-hits{max-height:50vh;overflow:auto;margin:6px 0}.trpf-hit{padding:6px 8px;border-radius:6px;cursor:pointer;white-space:pre-wrap;word-break:break-word}.trpf-hit:hover,.trpf-hit:focus{background:var(--background-modifier-hover,rgba(255,255,255,.06));outline:none}.trpf-hit-h{font-size:11px;color:var(--text-muted,#949ba4)}.trpf-hit mark{background:#faa61a;color:#000;border-radius:2px}
 .trpf-warn{font-size:12px;color:var(--text-warning,#f0b232);margin:6px 0}
 .trpf-toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:10001;padding:8px 14px;border-radius:6px;max-width:80vw;
  background:var(--background-floating,#111214);color:var(--text-normal,#dbdee1);box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:14px}
 .trpf-toast.err{border-left:3px solid var(--status-danger,#f23f43)}
 `;
 
+// (38) Sprache: T übersetzt sichtbare Texte (Deutsch = unverändert). Nutzertexte als Textknoten übergeben, nicht als String.
+let T = s => s;
+const TR_PROPS = new Set(["title", "placeholder", "aria-label"]);
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
+  for (let [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
+    if (TR_PROPS.has(k) && typeof v === "string") v = T(v);
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k === "class") e.className = v;
     else if (k === "style") e.style.cssText = v;
     else if (k in e && k !== "list") e[k] = v;
     else e.setAttribute(k, v);
   }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : typeof c === "string" ? T(c) : String(c));
   return e;
 }
 const genSecret = groups => Array.from({ length: groups }, () => Array.from(crypto.getRandomValues(new Uint32Array(5)), x => GEN[x % GEN.length]).join("")).join("-");
@@ -75,6 +83,9 @@ export function createTropfen(host) {
   const cache = new Map(), queue = [], unpatch = [], own = new Map();
   let observer = null, styleEl = null, scanTimer = 0, running = false, alive = false, toastEl = null, toastT = 0, sendOk = false;
   const sendingOwn = new WeakSet();
+  // (36) Such-Index: "cid:mid" -> {cid, mid, t, text, kid}; gespeichert nur verschlüsselt (searchidx.js), ein Fach je Schlüsselbund
+  const idx = new Map(), idxDirty = new Set();
+  let idxBoxes = {}, idxReady = null, idxTimer = 0;
 
   // ---------- Speicher ----------
   async function loadAll() {
@@ -82,6 +93,15 @@ export function createTropfen(host) {
     channels = (await host.load("channels")) || {};
     settings = { ...DEF_SETTINGS, ...((await host.load("settings")) || {}) };
     syncCfg = (await host.load("sync")) || {};
+    customLangs = (await host.load("sprachen")) || {};
+    applyLang();
+  }
+  // (38) Sprache: automatisch wie Discord (oder Browser), Deutsch, Englisch oder eigene Sprachdatei (gleiches Format wie die App)
+  let customLangs = {};
+  function applyLang() {
+    let loc = "";
+    try { loc = (host.locale && host.locale()) || document.documentElement.lang || navigator.language; } catch {}
+    T = pickLang(settings.lang || "auto", loc, customLangs);
   }
   const saveSync = () => host.save("sync", syncCfg);
   // (1.4) Zeichenlimit: „auto“ = 4000 mit Nitro, sonst 2000
@@ -108,7 +128,7 @@ export function createTropfen(host) {
   // ---------- Meldungen ----------
   function toast(text, err = false, ms = 3500) {
     if (toastEl) toastEl.remove();
-    toastEl = h("div", { class: "trpf-toast" + (err ? " err" : "") }, text);
+    toastEl = h("div", { class: "trpf-toast" + (err ? " err" : "") }, String(text));
     document.body.append(toastEl);
     clearTimeout(toastT); toastT = setTimeout(() => { toastEl && toastEl.remove(); toastEl = null; }, ms);
   }
@@ -153,7 +173,7 @@ export function createTropfen(host) {
         catch (e) { toastEl && toastEl.remove(); failSend(text, e); return undefined; }
         toastEl && toastEl.remove();
         let res;
-        for (const p of parts) own.set(p.code, { kind: "ok", plain: p.plain, stage: st, kr: kr.name });
+        for (const p of parts) own.set(p.code, { kind: "ok", plain: p.plain, stage: st, kr: kr.name, kid: kr.id });
         if (own.size > 200) own.delete(own.keys().next().value);
         for (let i = 0; i < parts.length; i++) {
           const m = { ...msg, content: parts[i].code };
@@ -173,7 +193,7 @@ export function createTropfen(host) {
         try { parts = await engine.call("encodeParts", text, needKr(cid), stageFor(), limitNow()); }
         catch (e) { failSend(text, e); return undefined; }
         if (parts.length > 1) { failSend(text, "Zu lang für eine bearbeitete Nachricht (Teile nur beim Senden)."); return undefined; }
-        own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(cid).name });
+        own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(cid).name, kid: needKr(cid).id });
         return orig(cid, mid, { ...body, content: parts[0].code }, ...rest);
       })();
     }));
@@ -187,7 +207,7 @@ export function createTropfen(host) {
         let parts;
         try { parts = await engine.call("encodeParts", text, needKr(o.channelId), stageFor(), limitNow()); if (parts.length > 1) throw new Error("Bildunterschrift zu lang"); }
         catch (e) { failSend(text, e); return undefined; }
-        own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(o.channelId).name });
+        own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(o.channelId).name, kid: needKr(o.channelId).id });
         return orig({ ...o, parsedMessage: { ...pm, content: parts[0].code } }, ...args.slice(1));
       })();
     }));
@@ -208,7 +228,7 @@ export function createTropfen(host) {
       try {
         const r = await engine.call("decode", content, kr, allowS1);
         if (!chan(cid).kr && kr.id !== "std") { setChan(cid, { kr: kr.id }); toast(`🔑 ${chanName(cid)} nutzt jetzt den Schlüsselbund „${kr.name}“.`); }
-        return { ...r, kr: kr.name };
+        return { ...r, kr: kr.name, kid: kr.id };
       } catch (e) {
         last = e;
         if (e.kind !== "auth") break;
@@ -269,10 +289,10 @@ export function createTropfen(host) {
   function fileButton(info, a) {
     const wrap = h("div", {});
     const btn = h("button", { onclick: async () => {
-      btn.disabled = true; btn.textContent = `📎 ${a.filename}: lade …`;
+      btn.disabled = true; btn.textContent = T(`📎 ${a.filename}: lade …`);
       try {
         const data = await host.fetchBytes(a.url);
-        btn.textContent = `📎 ${a.filename}: entschlüssele …`;
+        btn.textContent = T(`📎 ${a.filename}: entschlüssele …`);
         let out = null, last = null;
         for (const kr of tryOrder(info.cid, 3)) {
           try { out = await engine.call("decryptFile", data, kr); out.kr = kr.name; break; }
@@ -280,7 +300,7 @@ export function createTropfen(host) {
         }
         if (!out) throw last || new Error("kein Schlüsselbund passt");
         const type = mimeOf(out.name);
-        btn.textContent = `💾 ${out.name} speichern`; btn.disabled = false;
+        btn.textContent = T(`💾 ${out.name} speichern`); btn.disabled = false;
         btn.onclick = () => download(out.data, out.name, type);
         wrap.append(h("span", { class: "trpf-meta" }, `🔓 S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`));
         const url = URL.createObjectURL(new Blob([out.data], { type }));
@@ -288,7 +308,7 @@ export function createTropfen(host) {
         else if (type.startsWith("video/")) wrap.append(h("video", { src: url, controls: true }));
         else if (type.startsWith("audio/")) wrap.append(h("audio", { src: url, controls: true }));
         else if (type.startsWith("text/") && out.size < 200000) wrap.append(h("div", { style: "margin-top:6px;font-family:monospace;font-size:12px;max-height:240px;overflow:auto" }, new TextDecoder().decode(out.data)));
-      } catch (e) { btn.disabled = false; btn.textContent = `📎 ${a.filename}: ${e.message} – nochmal`; }
+      } catch (e) { btn.disabled = false; btn.textContent = T(`📎 ${a.filename}: ${T(e.message)} – nochmal`); }
     } }, `🔓 ${a.filename} entschlüsseln`);
     wrap.prepend(btn);
     return wrap;
@@ -305,7 +325,7 @@ export function createTropfen(host) {
       if (!info) continue;
       const k = ckey(info);
       let st = cache.get(k);
-      if (st === undefined && own.has(info.content)) { st = own.get(info.content); cache.set(k, st); }
+      if (st === undefined && own.has(info.content)) { st = own.get(info.content); cache.set(k, st); if (st && st.kind === "ok") idxAdd(info.cid, info.mid, st.plain, st.kid); }
       if (st === undefined) {
         const stage = guessStage(info.content);
         const letters = (info.content.match(/[A-Za-z]/g) || []).length;
@@ -333,7 +353,8 @@ export function createTropfen(host) {
         let res;
         try {
           const r = await decryptText(info.cid, info.content, st.stage, !!st.s1);
-          res = { kind: "ok", plain: r.plain, stage: r.stage, kr: r.kr };
+          res = { kind: "ok", plain: r.plain, stage: r.stage, kr: r.kr, kid: r.kid };
+          idxAdd(info.cid, info.mid, r.plain, r.kid);
         } catch (e) {
           res = st.s1 ? (info.plainOwn ? PLAIN_WARN : null) : { kind: "err", stage: st.stage, err: e.kind === "auth" ? "kein passender Schlüsselbund" : e.message };
         }
@@ -345,6 +366,60 @@ export function createTropfen(host) {
   }
   function removeBox(info) { info.li.querySelector(`.trpf-box[data-mid="${info.mid}"]`)?.remove(); }
   const scanSoon = () => { if (!scanTimer) scanTimer = setTimeout(scan, 120); };
+
+  // ---------- (36) Such-Index ----------
+  function idxLoad() {
+    if (!idxReady) idxReady = (async () => {
+      idxBoxes = (await host.load("suche")) || {};
+      for (const [kid, box] of Object.entries(idxBoxes)) {
+        const kr = krById(kid);
+        const ents = kr ? await engine.call("idxOpen", kr, box).catch(() => null) : null;
+        if (!ents) { delete idxBoxes[kid]; continue; }                 // Schlüsselbund weg/geändert -> Fach verfällt
+        for (const [cid, mid, t, text] of ents) idx.set(cid + ":" + mid, { cid, mid, t, text, kid });
+      }
+    })().catch(e => { console.warn("[Tropfen] Such-Index:", e); });
+    return idxReady;
+  }
+  async function idxAdd(cid, mid, text, kid) {
+    if (!settings.index || !text || !kid) return;
+    await idxLoad();
+    const key = cid + ":" + mid, old = idx.get(key);
+    text = String(text).slice(0, MAX_TEXT);
+    if (old && old.text === text && old.kid === kid) return;
+    if (old && old.kid !== kid) idxDirty.add(old.kid);
+    idx.set(key, { cid, mid, t: snowflakeTime(mid), text, kid });
+    if (idx.size > MAX_ENTRIES) {                                       // älteste zuerst weg
+      const all = [...idx.entries()].sort((a, b) => a[1].t - b[1].t);
+      for (const [k2, e] of all.slice(0, idx.size - MAX_ENTRIES)) { idx.delete(k2); idxDirty.add(e.kid); }
+    }
+    idxDirty.add(kid);
+    clearTimeout(idxTimer); idxTimer = setTimeout(() => idxSave().catch(() => {}), 4000);
+  }
+  async function idxSave() {
+    clearTimeout(idxTimer); idxTimer = 0;
+    const kids = [...idxDirty]; idxDirty.clear();
+    for (const kid of kids) {
+      const kr = krById(kid);
+      const ents = [...idx.values()].filter(e => e.kid === kid).sort((a, b) => a.t - b.t).map(e => [e.cid, e.mid, e.t, e.text]);
+      if (!kr || !ents.length) { delete idxBoxes[kid]; continue; }
+      idxBoxes[kid] = await engine.call("idxSeal", kr, ents);
+    }
+    await host.save("suche", idxBoxes);
+  }
+  async function idxClear(kid) {
+    for (const [k, e] of idx) if (!kid || e.kid === kid) idx.delete(k);
+    if (kid) delete idxBoxes[kid]; else idxBoxes = {};
+    await host.save("suche", idxBoxes);
+  }
+  function jumpTo(e) {
+    let gid = "@me";
+    try { gid = host.channelStore()?.getChannel?.(e.cid)?.guild_id || "@me"; } catch {}
+    const path = `/channels/${gid}/${e.cid}/${e.mid}`;
+    try { if (host.navigate && host.navigate(path) !== false) return true; } catch {}
+    const li = document.getElementById(`chat-messages-${e.cid}-${e.mid}`);
+    if (li) { li.scrollIntoView({ block: "center" }); return true; }
+    try { history.pushState({}, "", path); dispatchEvent(new PopStateEvent("popstate")); return true; } catch { return false; }
+  }
 
   // ---------- Knopf in der Chat-Leiste ----------
   const lockBtn = extra => h("button", { class: "trpf-btn" + (extra || ""), type: "button",
@@ -373,8 +448,8 @@ export function createTropfen(host) {
       if (b.dataset.state === state) continue;
       b.dataset.state = state;
       b.classList.toggle("on", !!on);
-      b.title = on ? `Tropfen AN – S${stageFor()} mit „${(kr || STD).name}“ (Klick: aus · Rechtsklick: Einstellungen)`
-        : "Tropfen AUS – Nachrichten gehen unverschlüsselt raus (Klick: an · Rechtsklick: Einstellungen)";
+      b.title = T(on ? `Tropfen AN – S${stageFor()} mit „${(kr || STD).name}“ (Klick: aus · Rechtsklick: Einstellungen)`
+        : "Tropfen AUS – Nachrichten gehen unverschlüsselt raus (Klick: an · Rechtsklick: Einstellungen)");
       b.replaceChildren(on ? "🔒" : "🔓", on ? h("small", {}, "S" + stageFor()) : "");
     }
     // (1.4) farbiger Rand ums Eingabefeld: zeigt Stufe und dass verschlüsselt wird (abschaltbar)
@@ -508,7 +583,7 @@ export function createTropfen(host) {
     const go = v => { view = v; draw(); setTimeout(() => root.querySelector("input[type=text],textarea")?.focus(), 30); };
     const back = () => h("button", { onclick: () => go({ name: "main" }) }, "← Zurück");
     const status = h("div", {});
-    const say = (text, bad) => { status.className = bad ? "trpf-warn" : "trpf-note"; status.textContent = text; };
+    const say = (text, bad) => { status.className = bad ? "trpf-warn" : "trpf-note"; status.textContent = T(text); };
 
     function viewMain() {
       root.append(h("h2", {}, "Tropfen" + (cid ? " – " + chanName(cid) : "")));
@@ -528,7 +603,8 @@ export function createTropfen(host) {
         h("div", { class: "trpf-note" }, "Wie die Live-Leiste der Tropfen-App: Tropfen sendet als „Mikrofon“ in Discord-Voice (über VB-CABLE) und hört mit – verbinden, Text und Dateien in beide Richtungen, mit der App oder einem anderen Plugin."));
       root.append(h("h3", {}, "Dateien & Text"),
         h("button", { onclick: () => go({ name: "file" }) }, "📂 Datei entschlüsseln / verschlüsseln …"),
-        h("button", { onclick: () => go({ name: "text" }) }, "📝 Text ver-/entschlüsseln …"));
+        h("button", { onclick: () => go({ name: "text" }) }, "📝 Text ver-/entschlüsseln …"),
+        h("button", { onclick: () => go({ name: "search" }) }, "🔎 In entschlüsselten Nachrichten suchen …"));
       root.append(h("h3", {}, "Geräte-Sync"),
         h("button", { onclick: () => go({ name: "sync" }) }, "⟳ Schlüsselbunde mit PC/Handy abgleichen …"),
         h("div", { class: "trpf-note" }, syncCfg.letzter ? "Zuletzt abgeglichen: " + syncCfg.letzter : "Noch nicht eingerichtet."));
@@ -537,9 +613,9 @@ export function createTropfen(host) {
       for (const k of keyrings) {
         let armed = false, t = 0;
         const del = h("button", { class: "bad", onclick: () => {
-          if (!armed) { armed = true; del.textContent = "Wirklich löschen?"; t = setTimeout(() => { armed = false; del.textContent = "Löschen"; }, 4000); return; }
+          if (!armed) { armed = true; del.textContent = T("Wirklich löschen?"); t = setTimeout(() => { armed = false; del.textContent = T("Löschen"); }, 4000); return; }
           clearTimeout(t);
-          keyrings = keyrings.filter(x => x !== k); saveKeyrings(); syncSoon();
+          keyrings = keyrings.filter(x => x !== k); saveKeyrings(); syncSoon(); idxClear(k.id);
           for (const c of Object.keys(channels)) if (channels[c].kr === k.id) delete channels[c].kr;
           saveChannels(); cache.clear(); draw(); } }, "Löschen");
         root.append(h("div", { class: "trpf-row" }, h("span", { class: "n", title: k.name }, k.name), h("span", { class: "fp" }, k.fingerabdruck),
@@ -550,20 +626,35 @@ export function createTropfen(host) {
       root.append(h("button", { class: "pri", onclick: () => go({ name: "edit", k: null }) }, "+ Neuer Schlüsselbund"),
         h("button", { onclick: () => importFiles() }, "Importieren (Tropfen-.json) …"),
         h("button", { onclick: () => go({ name: "paste" }) }, "Einfügen (JSON-Text) …"), status);
-      root.append(h("div", { class: "trpf-note" }, "Gleiches Format wie die Tropfen-App (gespeicherte Personen in %APPDATA%\\Tropfen\\schluesselbuende). " +
+      root.append(h("div", { class: "trpf-note" }, "Gleiches Format wie die Tropfen-App (gespeicherte Personen in %APPDATA%\\Tropfen\\schluesselbuende). ",
         "Wie in der App unverschlüsselt gespeichert. Schlüssel nie über Discord schicken – persönlich, per USB oder per Tropfen-Tausch."));
       const stSel = h("select", { onchange: () => { settings.stage = +stSel.value; saveSettings(); refreshButtons(); } },
         [3, 2, 1].map(s => h("option", { value: s, selected: stageFor() === s }, s === 3 ? "S3 – höchste Sicherheit (Standard, ein paar Sekunden je Nachricht)" : s === 2 ? "S2 – schnell, stark" : "S1 – nur Tarnung")));
       const limSel = h("select", { onchange: () => { settings.limit = limSel.value === "auto" ? "auto" : +limSel.value; saveSettings(); } },
         [["auto", `automatisch (jetzt ${limitNow()})`], [2000, "2000 Zeichen (normal)"], [4000, "4000 Zeichen (Nitro)"]].map(([v, t]) => h("option", { value: v, selected: String(settings.limit) === String(v) }, t)));
       const cb = (key, text) => h("label", {}, h("input", { type: "checkbox", checked: !!settings[key], onchange: e => { settings[key] = e.target.checked; saveSettings(); cache.clear(); scanSoon(); } }), " " + text);
-      root.append(h("h3", {}, "Einstellungen"), h("label", {}, "Bis Stufe:", stSel), h("label", {}, "Nachrichtenlänge:", limSel),
+      const langs = languages(customLangs);
+      const lgSel = h("select", { onchange: () => { settings.lang = lgSel.value; saveSettings(); applyLang(); cache.clear(); refreshButtons(); scanSoon(); draw(); } },
+        [["auto", "automatisch (wie Discord)"], ...Object.entries(langs)].map(([v, n]) => h("option", { value: v, selected: (settings.lang || "auto") === v }, n)));
+      const lgLoad = h("button", { onclick: async () => {
+        const [f] = await pickFiles(".json,application/json");
+        if (!f) return;
+        try {
+          const d = JSON.parse(await f.text());
+          if (!validLang(d) || !d.sprache) throw new Error("Das ist keine Tropfen-Sprachdatei.");
+          customLangs[String(d.sprache).toLowerCase().slice(0, 12)] = d; await host.save("sprachen", customLangs);
+          settings.lang = String(d.sprache).toLowerCase().slice(0, 12); saveSettings(); applyLang(); cache.clear(); refreshButtons(); scanSoon(); draw();
+          toast(`Sprache „${d.name || d.sprache}“ geladen.`);
+        } catch (e) { toast(e.message, true); }
+      } }, "Sprachdatei laden …");
+      root.append(h("h3", {}, "Einstellungen"), h("label", {}, "Sprache / Language:", lgSel), lgLoad, h("label", {}, "Bis Stufe:", stSel), h("label", {}, "Nachrichtenlänge:", limSel),
         cb("auto", "Empfangene Tropfen-Nachrichten automatisch entschlüsseln"),
         cb("tryAll", "Passt der Kanal-Schlüsselbund nicht: alle anderen probieren"),
         cb("hide", "Geheimtext unter der entschlüsselten Nachricht klein machen"),
         cb("rim", "Farbigen Rand ums Eingabefeld zeigen, solange verschlüsselt wird (mit Stufe und Schlüsselbund)"),
-        cb("badge", "Stufe und Schlüsselbund an jeder entschlüsselten Nachricht anzeigen"));
-      root.append(h("div", { class: "trpf-note" }, `Rechenwerk: ${engine.mode === "worker" ? "eigener Thread (Discord bleibt flüssig)" : "Hauptthread – S3 nur auf Klick"} · ${host.client}. ` +
+        cb("badge", "Stufe und Schlüsselbund an jeder entschlüsselten Nachricht anzeigen"),
+        cb("index", "Entschlüsselte Nachrichten für die Suche merken (nur verschlüsselt gespeichert)"));
+      root.append(h("div", { class: "trpf-note" }, `Rechenwerk: ${T(engine.mode === "worker" ? "eigener Thread (Discord bleibt flüssig)" : "Hauptthread – S3 nur auf Klick")} · ${host.client}. `,
         "Erwähnungen, Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht. Client-Mods verstoßen gegen die Discord-Nutzungsbedingungen."));
     }
 
@@ -631,7 +722,7 @@ export function createTropfen(host) {
 
     function viewFile() {
       const sel = krSelect(cid, false), res = h("div", { class: "trpf-box", style: "display:none" });
-      const busy = t => { res.style.display = ""; res.className = "trpf-box wait"; res.textContent = t; };
+      const busy = t => { res.style.display = ""; res.className = "trpf-box wait"; res.textContent = T(t); };
       root.append(h("h2", {}, "Dateien"),
         h("h3", {}, "Entschlüsseln (.trpf von der Tropfen-App oder aus Discord)"),
         h("button", { class: "pri", onclick: async () => {
@@ -639,7 +730,7 @@ export function createTropfen(host) {
           if (!file) return;
           busy(`🔓 ${file.name}: entschlüssele …`);
           try { const out = await decryptFileBytes(new Uint8Array(await file.arrayBuffer()), cid); res.className = "trpf-box"; res.replaceChildren(preview(out)); }
-          catch (e) { res.className = "trpf-box err"; res.textContent = e.message; }
+          catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
         } }, "📂 .trpf-Datei wählen & entschlüsseln …"),
         h("h3", {}, "Verschlüsseln"), h("label", {}, "Schlüsselbund:", sel),
         h("button", { onclick: async () => {
@@ -650,8 +741,8 @@ export function createTropfen(host) {
           try {
             const enc = await engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, k);
             download(enc, file.name + ".trpf");
-            res.className = "trpf-box"; res.textContent = `🔒 ${file.name}.trpf gespeichert (S${st}, „${k.name}“, ${fmtSize(enc.length)}).`;
-          } catch (e) { res.className = "trpf-box err"; res.textContent = e.message; }
+            res.className = "trpf-box"; res.textContent = T(`🔒 ${file.name}.trpf gespeichert (S${st}, „${k.name}“, ${fmtSize(enc.length)}).`);
+          } catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
         } }, "🔒 Datei wählen, verschlüsseln & speichern …"),
         h("button", { onclick: async () => {
           const files = await new Promise(res => { const i = h("input", { type: "file", webkitdirectory: true, multiple: true, style: "position:fixed;left:-9999px", onchange: () => { res([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
@@ -664,8 +755,8 @@ export function createTropfen(host) {
             const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
             const enc = await engine.call("encryptFile", tar, top + ".tar", st, k, { compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
             download(enc, top + ".trpf");
-            res.className = "trpf-box"; res.textContent = `📁 ${top}.trpf gespeichert (${files.length} Dateien, S${st}, ${fmtSize(enc.length)}) – die Tropfen-App packt ihn wieder als Ordner aus.`;
-          } catch (e) { res.className = "trpf-box err"; res.textContent = e.message; }
+            res.className = "trpf-box"; res.textContent = T(`📁 ${top}.trpf gespeichert (${files.length} Dateien, S${st}, ${fmtSize(enc.length)}) – die Tropfen-App packt ihn wieder als Ordner aus.`);
+          } catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
         } }, "📁 Ordner wählen, verschlüsseln & speichern …"),
         cid ? h("button", { onclick: () => sendFile(cid, krById(sel.value)) }, "📎 … und gleich in den Chat legen") : null,
         res, h("div", { style: "text-align:right" }, back()));
@@ -718,6 +809,36 @@ export function createTropfen(host) {
         h("div", { style: "text-align:right" }, back()));
     }
 
+    function viewSearch() {
+      const q = h("input", { type: "text", placeholder: "Suchbegriff …  (\"genaue Worte\", -ohne, kanal:name, von:1.1.2026, bis:31.1.2026)", value: view.q || "" });
+      const list = h("div", { class: "trpf-hits" }), info = h("div", { class: "trpf-note" });
+      let t = 0;
+      const run = async () => {
+        view.q = q.value;
+        await idxLoad();
+        const hits = idxSearch(idx.values(), q.value, chanName);
+        list.replaceChildren(...hits.map(e => {
+          const [a, b, c] = idxSnippet(e.text, q.value);
+          const kr = krById(e.kid);
+          return h("div", { class: "trpf-hit", tabindex: 0, role: "button", onclick: () => { if (jumpTo(e)) { close && close(); } else toast("Springen ging nicht – Kanal öffnen und hochscrollen.", true); },
+            onkeydown: ev => { if (ev.key === "Enter") ev.target.click(); } },
+            h("div", { class: "trpf-hit-h" }, chanName(e.cid) + " · " + new Date(e.t).toLocaleString() + (kr ? " · 🔑 " + kr.name : "")),
+            h("div", { "data-notr": "1" }, document.createTextNode(a), b ? h("mark", {}, document.createTextNode(b)) : "", document.createTextNode(c)));
+        }));
+        info.textContent = T(q.value.trim() ? `${hits.length}${hits.length >= 200 ? "+" : ""} Treffer · ${idx.size} Nachrichten im Index` : `${idx.size} entschlüsselte Nachrichten im Index.`);
+      };
+      q.oninput = () => { clearTimeout(t); t = setTimeout(run, 150); };
+      let armed = false;
+      const wipe = h("button", { class: "bad", onclick: async () => {
+        if (!armed) { armed = true; wipe.textContent = T("Wirklich den ganzen Index löschen?"); setTimeout(() => { armed = false; wipe.textContent = T("Index löschen"); }, 4000); return; }
+        await idxClear(); run(); } }, "Index löschen");
+      root.append(h("h2", {}, "🔎 Suchen"), q, info, list,
+        h("div", { class: "trpf-note" }, settings.index ? "Gemerkt wird jede Nachricht, die Tropfen entschlüsselt hat – gespeichert nur verschlüsselt mit dem jeweiligen Schlüsselbund, höchstens " + MAX_ENTRIES + " Nachrichten." :
+          "Das Merken ist in den Einstellungen ausgeschaltet – gesucht wird nur im bisherigen Index."),
+        h("div", { style: "display:flex;gap:6px;justify-content:space-between" }, wipe, back()));
+      run();
+    }
+
     function draw() {
       root.replaceChildren(); status.textContent = "";
       if (view.name === "edit") viewEdit(view.k);
@@ -725,13 +846,14 @@ export function createTropfen(host) {
       else if (view.name === "text") viewText();
       else if (view.name === "file") viewFile();
       else if (view.name === "sync") viewSync();
+      else if (view.name === "search") viewSearch();
       else viewMain();
       if (close && view.name === "main") root.append(h("div", { style: "text-align:right" }, h("button", { onclick: close }, "Schließen")));
     }
     draw();
     return root;
   }
-  const live = createLiveUI({ h, toast, download, allKeyrings, krById, chanKr, curCid, addKeyring, getSettings: () => settings, host, stage: () => stageFor(),
+  const live = createLiveUI({ h, t: s => T(s), toast, download, allKeyrings, krById, chanKr, curCid, addKeyring, getSettings: () => settings, host, stage: () => stageFor(),
     saveSettings: () => saveSettings(), get keyrings() { return keyrings; } });
   async function importFiles() {
     const files = await pickFiles(".json,.txt,application/json", true);
@@ -773,11 +895,13 @@ export function createTropfen(host) {
       observer = new MutationObserver(scanSoon);
       observer.observe(document.body, { childList: true, subtree: true });
       scan();
+      setTimeout(() => idxLoad(), 2500);
       if (syncReady()) setTimeout(() => runSync(true).catch(() => {}), 4000);
       if (settings.notice !== 1) setTimeout(() => showNotice(), 1500);
     },
     stop() {
       alive = false; clearTimeout(syncTimer);
+      if (idxDirty.size) idxSave().catch(() => {});
       try { live.stop(); } catch {}
       for (const u of unpatch.splice(0)) { try { u(); } catch {} }
       observer && observer.disconnect(); observer = null;
@@ -787,7 +911,7 @@ export function createTropfen(host) {
       engine.stop(); cache.clear(); queue.length = 0;
     },
     settingsPanel() { const root = h("div", { class: "trpf-panel", style: "width:auto;max-height:none;box-shadow:none" }); buildPanel(root, null, null, null); return root; },
-    _engine: engine, _openPanel: openPanel, _runSync: runSync, get _keyrings() { return keyrings; }, _stats: stats, _live: live,
+    _engine: engine, _openPanel: openPanel, _runSync: runSync, get _keyrings() { return keyrings; }, _stats: stats, _live: live, _idx: idx, _idxSave: () => idxSave(),
   };
 }
 

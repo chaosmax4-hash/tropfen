@@ -28,3 +28,6 @@ tropfen-gui = "tropfen.cli:gui_main"        # Windows: startet ohne Konsolenfens
 
 [tool.setuptools.packages.find]
 include = ["tropfen*"]
+
+[tool.setuptools.package-data]
+tropfen = ["i18n/*.json"]

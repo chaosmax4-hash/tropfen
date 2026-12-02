@@ -37,7 +37,7 @@
     if (!editable(el) || el.closest("[data-tropfen-off]")) return;
     field = el;
     if (!btn) {
-      btn = document.createElement("button"); btn.type = "button"; btn.textContent = "🔒"; btn.title = "Mit Tropfen ver-/entschlüsseln";
+      btn = document.createElement("button"); btn.type = "button"; btn.textContent = "🔒"; btn.title = /^de/i.test(navigator.language) ? "Mit Tropfen ver-/entschlüsseln" : "Encrypt/decrypt with Tropfen";   // (38)
       btn.style.cssText = "position:fixed;z-index:2147483646;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:#3b6fe0;color:#fff;font-size:13px;cursor:pointer;opacity:.85";
       btn.addEventListener("mousedown", e => e.preventDefault());
       btn.addEventListener("click", () => field && openPanel(getText(field)));

@@ -5,7 +5,7 @@
 import * as DataStore from "@api/DataStore";
 import definePlugin from "@utils/types";
 import { findByProps, findByPropsLazy } from "@webpack";
-import { React } from "@webpack/common";
+import { NavigationRouter, React } from "@webpack/common";
 
 // @ts-ignore – fertig gebautes Tropfen-Modul (build.mjs)
 import { createTropfen, genericPatch, uploadVia } from "./tropfen.js";
@@ -66,6 +66,7 @@ export default definePlugin({
                 const r = await n.syncHttp(method, url, headers, body ?? null);
                 return { status: r.status, headers: r.headers, body: new Uint8Array(r.body) };
             },
+            navigate: (path: string) => { NavigationRouter.transitionTo(path); },
             upload: (file: File, cid: string) => uploadVia(UploadHandler, ChannelStore, file, cid),
         });
         t.start().catch((e: any) => console.error("[Tropfen]", e));

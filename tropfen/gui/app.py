@@ -38,6 +38,8 @@ from tropfen.gui.help import HELP_TEXT, reflow as help_reflow
 from tropfen import resources
 from tropfen.textutil import _de, fmt_level
 from tropfen.version import VERSION
+from tropfen import i18n
+from tropfen.i18n import t as _t
 
 
 try:
@@ -107,9 +109,16 @@ class App(_TkBase):
         # (3.9) Aussehen & Barrierefreiheit: Hell/Dunkel/System, Schriftgröße (auch Strg +/−/0), hoher Kontrast
         self._ui = {"mode": self._config.get("ui_modus", "system"), "scale": float(self._config.get("ui_scale", 1.0)),
                     "contrast": bool(self._config.get("ui_kontrast", False))}
-        self.ui_mode = tk.StringVar(value={"system": "Wie System", "hell": "Hell", "dunkel": "Dunkel"}[self._ui["mode"]])
-        cb = ttk.Combobox(top, textvariable=self.ui_mode, state="readonly", width=11, values=["Wie System", "Hell", "Dunkel"])
-        cb.pack(side="right", padx=4); cb.bind("<<ComboboxSelected>>", lambda e: self._ui_set(mode={"Wie System": "system", "Hell": "hell", "Dunkel": "dunkel"}[self.ui_mode.get()]))
+        modes = {"system": _t("Wie System"), "hell": _t("Hell"), "dunkel": _t("Dunkel")}
+        self.ui_mode = tk.StringVar(value=modes[self._ui["mode"]])
+        cb = ttk.Combobox(top, textvariable=self.ui_mode, state="readonly", width=11, values=list(modes.values()))
+        cb.pack(side="right", padx=4); cb.bind("<<ComboboxSelected>>", lambda e: self._ui_set(mode={v: k for k, v in modes.items()}[self.ui_mode.get()]))
+        # (3.9) Sprache: automatisch wie das System, Deutsch, Englisch oder eigene Sprachdatei (gilt nach Neustart)
+        langs = i18n.available()
+        self._lang_names = {"auto": i18n.t("Sprache: automatisch")} | {c: n for c, n in langs.items()}
+        self.ui_lang = tk.StringVar(value=self._lang_names.get(self._config.get("sprache", "auto"), self._lang_names["auto"]))
+        lcb = ttk.Combobox(top, textvariable=self.ui_lang, state="readonly", width=16, values=list(self._lang_names.values()))
+        lcb.pack(side="right", padx=4); lcb.bind("<<ComboboxSelected>>", lambda e: self._lang_set())
         self.ui_contrast = tk.BooleanVar(value=self._ui["contrast"])
         ttk.Checkbutton(top, text="Kontrast", variable=self.ui_contrast, command=lambda: self._ui_set(contrast=bool(self.ui_contrast.get()))).pack(side="right", padx=4)
         ttk.Button(top, text="A+", width=3, command=lambda: self._ui_set(scale=min(2.5, round(self._ui["scale"] + 0.1, 2)))).pack(side="right")
@@ -451,12 +460,12 @@ class App(_TkBase):
             lbl.configure(text=txt, foreground=_LEVEL_COLORS[lvl])
         if extra_err:
             self.extra_lbl.configure(text="ungültig", foreground=_LEVEL_COLORS["err"])
-            self.fingerprint.set("Fingerabdruck: – (Zusatzschlüssel ungültig)")
+            self.fingerprint.set(_t("Fingerabdruck: – (Zusatzschlüssel ungültig)"))
             return
         self.extra_lbl.configure(text="— keiner —" if extra is None else f"Kennung {sha256(extra).hex()[:8].upper()}",
                                  foreground="")
         fp = bundle_fingerprint(self.master1.get(), self.master2.get(), self.master3.get(), extra)
-        self.fingerprint.set("Fingerabdruck: " + fp)
+        self.fingerprint.set(_t("Fingerabdruck: ") + fp)
         if self._live is not None: self._live.keys_changed(fp)
 
     def _new_secret(self, key: str) -> str:
@@ -479,7 +488,7 @@ class App(_TkBase):
         self._run_bg(f"Hashe {os.path.basename(fp)} …", lambda: keyfile_digest(fp), done)
 
     def _set_status(self, msg: str, level: str = ""):
-        self.status.set(msg)
+        self.status.set(_t(msg))
         self.status_lbl.configure(foreground=_LEVEL_COLORS.get(level, ""))
         for h in self._status_hooks: h(level)
 
@@ -680,7 +689,7 @@ class App(_TkBase):
         def poll():
             f, text, eta, _el = job.snapshot()
             self.progress.set(f)
-            self.progress_txt.set(f"{text}  {resources.fmt_eta(eta)}".strip() if not job.cancelled else "Breche ab …")
+            self.progress_txt.set(f"{_t(text)}  {resources.fmt_eta(eta)}".strip() if not job.cancelled else _t("Breche ab …"))
             if th.is_alive():
                 self.after(100, poll); return
             self._busy_flag = False; self._job = None
@@ -723,7 +732,7 @@ class App(_TkBase):
         if self._config.get("hinweis_gesehen"): v["hinweis_gesehen"] = True
         for k in ("updates", "update_geprueft"):
             if k in self._config: v[k] = self._config[k]
-        for k in ("ui_modus", "ui_scale", "ui_kontrast"):
+        for k in ("ui_modus", "ui_scale", "ui_kontrast", "sprache"):
             if k in self._config: v[k] = self._config[k]
         v["wav_cr"] = self._wav_ri(); v["ton_details"] = bool(self.show_details.get()); v["s3_standard"] = True
         if self._config.get("last_dir"): v["last_dir"] = self._config["last_dir"]
@@ -970,6 +979,13 @@ class App(_TkBase):
         from tropfen.gui import theme
         try: theme.apply(self, self._ui["mode"], self._ui["scale"], self._ui["contrast"])
         except Exception: pass
+
+    def _lang_set(self):
+        code = next((c for c, n in self._lang_names.items() if n == self.ui_lang.get()), "auto")
+        self._config["sprache"] = code
+        try: self.save_settings()
+        except Exception: pass
+        messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nLanguage changes the next time Tropfen starts.")
 
     def _ui_set(self, **kw):
         self._ui.update(kw)
@@ -1685,12 +1701,22 @@ def _looks_like_code(text: str) -> bool:
 CURRENT = None
 
 
+def setup_language(code=None):
+    """(3.9) Sprache vor dem Aufbau der Oberfläche setzen und an Tk hängen."""
+    try:
+        i18n.set_language(code or load_config().get("sprache", "auto"))
+        i18n.install_tk(tk, ttk, messagebox, filedialog, simpledialog)
+    except Exception:
+        pass
+
+
 def run(view=None, open_paths=None, verb="--oeffnen"):
     """Startet die Oberfläche (Doppelklick auf Tropfen.pyw oder python -m tropfen). Seit 3.7 gibt es nur noch eine
        Ansicht; view wird für alte Aufrufe (--einfach / --erweitert) angenommen und nicht mehr gebraucht."""
     if not _HAS_TK:
         sys.exit("tkinter fehlt – unter Linux z. B.: sudo apt install python3-tk")
     try:
+        setup_language()
         app = App()
         global CURRENT
         CURRENT = app

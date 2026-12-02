@@ -14,7 +14,7 @@ const srv = http.createServer((q, r) => { let f = q.url.split("?")[0]; if (f.end
 await new Promise(r => srv.on("listening", r));
 const base = `http://127.0.0.1:${srv.address().port}/`;
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ acceptDownloads: true });
+const ctx = await browser.newContext({ acceptDownloads: true, locale: "de-DE" });
 const page = await ctx.newPage();
 const errs = []; page.on("pageerror", e => errs.push(e.message));
 page.on("dialog", d => d.accept());
@@ -110,7 +110,7 @@ await browser.close();
 
 // Browser-Erweiterung (Chromium, entpackt geladen)
 const ext = path.resolve(`${OUT}/browser-extension`), udd = fs.mkdtempSync(path.join(os.tmpdir(), "ext"));
-const bc = await chromium.launchPersistentContext(udd, { headless: false, args: ["--headless=new", `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+const bc = await chromium.launchPersistentContext(udd, { headless: false, locale: "de-DE", args: ["--headless=new", "--lang=de-DE", `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
 let [sw] = bc.serviceWorkers(); if (!sw) sw = await bc.waitForEvent("serviceworker", { timeout: 15000 });
 const extId = sw.url().split("/")[2];
 ok(!!extId, "Erweiterung geladen (" + extId + ")");

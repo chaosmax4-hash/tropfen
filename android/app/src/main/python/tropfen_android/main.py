@@ -73,6 +73,11 @@ def _run():
             from tropfen_android import selftest
             selftest.run(ARGS)
         print(f"TROPFEN: Start der Oberfläche (Android API {ARGS.get('sdk')}, {ARGS.get('model', '')})", flush=True)
+        try:                                                          # (3.9) Sprache „automatisch“ = Sprache des Handys
+            from java.util import Locale
+            os.environ.setdefault("LANG", str(Locale.getDefault().toLanguageTag()).replace("-", "_") + ".UTF-8")
+        except Exception:
+            pass
         from tropfen.gui import app as A
         A.run(ARGS.get("view"))
         print("TROPFEN: Oberfläche beendet", flush=True)

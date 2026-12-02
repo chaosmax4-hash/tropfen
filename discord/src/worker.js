@@ -2,6 +2,7 @@
 import * as T from "./core.js";
 import { LiveRunnerW } from "./funk/runner.js";
 import * as SY from "./sync.js";
+import * as IX from "./searchidx.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -28,6 +29,8 @@ function splitParts(text, kr, until, limit) {
 export const OPS = {
   async init(wasm) { await T.initCore(wasm); return true; },
   ping() { return "pong"; },
+  idxSeal(kr, entries) { return IX.seal(kr, entries); },
+  idxOpen(kr, box) { return IX.open(kr, box); },
   async encode(text, kr, until) { return T.encodeText(text, kr, until); },
   async encodeParts(text, kr, until, limit) {
     const parts = splitParts(text, kr, until, limit), out = [];
