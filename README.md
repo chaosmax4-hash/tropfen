@@ -20,6 +20,7 @@ Hauptfenster. Dazu ein Plugin für Discord.
 * **Neu in 3.9 – Geräte-Sync:** gespeicherte Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich halten – über einen
   Cloud-Ordner, einen privaten GitHub-Gist/-Repository, einen eigenen Server (`tools/sync_server.py`) oder als Datei.
   Am Ablageort liegen nur verschlüsselte Daten (Argon2id + XChaCha20-Poly1305).
+* Formate für Nachbauten: [docs/SPEC.md](docs/SPEC.md) (Englisch) mit Testvektoren in `tests/vectors/`.
 * Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`).
 
 ## Rechtliches / Hinweise
@@ -44,6 +45,7 @@ modem), live over radio or as a direct audio link between two Tropfen instances 
 Available for PC (Python), Android (APK) and as a Discord plugin (BetterDiscord / Vencord), all byte-compatible with each other.
 The user interface is currently German (English is planned).
 
+* **Spec:** [docs/SPEC.md](docs/SPEC.md) with test vectors in `tests/vectors/tropfen-vectors.json`.
 * **License:** [MIT](LICENSE). Provided "as is", without warranty. The cryptography is tested against test vectors and across
   all versions but has **not been independently audited**.
 * **Discord:** client mods (BetterDiscord, Vencord) violate Discord's Terms of Service – use at your own risk.

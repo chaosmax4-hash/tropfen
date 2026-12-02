@@ -41,6 +41,7 @@ SCHEMA = {
     "wav_stufe": _ONE(*range(1, 14)), "wav_cr": _ONE(0, 1, 2, 3), "s3_standard": _BOOL,
     "bund_name": _STR(80),                                           # 3.8.6: zuletzt benutzter gespeicherter Schlüsselbund
     "hinweis_gesehen": _BOOL,                                        # 3.9: Hinweise beim ersten Start bestätigt
+    "ui_modus": _ONE("system", "hell", "dunkel"), "ui_scale": _NUM(0.8, 2.5), "ui_kontrast": _BOOL,   # 3.9: Aussehen
 }
 
 

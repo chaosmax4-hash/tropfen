@@ -104,6 +104,16 @@ class App(_TkBase):
         ttk.Label(top, text=f"Bereit: {ready}   [{CRYPTO_BACKEND}]")\
             .pack(side="left")
         ttk.Button(top, text="Hilfe / Dokumentation", command=self.show_help).pack(side="right")
+        # (3.9) Aussehen & Barrierefreiheit: Hell/Dunkel/System, Schriftgröße (auch Strg +/−/0), hoher Kontrast
+        self._ui = {"mode": self._config.get("ui_modus", "system"), "scale": float(self._config.get("ui_scale", 1.0)),
+                    "contrast": bool(self._config.get("ui_kontrast", False))}
+        self.ui_mode = tk.StringVar(value={"system": "Wie System", "hell": "Hell", "dunkel": "Dunkel"}[self._ui["mode"]])
+        cb = ttk.Combobox(top, textvariable=self.ui_mode, state="readonly", width=11, values=["Wie System", "Hell", "Dunkel"])
+        cb.pack(side="right", padx=4); cb.bind("<<ComboboxSelected>>", lambda e: self._ui_set(mode={"Wie System": "system", "Hell": "hell", "Dunkel": "dunkel"}[self.ui_mode.get()]))
+        self.ui_contrast = tk.BooleanVar(value=self._ui["contrast"])
+        ttk.Checkbutton(top, text="Kontrast", variable=self.ui_contrast, command=lambda: self._ui_set(contrast=bool(self.ui_contrast.get()))).pack(side="right", padx=4)
+        ttk.Button(top, text="A+", width=3, command=lambda: self._ui_set(scale=min(2.5, round(self._ui["scale"] + 0.1, 2)))).pack(side="right")
+        ttk.Button(top, text="A−", width=3, command=lambda: self._ui_set(scale=max(0.8, round(self._ui["scale"] - 0.1, 2)))).pack(side="right", padx=(8, 0))
 
         inl = ttk.Frame(main); inl.pack(fill="x", pady=(6, 0))
         ttk.Label(inl, text="Eingabe (Text/Code ODER Binär 0/1; WAV über „Laden…“):").pack(side="left")
@@ -338,6 +348,11 @@ class App(_TkBase):
         self.kontakte_refresh(select=self._config.get("bund_name", ""))
         self.after(1500, lambda: syncdlg.auto_sync(self, self._kontakt_dir()))       # (3.9) Geräte-Sync beim Start
         if not self._config.get("hinweis_gesehen"): self.after(700, self._first_notice)
+        from tropfen.gui import theme
+        theme.bind_keys(self)
+        try: self.bind_class("Toplevel", "<Map>", lambda e: self.after(30, self.apply_theme), add="+")
+        except Exception: pass
+        self.after(60, self.apply_theme)
         if self.kontakt.get():                              # (3.8.6) zuletzt benutzten Schlüsselbund wieder einsetzen
             self.kontakt_use()
         if "ofdm_pid" not in self._config:                 # (3.8.5) erster Start: OFDM nach „Tempo“ + Fehlerschutz 1/2
@@ -694,6 +709,8 @@ class App(_TkBase):
         if k is not None: v["wav_stufe"] = k
         if self._config.get("bund_name"): v["bund_name"] = self._config["bund_name"]
         if self._config.get("hinweis_gesehen"): v["hinweis_gesehen"] = True
+        for k in ("ui_modus", "ui_scale", "ui_kontrast"):
+            if k in self._config: v[k] = self._config[k]
         v["wav_cr"] = self._wav_ri(); v["ton_details"] = bool(self.show_details.get()); v["s3_standard"] = True
         if self._config.get("last_dir"): v["last_dir"] = self._config["last_dir"]
         return v
@@ -857,6 +874,18 @@ class App(_TkBase):
         self.kontakte_refresh(select="")
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
+
+    def apply_theme(self):
+        from tropfen.gui import theme
+        try: theme.apply(self, self._ui["mode"], self._ui["scale"], self._ui["contrast"])
+        except Exception: pass
+
+    def _ui_set(self, **kw):
+        self._ui.update(kw)
+        self._config.update(ui_modus=self._ui["mode"], ui_scale=self._ui["scale"], ui_kontrast=self._ui["contrast"])
+        self.apply_theme()
+        try: self.save_settings()
+        except Exception: pass
 
     def _first_notice(self):
         """(3.9) Einmal beim ersten Start: Standard-Schlüssel, kein Audit, Funk-Regeln, Export."""

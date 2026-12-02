@@ -41,6 +41,8 @@ ANDROID (NEU)
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
 
 NEU IN 3.9
+  • Aussehen: oben rechts „Wie System“/„Hell“/„Dunkel“, „Kontrast“ (hoher Kontrast), A−/A+ (Schriftgröße, auch Strg +/−/0).
+    Tastenkürzel: Strg+Eingabe = Encodieren, Strg+Umschalt+Eingabe = Decodieren, F1 = Hilfe.
   • Ordner verschlüsseln (Knopf „Ordner verschlüsseln…“, Kommandozeile „tropfen ordner-verschluesseln“): als EINE
     .trpf (Archiv-Strom, beliebig groß – auch viele TB – mit gleichbleibend wenig Arbeitsspeicher, beim Entschlüsseln
     automatisch wieder als Ordner ausgepackt) oder jede Datei einzeln. Auch in der Web-App und im Discord-Plugin.
