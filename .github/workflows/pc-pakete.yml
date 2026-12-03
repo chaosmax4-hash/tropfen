@@ -69,7 +69,12 @@ jobs:
           if ($env:PFX) { [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:PFX))
             & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe" sign /f cert.pfx /p $env:PFXPW /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Tropfen\Tropfen.exe }
           dotnet tool install --global wix --version 5.0.2
-          wix build packaging\windows\tropfen.wxs -d Version=$V3 -d Dist=dist\Tropfen -arch ${{ matrix.arch }} -o "Tropfen-$env:V-${{ matrix.name }}.msi"
+          # Dist als vollständiger Pfad: WiX sucht die <Files>-Muster sonst relativ zur .wxs-Datei und findet nichts
+          # (dann entsteht ein MSI ohne Programmdateien – so geschehen bei 3.9)
+          $DIST = (Resolve-Path dist\Tropfen).Path
+          wix build packaging\windows\tropfen.wxs -d Version=$V3 -d "Dist=$DIST" -arch ${{ matrix.arch }} -o "Tropfen-$env:V-${{ matrix.name }}.msi"
+          $msi = Get-Item "Tropfen-$env:V-${{ matrix.name }}.msi"
+          if ($msi.Length -lt 10MB) { throw "MSI ist nur $($msi.Length) Bytes groß – die Programmdateien fehlen" }
           if ($env:PFX) { & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe" sign /f cert.pfx /p $env:PFXPW /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "Tropfen-$env:V-${{ matrix.name }}.msi"; Remove-Item cert.pfx }
           Compress-Archive -Path dist\Tropfen -DestinationPath "Tropfen-$env:V-${{ matrix.name }}-portable.zip"
           New-Item -ItemType Directory -Force out | Out-Null; Move-Item *.msi,*-portable.zip out\
