@@ -1784,7 +1784,11 @@ class App(_TkBase):
         txt.tag_configure("h1", font=("Segoe UI", 15, "bold"), spacing1=6, spacing3=6)
         txt.tag_configure("h2", font=("Segoe UI", 12, "bold"), spacing1=10, spacing3=3)
         txt.tag_configure("code", font=("Consolas", 9))
-        lines = HELP_TEXT.strip("\n").split("\n")
+        text = HELP_TEXT
+        if i18n.LANG != "de":                                     # (38) andere Sprache: englische Hilfe
+            from tropfen.gui.help_en import HELP_TEXT_EN
+            text = HELP_TEXT_EN
+        lines = text.strip("\n").split("\n")
         if getattr(tk, "TKWEB", False): lines = help_reflow(lines)     # Android: Absätze statt fester Zeilen
         for line in lines:
             num = line.partition(". ")[0]
