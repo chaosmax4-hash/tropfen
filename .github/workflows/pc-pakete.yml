@@ -102,6 +102,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$T" out/* --clobber --repo "$GITHUB_REPOSITORY"
-          mkdir -p alle && gh release download "$T" --repo "$GITHUB_REPOSITORY" -D alle --skip-existing || true
-          (cd alle && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt 2>/dev/null || shasum -a 256 * > SHA256SUMS.txt)
-          gh release upload "$T" alle/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Prüfsummen EINMAL am Ende (vorher luden alle Pakete gleichzeitig SHA256SUMS.txt hoch und stießen zusammen)
+  pruefsummen:
+    needs: bauen
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: SHA256SUMS.txt für alle Dateien des Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          T: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          for i in 1 2 3 4 5; do
+            rm -rf alle && mkdir alle && gh release download "$T" --repo "$GITHUB_REPOSITORY" -D alle \
+              && (cd alle && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt) \
+              && gh release upload "$T" alle/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY" && exit 0
+            sleep 20
+          done
+          exit 1
