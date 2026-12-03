@@ -39,7 +39,8 @@ browser extension · 11. Extensions and languages · 12. Command line · 13. Sec
 5. Files, folders and images
    “Encrypt file…” works for any size (constant memory, tested far beyond gigabytes); name, size and date are encrypted
    too. “Encrypt folder…” packs a whole folder into one .trpf (or encrypts every file separately); decrypting restores the
-   folder. “🖼 Hide in image…” encrypts a file and hides it invisibly inside a PNG picture – the chat only shows a photo;
+   folder. “🖼 Hide in image…” encrypts a file and hides it invisibly inside a picture (any photo: JPG, PNG, WebP …; the result
+   is a PNG; pictures that are too small are enlarged automatically) – the chat only shows a photo;
    “Decrypt file…” accepts such images. Decrypted images get a preview. Drag files onto the window or the Tropfen icon;
    on Windows also right-click → “Encrypt with Tropfen”, “Send to → Tropfen” and double-click on .trpf (“Explorer
    integration…”). After encrypting you can drag the result out of the window or open its folder.
@@ -66,6 +67,13 @@ browser extension · 11. Extensions and languages · 12. Command line · 13. Sec
    arrived (also after a restart). Without a connection, live radio goes to everyone listening; the sender collects the
    confirmations of all receivers.
    “As game microphone…” lets games and Discord use Tropfen as a microphone (virtual cable, e.g. VB-CABLE on Windows).
+   🎙 Talk key (new in 3.9.1, live bar, Live radio window, Discord plugin): hold it and talk; on release the voice
+   message goes out encrypted (connected: over the direct link, otherwise live radio to everyone). Short tap = start,
+   tap again = send (handy on phones). The other side plays it at once and keeps it in the receive folder
+   (“Sprachnachricht-…wav”, 8 kHz, about 4 KB per second, at most 60 seconds).
+   Error protection 1/3 (new in 3.9.1): even more robust than 1/2 (about 2 dB less signal needed, ⅔ of the speed);
+   “Auto” uses it by itself when the signal is very weak. Versions up to 3.9 cannot receive 1/3 – update both sides.
+   The Live radio window (“More…”) has its own “Message:” field (same text as the main input field, Enter = send).
 
 9. Setup help and loop test
    “🧭 Setup help…” in the live bar chooses the output (“Send to”, e.g. CABLE Input) and a check input (e.g. CABLE Output)

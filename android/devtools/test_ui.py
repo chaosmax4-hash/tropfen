@@ -38,6 +38,9 @@ data = os.urandom(300_000)
 with open(os.path.join(HOME, "urlaub.jpg"), "wb") as f: f.write(data)
 CFG = os.path.join(S, "ui_cfg.json")
 if os.path.exists(CFG): os.remove(CFG)
+sys.path.insert(0, os.environ.get("TROPFEN_SRC", os.path.join(HERE, "..", "..")))
+from tropfen.data.config import save_config
+save_config({"hinweis_gesehen": True, "updates": "aus"}, CFG)                     # (3.9) Erst-Hinweis schon gesehen
 
 # ======================================================================== Start: eine Ansicht (3.7)
 u = UI(8781, view="-", home=HOME, cfg=CFG)

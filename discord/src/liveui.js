@@ -1,6 +1,7 @@
 // Live-Link im Discord-Plugin: Ton über einen Audiotreiber (z. B. VB-CABLE) – kompatibel zur Live-Leiste der Tropfen-App.
 // Hauptthread: Geräte (Eingang aufnehmen, Ausgang abspielen) und Fenster; das Modem läuft in einem eigenen Worker.
 import { Engine } from "./engine.js";
+import { VoiceRecorder, voiceName, isVoice, playVoice, MAX_VOICE_S, VOICE_FS } from "./voice.js";
 
 const STUFEN = [["chat", "Discord / Sprach-Chat (Opus) – Standard"], ["fm", "Kabel ohne Codec (direkt, breit)"], ["walkie", "Walkie-Talkie"], ["frei", "frei (alle Stufen)"]];
 const LOOPBACK = /stereo ?mix|stereomix|what u hear|loopback|hi-?fi cable output|cable-[ab] output|voicemeeter out|aux output/i;
@@ -95,6 +96,12 @@ export function createLiveUI(ctx) {
     if (kind === "funk_text") { log(h("b", {}, `Live-Funk (S${d.stage} · ${d.kr}): `), "trpf-in"); logEl.lastChild.append(d.text); notify("📡 " + d.text); return; }
     if (kind === "link_datei" || kind === "funk_datei") {
       const a = h("a", { href: "#", onclick: e => { e.preventDefault(); ctx.download(d.data, d.name); } }, `💾 ${d.name} (${d.data.length} Byte) speichern`);
+      if (isVoice(d.name)) {                                           // (3.9.1) Sprachnachricht: sofort abspielen
+        const again = h("a", { href: "#", onclick: e => { e.preventDefault(); playVoice(d.data).catch(() => {}); } }, "▶ nochmal");
+        log(h("span", {}, "🔊 Sprachnachricht der Gegenstelle – ", again, " · ", a), "trpf-in"); notify("🔊 Sprachnachricht");
+        playVoice(d.data).catch(e => log("⚠ Sprachnachricht ließ sich nicht abspielen: " + e.message, "trpf-err"));
+        return;
+      }
       log(h("span", {}, "Datei empfangen: ", a), "trpf-in"); notify("📡 Datei " + d.name); return;
     }
     if (kind === "link_gesendet") { log(`✓ angekommen: ${d.art === "text" ? "Nachricht" : d.name}`, "trpf-ok"); return; }
@@ -212,7 +219,7 @@ export function createLiveUI(ctx) {
       engine.onLive = onLive;
       audio = new LiveAudio(blk => engine.post("live_audio", [blk], [blk.buffer]));
       const fs = await audio.start(sel.inId, sel.outId);
-      const r = await engine.direct("live_start", { fs, kr: strip(kr), krs: ctx.allKeyrings().map(strip), public: kr.id === "std", kex: sel.kex, stufen: sel.stufen, duplex: false, stage: ctx.stage() });
+      const r = await engine.direct("live_start", { fs, kr: strip(kr), krs: ctx.allKeyrings().map(strip), public: kr.id === "std", kex: sel.kex, stufen: sel.stufen, duplex: false, stage: ctx.stage(), txCr: sel.cr || "auto", rxCr: sel.cr || "auto" });
       kennung = r.kennung; running = true; st = { zustand: "frei" };
       if (S.liveAutoDiscord !== false) setupDiscord(true);
       log(`Live an – ${fs} Hz, Schlüsselbund „${kr.name}“ (Kennung ${kennung}). Andere Seite: auch Live an, dann „Verbinden“.`, "trpf-ok");
@@ -239,15 +246,18 @@ export function createLiveUI(ctx) {
     const krSel = h("select", {}, ctx.allKeyrings().map(k => h("option", { value: k.id, selected: (S.liveKr || (ctx.chanKr(ctx.curCid()) || {}).id) === k.id }, k.name)));
     const inSel = h("select", {}, h("option", { value: "" }, "Standard-Aufnahmegerät")), outSel = h("select", {}, h("option", { value: "" }, "Standard-Wiedergabegerät"));
     const stSel = h("select", {}, STUFEN.map(([v, t]) => h("option", { value: v, selected: (S.liveStufen || "chat") === v }, t)));
+    // (3.9.1) Fehlerschutz wie in der App: Auto oder fest (1/3 = am robustesten, 5/6 = am schnellsten)
+    const CRS = [["auto", "Auto (misst selbst)"], ["4", "1/3 (am robustesten)"], ["0", "1/2 (Standard)"], ["1", "2/3"], ["2", "3/4"], ["3", "5/6"]];
+    const crSel = h("select", {}, CRS.map(([v, t]) => h("option", { value: v, selected: String(S.liveCr ?? "auto") === v }, t)));
     const kex = h("input", { type: "checkbox", checked: S.liveKex !== false });
     const autoD = h("input", { type: "checkbox", checked: S.liveAutoDiscord !== false, onchange: () => { S.liveAutoDiscord = autoD.checked; ctx.saveSettings(); } });
     setupEl.append(h("label", {}, "Schlüsselbund:", krSel), h("label", {}, "Senden an (virtuelles Kabel, z. B. „CABLE Input“):", outSel),
       h("label", {}, "Hören von (was Discord abspielt, z. B. „Stereomix“ oder ein zweites Kabel):", inSel),
-      h("label", {}, "Strecke:", stSel), h("label", {}, kex, " Schlüssel beim Verbinden tauschen, wenn die Gegenstelle einen anderen Bund hat"),
+      h("label", {}, "Strecke:", stSel), h("label", {}, "Fehlerschutz (beide Richtungen):", crSel), h("label", {}, kex, " Schlüssel beim Verbinden tauschen, wenn die Gegenstelle einen anderen Bund hat"),
       h("label", {}, autoD, " Discord-Audiofilter beim Start automatisch aus und beim Stopp wieder an"),
       h("button", { class: "pri", onclick: () => {
-        Object.assign(S, { liveKr: krSel.value, liveIn: inSel.value, liveOut: outSel.value, liveStufen: stSel.value, liveKex: kex.checked }); ctx.saveSettings();
-        start({ kr: krSel.value, inId: inSel.value, outId: outSel.value, stufen: stSel.value, kex: kex.checked });
+        Object.assign(S, { liveKr: krSel.value, liveIn: inSel.value, liveOut: outSel.value, liveStufen: stSel.value, liveKex: kex.checked, liveCr: crSel.value }); ctx.saveSettings();
+        start({ kr: krSel.value, inId: inSel.value, outId: outSel.value, stufen: stSel.value, kex: kex.checked, cr: crSel.value });
       } }, "▶ Live starten"),
       h("button", { onclick: () => setupDiscord() }, "Discord-Sprache dafür einstellen"),
       h("button", { onclick: () => wizard() }, "🧭 Einrichtungshilfe (Schleifentest)"));
@@ -339,6 +349,39 @@ export function createLiveUI(ctx) {
     } });
     document.body.append(i); i.click();
   }
+  // (3.9.1) Sprechtaste: gedrückt halten = aufnehmen, loslassen = senden; kurz antippen = an, nochmal = senden
+  async function sendBytes(name, data, what) {
+    const r = await engine.direct("live_file", name, data);
+    if (r) log(`${what} (${data.length} Byte) wird über die Verbindung gesendet …`, "trpf-out");
+    else { const b = await engine.direct("live_broadcast_file", name, data, ctx.stage()); log(`${what} verschlüsselt (${b.bytes} Byte) – Live-Funk an alle …`, "trpf-out"); }
+  }
+  function voiceKey() {
+    const IDLE = "🎙 Sprechen (halten)";
+    let rec = null, tDown = 0, hold = false, timer = null, starting = false;
+    const btn = h("button", { title: "Gedrückt halten und sprechen – beim Loslassen geht die Sprachnachricht verschlüsselt raus (kurz antippen: an/aus)" }, IDLE);
+    const finish = async () => {
+      const r = rec; rec = null; clearInterval(timer); btn.textContent = IDLE; btn.classList.remove("bad");
+      if (!r) return;
+      let wav = null; try { wav = r.stop(); } catch (e) { log("⚠ Sprachnachricht: " + e.message, "trpf-err"); return; }
+      if (!wav) { log("Sprachnachricht zu kurz (mindestens ½ Sekunde sprechen) – nichts gesendet.", "trpf-sys"); return; }
+      const secs = Math.round((wav.length - 60) * 2 / VOICE_FS);
+      try { await sendBytes(voiceName(), wav, `🎙 Sprachnachricht (${secs} s)`); } catch (e) { log("⚠ " + e.message, "trpf-err"); }
+    };
+    btn.addEventListener("pointerdown", async e => {
+      e.preventDefault();
+      if (rec) { hold = false; finish(); return; }
+      if (!running) { toast("Erst „Live starten“.", true); return; }
+      tDown = performance.now(); hold = true;
+      const r = new VoiceRecorder(); starting = true;
+      try { await r.start(); } catch (err) { starting = false; log("⚠ Mikrofon: " + (err.message || err.name), "trpf-err"); return; }
+      starting = false;
+      rec = r; btn.classList.add("bad");
+      timer = setInterval(() => { if (!rec) return; const s = rec.seconds(); btn.textContent = `🔴 ${Math.floor(s)} s – ${hold ? "loslassen = senden" : "antippen = senden"}`; if (s >= MAX_VOICE_S) finish(); }, 250);
+    });
+    const up = () => { if (!rec) { if (starting) hold = false; return; } if (hold && performance.now() - tDown >= 600) finish(); else { hold = false; btn.textContent = "⏹ Senden (antippen)"; } };
+    btn.addEventListener("pointerup", up); btn.addEventListener("pointercancel", up);
+    return btn;
+  }
   function open() {
     if (win) { win.style.display = win.style.display === "none" ? "" : "none"; return; }
     statusEl = h("span", { class: "trpf-ls" }); meterEl = h("div", { class: "trpf-meter-in" });
@@ -349,7 +392,7 @@ export function createLiveUI(ctx) {
     win = h("div", { class: "trpf-live" },
       h("div", { class: "trpf-lh" }, h("b", {}, "📡 Tropfen Live-Link"), statusEl, h("button", { class: "trpf-x", title: "Fenster schließen (Live läuft weiter)", onclick: () => { win.style.display = "none"; } }, "✕")),
       h("div", { class: "trpf-meter" }, meterEl), sigEl, setupEl, ctrlEl, sasBox, xferEl, logEl,
-      h("div", { class: "trpf-lrow" }, inp, h("button", { class: "pri", onclick: () => send(inp.value, inp) }, "Senden"), h("button", { onclick: sendFile, title: "Datei senden" }, "📎")));
+      h("div", { class: "trpf-lrow" }, inp, h("button", { class: "pri", onclick: () => send(inp.value, inp) }, "Senden"), h("button", { onclick: sendFile, title: "Datei senden" }, "📎"), voiceKey()));
     for (const t of ["keydown", "keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut", "focusin", "focusout"]) win.addEventListener(t, e => e.stopPropagation());
     document.body.append(win);
     log("Ton-Verbindung wie die Live-Leiste der Tropfen-App: Tropfen sendet in ein virtuelles Kabel (Discord-Mikrofon = „CABLE Output“) und hört, was Discord abspielt. Gegenstelle: Tropfen-App (Live an) oder dieses Plugin.", "trpf-sys");

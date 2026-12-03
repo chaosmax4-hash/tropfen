@@ -50,6 +50,7 @@ function download(bytes, name, type = "application/octet-stream") {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } }); document.body.append(i); i.click(); });
+let stegoBtn = null;                                                // (32) Knopf „im Bild verstecken“ (für die Bild-Auswahl darunter)
 const fmtSize = n => n >= 1 << 20 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
 
 export async function startApp(root, opts = {}) {
@@ -203,10 +204,16 @@ export async function startApp(root, opts = {}) {
         } }, "📁 Ordner wählen & verschlüsseln …"),
         h("h3", {}, "🖼 Im Bild verstecken"),
         h("p", { class: "note" }, "Die Datei wird verschlüsselt und unsichtbar in ein Bild (PNG) eingebaut – im Chat sieht man nur ein Foto. Öffnen: oben bei „Entschlüsseln“ das Bild wählen."),
-        h("button", { onclick: async () => {
+        stegoBtn = h("button", { onclick: async () => {
           const [f] = await pick("*/*"); if (!f) return;
-          say("Jetzt das Tarn-Bild wählen – Abbrechen = schlichtes Farbbild.");
-          const [cov] = await pick("image/*");
+          // zweite Auswahl über eigene Knöpfe (Browser öffnen eine Dateiauswahl nur direkt nach einem Klick)
+          const cov = await new Promise(res => {
+            const row = h("div", { class: "row" },
+              h("button", { class: "pri", onclick: async () => { const [c] = await pick("image/*"); row.remove(); res(c || null); } }, "🖼 Tarn-Bild wählen …"),
+              h("button", { onclick: () => { row.remove(); res(null); } }, "Ohne eigenes Bild (Farbbild)"));
+            say(`${f.name}: jetzt das Tarn-Bild wählen (Foto, JPG, PNG …) – oder ohne eigenes Bild.`);
+            stegoBtn.after(row);
+          });
           const kr = sel.value ? byId(sel.value) : (keyrings[0] || STD), stg = Math.max(2, settings.stage || 3);
           try {
             say(`🔒 ${f.name} (S${stg}) …`);

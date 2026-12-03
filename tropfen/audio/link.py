@@ -256,7 +256,7 @@ def parse_fix(v):
 
 
 def parse_cr(v):
-    """Coderate von Hand: Rate-Index 0 … 3 (1/2, 2/3, 3/4, 5/6) bzw. None = automatisch."""
+    """Coderate von Hand: Rate-Index 0 … 4 (1/2, 2/3, 3/4, 5/6, 1/3) bzw. None = automatisch."""
     if v is None or v == "auto" or v == "" or isinstance(v, bool): return None
     try:
         v = int(v)

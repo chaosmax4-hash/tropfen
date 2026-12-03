@@ -81,6 +81,9 @@ class QuickLive:
         self.send_btn.pack(side="left", padx=6)
         self.file_btn = ttk.Button(r, text="Datei senden…", command=self.send_file, state="disabled")
         self.file_btn.pack(side="left")
+        from tropfen.gui.linkchat import VoiceKey
+        self.voice = VoiceKey(r, app, self.send_voice, lambda t, tag="sys": self.last_txt.set(t))   # (3.9.1) Sprechtaste
+        self.voice.btn.pack(side="left", padx=(6, 0))
         self.test_btn = ttk.Button(r, text="Qualitätstest", command=self.test)
         self.test_btn.pack(side="left", padx=6)
         self.stop_btn = ttk.Button(r, text="■ Trennen / aus", command=self.stop, state="disabled")
@@ -341,6 +344,14 @@ class QuickLive:
         if lw.chat.connected(): lw.chat.send_file()
         elif lw.chat.state not in BUSY: lw.send_file()
 
+    def send_voice(self, wav: bytes):
+        """(3.9.1) Sprachnachricht von der Sprechtaste: verbunden -> Direktverbindung, sonst Live-Funk an alle."""
+        lw = self.lw
+        if lw is None or lw.runner is None:
+            messagebox.showinfo("Sprachnachricht", "Erst „Live verbinden“ – dann sprechen.", parent=self.app); return
+        if lw.chat.send_voice(wav):
+            self.last_txt.set("🎙 Sprachnachricht wird gesendet – die Gegenstelle hört sie gleich automatisch.")
+
     def test(self):
         """Qualitätstest auf Knopfdruck: verbunden -> beide Richtungen neu messen; sonst Live-Funk-Kanaltest (startet Live
            bei Bedarf) – die Gegenstelle mit Live an antwortet automatisch, die Empfehlung wird übernommen."""
@@ -387,7 +398,11 @@ class QuickLive:
                               + (f" · Signal der Gegenstelle hier: {s_txt}" if s_txt else "")
                               + " · die Gegenstelle stellt ihr Tempo nach meiner Messung ein.")
         elif kind == "link_datei" and d.get("path"):
-            self.last_txt.set(f"Datei empfangen: {d['path']}")
+            from tropfen.audio.voice import is_voice
+            if is_voice(d["path"]):
+                self.last_txt.set("🔊 Sprachnachricht der Gegenstelle – wird abgespielt (gespeichert: " + d["path"] + ")")
+            else:
+                self.last_txt.set(f"Datei empfangen: {d['path']}")
             a._set_status(f"Live: Datei empfangen – {d['path']}", "ok")
         if kind in ("link_sas", "link"): self.update()
 

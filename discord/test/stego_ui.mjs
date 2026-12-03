@@ -18,7 +18,10 @@ const secret = Buffer.from("Geheimes Dokument ".repeat(200));
 const cover = fs.readFileSync(`${OUT}/web/icon512.png`);
 let n = 0;
 wp.on("filechooser", fc => { n++; fc.setFiles(n === 1 ? { name: "plan.txt", mimeType: "text/plain", buffer: secret } : { name: "urlaub.png", mimeType: "image/png", buffer: cover }); });
-const [dl] = await Promise.all([wp.waitForEvent("download", { timeout: 30000 }), wp.click("text=🖼 Datei wählen & im Bild verstecken …")]);
+// (3.9.1) das Tarn-Bild wird über einen eigenen Knopf gewählt (Browser öffnen eine zweite Auswahl nur nach einem Klick)
+await wp.click("text=🖼 Datei wählen & im Bild verstecken …");
+await wp.waitForSelector("text=🖼 Tarn-Bild wählen …", { timeout: 20000 });
+const [dl] = await Promise.all([wp.waitForEvent("download", { timeout: 30000 }), wp.click("text=🖼 Tarn-Bild wählen …")]);
 const png = fs.readFileSync(await dl.path());
 ok(dl.suggestedFilename() === "urlaub.png" && png.subarray(1, 4).toString() === "PNG", `Web-App: Bild ${dl.suggestedFilename()} (${png.length} Byte)`);
 // Web-App öffnet das Bild wieder

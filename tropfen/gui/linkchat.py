@@ -37,7 +37,7 @@ STUFEN_LABELS = {k: STUFEN_NAMEN[k] for k in ("frei", "walkie", "fm", "am", "cha
 TEMPO_AUTO = "Auto (misst selbst)"
 
 
-CR_CHOICES = ("1/2 (Standard)", "2/3", "3/4", "5/6", "Auto")
+CR_CHOICES = ("1/2 (Standard)", "2/3", "3/4", "5/6", "1/3 (am robustesten)", "Auto")
 
 
 def cr_index(label):
@@ -168,6 +168,94 @@ def derive_link_keys(app, cache, done):
     app.after(100, wait)
 
 
+class VoiceKey:
+    """(3.9.1) Sprechtaste: gedrückt halten = aufnehmen, loslassen = als Sprachnachricht senden. Kurz antippen = Aufnahme
+       an, noch einmal antippen = senden (so auch am Handy). Aufgenommen wird vom Standard-Mikrofon; gesendet wird
+       über send(wav_bytes) (verschlüsselt über die Direktverbindung bzw. den Live-Funk)."""
+    IDLE = "🎙 Sprechen (halten)"
+
+    def __init__(self, parent, app, send, note=None):
+        self.app, self.send, self.note = app, send, note or (lambda t, tag="sys": None)
+        self.rec = None; self.t_down = 0.0; self.hold = False; self._tick = None
+        self.btn = ttk.Button(parent, text=self.IDLE)
+        self.btn.bind("<ButtonPress-1>", self._down)
+        self.btn.bind("<ButtonRelease-1>", self._up)
+
+    def _down(self, e=None):
+        if self.rec is None:
+            self.t_down = time.monotonic(); self.hold = True; self._start()
+        else:
+            self.hold = False; self._finish()
+
+    def _up(self, e=None):
+        if self.rec is None: return
+        if self.hold and time.monotonic() - self.t_down >= 0.6:
+            self._finish()
+        else:
+            self.hold = False
+            self.btn.configure(text="⏹ Senden (antippen)")
+
+    def _start(self):
+        from tropfen.audio.voice import Recorder
+        try:
+            r = Recorder(); r.start(); self.rec = r
+        except Exception as e:
+            self.rec = None
+            self.note(f"⚠ Mikrofon: {e}", "err"); return
+        self.btn.configure(text="🔴 Aufnahme … (loslassen = senden)")
+        self._tick = self.app.after(250, self._run)
+
+    def _run(self):
+        from tropfen.audio.voice import MAX_VOICE_S
+        if self.rec is None: return
+        s = self.rec.seconds()
+        self.btn.configure(text=f"🔴 {s:.0f} s – " + ("loslassen = senden" if self.hold else "antippen = senden"))
+        if s >= MAX_VOICE_S: self._finish(); return
+        self._tick = self.app.after(250, self._run)
+
+    def _finish(self):
+        r, self.rec = self.rec, None
+        if self._tick is not None:
+            try: self.app.after_cancel(self._tick)
+            except Exception: pass
+            self._tick = None
+        self.btn.configure(text=self.IDLE)
+        if r is None: return
+        try:
+            wav = r.stop()
+        except Exception as e:
+            self.note(f"⚠ Sprachnachricht: {e}", "err"); return
+        if not wav:
+            self.note("Sprachnachricht zu kurz (mindestens ½ Sekunde sprechen) – nichts gesendet.", "sys"); return
+        self.send(wav)
+
+    def cancel(self):
+        if self.rec is not None:
+            self.rec.cancel(); self.rec = None
+        self.btn.configure(text=self.IDLE)
+
+
+def voice_temp(wav: bytes) -> str:
+    """Sprachnachricht als Datei mit Erkennungsnamen ablegen (zum Senden) -> Pfad."""
+    import tempfile
+    from tropfen.audio.voice import voice_name
+    path = os.path.join(tempfile.mkdtemp(prefix="tropfen_sprache_"), voice_name())
+    write_private_file(path, wav)
+    return path
+
+
+def play_voice(path_or_bytes, log=None):
+    """Empfangene Sprachnachricht sofort abspielen (Fehler nur melden)."""
+    try:
+        from tropfen.audio.voice import play
+        data = path_or_bytes if isinstance(path_or_bytes, (bytes, bytearray)) else open(path_or_bytes, "rb").read()
+        play(bytes(data))
+        return True
+    except Exception as e:
+        if log: log(f"⚠ Sprachnachricht ließ sich nicht abspielen: {e}", "err")
+        return False
+
+
 class LinkChat:
     """host: Fenster mit .app, .runner (LiveRunner|None), .start(then=None), .log(Text, Tag) (Technisches) und
        .on_link_state(Zustand). stufen/duplex/kex: tk-Variablen (gehören dem Fenster);
@@ -228,6 +316,8 @@ class LinkChat:
         self.file_btn = ttk.Button(r, text="Datei senden…", command=self.send_file, state="disabled"); self.file_btn.pack(side="left")
         self.cancel_btn = ttk.Button(r, text="Übertragung abbrechen", command=self.cancel_send, state="disabled")
         self.cancel_btn.pack(side="left", padx=6)
+        self.voice = VoiceKey(r, self.app, self.send_voice, self.log)       # (3.9.1) Sprechtaste
+        self.voice.btn.pack(side="left", padx=(0, 6))
         r = ttk.Frame(v); r.pack(fill="x", padx=6, pady=2)
         self.xfer = tk.DoubleVar(value=0.0)
         ttk.Progressbar(r, variable=self.xfer, maximum=1.0, length=220).pack(side="left")
@@ -402,7 +492,7 @@ class LinkChat:
         src = path or filedialog.askopenfilename(title="Datei über die Direktverbindung senden", parent=self._par(),
                                                  initialdir=self.app._dir())
         if not src: return False
-        self.app._remember_dir(src)
+        if path is None: self.app._remember_dir(src)
         name = os.path.basename(src)
         try:
             size = os.path.getsize(src)
@@ -430,6 +520,27 @@ class LinkChat:
         self.host.runner.call(go)
         self.log(f"sende {label} ({human_size(size)}, {kind['desc']}) – geschätzt {dur_text(secs)} …", "me", who="Ich")
         return True
+
+    def send_voice(self, wav: bytes) -> bool:
+        """(3.9.1) Sprachnachricht senden: verbunden -> über die Direktverbindung; sonst über den Live-Funk an alle, die
+           zuhören (Live muss laufen)."""
+        from tropfen.audio.voice import VOICE_FS
+        secs = max(0.0, (len(wav) - 60) * 2 / VOICE_FS)
+        try:
+            path = voice_temp(wav)
+        except OSError as e:
+            self.log(f"⚠ Sprachnachricht: {e}", "err"); return False
+        if self.connected():
+            ok = self.send_file(path)
+            if ok: self.log(f"🎙 Sprachnachricht ({secs:.0f} s, {human_size(len(wav))}) wird gesendet …", "me", who="Ich")
+            return ok
+        f = getattr(self.host, "send_file", None)
+        if self.host.runner is not None and self.state not in ("ruft", "antwortet", "verbindet") and f is not None:
+            f(path)
+            self.log(f"🎙 Sprachnachricht ({secs:.0f} s) geht über den Live-Funk an alle, die zuhören …", "me", who="Ich")
+            return True
+        self._info("Sprachnachricht", "Erst Live einschalten („Empfang starten“) oder verbinden – dann sprechen.")
+        return False
 
     def cancel_send(self):
         r = self.host.runner
@@ -603,6 +714,9 @@ class LinkChat:
         self.log(f"Datei „{name}“ empfangen ({human_size(int(d.get('groesse') or 0))}" + (f", {d['typ']}" if d.get("typ") else "")
                  + f") → gespeichert: {path}", "peer", who="Gegenstelle")
         self.xfer.set(1.0); self.xfer_txt.set(f"empfangen: {os.path.basename(path)} vollständig")
+        from tropfen.audio.voice import is_voice
+        if is_voice(name) or is_voice(path):                  # (3.9.1) Sprachnachricht: gleich abspielen
+            if play_voice(path, self.log): self.log("🔊 Sprachnachricht wird abgespielt.", "peer", who="Gegenstelle")
         try: self.host.on_file_received(path)
         except Exception: pass
 

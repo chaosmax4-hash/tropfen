@@ -927,8 +927,15 @@ export function createTropfen(host) {
   async function sendStego(cid) {
     const [file] = await pickFiles("*/*");
     if (!file) return;
-    toast("Jetzt das Tarn-Bild wählen (Foto o. Ä.) – Abbrechen = schlichtes Farbbild.", false, 6000);
-    const [cov] = await pickFiles("image/*");
+    // Zweite Dateiauswahl über einen eigenen Knopf: Browser/Discord öffnen eine Dateiauswahl nur direkt nach einem Klick
+    // (vorher blieb das zweite Fenster einfach aus und nichts passierte)
+    const cov = await new Promise(res => {
+      const bg = modal(h("div", {}, h("h3", {}, "🖼 Tarn-Bild"),
+        h("div", { class: "trpf-note" }, `Datei: ${file.name}. In welchem Bild soll sie versteckt werden? (Foto, JPG, PNG, WebP … – zu kleine Bilder werden automatisch vergrößert)`),
+        h("div", { class: "trpf-row" },
+          h("button", { class: "pri", onclick: async () => { const [c] = await pickFiles("image/*"); bg.close(); res(c || null); } }, "🖼 Bild wählen …"),
+          h("button", { onclick: () => { bg.close(); res(null); } }, "Ohne eigenes Bild (Farbbild)"))));
+    });
     const st = Math.max(2, stageFor()), kr = chanKr(cid) || STD;
     toast(`🔒 ${file.name}: verschlüssele (S${st}) …`, false, 60000);
     try {

@@ -225,7 +225,7 @@ def bicm_snr_for_mi(b: int, mi):
 
 # Kalibriert (3.4, Spitzenbegrenzung „leistung“ = CLIP_TABLE): nötige effektive Träger-SNR (gemessen mit genau diesem
 # Kanaltest-Schätzer) in dB, bei der ≥ 23 von 24 Rahmen à 1000 Byte fehlerfrei ankommen (AWGN relativ zum Effektivwert,
-# 0,5-dB-Raster) – je Modulation für Coderate 1/2, 2/3, 3/4, 5/6.
+# 0,5-dB-Raster) – je Modulation für Coderate 1/2, 2/3, 3/4, 5/6 (und 1/3, siehe unten).
 OFDM_REQ_SNR = {1: (-0.7, 1.1, 1.9, 3.3), 2: (2.0, 3.7, 4.9, 6.1), 4: (7.4, 9.7, 10.7, 12.3),
                 6: (11.5, 14.4, 15.9, 17.4), 8: (15.9, 19.5, 20.8, 23.0), 10: (20.3, 23.7, 26.2, 28.2)}
 # Eigenverzerrung durch die Spitzenbegrenzung des Senders je (Modulation, Rate): Träger-SNR über einen idealen Kanal
@@ -241,6 +241,12 @@ OFDM_REQ_SNR_SAUBER = {1: (-0.5, 0.8, 1.8, 3.1), 2: (1.9, 3.8, 4.5, 6.1), 4: (7.
                        6: (11.8, 14.7, 16.2, 17.7), 8: (15.7, 19.6, 21.2, 23.1), 10: (20.2, 24.4, 26.4, 28.5)}
 OFDM_CLIP_FLOOR_SAUBER = {1: (21.0,) * 4, 2: (23.9,) * 4, 4: (29.6,) * 4, 6: (35.8,) * 4, 8: (39.0,) * 4, 10: (39.2,) * 4}
 OFDM_PAPR_GAIN_SAUBER = {1: (1.6,) * 4, 2: (1.2,) * 4, 4: (0.6,) * 4, 6: (0.2,) * 4, 8: (0.0,) * 4, 10: (0.0,) * 4}
+# (3.9.1) Coderate 1/3 (Rate-Index 4): gemessen ≈ 2,2 dB weniger nötige SNR als 1/2 (LDPC 2304/768 gegen 2304/1152,
+# gleiche Rahmen); Begrenzung, Eigenverzerrung und Leistungsvorteil wie bei 1/2.
+for _t in (OFDM_REQ_SNR, OFDM_REQ_SNR_SAUBER):
+    for _b in list(_t): _t[_b] = tuple(_t[_b]) + (round(_t[_b][0] - 2.2, 1),)
+for _t in (OFDM_CLIP_FLOOR, OFDM_PAPR_GAIN, OFDM_CLIP_FLOOR_SAUBER, OFDM_PAPR_GAIN_SAUBER):
+    for _b in list(_t): _t[_b] = tuple(_t[_b])[:4] + (_t[_b][0],)
 VARIANTS = {"leistung": (OFDM_REQ_SNR, OFDM_CLIP_FLOOR, OFDM_PAPR_GAIN),
             "sauber": (OFDM_REQ_SNR_SAUBER, OFDM_CLIP_FLOOR_SAUBER, OFDM_PAPR_GAIN_SAUBER)}
 GAIN_CAP_DB = 4.0

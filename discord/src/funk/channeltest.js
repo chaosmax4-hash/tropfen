@@ -79,7 +79,7 @@ export function reportRec(rep) {
   const out = { pid: Math.trunc(num(e.pid)), b: Math.trunc(num(e.b)), ri: Math.trunc(num(e.ri)), level_db: num(e.level_db),
     kbps: e.kbps == null ? 0 : num(e.kbps), reserve: e.reserve == null ? 0 : num(e.reserve), spitze: e.spitze === "sauber" ? "sauber" : "leistung" };
   if ([out.pid, out.b, out.ri, out.level_db, out.kbps, out.reserve].some(Number.isNaN)) return null;
-  if (!(out.pid in OFDM_PROFILE_DEFS) || !OFDM_MODS.includes(out.b) || !(out.ri >= 0 && out.ri < 4) || !(out.level_db >= -40 && out.level_db <= 0)) return null;
+  if (!(out.pid in OFDM_PROFILE_DEFS) || !OFDM_MODS.includes(out.b) || !(out.ri >= 0 && out.ri < OFDM_RATES.length) || !(out.level_db >= -40 && out.level_db <= 0)) return null;
   return out;
 }
 
@@ -232,11 +232,12 @@ function interp(x, xp, fp) {
 export const bicmMi = (b, snrDb) => { const t = miTable(b); return interp(snrDb, t.grid, t.mi); };
 export const bicmSnrForMi = (b, mi) => { const t = miTable(b); return interp(mi, t.mono, t.grid); };
 
-export const OFDM_REQ_SNR = { 1: [-0.7, 1.1, 1.9, 3.3], 2: [2.0, 3.7, 4.9, 6.1], 4: [7.4, 9.7, 10.7, 12.3], 6: [11.5, 14.4, 15.9, 17.4], 8: [15.9, 19.5, 20.8, 23.0], 10: [20.3, 23.7, 26.2, 28.2] };
-const OFDM_CLIP_FLOOR = { 1: [13.4, 13.4, 13.4, 13.4], 2: [14.3, 14.3, 14.3, 14.3], 4: [15.3, 16.3, 17.3, 19.5], 6: [19.5, 21.9, 23.2, 24.5], 8: [23.2, 25.8, 28.5, 31.2], 10: [25.8, 31.2, 33.9, 36.6] };
-const OFDM_PAPR_GAIN = { 1: [3.2, 3.2, 3.2, 3.3], 2: [3.0, 3.0, 3.0, 3.0], 4: [2.7, 2.5, 2.4, 1.9], 6: [1.9, 1.6, 1.3, 1.1], 8: [1.2, 1.0, 0.7, 0.5], 10: [1.0, 0.7, 0.4, 0.2] };
-const REQ_S = { 1: [-0.5, 0.8, 1.8, 3.1], 2: [1.9, 3.8, 4.5, 6.1], 4: [7.4, 9.7, 10.7, 12.2], 6: [11.8, 14.7, 16.2, 17.7], 8: [15.7, 19.6, 21.2, 23.1], 10: [20.2, 24.4, 26.4, 28.5] };
-const rep4 = v => [v, v, v, v];
+// (3.9.1) 5. Wert = Coderate 1/3 (≈ 2,2 dB unter 1/2; Begrenzung/Eigenverzerrung wie 1/2) – gleich in der App
+export const OFDM_REQ_SNR = { 1: [-0.7, 1.1, 1.9, 3.3, -2.9], 2: [2.0, 3.7, 4.9, 6.1, -0.2], 4: [7.4, 9.7, 10.7, 12.3, 5.2], 6: [11.5, 14.4, 15.9, 17.4, 9.3], 8: [15.9, 19.5, 20.8, 23.0, 13.7], 10: [20.3, 23.7, 26.2, 28.2, 18.1] };
+const OFDM_CLIP_FLOOR = { 1: [13.4, 13.4, 13.4, 13.4, 13.4], 2: [14.3, 14.3, 14.3, 14.3, 14.3], 4: [15.3, 16.3, 17.3, 19.5, 15.3], 6: [19.5, 21.9, 23.2, 24.5, 19.5], 8: [23.2, 25.8, 28.5, 31.2, 23.2], 10: [25.8, 31.2, 33.9, 36.6, 25.8] };
+const OFDM_PAPR_GAIN = { 1: [3.2, 3.2, 3.2, 3.3, 3.2], 2: [3.0, 3.0, 3.0, 3.0, 3.0], 4: [2.7, 2.5, 2.4, 1.9, 2.7], 6: [1.9, 1.6, 1.3, 1.1, 1.9], 8: [1.2, 1.0, 0.7, 0.5, 1.2], 10: [1.0, 0.7, 0.4, 0.2, 1.0] };
+const REQ_S = { 1: [-0.5, 0.8, 1.8, 3.1, -2.7], 2: [1.9, 3.8, 4.5, 6.1, -0.3], 4: [7.4, 9.7, 10.7, 12.2, 5.2], 6: [11.8, 14.7, 16.2, 17.7, 9.6], 8: [15.7, 19.6, 21.2, 23.1, 13.5], 10: [20.2, 24.4, 26.4, 28.5, 18.0] };
+const rep4 = v => [v, v, v, v, v];                                  // (4 Raten + 1/3)
 const FLOOR_S = { 1: rep4(21.0), 2: rep4(23.9), 4: rep4(29.6), 6: rep4(35.8), 8: rep4(39.0), 10: rep4(39.2) };
 const GAIN_S = { 1: rep4(1.6), 2: rep4(1.2), 4: rep4(0.6), 6: rep4(0.2), 8: rep4(0), 10: rep4(0) };
 const VARIANTS = { leistung: [OFDM_REQ_SNR, OFDM_CLIP_FLOOR, OFDM_PAPR_GAIN], sauber: [REQ_S, FLOOR_S, GAIN_S] };
@@ -281,7 +282,7 @@ export function ofdmRecommend(meas, marginDb = 2, slopes = null, fluct = null, a
   for (const key of keys) {
     const ms = groups.get(key), pid = ms[0].pid, lvl = ms[0].level_db, gf = gainFactor(sl[pid]);
     let best = null; const eff = {};
-    for (const b of OFDM_MODS) for (let ri = 0; ri < 4; ri++) {
+    for (const b of OFDM_MODS) for (let ri = 0; ri < OFDM_RATES.length; ri++) {
       const kb = ofdmNetBps(pid, b, ri) / 1000;
       for (const [spitze, [req, , gain]] of Object.entries(VARIANTS)) {
         const g = Math.min(gain[b][ri], GAIN_CAP_DB) * gf;

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tropfen"
-version = "3.9"
+version = "3.9.1"
 description = "Tropfen – Verschlüsselung (S1 · S2 · S3), Dateien (auch Video, viele GB), Schlüsselbund; einfache und erweiterte Ansicht; Übertragung als Text, Bits, BFSK-Ton oder OFDM-Funkmodem mit Live-Audio, Auto-Rate und Direktverbindung (Schlüsseltausch, Vollduplex)"
 readme = "LIESMICH.txt"
 requires-python = ">=3.9"
@@ -18,7 +18,8 @@ dependencies = [
 ofdm = ["numpy>=1.22"]                                       # OFDM-Funkmodem, Kanaltest, Sitzungen
 live = ["numpy>=1.22", "sounddevice>=0.4.6"]                 # Live-Funk und Direktverbindung über die Soundkarte
 ptt  = ["pyserial>=3.5"]                                     # Sendetaste über RTS/DTR (z. B. Digirig)
-alles = ["numpy>=1.22", "sounddevice>=0.4.6", "pyserial>=3.5"]
+bild = ["pillow>=9"]                                         # im Bild verstecken: Fotos (JPG, WebP …) als Tarnbild
+alles = ["numpy>=1.22", "sounddevice>=0.4.6", "pyserial>=3.5", "pillow>=9"]
 
 [project.scripts]
 tropfen = "tropfen.__main__:main"          # ohne Befehl: Oberfläche; mit Befehl: Kommandozeile (tropfen --hilfe)

@@ -40,6 +40,15 @@ ANDROID (NEU)
   Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbünde und Ton-Formate). Gebaut wird die APK
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
 
+NEU IN 3.9.1
+  • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen =
+    die Sprachnachricht geht verschlüsselt an die Gegenstelle (verbunden: Direktverbindung, sonst Live-Funk an alle); dort
+    wird sie sofort abgespielt. Kurz antippen = Aufnahme an, nochmal antippen = senden (Handy).
+  • Fehlerschutz 1/3: noch robuster als 1/2 (≈ 2 dB weniger Signal nötig). „Auto“ nimmt ihn bei sehr schwachem Signal.
+  • Im Bild verstecken: Fotos (JPG, WebP …) als Tarnbild, zu kleine Bilder werden automatisch vergrößert; im Plugin/in der
+    Web-App eigener Knopf fürs Tarnbild (die zweite Dateiauswahl öffnete sich vorher manchmal nicht).
+  • Fenster Live-Funk („Mehr…“): eigenes Eingabefeld „Nachricht:“.
+
 NEU IN 3.9
   • Android: „Teilen → Tropfen“ aus jeder App (Text, Bilder, Dateien) – Tropfen-Code wird gleich entschlüsselt, alles
     andere zum Verschlüsseln angeboten; .trpf „Öffnen mit Tropfen“. Knopf „Aus Zwischenablage entschlüsseln“ (alle Geräte).

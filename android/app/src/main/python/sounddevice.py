@@ -334,6 +334,20 @@ def play(data, samplerate=None, mapping=None, blocking=False, loop=False, device
     if blocking: wait()
 
 
+def play_independent(data, samplerate=None, device=None):
+    """(Tropfen 3.9.1) Sprachnachricht abspielen, ohne die Funk-Wiedergabe (play/wait/stop) zu berühren."""
+    _need()
+    arr = np.asarray(data, dtype=np.float32)
+    if arr.ndim > 1: arr = arr[:, 0]
+    fs = int(samplerate or 48000)
+
+    def run():
+        saved = _PLAY.get("err")
+        _play_thread(arr, fs, _info(device), threading.Event())
+        _PLAY["err"] = saved                         # Fehler hier nicht der Funk-Wiedergabe anlasten
+    threading.Thread(target=run, name="Tropfen-Sprachnachricht", daemon=True).start()
+
+
 def wait(ignore_errors=True):
     with _PLAY_LOCK:
         th = _PLAY["thread"]

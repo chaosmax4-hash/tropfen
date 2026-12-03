@@ -56,7 +56,7 @@ except ImportError:          # Kern bleibt ohne GUI benutzbar (Tests, Skripte)
 # =====================================================================================================
 _TkBase = tk.Tk if _HAS_TK else object
 TEMPO_EIGEN = "eigene Einstellung (Details)"
-WAV_CR = ("1/2 (Standard)", "2/3", "3/4", "5/6")
+WAV_CR = ("1/2 (Standard)", "2/3", "3/4", "5/6", "1/3 (am robustesten)")   # Reihenfolge = Rate-Index
 
 
 def _wav_tempi(ri: int) -> list:
@@ -133,7 +133,7 @@ class App(_TkBase):
         self.input = tk.Text(main, height=6, wrap="word", font=("Segoe UI Emoji", 12), undo=True)
         self.input.pack(fill="x", pady=6)
         # (3.8.5) Ton-Dateien: Tempo-Stufe (Band × Modulation) + Fehlerschutz (Coderate, Standard 1/2) – keine Funk-Arten
-        ri0 = self._config.get("wav_cr", 0) if self._config.get("wav_cr") in (0, 1, 2, 3) else 0
+        ri0 = self._config.get("wav_cr", 0) if self._config.get("wav_cr") in range(len(WAV_CR)) else 0
         self.wav_cr = tk.StringVar(value=WAV_CR[ri0])
         k0 = self._config.get("wav_stufe", 6) if isinstance(self._config.get("wav_stufe"), int) else 6
         self.tempo = tk.StringVar(value=_wav_tempi(ri0)[max(1, min(len(HAND_STUFEN), k0)) - 1])
@@ -620,8 +620,8 @@ class App(_TkBase):
         k = HAND_STUFEN.index(key) + 1 if key in HAND_STUFEN else None
         self._preset_busy = True
         try:
-            if ri in (0, 1, 2, 3): self.wav_cr.set(WAV_CR[ri])
-            vals = _wav_tempi(ri if ri in (0, 1, 2, 3) else 0)
+            if ri in range(len(WAV_CR)): self.wav_cr.set(WAV_CR[ri])
+            vals = _wav_tempi(ri if ri in range(len(WAV_CR)) else 0)
             self.tempo_box.configure(values=vals)
             self.tempo.set(vals[k - 1] if k else TEMPO_EIGEN)
         finally:
@@ -1276,7 +1276,30 @@ class App(_TkBase):
         else:
             self._apply_ofdm_message(dict(fr, pid=0, b=2, ri=0, snr_db=0.0, sco_ppm=0.0, corrected=0, passes=1), session=sess)
 
-    def _receive_file(self, data: bytes):
+    def _receive_file(self, data: bytes, ask: bool = False):
+        """Per Live-Funk/Ton empfangene Datei: (3.9.1) erst still mit den eingestellten Schlüsseln in den Empfangsordner
+           entschlüsseln (Sprachnachrichten werden dabei sofort abgespielt); geht das nicht, wie früher nachfragen."""
+        if not ask:
+            try:
+                from tropfen.gui.linkchat import default_recv_dir
+                out = self._config.get("link_dir") or default_recv_dir()
+                os.makedirs(out, exist_ok=True)
+                extra = self._extra_bytes(); m2, m3 = self.master2.get(), self.master3.get()
+            except (ValueError, OSError):
+                return self._receive_file(data, ask=True)
+
+            def done(info, err):
+                if err is not None: self._receive_file(data, ask=True); return
+                from tropfen.audio.voice import is_voice
+                if is_voice(info.get("path")):
+                    from tropfen.gui.linkchat import play_voice
+                    play_voice(info["path"])
+                    self._set_status(f"🔊 Sprachnachricht empfangen – wird abgespielt (gespeichert: {info['path']}).", "ok")
+                else:
+                    self._set_status(f"Datei per Funk empfangen, entschlüsselt und geprüft: gespeichert als {info['path']} "
+                                     f"({info.get('typ') or 'Datei'}, {human_size(int(info.get('size', 0)))}).", "ok")
+            self._run_bg("Entschlüssle empfangene Datei …", lambda: save_received_file(data, out, m2, m3, extra), done)
+            return
         if not messagebox.askyesno("Datei per Funk empfangen",
                                    f"Eine verschlüsselte Datei ({human_size(len(data))}) ist vollständig angekommen.\n"
                                    "Jetzt mit den eingestellten Schlüsseln entschlüsseln, prüfen und speichern?\n"
@@ -1664,8 +1687,10 @@ class App(_TkBase):
         from tropfen.core.filecrypt import encrypt_bytes
         src = filedialog.askopenfilename(title="Datei zum Verstecken wählen", initialdir=self._dir())
         if not src: return
-        cov = filedialog.askopenfilename(title="Tarn-Bild wählen (PNG) – Abbrechen = schlichtes Farbbild",
-                                         initialdir=os.path.dirname(src), filetypes=[("PNG-Bild", "*.png"), ("Alle Dateien", "*.*")])
+        cov = filedialog.askopenfilename(title="Tarn-Bild wählen (Foto: JPG, PNG, WebP …) – Abbrechen = schlichtes Farbbild",
+                                         initialdir=os.path.dirname(src),
+                                         filetypes=[("Bilder", "*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.heic"),
+                                                    ("Alle Dateien", "*.*")])
         dst = filedialog.asksaveasfilename(title="Bild speichern als", defaultextension=".png", filetypes=[("PNG-Bild", "*.png")],
                                            initialdir=os.path.dirname(cov or src),
                                            initialfile=(os.path.splitext(os.path.basename(cov))[0] + "_.png") if cov else "bild.png")

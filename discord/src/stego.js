@@ -69,8 +69,23 @@ export function pngWrite(w, h, px) {
 
 export const capacity = (w, h) => Math.max(0, Math.floor(w * h * 3 / 8) - 12);
 
-/** {w,h,px} (RGBA) + Daten -> PNG */
-export function embed(img, data) {
+/** Zu kleines Bild: ganzzahlig vergrößern (jeder Bildpunkt k×k – sieht aus wie vorher, nur größer). Gleich in der App. */
+export function fit(img, nBytes) {
+  const need = Math.floor((nBytes + 12) * 8 / 3) + 1;
+  if (img.w * img.h >= need) return img;
+  const k = Math.ceil(Math.sqrt(need / (img.w * img.h))), w = img.w * k, h = img.h * k;
+  if (w * h > 40000000) throw new StegoError(`Datei zu groß für ein Bild (${nBytes} Byte) – lieber „Datei verschlüsseln“.`);
+  const px = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.floor(y / k) * img.w;
+    for (let x = 0; x < w; x++) { const s = 4 * (sy + Math.floor(x / k)), o = 4 * (y * w + x); px[o] = img.px[s]; px[o + 1] = img.px[s + 1]; px[o + 2] = img.px[s + 2]; px[o + 3] = img.px[s + 3]; }
+  }
+  return { w, h, px };
+}
+
+/** {w,h,px} (RGBA) + Daten -> PNG (zu kleine Bilder werden vorher vergrößert) */
+export function embed(img, data, strict = false) {
+  if (!strict) img = fit(img, data.length);
   const { w, h } = img, px = new Uint8Array(img.px);
   if (data.length > capacity(w, h)) throw new StegoError(`Bild zu klein: ${w}×${h} fasst ${capacity(w, h)} Byte, gebraucht ${data.length} – mindestens ${Math.floor((data.length + 12) * 8 / 3) + 1} Pixel.`);
   const c = crc32(data) ^ 0xFFFFFFFF;

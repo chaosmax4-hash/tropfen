@@ -14,11 +14,12 @@ export const OFDM_PROFILE_DEFS = {
 export const PIDS = [0, 1, 2];
 export const OFDM_MODS = [1, 2, 4, 6, 8, 10];
 export const OFDM_MOD_NAMES = { 1: "BPSK", 2: "QPSK", 4: "16-QAM", 6: "64-QAM", 8: "256-QAM", 10: "1024-QAM" };
-export const OFDM_RATES = [[1, 2], [2, 3], [3, 4], [5, 6]];
-export const OFDM_RATE_NAMES = ["1/2", "2/3", "3/4", "5/6"];
+// (3.9.1) Rate-Index 4 = 1/3 (noch robuster als 1/2) – im Kopf als Version 2 + Rate-Feld 0, wie in der App
+export const OFDM_RATES = [[1, 2], [2, 3], [3, 4], [5, 6], [1, 3]];
+export const OFDM_RATE_NAMES = ["1/2", "2/3", "3/4", "5/6", "1/3"];
 export const LDPC_N = 2304, HDR_N = 256, HDR_K = 64, OFDM_VERSION = 1;
 export const PTYPE_RAW = 1, PTYPE_TEXT = 2, PTYPE_BUNDLE = 3, PTYPE_TEST = 4, PTYPE_FOUNTAIN = 5, PTYPE_CTRL = 6, PTYPE_LINK = 7;
-const CLIP_TABLE = { 1: [1.5, 1.5, 1.5, 1.5], 2: [1.6, 1.6, 1.6, 1.6], 4: [1.7, 1.8, 1.9, 2.1], 6: [2.1, 2.3, 2.4, 2.5], 8: [2.4, 2.6, 2.8, 3.0], 10: [2.6, 3.0, 3.2, 3.4] };
+const CLIP_TABLE = { 1: [1.5, 1.5, 1.5, 1.5, 1.5], 2: [1.6, 1.6, 1.6, 1.6, 1.6], 4: [1.7, 1.8, 1.9, 2.1, 1.7], 6: [2.1, 2.3, 2.4, 2.5, 2.1], 8: [2.4, 2.6, 2.8, 3.0, 2.4], 10: [2.6, 3.0, 3.2, 3.4, 2.6] };
 const CLIP_CLEAN = { 1: 2.2, 2: 2.4, 4: 2.8, 6: 3.2, 8: 3.6, 10: 3.6 };
 export const clipRatio = (b, ri, spitze = "leistung") => (spitze === "sauber" ? CLIP_CLEAN[b] : CLIP_TABLE[b][ri]);
 export const OFDM_PEAK = 0.89, OFDM_MAX_PAYLOAD = 512 << 10;
@@ -214,7 +215,8 @@ function crcHqx(bytes, crc = 0xFFFF) {
 const CRC32T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 export function crc32(b) { let x = 0xffffffff; for (const v of b) x = CRC32T[(x ^ v) & 255] ^ (x >>> 8); return (x ^ 0xffffffff) >>> 0; }
 function hdrPack(pid, mi, ri, ptype, length, tidx = 0) {
-  const v = (1n << 44n) | (BigInt(pid) << 41n) | (BigInt(mi) << 38n) | (BigInt(ri) << 36n) | (BigInt(ptype) << 33n) | (BigInt(length) << 9n) | BigInt(tidx & 0x1FF);
+  const ver = ri < 4 ? 1n : 2n, rf = ri < 4 ? ri : ri - 4;                 // Rate 1/3: Version 2
+  const v = (ver << 44n) | (BigInt(pid) << 41n) | (BigInt(mi) << 38n) | (BigInt(rf) << 36n) | (BigInt(ptype) << 33n) | (BigInt(length) << 9n) | BigInt(tidx & 0x1FF);
   const b = new Uint8Array(8);
   for (let i = 0; i < 6; i++) b[i] = Number((v >> BigInt(8 * (5 - i))) & 0xFFn);
   const c = crcHqx(b.subarray(0, 6)); b[6] = c >> 8; b[7] = c & 255;
@@ -225,9 +227,11 @@ function hdrUnpack(bits) {
   for (let i = 0; i < 64; i++) by[i >> 3] |= bits[i] << (7 - (i & 7));
   if (crcHqx(by.subarray(0, 6)) !== ((by[6] << 8) | by[7])) return null;
   let v = 0n; for (let i = 0; i < 6; i++) v = (v << 8n) | BigInt(by[i]);
-  const ver = Number(v >> 44n), pid = Number((v >> 41n) & 7n), mi = Number((v >> 38n) & 7n), ri = Number((v >> 36n) & 3n);
+  const ver = Number(v >> 44n), pid = Number((v >> 41n) & 7n), mi = Number((v >> 38n) & 7n);
+  let ri = Number((v >> 36n) & 3n);
   const ptype = Number((v >> 33n) & 7n), length = Number((v >> 9n) & 0xFFFFFFn), tidx = Number(v & 0x1FFn);
-  if (ver !== OFDM_VERSION || !(pid in OFDM_PROFILE_DEFS) || mi >= OFDM_MODS.length || ptype < 1 || ptype > 7) return null;
+  if ((ver !== OFDM_VERSION && ver !== OFDM_VERSION + 1) || !(pid in OFDM_PROFILE_DEFS) || mi >= OFDM_MODS.length || ptype < 1 || ptype > 7) return null;
+  if (ver === OFDM_VERSION + 1) { if (ri !== 0) return null; ri = 4; }
   return { pid, mi, b: OFDM_MODS[mi], ri, ptype, length, tidx };
 }
 
@@ -294,7 +298,7 @@ function leadTone(fs, freq, rms, seconds) {
 /** Rahmen [[payload, ptype, tidx?], …] in EINER Sendung -> Float64Array (Abtastrate fsOut) */
 export function ofdmTxFrames(frames, pid, b, ri, fsOut = 48000, leadS = 0.5, levelDb = 0, clip = null, spitze = "leistung") {
   if (!frames.length) throw new Error("OFDM: keine Rahmen.");
-  if (!OFDM_MODS.includes(b) || !(ri >= 0 && ri < 4) || !(pid in OFDM_PROFILE_DEFS)) throw new Error("OFDM: unbekanntes Profil, Modulation oder Coderate.");
+  if (!OFDM_MODS.includes(b) || !(ri >= 0 && ri < OFDM_RATES.length) || !(pid in OFDM_PROFILE_DEFS)) throw new Error("OFDM: unbekanntes Profil, Modulation oder Coderate.");
   const P = ofdmProfile(pid);
   if (fsOut < P.fs) throw new Error(`OFDM: Profil P${pid} braucht mindestens sr = ${P.fs}.`);
   const bodies = frames.map(fr => { const { Xr, Xi } = frameSymbols(P, fr[0], fr[1], b, ri, fr[2] || 0); return frameBody(P, Xr, Xi, clip == null ? clipRatio(b, ri, spitze) : clip); });

@@ -130,14 +130,23 @@ class LiveWindow:
             ttk.Label(bo, text="– für Live-Funk ohne Verbindung (Rundruf) und Binär; beide Seiten gleich einstellen",
                       foreground="#555555").pack(side="left", padx=8)
 
-        s = ttk.LabelFrame(body, text="Senden (Nachricht = Eingabefeld des Hauptfensters, Schlüssel und „Bis Stufe“ von dort)")
+        s = ttk.LabelFrame(body, text="Senden (Schlüssel und „Bis Stufe“ wie im Hauptfenster)")
         s.pack(fill="x", padx=8, pady=4)
+        # Eingabefeld direkt hier (gleicher Text wie das Eingabefeld des Hauptfensters – beide bleiben gleich)
+        mr = ttk.Frame(s); mr.pack(fill="x", padx=6, pady=(4, 0))
+        ttk.Label(mr, text="Nachricht:").pack(side="left")
+        self.msg = tk.StringVar(value="")
+        self.msg_entry = ttk.Entry(mr, textvariable=self.msg)
+        self.msg_entry.pack(side="left", fill="x", expand=True, padx=6)
+        self.msg_entry.bind("<Return>", lambda e: (self.send_message(True), "break")[1])
+        self._msg_pull()
+        sr = ttk.Frame(s); sr.pack(fill="x")
         self.send_btns = []
         for txt, cmd in (("Nachricht senden (Auto-Rate)", lambda: self.send_message(True)),
                          ("Nachricht senden (eingestellt)", lambda: self.send_message(False)),
                          ("Datei senden (Auto-Rate)…", self.send_file), ("Qualitätstest (automatisch)", self._test_button),
                          ("Senden abbrechen", self.cancel_send)):
-            b = ttk.Button(s, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self.send_btns.append(b)
+            b = ttk.Button(sr, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self.send_btns.append(b)
 
         lf = ttk.Frame(body); lf.pack(fill="x", padx=8, pady=4)
         sb = ttk.Scrollbar(lf, orient="vertical")
@@ -167,6 +176,10 @@ class LiveWindow:
     def raise_(self):
         try: self.win.deiconify(); self.win.lift()
         except Exception: pass
+        try:
+            if self.app.input.get("1.0", "end-1c").strip(): self._msg_pull()
+        except Exception:
+            pass
 
     def _on_x(self):
         """„X“: kommt das Fenster von der Live-Leiste im Hauptfenster („Mehr…“) und läuft Live, nur ausblenden –
@@ -536,11 +549,29 @@ class LiveWindow:
             elif self.runner is not None: self.app.after(100, grab)
         self.app.after(100, grab)
 
+    def _msg_pull(self):
+        """Eingabefeld hier = Eingabefeld des Hauptfensters (Text von dort übernehmen)."""
+        try:
+            self.msg.set(self.app.input.get("1.0", "end-1c").replace("\n", " ") if hasattr(self.app, "input") else "")
+        except Exception:
+            pass
+
+    def _msg_push(self):
+        """Text aus dem Feld hier ins Eingabefeld des Hauptfensters schreiben (von dort wird verschlüsselt)."""
+        a = self.app
+        try:
+            t = self.msg.get()
+            if hasattr(a, "input") and t.strip() and t != a.input.get("1.0", "end-1c").replace("\n", " "):
+                a.input.delete("1.0", "end"); a.input.insert("1.0", t)
+        except Exception:
+            pass
+
     def send_message(self, probe: bool, mode=None) -> bool:
         """Live-Funk ohne Verbindung (an alle, die zuhören). mode: feste (Band, Bit/Symbol, Rate-Index) statt der
            Einstellung im Hauptfenster."""
         if not self._need_runner(): return False
         a = self.app
+        self._msg_push()
         try:
             p = a._collect(encode=True)
         except ValueError as e:
@@ -558,10 +589,10 @@ class LiveWindow:
         a._run_bg("Verschlüssele für Live-Funk …", lambda: encode_job(p), done, plan=a._plan(p["until"]))
         return True
 
-    def send_file(self):
+    def send_file(self, path: str = None):
         if not self._need_runner(): return
         a = self.app
-        src = filedialog.askopenfilename(title="Datei für den Live-Funk", initialdir=a._dir(), parent=self.dialog_parent())
+        src = path or filedialog.askopenfilename(title="Datei für den Live-Funk", initialdir=a._dir(), parent=self.dialog_parent())
         if not src: return
         stage = a._file_stage()
         try:

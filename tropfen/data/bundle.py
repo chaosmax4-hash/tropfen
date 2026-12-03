@@ -128,7 +128,7 @@ def bundle_parse(obj) -> Tuple[dict, Optional[str]]:
 def _bundle_ofdm(o) -> dict:
     """OFDM-Einstellungen aus dem Schlüsselbund (lesbare Namen) -> intern {pid, b, ri, level_db, lead_s}."""
     err = ValueError("Schlüsselbund: „audio.ofdm“ braucht profil (0–2), modulation (BPSK, QPSK, 16-QAM, 64-QAM, 256-QAM, 1024-QAM), "
-                     "coderate (1/2, 2/3, 3/4, 5/6), pegel_db (−40 … 0) und vorlauf_s (0 … 10).")
+                     "coderate (1/3, 1/2, 2/3, 3/4, 5/6), pegel_db (−40 … 0) und vorlauf_s (0 … 10).")
     if not isinstance(o, dict): raise err
     names = {v: k for k, v in OFDM_MOD_NAMES.items()}
     pid, mod, rate, lvl, lead = (o.get(k) for k in ("profil", "modulation", "coderate", "pegel_db", "vorlauf_s"))

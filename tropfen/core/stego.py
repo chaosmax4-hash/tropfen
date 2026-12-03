@@ -6,9 +6,15 @@ niedrigste Bit von R, G, B (Alpha bleibt) der Pixel zeilenweise von links oben. 
 Ergebnis ist immer ein 8-Bit-RGBA-PNG (verlustfrei – Discord/Mail liefern die Originaldatei aus, Vorschaubilder
 dürfen umgerechnet werden). Die Daten sind bereits mit Tropfen verschlüsselt; das Bild verbirgt nur, DASS es sie gibt.
 PNG-Lesen/-Schreiben ohne Fremdbibliothek (8 Bit, Graustufen/RGB/Palette/±Alpha, alle Filter, ohne Interlace)."""
-import struct, zlib
+import math, struct, zlib
+
+try:                                                       # optional: macht große Bilder schnell (sonst reines Python)
+    import numpy as _np
+except Exception:
+    _np = None
 
 MAGIC = b"TRSG"
+MAX_PIXELS = 3_000_000                                     # größere Fotos werden vorher verkleinert (schneller, reicht)
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -45,7 +51,10 @@ def png_read(data: bytes):
     out = bytearray(w * h * 4); prev = bytearray(stride); k = 0
     for y in range(h):
         f = raw[k]; line = bytearray(raw[k + 1:k + 1 + stride]); k += stride + 1
-        if f == 1:
+        if f == 2 and _np is not None:
+            line = bytearray(((_np.frombuffer(bytes(line), _np.uint8).astype(_np.uint16)
+                               + _np.frombuffer(bytes(prev), _np.uint8)) & 255).astype(_np.uint8).tobytes())
+        elif f == 1:
             for i in range(ch, stride): line[i] = (line[i] + line[i - ch]) & 255
         elif f == 2:
             for i in range(stride): line[i] = (line[i] + prev[i]) & 255
@@ -56,6 +65,9 @@ def png_read(data: bytes):
         elif f != 0: raise StegoError("PNG beschädigt (Filter).")
         o = y * w * 4
         if ctype == 6: out[o:o + w * 4] = line
+        elif ctype == 2 and _np is not None:
+            q = _np.full((w, 4), 255, _np.uint8); q[:, :3] = _np.frombuffer(bytes(line), _np.uint8).reshape(w, 3)
+            out[o:o + w * 4] = q.tobytes()
         elif ctype == 2:
             for x in range(w): out[o + 4 * x:o + 4 * x + 4] = bytes((line[3 * x], line[3 * x + 1], line[3 * x + 2], 255))
         elif ctype == 0:
@@ -73,7 +85,15 @@ def png_read(data: bytes):
 
 def png_write(w: int, h: int, rgba) -> bytes:
     """RGBA -> PNG (Filter „Up“ – kompakt und schnell)"""
-    stride = w * 4; raw = bytearray(); prev = bytes(stride)
+    stride = w * 4
+    if _np is not None:
+        a = _np.frombuffer(bytes(rgba), _np.uint8).reshape(h, stride)
+        d = _np.empty((h, stride + 1), _np.uint8); d[:, 0] = 2
+        d[0, 1:] = a[0]; d[1:, 1:] = (a[1:].astype(_np.int16) - a[:-1]) & 255
+        raw = d.tobytes()
+        def chunk(t, b): return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xFFFFFFFF)
+        return PNG_SIG + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    raw = bytearray(); prev = bytes(stride)
     for y in range(h):
         line = bytes(rgba[y * stride:(y + 1) * stride])
         raw.append(2); raw += bytes((a - b) & 255 for a, b in zip(line, prev)); prev = line
@@ -92,8 +112,85 @@ def _slots(n_pixels):
         yield b; yield b + 1; yield b + 2
 
 
-def embed(cover_png: bytes, data: bytes) -> bytes:
-    w, h, px = png_read(cover_png) if cover_png else cover(len(data))
+def _target(w, h, n_bytes):
+    """Zielgröße für große Fotos: höchstens MAX_PIXELS (bzw. so viel, wie die Daten brauchen)."""
+    need = (n_bytes + 12) * 8 // 3 + 1
+    lim = max(MAX_PIXELS, need)
+    if w * h <= lim: return w, h
+    f = math.sqrt(lim / (w * h))
+    return max(1, int(w * f)), max(1, int(h * f))
+
+
+def image_read(data: bytes, n_bytes: int = 0):
+    """Beliebiges Bild -> (breite, höhe, bytearray RGBA). PNG liest Tropfen selbst (exakt); JPG/WebP/BMP/GIF …
+       über Pillow (am PC), auf Android über den eingebauten Bild-Decoder des Systems."""
+    if data.startswith(PNG_SIG):
+        try:
+            return png_read(data)
+        except StegoError:
+            pass                                           # z. B. 16-Bit-PNG: unten über Pillow/Android
+    try:
+        from PIL import Image
+        import io
+        im = Image.open(io.BytesIO(data)); im.load()
+        try:
+            from PIL import ImageOps
+            im = ImageOps.exif_transpose(im)                  # Handyfotos richtig herum
+        except Exception:
+            pass
+        im = im.convert("RGB")
+        tw, th = _target(im.size[0], im.size[1], n_bytes)
+        if (tw, th) != im.size: im = im.resize((tw, th), Image.LANCZOS)
+        w, h = im.size
+        if w * h > 40_000_000: raise StegoError("Bild zu groß.")
+        rgb = im.tobytes(); px = bytearray(w * h * 4)
+        px[0::4] = rgb[0::3]; px[1::4] = rgb[1::3]; px[2::4] = rgb[2::3]; px[3::4] = b"\xff" * (w * h)
+        return w, h, px
+    except ImportError:
+        pass
+    except StegoError:
+        raise
+    except Exception as e:
+        raise StegoError(f"Dieses Bild lässt sich nicht lesen ({e}).")
+    try:                                                   # Android: BitmapFactory (JPG, PNG, WebP, HEIF …)
+        from java import jclass
+        BF = jclass("android.graphics.BitmapFactory"); BM = jclass("android.graphics.Bitmap")
+        opt = BF.Options(); opt.inPreferredConfig = jclass("android.graphics.Bitmap$Config").ARGB_8888
+        bmp = BF.decodeByteArray(data, 0, len(data), opt)
+        if bmp is None: raise StegoError("Dieses Bild lässt sich nicht lesen.")
+        tw, th = _target(bmp.getWidth(), bmp.getHeight(), n_bytes)
+        if (tw, th) != (bmp.getWidth(), bmp.getHeight()): bmp = BM.createScaledBitmap(bmp, tw, th, True)
+        w, h = bmp.getWidth(), bmp.getHeight()
+        buf = jclass("java.nio.ByteBuffer").allocate(w * h * 4)
+        bmp.copyPixelsToBuffer(buf)                            # ARGB_8888 liegt als R, G, B, A im Speicher
+        px = bytearray(bytes(buf.array()))
+        px[3::4] = b"\xff" * (w * h)
+        return w, h, px
+    except ImportError:
+        pass
+    raise StegoError("Dieses Bildformat kann Tropfen hier nicht lesen – bitte ein PNG-Bild wählen "
+                     "(oder ohne eigenes Bild: dann nimmt Tropfen ein schlichtes Farbbild).")
+
+
+def fit(w: int, h: int, px, n_bytes: int):
+    """Zu kleines Bild ganzzahlig vergrößern (jeder Bildpunkt k×k – gleiches Bild, nur größer). Gleich im Plugin."""
+    need = (n_bytes + 12) * 8 // 3 + 1
+    if w * h >= need: return w, h, px
+    k = math.ceil(math.sqrt(need / (w * h)))
+    if w * h * k * k > 40_000_000: raise StegoError(f"Datei zu groß für ein Bild ({n_bytes} Byte) – lieber „Datei verschlüsseln…“.")
+    out = bytearray()
+    for y in range(h):
+        row = px[4 * w * y:4 * w * (y + 1)]
+        big = b"".join(bytes(row[4 * x:4 * x + 4]) * k for x in range(w))
+        out += big * k
+    return w * k, h * k, out
+
+
+def embed(cover_img: bytes, data: bytes, strict: bool = False) -> bytes:
+    """Daten in ein Bild (PNG/JPG/… oder None = Farbbild) einbauen -> PNG. Zu kleine Bilder werden vergrößert
+       (strict=True: stattdessen Fehlermeldung)."""
+    w, h, px = image_read(cover_img, len(data)) if cover_img else cover(len(data))
+    if not strict: w, h, px = fit(w, h, px, len(data))
     if len(data) > capacity(w, h):
         need = (len(data) + 12) * 8 // 3 + 1
         raise StegoError(f"Bild zu klein: {w}×{h} fasst {capacity(w, h)} Byte, gebraucht {len(data)} – mindestens {need} Pixel.")

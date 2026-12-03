@@ -16,8 +16,10 @@ OFDM_PROFILE_DEFS = {         # pid: (Name, Beschreibung, fs, N, cp, k_lo, k_hi)
 }
 OFDM_MODS = [1, 2, 4, 6, 8, 10]                                # Bits pro Träger-Symbol
 OFDM_MOD_NAMES = {1: "BPSK", 2: "QPSK", 4: "16-QAM", 6: "64-QAM", 8: "256-QAM", 10: "1024-QAM"}
-OFDM_RATES = [(1, 2), (2, 3), (3, 4), (5, 6)]
-OFDM_RATE_NAMES = ["1/2", "2/3", "3/4", "5/6"]
+# (3.9.1) Rate-Index 4 = 1/3: noch robuster als 1/2 (≈ 2,2 dB weniger SNR nötig, ⅔ des Tempos). Im Kopf als
+# Version 2 + Rate-Feld 0 (das 2-Bit-Feld war voll) – ältere Versionen ignorieren solche Rahmen einfach.
+OFDM_RATES = [(1, 2), (2, 3), (3, 4), (5, 6), (1, 3)]
+OFDM_RATE_NAMES = ["1/2", "2/3", "3/4", "5/6", "1/3"]
 LDPC_N = 2304
 HDR_N, HDR_K = 256, 64
 OFDM_VERSION = 1
@@ -29,6 +31,7 @@ PTYPE_NAMES = {1: "Stufe-2/3-Nachricht", 2: "Stufe-1-Text", 3: "Schlüsselbund",
 # aber mehr Eigenverzerrung. Gemessen wurde der nötige Spitzen-Rausch-Abstand bei absolutem Rauschen, ≥ 23/24 Rahmen.
 CLIP_TABLE = {1: (1.5, 1.5, 1.5, 1.5), 2: (1.6, 1.6, 1.6, 1.6), 4: (1.7, 1.8, 1.9, 2.1),
               6: (2.1, 2.3, 2.4, 2.5), 8: (2.4, 2.6, 2.8, 3.0), 10: (2.6, 3.0, 3.2, 3.4)}
+CLIP_TABLE = {b: v + (v[0],) for b, v in CLIP_TABLE.items()}   # 1/3 wie 1/2
 # „sauber“ = die vorsichtigere Begrenzung aus 3.3: besser bei sehr gutem, nicht rauschbegrenztem Signal (wenig
 # Eigenverzerrung für 64- bis 1024-QAM). Welche Variante besser ist, entscheidet der Kanaltest je Strecke.
 CLIP_CLEAN = {1: 2.2, 2: 2.4, 4: 2.8, 6: 3.2, 8: 3.6, 10: 3.6}
@@ -226,7 +229,8 @@ def qam_llr(y, var, b: int):
 
 # ---------- Kopf: 64 Bit, LDPC (256, 64), BPSK ----------
 def _hdr_pack(pid, mi, ri, ptype, length, tidx=0):
-    v = (OFDM_VERSION << 44) | (pid << 41) | (mi << 38) | (ri << 36) | (ptype << 33) | (length << 9) | (tidx & 0x1FF)
+    ver, rf = (OFDM_VERSION, ri) if ri < 4 else (OFDM_VERSION + 1, ri - 4)     # Rate 1/3: Version 2
+    v = (ver << 44) | (pid << 41) | (mi << 38) | (rf << 36) | (ptype << 33) | (length << 9) | (tidx & 0x1FF)
     b6 = v.to_bytes(6, "big")
     return np.unpackbits(np.frombuffer(b6 + binascii.crc_hqx(b6, 0xFFFF).to_bytes(2, "big"), dtype=np.uint8))
 
@@ -237,8 +241,11 @@ def _hdr_unpack(bits):
     v = int.from_bytes(by[:6], "big")
     ver, pid, mi, ri = v >> 44, (v >> 41) & 7, (v >> 38) & 7, (v >> 36) & 3
     ptype, length, tidx = (v >> 33) & 7, (v >> 9) & 0xFFFFFF, v & 0x1FF
-    if ver != OFDM_VERSION or pid not in OFDM_PROFILE_DEFS or mi >= len(OFDM_MODS) or not 1 <= ptype <= 7:
+    if ver not in (OFDM_VERSION, OFDM_VERSION + 1) or pid not in OFDM_PROFILE_DEFS or mi >= len(OFDM_MODS) or not 1 <= ptype <= 7:
         return None
+    if ver == OFDM_VERSION + 1:
+        if ri != 0: return None
+        ri = 4
     return dict(pid=pid, mi=mi, b=OFDM_MODS[mi], ri=ri, ptype=ptype, length=length, tidx=tidx)
 
 

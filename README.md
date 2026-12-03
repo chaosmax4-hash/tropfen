@@ -24,6 +24,9 @@ Hauptfenster. Dazu ein Plugin für Discord.
   Am Ablageort liegen nur verschlüsselte Daten (Argon2id + XChaCha20-Poly1305).
 * Formate für Nachbauten: [docs/SPEC.md](docs/SPEC.md) (Englisch) mit Testvektoren in `tests/vectors/`.
 * Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`); selbst nachbauen: [docs/REPRODUZIERBAR.md](docs/REPRODUZIERBAR.md).
+* **Neu in 3.9.1:** 🎙 Sprechtaste im Live-Funk (PC, Android, Discord): halten, sprechen, loslassen – die Sprachnachricht geht
+  verschlüsselt raus und die Gegenstelle spielt sie sofort ab. Fehlerschutz 1/3 (noch robuster als 1/2). Im Bild verstecken
+  jetzt auch mit Fotos (JPG …), zu kleine Bilder werden vergrößert. Eingabefeld im Fenster Live-Funk („Mehr…“).
 * **Neu in 3.9 außerdem:** Englisch (automatisch, weitere Sprachen per Datei), Einmal-QR für Schlüsselbunde, Such-Index im Plugin,
   Einrichtungshilfe mit Schleifentest, Ordner verschlüsseln, Dateien im Bild verstecken, fortsetzbare Übertragungen,
   Live-Funk an viele, Erweiterungen ([docs/ERWEITERUNGEN.md](docs/ERWEITERUNGEN.md)), Web-App und Browser-Erweiterung,

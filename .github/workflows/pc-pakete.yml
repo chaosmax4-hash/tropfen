@@ -46,6 +46,7 @@ jobs:
           python -m pip install --upgrade pip
           # nur fertige Pakete (wheels): für 32-Bit-Windows nimmt pip dann die neueste Fassung, die es dafür noch gibt
           python -m pip install --only-binary=cryptography,pynacl,argon2-cffi-bindings,cffi pyinstaller pynacl cryptography argon2-cffi sounddevice pyserial
+          python -m pip install --only-binary=pillow pillow || echo "::warning::Pillow fehlt für ${{ matrix.name }} – im Bild verstecken dann nur mit PNG-Tarnbild"
           python -m pip install tkinterdnd2 || echo "::warning::tkinterdnd2 fehlt – Ergebnis herausziehen nur über „Ergebnis zeigen“"
           python -m pip install --only-binary=numpy numpy || echo "::warning::numpy fehlt für ${{ matrix.name }} – OFDM-Funk in diesem Paket aus"
       - name: Bauen (PyInstaller)

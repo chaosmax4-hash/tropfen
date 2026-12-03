@@ -7,7 +7,7 @@ import { LiveEngine, probeSeconds } from "./live.js";
 import { FUNK_LEITERN, funkErlaubt, funkProfile, modeText } from "./presets.js";
 import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, LinkSession, commitHash, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
 
-export const TROPFEN_VERSION = "3.9";
+export const TROPFEN_VERSION = "3.9.1";
 const LINK_VERSION = 2;
 export const K_CONNECT = 1, K_ACCEPT = 2, K_CONFIRM = 3, K_DATA = 4, K_ACK = 5, K_BYE = 6, K_REJECT = 7;
 export const KIND_NAMES = { 1: "Ruf", 2: "Annahme", 3: "Bestätigung", 4: "Daten", 5: "Quittung", 6: "Trennen", 7: "Abgelehnt" };
@@ -90,7 +90,7 @@ function inRuns(i, runs) { for (const [s, c] of runs) { if (i < s) return false;
 
 // ---------- Einstellungen ----------
 export const modeKbps = m => ofdmNetBps(m.pid, m.b, m.ri) / 1000;
-const ladder = () => OFDM_MODS.flatMap(b => [0, 1, 2, 3].map(ri => [b, ri])).sort((x, y) => OFDM_REQ_SNR[x[0]][x[1]] - OFDM_REQ_SNR[y[0]][y[1]]);
+const ladder = () => OFDM_MODS.flatMap(b => OFDM_RATES.map((_, ri) => [b, ri])).sort((x, y) => OFDM_REQ_SNR[x[0]][x[1]] - OFDM_REQ_SNR[y[0]][y[1]]);
 export function stepDown(m, rungs, stufen = "frei") {
   const lad = FUNK_LEITERN[stufen];
   if (!lad) {
@@ -108,7 +108,7 @@ export function validMode(e) {
   const num = v => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
   const m = { pid: Math.trunc(num(e.pid)), b: Math.trunc(num(e.b)), ri: Math.trunc(num(e.ri)), level_db: e.level_db == null ? 0 : num(e.level_db), spitze: e.spitze === "sauber" ? "sauber" : "leistung" };
   if ([m.pid, m.b, m.ri, m.level_db].some(v => !Number.isFinite(v))) return null;
-  if (!(m.pid in OFDM_PROFILE_DEFS) || !OFDM_MODS.includes(m.b) || !(m.ri >= 0 && m.ri < 4) || !(m.level_db >= -40 && m.level_db <= 0)) return null;
+  if (!(m.pid in OFDM_PROFILE_DEFS) || !OFDM_MODS.includes(m.b) || !(m.ri >= 0 && m.ri < OFDM_RATES.length) || !(m.level_db >= -40 && m.level_db <= 0)) return null;
   return m;
 }
 export function parseFix(v) {
@@ -117,7 +117,7 @@ export function parseFix(v) {
   const [p, b, ri] = v.map(x => Math.trunc(+x));
   return validMode({ pid: p, b, ri }) ? [p, b, ri] : null;
 }
-export function parseCr(v) { if (v == null || v === "auto" || v === "" || typeof v === "boolean") return null; const n = Math.trunc(+v); return Number.isFinite(n) && n >= 0 && n < 4 ? n : null; }
+export function parseCr(v) { if (v == null || v === "auto" || v === "" || typeof v === "boolean") return null; const n = Math.trunc(+v); return Number.isFinite(n) && n >= 0 && n < OFDM_RATES.length ? n : null; }
 export function withRate(m, ri) {
   if (!m || ri == null || m.ri === ri) return m;
   const need = OFDM_REQ_SNR[m.b][m.ri], ok = OFDM_MODS.filter(b => OFDM_REQ_SNR[b][ri] <= need + 1e-9);

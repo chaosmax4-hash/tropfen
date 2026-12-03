@@ -25,11 +25,11 @@ def _clip_table() -> str:
 
 
 def _rate_table() -> str:
-    rows = ["    |  kbit/s netto      Coderate 1/2    2/3    3/4    5/6"]
+    rows = ["    |  kbit/s netto      Coderate 1/3    1/2    2/3    3/4    5/6"]
     for pid in (0, 2):
         for b in OFDM_MODS:
             rows.append(f"    |  P{pid} {OFDM_MOD_NAMES[b]:<15s}" + "".join(f"{_n(ofdm_net_bps(pid, b, ri) / 1000):>7s}"
-                                                                         for ri in range(4)))
+                                                                         for ri in (4, 0, 1, 2, 3)))
         if pid == 0:
             rows.append(f"    |  P1 BPSK … 1024-QAM  {_n(ofdm_net_bps(1, 1, 0) / 1000)} … {_n(ofdm_net_bps(1, 10, 3) / 1000)} "
                         "(wie P0 × 0,81)")
@@ -46,7 +46,7 @@ Inhalt: 1. Überblick · 2. Schnellstart · 3. Die drei Stufen · 4. Geheimnisse
    18. Sicherheit · 19. Technische Referenz · 20. Aufbau & Tests · 21. Installation · 22. Standardwerte · 23. Neu in 3.4 ·
    24. Direktverbindung (Programm zu Programm per Ton) · 25. Neu in 3.5 · 26. Live-Leiste & Ton-Wahl (in 1–3 Klicks) ·
    27. Neu in 3.6 · 28. Neu in 3.7 · 29. Neu in 3.8 (Tempo je Richtung, von Hand, Qualitätstest) · 30. Neu in 3.8.5 · 31. Neu in 3.8.6 (gespeicherte Schlüsselbunde) ·
-   32. Neu in 3.9 (Geräte-Sync) · 33. Neu in 3.9 – alles Weitere
+   32. Neu in 3.9 (Geräte-Sync) · 33. Neu in 3.9 – alles Weitere · 34. Neu in 3.9.1 (Sprechtaste, 1/3, Bild-Versteck)
 
 1. Überblick
 Tropfen verwandelt Text und Dateien in Geheimtext – als Zeichen, als 0/1-Bits, als Ton (WAV) oder live über ein
@@ -704,7 +704,7 @@ S3 – Hochsicherheit
 
 30. Neu in 3.8.5
    • Keine Funk-Arten mehr („Walkie-Talkie“, „AM/FM“ …): die Verbindung misst alle Bänder und passt sich selbst an.
-   • Tempo von Hand: 13 Stufen bis 1024-QAM breit, daneben „Fehlerschutz“ 1/2 (Standard) · 2/3 · 3/4 · 5/6 · Auto –
+   • Tempo von Hand: 13 Stufen bis 1024-QAM breit, daneben „Fehlerschutz“ 1/3 (am robustesten, ab 3.9.1) · 1/2 (Standard) · 2/3 · 3/4 · 5/6 · Auto –
      je Richtung, live und für Ton-Dateien; bis 29,7 kbit/s.
    • „Als Spiel-Mikrofon…“: installiert auf Wunsch VB-CABLE (vom Hersteller, Signatur geprüft) und stellt „Senden an“
      ein; Linux: virtuelles Mikrofon ohne Treiber – siehe Abschnitt 26.
@@ -768,6 +768,21 @@ S3 – Hochsicherheit
      Gleiches Format im Discord-Plugin und in der Web-App (docs/ERWEITERUNGEN.md).
    • Außerdem: Ordner verschlüsseln, Dunkelmodus/Kontrast/Schriftgröße, Drag & Drop, Explorer-Einbindung, Android
      „Teilen → Tropfen“, Installer (MSI, dmg, AppImage), Updates mit Prüfsumme, Web-App und Browser-Erweiterung.
+
+34. Neu in 3.9.1 (Sprechtaste, 1/3, Bild-Versteck)
+   • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen
+     = die Sprachnachricht geht verschlüsselt raus (verbunden: über die Direktverbindung, sonst Live-Funk an alle).
+     Kurz antippen = Aufnahme an, noch einmal antippen = senden (so am Handy). Die Gegenstelle spielt sie sofort ab und
+     legt sie im Empfangsordner ab („Sprachnachricht-…wav“, 8 kHz, ≈ 4 KB je Sekunde, höchstens 60 Sekunden).
+     Aufgenommen wird vom normalen Mikrofon (nicht vom Funk-Kabel), abgespielt über den normalen Lautsprecher.
+   • Fehlerschutz 1/3: noch robuster als 1/2 (braucht ≈ 2 dB weniger Signal, dafür ⅔ des Tempos). Wählbar bei
+     „Fehlerschutz“ (Live-Leiste, Fenster Live-Funk, Ton-Datei, Discord-Plugin); „Auto“ nimmt 1/3 von selbst, wenn das
+     Signal sehr schwach ist. Ältere Versionen (bis 3.9) können 1/3 nicht empfangen – beide Seiten aktualisieren.
+   • 🖼 Im Bild verstecken: jetzt auch mit Fotos (JPG, WebP …) als Tarnbild; zu kleine Bilder werden automatisch
+     vergrößert, sehr große Fotos auf ≈ 3 Megapixel verkleinert (schneller). Im Plugin/in der Web-App erscheint für das
+     Tarnbild ein eigener Knopf (vorher öffnete sich die zweite Dateiauswahl manchmal gar nicht).
+   • Fenster Live-Funk („Mehr…“): eigenes Eingabefeld „Nachricht:“ (gleicher Text wie das Eingabefeld des Hauptfensters,
+     Enter = senden).
 """
 
 

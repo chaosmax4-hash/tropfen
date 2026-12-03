@@ -93,7 +93,7 @@ def tempo_text(art: str, tempo: str) -> str:
 # die Coderate (Fehlerschutz 1/2 … 5/6) wählt man getrennt daneben. Stufe 13 mit 5/6 = 29,7 kbit/s.
 HAND_STUFEN = [(1, 1), (0, 1), (2, 1), (0, 2), (2, 2), (0, 4), (0, 6), (2, 4), (0, 8), (0, 10), (2, 6), (2, 8), (2, 10)]
 BAND_NAMEN = {0: "schmal", 1: "sehr schmal", 2: "breit"}
-CR_NAMEN = OFDM_RATE_NAMES                                  # 1/2, 2/3, 3/4, 5/6
+CR_NAMEN = OFDM_RATE_NAMES                                  # 1/2, 2/3, 3/4, 5/6, 1/3
 
 
 def hand_text(k: int, ri: int) -> str:

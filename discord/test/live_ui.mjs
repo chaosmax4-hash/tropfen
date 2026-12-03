@@ -41,7 +41,9 @@ ok(lvl, "läuft weiter");
 await page.locator(".trpf-live input[type=text]").fill("Antwort vom Plugin");
 await page.locator(".trpf-live input[type=text]").press("Enter");
 await page.waitForFunction(() => TX.some(b => b.length > 4 * TX.fs), null, { timeout: 60000 });
-await page.waitForTimeout(500);
+// die Bestätigung kommt je nach Station bis zu 1,75 s versetzt (einer → viele) – abwarten, bevor mitgeschnitten wird
+await page.waitForFunction(() => document.querySelector(".trpf-live .trpf-log").innerText.includes("Antwort: OK"), null, { timeout: 30000 }).catch(() => {});
+await page.waitForTimeout(800);
 const tx = await page.evaluate(() => ({ fs: TX.fs, sig: TX.flatMap(b => [...b, ...new Array(TX.fs).fill(0)]) }));
 fs.writeFileSync(`${TMPD}/tx.f32`, Buffer.from(Float32Array.from(tx.sig).buffer));
 const pr = JSON.parse(execFileSync("python3", ["-c", `

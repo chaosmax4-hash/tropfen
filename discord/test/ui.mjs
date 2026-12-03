@@ -205,7 +205,7 @@ const vres = await page.evaluate(async () => {
 ok(/^[a-z2-7]{600,}$/.test(vres.sent), "Vencord-Modul: generischer Patch verschlüsselt (S3)");
 ok(py([{ op: "dec", until: 3, code: vres.sent, kr: { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" } }])[0].r === "Vencord sagt hallo" && vres.restored,
   "Vencord-Modul: Tropfen-App entschlüsselt, Stop stellt sendMessage wieder her");
-const ts = await (async () => { const esb = require("/opt/npm-tools/node_modules/esbuild"); try { await esb.transform(require("fs").readFileSync(new URL("../dist/vencord/tropfen/index.ts", import.meta.url), "utf8"), { loader: "ts" }); await esb.transform(require("fs").readFileSync(new URL("../dist/vencord/tropfen/native.ts", import.meta.url), "utf8"), { loader: "ts" }); return true; } catch (e) { console.log(e.message); return false; } })();
+const ts = await (async () => { const esb = (() => { try { return require("esbuild"); } catch { return require("/opt/npm-tools/node_modules/esbuild"); } })(); try { await esb.transform(require("fs").readFileSync(new URL("../dist/vencord/tropfen/index.ts", import.meta.url), "utf8"), { loader: "ts" }); await esb.transform(require("fs").readFileSync(new URL("../dist/vencord/tropfen/native.ts", import.meta.url), "utf8"), { loader: "ts" }); return true; } catch (e) { console.log(e.message); return false; } })();
 ok(ts, "Vencord index.ts / native.ts: TypeScript-Syntax ok");
 ok(!errs.length, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
 await page.screenshot({ path: process.env.SHOT || `${TMPD}/ui.png` });

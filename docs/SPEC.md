@@ -164,6 +164,8 @@ The payload bits (most significant bit of each byte first) replace the least sig
 row order from the top left; alpha is never changed. Capacity = width·height·3/8 − 12 bytes. The result is always an 8-bit
 RGBA PNG. Readers decode the PNG (8 bit, grey/RGB/palette, ± alpha, all filters, no interlace), read the header and verify
 length and CRC before handing the bytes to the `.trpf` decoder. The image only hides *that* data exists; secrecy comes from §5.
+3.9.1: any picture format may serve as cover (decoded to RGB first); a cover that is too small is enlarged by an integer
+factor k (each pixel repeated k×k) so that the payload fits; very large photos are scaled down to about 3 megapixels.
 
 ## 10. Audio transport (informative)
 BFSK and the OFDM modem (profiles P0–P2, LDPC IRA codes derived via SHAKE, QAM, fountain sessions) and the direct link
@@ -172,3 +174,12 @@ SHA-256("Tropfen/fid|" ‖ name ‖ "|" ‖ size ‖ "|" ‖ [mtime seconds] ‖
 decrypted prefix of an interrupted transfer with the same `fid`, total and metadata length acknowledges up to that point so
 the sender skips it; live broadcast replies `ok`/`nachschub` carry a station id `"von"`) are specified by `tropfen/audio/*.py`; the JavaScript port
 in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_compat.mjs`, `link_compat.mjs`).
+
+3.9.1 additions:
+* **Code rate 1/3** (rate index 4, LDPC (2304, 768) IRA code built like the others). The 2-bit rate field of the 64-bit
+  OFDM frame header is full, so rate 1/3 is signalled as header **version 2** with rate field 0; versions ≤ 3.9 ignore such
+  frames. Required SNR ≈ 2.2 dB below rate 1/2 of the same modulation.
+* **Voice messages:** an ordinary file transfer whose file name is `Sprachnachricht-YYYYMMDD-HHMMSS.wav`. The file is a
+  standard RIFF/WAVE, format tag 0x0011 (IMA ADPCM), mono, 8000 Hz, block align 256 (505 samples per block: 4-byte header
+  = predictor int16 LE + step index + 0, then 4-bit codes low nibble first), with a `fact` chunk holding the sample count;
+  at most 60 s. Receivers play it on arrival (`tropfen/audio/voice.py` = `discord/src/voice.js`, bit-exact).

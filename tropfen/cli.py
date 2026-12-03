@@ -56,7 +56,7 @@ def _audio(ap, ofdm=True):
     if ofdm:
         g.add_argument("--profil", type=int, default=0, choices=[0, 1, 2], help="OFDM-Band: 0 = 3 kHz, 1 = schmal, 2 = 5 kHz")
         g.add_argument("--modulation", default="64-QAM", help="BPSK, QPSK, 16-QAM, 64-QAM, 256-QAM, 1024-QAM")
-        g.add_argument("--coderate", default="3/4", choices=["1/2", "2/3", "3/4", "5/6"])
+        g.add_argument("--coderate", default="3/4", choices=["1/3", "1/2", "2/3", "3/4", "5/6"])
         g.add_argument("--pegel", type=float, default=0.0, help="Pegel in dB (0 … −40)")
         g.add_argument("--vorlauf", type=float, default=0.5, help="Vorlauf-Ton in s (VOX/Rauschsperre)")
         g.add_argument("--rahmen", type=float, default=12.0, help="Rahmenlänge in s (längere Nachrichten = Sitzung)")
