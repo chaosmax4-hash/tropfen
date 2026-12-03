@@ -7,7 +7,6 @@ import { createLiveUI, LIVE_CSS } from "./liveui.js";
 import { syncOnce } from "./syncnet.js";
 import { pick as pickLang, languages, validLang } from "./i18n.js";
 import "./lang/index.js";
-import * as Stego from "./stego.js";
 import { qrShow, qrTake, looksLike as looksLikeQR } from "./qrui.js";
 import { search as idxSearch, snippet as idxSnippet, snowflakeTime, MAX_ENTRIES, MAX_TEXT } from "./searchidx.js";
 
@@ -152,7 +151,7 @@ export function createTropfen(host) {
   }
   function pickFiles(accept, multiple = false) {
     return new Promise(res => {
-      const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } });
+      const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); } });
       document.body.append(i); i.click();
     });
   }
@@ -260,9 +259,7 @@ export function createTropfen(host) {
     if (content == null && contentEl) {
       const c = contentEl.cloneNode(true); c.querySelectorAll("time,[class*='timestamp']").forEach(x => x.remove()); content = c.textContent;
     }
-    // .trpf – und (32) PNG-Bilder in Kanälen mit Tropfen: könnten eine versteckte Tropfen-Datei tragen
-    const atts = (msg && msg.attachments || []).filter(a => /\.trpf$/i.test(a.filename || "") || (/\.png$/i.test(a.filename || "") && isOn(cid)))
-      .map(a => /\.png$/i.test(a.filename || "") ? { ...a, stego: true } : a);
+    const atts = (msg && msg.attachments || []).filter(a => /\.trpf$/i.test(a.filename || ""));
     let plainOwn = false, mine = false;
     try {
       const me = host.currentUserId && host.currentUserId(), c = chan(cid), ts = msg && msg.timestamp ? +new Date(msg.timestamp) : 0;
@@ -306,12 +303,7 @@ export function createTropfen(host) {
     const btn = h("button", { onclick: async () => {
       btn.disabled = true; btn.textContent = T(`📎 ${a.filename}: lade …`);
       try {
-        let data = await host.fetchBytes(a.url);
-        if (a.stego) {
-          const hidden = Stego.extract(data);
-          if (!hidden) { btn.textContent = T(`🖼 ${a.filename}: kein Versteck`); return; }
-          data = hidden;
-        }
+        const data = await host.fetchBytes(a.url);
         btn.textContent = T(`📎 ${a.filename}: entschlüssele …`);
         let out = null, last = null;
         for (const kr of tryOrder(info.cid, 3)) {
@@ -330,7 +322,7 @@ export function createTropfen(host) {
         else if (type.startsWith("audio/")) wrap.append(h("audio", { src: url, controls: true }));
         else if (type.startsWith("text/") && out.size < 200000) wrap.append(h("div", { style: "margin-top:6px;font-family:monospace;font-size:12px;max-height:240px;overflow:auto" }, new TextDecoder().decode(out.data)));
       } catch (e) { btn.disabled = false; btn.textContent = T(`📎 ${a.filename}: ${T(e.message)} – nochmal`); }
-    } }, a.stego ? `🔍 ${a.filename}: Versteck prüfen` : `🔓 ${a.filename} entschlüsseln`);
+    } }, `🔓 ${a.filename} entschlüsseln`);
     wrap.prepend(btn);
     return wrap;
   }
@@ -617,8 +609,7 @@ export function createTropfen(host) {
             " Meine Nachrichten hier verschlüsseln (🔒 in der Chat-Leiste)"),
           h("label", {}, "Schlüsselbund:", sel));
         if ((chanKr(cid) || STD) === STD && isOn(cid)) root.append(h("div", { class: "trpf-warn" }, "Standard-Schlüssel sind öffentlich (stehen in der Tropfen-Hilfe) – nur Tarnung, keine Geheimhaltung."));
-        root.append(h("button", { class: "pri", onclick: () => sendFile(cid) }, "📎 Datei verschlüsseln & senden …"),
-          h("button", { onclick: () => sendStego(cid) }, "🖼 Datei im Bild verstecken & senden …"));
+        root.append(h("button", { class: "pri", onclick: () => sendFile(cid) }, "📎 Datei verschlüsseln & senden …"));
       }
       root.append(h("h3", {}, "Live-Link (Ton über ein virtuelles Kabel)"),
         h("button", { class: "pri", onclick: () => { close && close(); live.open(); } }, "📡 Live-Link öffnen …"),
@@ -905,26 +896,6 @@ export function createTropfen(host) {
     if (files.length) toast(`${n} Schlüsselbund${n === 1 ? "" : "e"} übernommen.` + (msgs.length ? " " + msgs.join(" · ") : ""), msgs.length > 0, 7000);
     document.querySelectorAll(".trpf-bg").forEach(b => b.close && b.close());
     if (files.length) openPanel(curCid());
-  }
-  // (32) Datei verschlüsseln und unsichtbar in einem Bild verstecken (sieht im Chat wie ein normales Foto aus)
-  async function sendStego(cid) {
-    const [file] = await pickFiles("*/*");
-    if (!file) return;
-    toast("Jetzt das Tarn-Bild wählen (Foto o. Ä.) – Abbrechen = schlichtes Farbbild.", false, 6000);
-    const [cov] = await pickFiles("image/*");
-    const st = Math.max(2, stageFor()), kr = chanKr(cid) || STD;
-    toast(`🔒 ${file.name}: verschlüssele (S${st}) …`, false, 60000);
-    try {
-      const enc = await engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, kr);
-      const img = cov ? await Stego.imageFromFile(new Uint8Array(await cov.arrayBuffer()), cov.type) : Stego.cover(enc.length);
-      const png = Stego.embed(img, enc);
-      const name = cov ? cov.name.replace(/\.[^.]+$/, "") + ".png" : "bild.png";
-      toastEl && toastEl.remove();
-      document.querySelectorAll(".trpf-bg").forEach(b => b.close ? b.close() : b.remove());
-      const out = new File([png], name, { type: "image/png" });
-      if (!(await host.upload(out, cid))) { download(png, name, "image/png"); toast("Hochladen ging nicht automatisch – das Bild wurde gespeichert, bitte in den Chat ziehen.", true, 7000); }
-      else toast(`🖼 ${name} liegt im Chat bereit – mit Enter senden. Empfänger: „🔍 Versteck prüfen“ unter dem Bild.`, false, 7000);
-    } catch (e) { toast(e.message, true, 8000); }
   }
   async function sendFile(cid, kr) {
     const [file] = await pickFiles("*/*");

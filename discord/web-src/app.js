@@ -4,7 +4,6 @@ import { Engine } from "../src/engine.js";
 import { target as syncTarget, syncOnce } from "../src/syncnet.js";
 import { pick as pickLang, languages, validLang, translateDom } from "../src/i18n.js";
 import "../src/lang/index.js";
-import * as Stego from "../src/stego.js";
 import { qrShow, qrTake, looksLike as looksLikeQR } from "../src/qrui.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -48,7 +47,7 @@ function download(bytes, name, type = "application/octet-stream") {
   const url = URL.createObjectURL(new Blob([bytes], { type })); const a = h("a", { href: url, download: name }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } }); document.body.append(i); i.click(); });
+const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
 const fmtSize = n => n >= 1 << 20 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
 
 export async function startApp(root, opts = {}) {
@@ -161,9 +160,7 @@ export async function startApp(root, opts = {}) {
       box.append(h("h3", {}, "Entschlüsseln (.trpf)"), h("button", { class: "pri", onclick: async () => {
           const [f] = await pick(".trpf,*/*"); if (!f) return; say(`🔓 ${f.name} …`);
           try {
-            let bytes = new Uint8Array(await f.arrayBuffer());
-            if (Stego.isPng(bytes)) { const hid = Stego.extract(bytes); if (!hid) throw new Error("In diesem Bild ist keine Tropfen-Datei versteckt."); bytes = hid; }   // (32)
-            const r = await decryptAny(bytes, sel.value);
+            const r = await decryptAny(new Uint8Array(await f.arrayBuffer()), sel.value);
             const url = URL.createObjectURL(new Blob([r.data], { type: r.typ || "application/octet-stream" }));
             res.replaceChildren(h("p", {}, `🔓 ${r.name} (${fmtSize(r.data.length)}, S${r.stage}, „${r.kr}“) `, dragOut(h("a", { href: url, download: r.name }, "💾 speichern"), r.name, r.typ, r.data)),
               /^image\//.test(r.typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(r.typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
@@ -195,22 +192,7 @@ export async function startApp(root, opts = {}) {
             const enc = await engine.call("encryptFile", tar, top + ".tar", stg, kr, { compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
             download(enc, top + ".trpf"); say(`🔒 Ordner „${top}“ → ${top}.trpf (${files.length} Dateien, ${fmtSize(enc.length)}). Die Tropfen-App packt ihn beim Entschlüsseln wieder aus.`);
           } catch (e) { say(e.message, true); }
-        } }, "📁 Ordner wählen & verschlüsseln …"),
-        h("h3", {}, "🖼 Im Bild verstecken"),
-        h("p", { class: "note" }, "Die Datei wird verschlüsselt und unsichtbar in ein Bild (PNG) eingebaut – im Chat sieht man nur ein Foto. Öffnen: oben bei „Entschlüsseln“ das Bild wählen."),
-        h("button", { onclick: async () => {
-          const [f] = await pick("*/*"); if (!f) return;
-          say("Jetzt das Tarn-Bild wählen – Abbrechen = schlichtes Farbbild.");
-          const [cov] = await pick("image/*");
-          const kr = sel.value ? byId(sel.value) : (keyrings[0] || STD), stg = Math.max(2, settings.stage || 3);
-          try {
-            say(`🔒 ${f.name} (S${stg}) …`);
-            const enc = await engine.call("encryptFile", new Uint8Array(await f.arrayBuffer()), f.name, stg, kr);
-            const img = cov ? await Stego.imageFromFile(new Uint8Array(await cov.arrayBuffer()), cov.type) : Stego.cover(enc.length);
-            const png = Stego.embed(img, enc), name = cov ? cov.name.replace(/\.[^.]+$/, "") + ".png" : "bild.png";
-            download(png, name, "image/png"); say(`🖼 ${f.name} im Bild ${name} versteckt (${fmtSize(png.length)}).`);
-          } catch (e) { say(e.message, true); }
-        } }, "🖼 Datei wählen & im Bild verstecken …"), res);
+        } }, "📁 Ordner wählen & verschlüsseln …"), res);
     } else if (tab === "bunde") {
       if (editK && editK.qr) {
         box.append(h("h3", {}, "▦ Einmal-QR – " + editK.qr.name), qrShow({ h, T, engine, onError: e => say(e.message, true) }, editK.qr),
