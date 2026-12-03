@@ -105,6 +105,7 @@ export class LiveEngine {
   feed(b) { this.rx.feed(b); }
   send(signal, what) { this.tx.push([signal, what]); }
   log(text) { this.events.push(["log", text]); }
+  _jitter() { if (!this.station) this.station = hex(randomBytes(2)); return (parseInt(this.station, 16) % 8) * 0.25; }   // (50) versetzt antworten
   idle(t, after) { return t >= after + this.guardS && !this.rx.channelBusy(); }
   channelBusy() { return this.rx.channelBusy(); }
   startSender(s) { this.sender = s; s.start(); }
@@ -171,13 +172,13 @@ export class LiveEngine {
     for (const [sid, inc] of this.incoming) {
       if (inc.replied) continue;
       const ref = Math.max(inc.end || 0, inc.last_end);
-      if (inc.done) { if (this.idle(t, ref)) { inc.replied = true; this._sendCtrl({ typ: "ok", sid }, "Antwort: OK (vollständig)"); } }
-      else if (t >= ref + (inc.end !== null ? this.guardS + 1 : 3) && !this.rx.channelBusy()) {
+      if (inc.done) { if (this.idle(t, ref + this._jitter())) { inc.replied = true; this._sendCtrl({ typ: "ok", sid, von: this.station }, "Antwort: OK (vollständig)"); } }
+      else if (t >= ref + this._jitter() + (inc.end !== null ? this.guardS + 1 : 3) && !this.rx.channelBusy()) {
         const sess = [...this.collector.sessions.values()].find(s => hex(s.sid) === sid);
         const fehlen = sess ? sess.dec.missing() : -1;
         inc.replied = true;
         this.log(`Nachschub angefordert: es fehlen ${fehlen >= 0 ? fehlen : "alle"} Pakete.`);
-        this._sendCtrl({ typ: "nachschub", sid, fehlen }, "Antwort: Nachschub anfordern");
+        this._sendCtrl({ typ: "nachschub", sid, fehlen, von: this.station }, "Antwort: Nachschub anfordern");
       }
     }
   }
@@ -229,8 +230,13 @@ export class LiveSender {
         const mode = [rec.pid, rec.b, rec.ri, rec.spitze];
         this._later(() => this._beginData(mode, `Empfehlung der Gegenstelle, ${rec.kbps.toFixed(1)} kbit/s`), tEnd);
       }
-    } else if (this.state === "daten" && this.sess && obj.sid === hex(this.sess.sid)) {
-      if (obj.typ === "ok") { this.state = "fertig"; this.todo = null; e.log(`Gegenstelle bestätigt: vollständig empfangen (${this.sentPackets} Pakete gesendet, nötig ${this.sess.K}).`); }
+    } else if ((this.state === "daten" || this.state === "sammeln") && this.sess && obj.sid === hex(this.sess.sid)) {
+      if (obj.typ === "ok") {                     // (50) einer→viele: nach der ersten Bestätigung weitere Empfänger sammeln
+        (this.oks = this.oks || new Set()).add(String(obj.von || "?").slice(0, 8));
+        if (this.state === "daten") { this.state = "sammeln"; this.todo = null; this.tWait = tEnd + e.guardS + 3; e.log(`Gegenstelle bestätigt: vollständig empfangen (${this.sentPackets} Pakete gesendet, nötig ${this.sess.K}).`); }
+        else this.tWait = Math.max(this.tWait || 0, tEnd + e.guardS + 2);
+      }
+      else if (obj.typ === "nachschub" && this.state === "sammeln" && !this.todo) { const f = obj.fehlen; this.state = "daten"; this._later(() => this._more(f), tEnd); }
       else if (obj.typ === "nachschub" && !this.todo) { const f = obj.fehlen; this._later(() => this._more(f), tEnd); }
     }
   }
@@ -246,6 +252,11 @@ export class LiveSender {
     if (this.finished) return;
     if (this.todo) { const [fn, nb] = this.todo; if (t >= nb && !this.eng.channelBusy()) { this.todo = null; fn(); } return; }
     if (this.tWait === null || t < this.tWait || this.eng.channelBusy()) return;
+    if (this.state === "sammeln") {
+      this.state = "fertig"; const n = this.oks ? this.oks.size : 0;
+      if (n > 1) this.eng.log(`${n} Empfänger haben bestätigt (${[...this.oks].sort().join(", ")}).`);
+      return;
+    }
     if (this.state === "probe") {
       if (this.probes >= 2) {
         if (this.mode) { this.eng.log("Auto-Rate: kein Bericht – sende mit der eingestellten Einstellung."); this._beginData(this.mode, "eingestellte Einstellung, kein Bericht"); }

@@ -35,9 +35,19 @@ def _read(path):
         return None
 
 
+def _ext_langs() -> dict:
+    """(118) Sprachen aus Erweiterungen"""
+    try:
+        from tropfen.data import erweiterungen
+        return {str(e["sprache"].get("sprache") or e["id"])[:12].lower(): e["sprache"] for e in erweiterungen.load_all()[0] if e.get("sprache")}
+    except Exception:
+        return {}
+
+
 def available() -> dict:
     """{code: Name} – eingebaute und eigene Sprachdateien, plus Deutsch."""
     out = {"de": "Deutsch"}
+    for c, d in _ext_langs().items(): out[c] = str(d.get("name") or c)[:40]
     for folder in (HERE, user_dir()):
         try: names = sorted(os.listdir(folder))
         except OSError: continue
@@ -95,7 +105,7 @@ def set_language(code: str = "auto") -> str:
     _CACHE.clear(); _TAB, _PAT, _PREF = {}, [], []
     if code == "de":
         LANG = "de"; return LANG
-    d = _read(os.path.join(user_dir(), code + ".json")) or _read(os.path.join(HERE, code + ".json"))
+    d = _read(os.path.join(user_dir(), code + ".json")) or _ext_langs().get(code) or _read(os.path.join(HERE, code + ".json"))
     if not d:
         LANG = "de"; return LANG
     LANG = code

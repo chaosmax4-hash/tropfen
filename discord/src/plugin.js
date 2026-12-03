@@ -7,7 +7,9 @@ import { createLiveUI, LIVE_CSS } from "./liveui.js";
 import { syncOnce } from "./syncnet.js";
 import { pick as pickLang, languages, validLang } from "./i18n.js";
 import "./lang/index.js";
+import * as Stego from "./stego.js";
 import { qrShow, qrTake, looksLike as looksLikeQR } from "./qrui.js";
+import * as EXT from "./erweiterungen.js";
 import { search as idxSearch, snippet as idxSnippet, snowflakeTime, MAX_ENTRIES, MAX_TEXT } from "./searchidx.js";
 
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
@@ -106,10 +108,17 @@ export function createTropfen(host) {
     syncCfg = (await host.load("sync")) || {};
     customLangs = (await host.load("sprachen")) || {};
     qrUsed = (await host.load("qr_benutzt")) || [];
+    loadExts((await host.load("erweiterungen")) || []);
     applyLang();
   }
   // (38) Sprache: automatisch wie Discord (oder Browser), Deutsch, Englisch oder eigene Sprachdatei (gleiches Format wie die App)
-  let customLangs = {}, qrUsed = [];
+  let customLangs = {}, qrUsed = [], exts = [], extRaw = [];
+  // (118) Erweiterungen: gleiches JSON-Format wie in der App (Textbausteine, Ersetzungen, Sprachen) – kein fremder Code
+  function loadExts(list) {
+    exts = []; extRaw = [];
+    for (const o of list) { try { exts.push(EXT.parse(o)); extRaw.push(o); } catch (e) { console.warn("[Tropfen] Erweiterung:", e.message); } }
+    for (const e of exts) if (e.sprache) customLangs[String(e.sprache.sprache || e.id).toLowerCase().slice(0, 12)] = e.sprache;
+  }
   function applyLang() {
     let loc = "";
     try { loc = (host.locale && host.locale()) || document.documentElement.lang || navigator.language; } catch {}
@@ -151,7 +160,7 @@ export function createTropfen(host) {
   }
   function pickFiles(accept, multiple = false) {
     return new Promise(res => {
-      const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); } });
+      const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } });
       document.body.append(i); i.click();
     });
   }
@@ -181,7 +190,7 @@ export function createTropfen(host) {
       return (async () => {
         toast(`🔒 Tropfen verschlüsselt (S${st}${st === 3 ? ", ein paar Sekunden" : ""}) …`, false, 15000);
         let parts;
-        try { parts = await engine.call("encodeParts", text, kr, st, limitNow()); }
+        try { parts = await engine.call("encodeParts", EXT.beforeEncrypt(exts, text), kr, st, limitNow()); }
         catch (e) { toastEl && toastEl.remove(); failSend(text, e); return undefined; }
         toastEl && toastEl.remove();
         let res;
@@ -202,7 +211,7 @@ export function createTropfen(host) {
       const text = body.content;
       return (async () => {
         let parts;
-        try { parts = await engine.call("encodeParts", text, needKr(cid), stageFor(), limitNow()); }
+        try { parts = await engine.call("encodeParts", EXT.beforeEncrypt(exts, text), needKr(cid), stageFor(), limitNow()); }
         catch (e) { failSend(text, e); return undefined; }
         if (parts.length > 1) { failSend(text, "Zu lang für eine bearbeitete Nachricht (Teile nur beim Senden)."); return undefined; }
         own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(cid).name, kid: needKr(cid).id });
@@ -217,7 +226,7 @@ export function createTropfen(host) {
       const text = pm.content;
       return (async () => {
         let parts;
-        try { parts = await engine.call("encodeParts", text, needKr(o.channelId), stageFor(), limitNow()); if (parts.length > 1) throw new Error("Bildunterschrift zu lang"); }
+        try { parts = await engine.call("encodeParts", EXT.beforeEncrypt(exts, text), needKr(o.channelId), stageFor(), limitNow()); if (parts.length > 1) throw new Error("Bildunterschrift zu lang"); }
         catch (e) { failSend(text, e); return undefined; }
         own.set(parts[0].code, { kind: "ok", plain: parts[0].plain, stage: stageFor(), kr: needKr(o.channelId).name, kid: needKr(o.channelId).id });
         return orig({ ...o, parsedMessage: { ...pm, content: parts[0].code } }, ...args.slice(1));
@@ -259,7 +268,9 @@ export function createTropfen(host) {
     if (content == null && contentEl) {
       const c = contentEl.cloneNode(true); c.querySelectorAll("time,[class*='timestamp']").forEach(x => x.remove()); content = c.textContent;
     }
-    const atts = (msg && msg.attachments || []).filter(a => /\.trpf$/i.test(a.filename || ""));
+    // .trpf – und (32) PNG-Bilder in Kanälen mit Tropfen: könnten eine versteckte Tropfen-Datei tragen
+    const atts = (msg && msg.attachments || []).filter(a => /\.trpf$/i.test(a.filename || "") || (/\.png$/i.test(a.filename || "") && isOn(cid)))
+      .map(a => /\.png$/i.test(a.filename || "") ? { ...a, stego: true } : a);
     let plainOwn = false, mine = false;
     try {
       const me = host.currentUserId && host.currentUserId(), c = chan(cid), ts = msg && msg.timestamp ? +new Date(msg.timestamp) : 0;
@@ -286,7 +297,7 @@ export function createTropfen(host) {
     box.dataset.key = key; box.textContent = "";
     box.className = "trpf-box" + (st.kind === "wait" ? " wait" : st.kind === "err" ? " err" : "");
     if (st.kind === "wait") box.append(h("span", { class: "trpf-meta" }, `🔒 Tropfen S${st.stage || "?"} – entschlüssele …`));
-    else if (st.kind === "ok") { if (settings.badge !== false) box.append(h("span", { class: "trpf-meta trpf-s" + st.stage }, `🔓 Tropfen S${st.stage} · ${st.kr}`)); box.append(st.plain); }
+    else if (st.kind === "ok") { if (settings.badge !== false) box.append(h("span", { class: "trpf-meta trpf-s" + st.stage }, `🔓 Tropfen S${st.stage} · ${st.kr}`)); box.append(EXT.afterDecrypt(exts, st.plain)); }
     else if (st.kind === "err") {
       box.append(h("span", { class: "trpf-meta" }, `🔒 Tropfen${st.stage ? " S" + st.stage : ""} – ${st.err}`));
       box.append(h("button", { onclick: () => openPanel(info.cid) }, "Schlüsselbund wählen …"),
@@ -303,7 +314,12 @@ export function createTropfen(host) {
     const btn = h("button", { onclick: async () => {
       btn.disabled = true; btn.textContent = T(`📎 ${a.filename}: lade …`);
       try {
-        const data = await host.fetchBytes(a.url);
+        let data = await host.fetchBytes(a.url);
+        if (a.stego) {
+          const hidden = Stego.extract(data);
+          if (!hidden) { btn.textContent = T(`🖼 ${a.filename}: kein Versteck`); return; }
+          data = hidden;
+        }
         btn.textContent = T(`📎 ${a.filename}: entschlüssele …`);
         let out = null, last = null;
         for (const kr of tryOrder(info.cid, 3)) {
@@ -322,7 +338,7 @@ export function createTropfen(host) {
         else if (type.startsWith("audio/")) wrap.append(h("audio", { src: url, controls: true }));
         else if (type.startsWith("text/") && out.size < 200000) wrap.append(h("div", { style: "margin-top:6px;font-family:monospace;font-size:12px;max-height:240px;overflow:auto" }, new TextDecoder().decode(out.data)));
       } catch (e) { btn.disabled = false; btn.textContent = T(`📎 ${a.filename}: ${T(e.message)} – nochmal`); }
-    } }, `🔓 ${a.filename} entschlüsseln`);
+    } }, a.stego ? `🔍 ${a.filename}: Versteck prüfen` : `🔓 ${a.filename} entschlüsseln`);
     wrap.prepend(btn);
     return wrap;
   }
@@ -609,7 +625,8 @@ export function createTropfen(host) {
             " Meine Nachrichten hier verschlüsseln (🔒 in der Chat-Leiste)"),
           h("label", {}, "Schlüsselbund:", sel));
         if ((chanKr(cid) || STD) === STD && isOn(cid)) root.append(h("div", { class: "trpf-warn" }, "Standard-Schlüssel sind öffentlich (stehen in der Tropfen-Hilfe) – nur Tarnung, keine Geheimhaltung."));
-        root.append(h("button", { class: "pri", onclick: () => sendFile(cid) }, "📎 Datei verschlüsseln & senden …"));
+        root.append(h("button", { class: "pri", onclick: () => sendFile(cid) }, "📎 Datei verschlüsseln & senden …"),
+          h("button", { onclick: () => sendStego(cid) }, "🖼 Datei im Bild verstecken & senden …"));
       }
       root.append(h("h3", {}, "Live-Link (Ton über ein virtuelles Kabel)"),
         h("button", { class: "pri", onclick: () => { close && close(); live.open(); } }, "📡 Live-Link öffnen …"),
@@ -661,6 +678,15 @@ export function createTropfen(host) {
           toast(`Sprache „${d.name || d.sprache}“ geladen.`);
         } catch (e) { toast(e.message, true); }
       } }, "Sprachdatei laden …");
+      const extBox = h("div", {}, exts.map((e, i) => h("div", { class: "trpf-row" }, h("span", { class: "n", title: e.beschreibung }, "🧩 " + e.name + (e.version ? " " + e.version : "")),
+        h("button", { class: "bad", onclick: async () => { extRaw.splice(i, 1); await host.save("erweiterungen", extRaw); loadExts(extRaw); applyLang(); draw(); } }, "Entfernen"))),
+        h("button", { onclick: async () => {
+          const [f] = await pickFiles(".json,application/json"); if (!f) return;
+          try { const o = JSON.parse(await f.text()); const e = EXT.parse(o); const i = extRaw.findIndex(x => x.id === e.id); if (i >= 0) extRaw[i] = o; else extRaw.push(o);
+            await host.save("erweiterungen", extRaw); loadExts(extRaw); applyLang(); toast(`Erweiterung „${e.name}“ geladen.`); draw(); }
+          catch (e) { toast(e.message, true, 6000); }
+        } }, "🧩 Erweiterung laden …"));
+      root.append(h("h3", {}, "Erweiterungen"), extBox);
       root.append(h("h3", {}, "Einstellungen"), h("label", {}, "Sprache / Language:", lgSel), lgLoad, h("label", {}, "Bis Stufe:", stSel), h("label", {}, "Nachrichtenlänge:", limSel),
         cb("auto", "Empfangene Tropfen-Nachrichten automatisch entschlüsseln"),
         cb("tryAll", "Passt der Kanal-Schlüsselbund nicht: alle anderen probieren"),
@@ -730,7 +756,7 @@ export function createTropfen(host) {
         h("button", { class: "pri", onclick: async () => {
           if (!inp.value) return say("Erst Text eingeben.", true);
           say(`verschlüssele (S${stageFor()}) …`);
-          try { out.value = await engine.call("encode", inp.value, kr(), stageFor()); say(`🔒 S${stageFor()} mit „${kr().name}“ – ${out.value.length} Zeichen, in der Tropfen-App lesbar.`); }
+          try { out.value = await engine.call("encode", EXT.beforeEncrypt(exts, inp.value), kr(), stageFor()); say(`🔒 S${stageFor()} mit „${kr().name}“ – ${out.value.length} Zeichen, in der Tropfen-App lesbar.`); }
           catch (e) { say(e.message, true); }
         } }, `🔒 Verschlüsseln`),
         h("button", { onclick: async () => {
@@ -897,6 +923,26 @@ export function createTropfen(host) {
     document.querySelectorAll(".trpf-bg").forEach(b => b.close && b.close());
     if (files.length) openPanel(curCid());
   }
+  // (32) Datei verschlüsseln und unsichtbar in einem Bild verstecken (sieht im Chat wie ein normales Foto aus)
+  async function sendStego(cid) {
+    const [file] = await pickFiles("*/*");
+    if (!file) return;
+    toast("Jetzt das Tarn-Bild wählen (Foto o. Ä.) – Abbrechen = schlichtes Farbbild.", false, 6000);
+    const [cov] = await pickFiles("image/*");
+    const st = Math.max(2, stageFor()), kr = chanKr(cid) || STD;
+    toast(`🔒 ${file.name}: verschlüssele (S${st}) …`, false, 60000);
+    try {
+      const enc = await engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, kr);
+      const img = cov ? await Stego.imageFromFile(new Uint8Array(await cov.arrayBuffer()), cov.type) : Stego.cover(enc.length);
+      const png = Stego.embed(img, enc);
+      const name = cov ? cov.name.replace(/\.[^.]+$/, "") + ".png" : "bild.png";
+      toastEl && toastEl.remove();
+      document.querySelectorAll(".trpf-bg").forEach(b => b.close ? b.close() : b.remove());
+      const out = new File([png], name, { type: "image/png" });
+      if (!(await host.upload(out, cid))) { download(png, name, "image/png"); toast("Hochladen ging nicht automatisch – das Bild wurde gespeichert, bitte in den Chat ziehen.", true, 7000); }
+      else toast(`🖼 ${name} liegt im Chat bereit – mit Enter senden. Empfänger: „🔍 Versteck prüfen“ unter dem Bild.`, false, 7000);
+    } catch (e) { toast(e.message, true, 8000); }
+  }
   async function sendFile(cid, kr) {
     const [file] = await pickFiles("*/*");
     if (!file) return;
@@ -940,7 +986,7 @@ export function createTropfen(host) {
       engine.stop(); cache.clear(); queue.length = 0;
     },
     settingsPanel() { const root = h("div", { class: "trpf-panel", style: "width:auto;max-height:none;box-shadow:none" }); buildPanel(root, null, null, null); return root; },
-    _engine: engine, _openPanel: openPanel, _runSync: runSync, get _keyrings() { return keyrings; }, _stats: stats, _live: live, _idx: idx, _idxSave: () => idxSave(),
+    _engine: engine, _openPanel: openPanel, _runSync: runSync, get _keyrings() { return keyrings; }, _stats: stats, _live: live, _idx: idx, _idxSave: () => idxSave(), get _exts() { return exts; },
   };
 }
 

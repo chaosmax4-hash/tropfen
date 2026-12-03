@@ -164,6 +164,12 @@ class LiveEngine:
     def log(self, text: str):
         self.events.append(("log", text))
 
+    def _jitter(self) -> float:
+        """(50) einer→viele: jeder Empfänger antwortet etwas versetzt (0 … 1,75 s), damit sich Antworten nicht überlagern."""
+        st = getattr(self, "station", None)
+        if st is None: st = self.station = os.urandom(2).hex()
+        return (int(st, 16) % 8) * 0.25
+
     def idle(self, t: float, after: float) -> bool:
         return t >= after + self.guard_s and not self.rx.channel_busy()
 
@@ -266,14 +272,14 @@ class LiveEngine:
             if inc["replied"]: continue
             ref = max(inc["end"] or 0.0, inc["last_end"])
             if inc["done"]:
-                if self.idle(t, ref):
-                    inc["replied"] = True; self._send_ctrl({"typ": "ok", "sid": sid}, "Antwort: OK (vollständig)")
-            elif t >= ref + (self.guard_s + 1.0 if inc["end"] is not None else 3.0) and not self.rx.channel_busy():
+                if self.idle(t, ref + self._jitter()):            # (50) mehrere Empfänger: versetzt antworten
+                    inc["replied"] = True; self._send_ctrl({"typ": "ok", "sid": sid, "von": self.station}, "Antwort: OK (vollständig)")
+            elif t >= ref + self._jitter() + (self.guard_s + 1.0 if inc["end"] is not None else 3.0) and not self.rx.channel_busy():
                 sess = next((s for s in self.collector.sessions.values() if s["sid"].hex() == sid), None)
                 fehlen = sess["dec"].missing() if sess else -1
                 inc["replied"] = True
                 self.log(f"Nachschub angefordert: es fehlen {fehlen if fehlen >= 0 else 'alle'} Pakete.")
-                self._send_ctrl({"typ": "nachschub", "sid": sid, "fehlen": fehlen}, "Antwort: Nachschub anfordern")
+                self._send_ctrl({"typ": "nachschub", "sid": sid, "fehlen": fehlen, "von": self.station}, "Antwort: Nachschub anfordern")
 
 
 # ---------- Absenderseite ----------
@@ -292,6 +298,7 @@ class LiveSender:
         self.todo = None             # (Aktion, frühestens) – nach einer Antwort erst die Umschaltzeit abwarten
         self.sid = os.urandom(4).hex()
         self.sent_packets = 0
+        self.oks = set()
 
     @property
     def finished(self) -> bool:
@@ -365,10 +372,19 @@ class LiveSender:
                 mode = (rec["pid"], rec["b"], rec["ri"], rec["spitze"])
                 self._later(lambda: self._begin_data(mode, f"Empfehlung der Gegenstelle, {rec['kbps']:.1f} kbit/s, "
                                                            f"Reserve {rec['reserve']:.1f} dB"), t_end)
-        elif self.state == "daten" and self.sess is not None and obj.get("sid") == self.sess.sid.hex():
+        elif self.state in ("daten", "sammeln") and self.sess is not None and obj.get("sid") == self.sess.sid.hex():
             if obj["typ"] == "ok":
-                self.state = "fertig"; self.todo = None
-                e.log(f"Gegenstelle bestätigt: vollständig empfangen ({self.sent_packets} Pakete gesendet, nötig {self.sess.K}).")
+                # (50) einer→viele: nach der ersten Bestätigung noch kurz weitere Empfänger sammeln
+                who = str(obj.get("von") or "?")[:8]
+                self.oks.add(who)
+                if self.state == "daten":
+                    self.state = "sammeln"; self.todo = None; self.t_wait = t_end + self.eng.guard_s + 3.0
+                    e.log(f"Gegenstelle bestätigt: vollständig empfangen ({self.sent_packets} Pakete gesendet, nötig {self.sess.K}).")
+                else:
+                    self.t_wait = max(self.t_wait or 0.0, t_end + self.eng.guard_s + 2.0)
+            elif obj["typ"] == "nachschub" and self.state == "sammeln" and self.todo is None:
+                fehlen = obj.get("fehlen")
+                self.state = "daten"; self._later(lambda: self._more(fehlen), t_end)
             elif obj["typ"] == "nachschub" and self.todo is None:
                 fehlen = obj.get("fehlen")
                 self._later(lambda: self._more(fehlen), t_end)
@@ -392,6 +408,11 @@ class LiveSender:
                 self.todo = None; fn()
             return
         if self.t_wait is None or t < self.t_wait or self.eng.channel_busy(): return
+        if self.state == "sammeln":
+            self.state = "fertig"
+            n = len(self.oks)
+            if n > 1: self.eng.log(f"{n} Empfänger haben bestätigt ({', '.join(sorted(self.oks))}).")
+            return
         if self.state == "probe":
             if self.probes >= 2:
                 if self.mode is not None:

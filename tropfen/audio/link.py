@@ -326,6 +326,52 @@ def chunk_aad(link_id: bytes, tid: int, c: int, lay: Layout, from_init: bool) ->
             + struct.pack(">IQQHB", tid, c, lay.total, lay.meta_len, 1 if c == lay.nchunks - 1 else 0))
 
 
+# ---------- (3.9, Punkt 49) Fortsetzen: Teile bleiben auf der Platte, auch nach Abbruch, Trennung oder Neustart ----------
+RESUME_DIR = ".tropfen-teile"
+RESUME_DAYS = 30
+
+
+def file_fid(name: str, size: int, path: str = None, data=None) -> str:
+    """Kennung einer Datei zum Fortsetzen: gleicher Name, gleiche Größe, gleicher Anfang/Ende (und Änderungszeit)."""
+    import hashlib
+    h = hashlib.sha256(f"Tropfen/fid|{name}|{size}|".encode("utf-8"))
+    if path is not None:
+        st = os.stat(path); h.update(str(st.st_mtime_ns // 1_000_000_000).encode())
+        with open(path, "rb") as f:
+            h.update(f.read(64 << 10))
+            if size > 128 << 10: f.seek(size - (64 << 10)); h.update(f.read(64 << 10))
+    else:
+        h.update(bytes(data[:64 << 10])); h.update(bytes(data[-(64 << 10):]))
+    return h.hexdigest()[:32]
+
+
+def _resume_paths(recv_dir: str, fid: str):
+    d = os.path.join(recv_dir, RESUME_DIR)
+    return d, os.path.join(d, fid + ".part"), os.path.join(d, fid + ".json")
+
+
+def resume_list(recv_dir: str) -> list:
+    """Angefangene Empfänge: [{fid, name, groesse, fertig_bytes, zeit}] (alte Reste > 30 Tage werden entfernt)."""
+    import time as _t
+    d = os.path.join(recv_dir or "", RESUME_DIR); out = []
+    try: names = os.listdir(d)
+    except OSError: return out
+    for n in names:
+        if not n.endswith(".json"): continue
+        p = os.path.join(d, n)
+        try:
+            with open(p, encoding="utf-8") as f: r = json.load(f)
+            if _t.time() - float(r.get("zeit", 0)) > RESUME_DAYS * 86400:
+                for q in (p, p[:-5] + ".part"):
+                    try: os.remove(q)
+                    except OSError: pass
+                continue
+            out.append(r)
+        except (OSError, ValueError):
+            continue
+    return out
+
+
 class OutTransfer:
     """Ausgehende Nachricht/Datei. Inhalt im Speicher (data) oder stückweise von der Platte (path). Nur der Rand des
        Sendefensters wird verwaltet (nächstes neues Segment, verlorene Segmente, Segmente unterwegs) – nie eine Liste
@@ -435,6 +481,7 @@ class InTransfer:
         self.cbuf = {}; self.cdone = bytearray(self.lay.nchunks); self.ndone = 0
         self.meta = None; self.state = ST_RUN; self.grund = ""
         self.mem = self.fh = self.part = None
+        self.recv_dir, self.resumed = getattr(eng, "recv_dir", None), 0
         self.disk = bool(flags & F_FILE) and eng.recv_dir is not None and not flags & F_COMP
         if self.disk:
             try:
@@ -457,9 +504,11 @@ class InTransfer:
         self.state, self.grund = ST_REJ, grund
         self.cleanup()
 
-    def cleanup(self):
-        """Teil-Datei schließen und löschen (abgebrochen/abgelehnt/getrennt)."""
+    def cleanup(self, keep: bool = False):
+        """Teil-Datei schließen und löschen (abgebrochen/abgelehnt). keep=True (Verbindung weg): Fertiges zum
+           Fortsetzen aufheben (Punkt 49) – beim nächsten Senden derselben Datei geht es dort weiter."""
         self.cbuf = {}
+        if keep and self._park(): return
         if self.fh is not None:
             try: self.fh.close()
             except OSError: pass
@@ -468,6 +517,60 @@ class InTransfer:
             try: os.remove(self.part)
             except OSError: pass
             self.part = None
+
+    def _done_prefix(self) -> int:
+        k = 1
+        while k < self.lay.nchunks and self.cdone[k]: k += 1
+        return k
+
+    def _park(self) -> bool:
+        m = self.meta or {}
+        if self.fh is None or self.part is None or self.state != ST_RUN or not isinstance(m.get("fid"), str): return False
+        k = self._done_prefix()
+        if k <= 1: return False
+        try:
+            import time as _t
+            self.fh.flush(); os.fsync(self.fh.fileno()); self.fh.close(); self.fh = None
+            d, part, rec = _resume_paths(self.recv_dir, m["fid"][:64])
+            os.makedirs(d, exist_ok=True)
+            os.replace(self.part, part); self.part = None
+            with open(rec, "w", encoding="utf-8") as f:
+                json.dump({"fid": m["fid"][:64], "total": self.lay.total, "meta_len": self.lay.meta_len, "k": k,
+                           "name": str(m.get("name", ""))[:200], "groesse": self.lay.content,
+                           "fertig_bytes": min(self.lay.content, (k - 1) * self.lay.ch), "zeit": _t.time()}, f)
+            return True
+        except OSError:
+            return False
+
+    def _try_resume(self):
+        """Nach den Metadaten: gibt es eine angefangene Teil-Datei mit derselben Kennung? Dann dort weitermachen."""
+        m = self.meta or {}
+        fid = m.get("fid")
+        if self.fh is None or not isinstance(fid, str) or not fid: return
+        d, part, rec = _resume_paths(self.recv_dir, fid[:64])
+        try:
+            with open(rec, encoding="utf-8") as f: r = json.load(f)
+            if (r.get("total"), r.get("meta_len")) != (self.lay.total, self.lay.meta_len): return
+            k = int(r.get("k", 1))
+            if not 1 < k <= self.lay.nchunks or os.path.getsize(part) < (k - 1) * self.lay.ch: return
+            fh = open(part, "r+b")
+        except (OSError, ValueError):
+            return
+        try: self.fh.close(); os.remove(self.part)
+        except OSError: pass
+        self.fh, self.part = fh, part
+        try: os.remove(rec)
+        except OSError: pass
+        for ch in range(1, k):
+            if not self.cdone[ch]: self.cdone[ch] = 1; self.ndone += 1
+            self.cbuf.pop(ch, None)
+        s0 = self.lay.chunk_span(k)[0] // SEG if k < self.lay.nchunks else self.lay.nseg
+        if s0 > self.upto:
+            self.count += s0 - self.upto - sum(1 for i in self.got if i < s0)
+            self.got = {i for i in self.got if i >= s0}; self.upto = s0
+            while self.upto in self.got:
+                self.got.discard(self.upto); self.upto += 1
+        self.resumed = (k - 1) * self.lay.ch
 
     @property
     def complete(self) -> bool:
@@ -517,6 +620,7 @@ class InTransfer:
         try:
             if ch == 0:
                 self.meta = self._check_meta(plain)
+                self._try_resume()
             else:
                 off = (ch - 1) * self.lay.ch
                 if self.fh is not None:
@@ -578,6 +682,7 @@ class LinkEngine(LiveEngine):
         self.jitter = random.uniform(0.0, 0.4)
         self.later = []                   # [(frühestens, Signal, Beschreibung)] – erst senden, wenn die Gegenseite fertig ist
         self.warned_old = False
+        self.resend = []                                             # (49) nach Trennung automatisch weitersenden
         self._reset_link()
 
     def _reset_link(self):
@@ -683,6 +788,17 @@ class LinkEngine(LiveEngine):
     def _set_state(self, st: str, text: str):
         self.state = st
         self._say(st, text)
+        if st == "verbunden" and getattr(self, "resend", None):            # (49) Abgebrochenes automatisch weitersenden
+            todo, self.resend = self.resend, []
+            for name, typ, path, data, comp in todo:
+                try:
+                    if path is not None and not os.path.exists(path): continue
+                    if comp and data is not None:
+                        data = zlib.decompress(data)
+                    self._queue("datei", name, typ, data=data, path=path, compress=comp)
+                    self._say(st, f"Setze „{name}“ fort …")
+                except (ValueError, OSError, zlib.error):
+                    pass
 
     def send(self, signal, what: str):
         t = self.now()
@@ -750,9 +866,14 @@ class LinkEngine(LiveEngine):
         self._drop("Verbindung getrennt.")
         return bye
 
-    def _cleanup_transfers(self):
-        for tr in self.out: tr.close()
-        for tr in self.inc.values(): tr.cleanup()
+    def _cleanup_transfers(self, keep: bool = True):
+        """Verbindung weg: ausgehende Dateien zum erneuten Senden merken, eingehende Teile zum Fortsetzen aufheben."""
+        for tr in self.out:
+            if not tr.done and tr.art == "datei" and (tr.path is not None or tr.data is not None) and keep:
+                self.resend.append((tr.name, tr.typ, tr.path, tr.data if tr.path is None else None, tr.comp))
+            tr.close()
+        del self.resend[:-16]
+        for tr in self.inc.values(): tr.cleanup(keep=keep)
 
     def _drop(self, text: str):
         lost = [t for t in self.out if not t.done]
@@ -760,7 +881,8 @@ class LinkEngine(LiveEngine):
         self._cleanup_transfers()
         self.out = []; self.inc = {}; self.owe_ack = self.waiting = False; self.handshake = None
         if lost: text += f" {len(lost)} ausgehende Übertragung(en) nicht zugestellt."
-        if lost_in: text += f" {len(lost_in)} eingehende Übertragung(en) unvollständig (Teile gelöscht)."
+        if lost_in: text += f" {len(lost_in)} eingehende Übertragung(en) unvollständig – Fertiges bleibt aufgehoben, es geht beim nächsten Senden weiter."
+        if lost: text += " Nach dem Wiederverbinden sendet Tropfen sie automatisch weiter."
         self._set_state("getrennt", text)
         self.sess = self.sess_pre = None; self.link_id = None; self.connect_tries = 0; self.confirm_pending = False
 
@@ -794,8 +916,11 @@ class LinkEngine(LiveEngine):
             if len(packed) < len(raw) - 16:
                 data, path, comp = packed, None, True
         nm = os.path.basename(str(name).replace("\\", "/"))[:200]
-        meta = json.dumps({"art": art, "name": nm, "groesse": size, "typ": str(typ)[:120], "zlib": comp},
-                          ensure_ascii=False).encode("utf-8")
+        mo = {"art": art, "name": nm, "groesse": size, "typ": str(typ)[:120], "zlib": comp}
+        if art == "datei" and not comp:                                      # (49) zum Fortsetzen beim Empfänger
+            try: mo["fid"] = file_fid(nm, size, path=path, data=data)
+            except OSError: pass
+        meta = json.dumps(mo, ensure_ascii=False).encode("utf-8")
         if len(meta) > MAX_META: raise ValueError("Dateiname zu lang.")
         tid = self.next_tid; self.next_tid += 1
         self.out.append(OutTransfer(tid, art, nm, typ, size, meta, self.sess, self.link_id, self.initiator, data=data,

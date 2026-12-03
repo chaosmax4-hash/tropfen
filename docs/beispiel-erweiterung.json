@@ -1,0 +1,8 @@
+{
+ "format": "tropfen-erweiterung", "v": 1, "id": "funkrunde", "name": "Funkrunde Nord", "version": "1.0",
+ "beschreibung": "Textbausteine für die Funkrunde und Rufzeichen in Großbuchstaben",
+ "textbausteine": {"gruss": "Viele Grüße aus der Funkrunde Nord", "treff": "Treffen wie immer um 20 Uhr"},
+ "vor_verschluesseln": [{"suche": "\\b(dl|do|db)(\\d)([a-z]{2,3})\\b", "ersetze": "\\1\\2\\3 (Rufzeichen)", "gross_klein_egal": true}],
+ "nach_entschluesseln": [{"suche": "\\(Rufzeichen\\)", "ersetze": "📻"}],
+ "sprache": {"format": "tropfen-sprache", "v": 1, "sprache": "nds", "name": "Plattdüütsch", "texte": {"Bereit.": "Klor.", "Abbrechen": "Afbreken"}}
+}

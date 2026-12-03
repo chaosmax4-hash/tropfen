@@ -1,0 +1,26 @@
+// Erweiterungen (118) im Plugin: Textbaustein beim Senden, Anzeige-Ersetzung beim Entschlüsseln, Sprache aus der Erweiterung
+import { createRequire } from "module"; import fs from "fs";
+import { serve } from "./serve.mjs";
+const require = createRequire(import.meta.url);
+const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
+const EXTP = [new URL("../../docs/beispiel-erweiterung.json", import.meta.url).pathname, "/home/claude/w/Tropfen-Repo/docs/beispiel-erweiterung.json"].find(p => fs.existsSync(p));
+const EXT = JSON.parse(fs.readFileSync(EXTP, "utf8"));
+const srv = await serve(); const browser = await chromium.launch(); const page = await browser.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
+await page.goto(`http://127.0.0.1:${srv.address().port}/`);
+await page.evaluate(async x => { BdApi.Data.save("Tropfen", "settings", { notice: 1, stage: 2 }); BdApi.Data.save("Tropfen", "erweiterungen", [x]); const P = await loadBD(); window.plug = new P(); window.plug.start(); }, EXT);
+await page.waitForFunction(() => plug.t && plug.t._engine.mode, null, { timeout: 20000 });
+ok(await page.evaluate(() => plug.t._exts.length) === 1, "Erweiterung geladen");
+await page.click(".trpf-btn:not(.trpf-livebtn)");
+await page.evaluate(() => MessageActions.sendMessage("111", { content: ":gruss, ruf DL1ABC" }));
+await page.waitForFunction(() => [...document.querySelectorAll(".trpf-box")].some(b => /Funkrunde Nord/.test(b.textContent)), null, { timeout: 20000 });
+const sent = await page.evaluate(() => LOG.sent[LOG.sent.length - 1].content);
+const box = await page.evaluate(() => [...document.querySelectorAll(".trpf-box")].map(b => b.textContent).find(t => /Funkrunde/.test(t)));
+ok(!/gruss|Funkrunde/.test(sent), "verschlüsselt gesendet (kein Klartext im Chat)");
+ok(/Viele Grüße aus der Funkrunde Nord, ruf DL1ABC 📻/.test(box), "Textbaustein ersetzt + Anzeige-Ersetzung: " + box);
+await page.evaluate(() => plug.t._openPanel(null));
+const opts = await page.$$eval(".trpf-panel select option", o => o.map(x => x.textContent));
+ok(opts.includes("Plattdüütsch") && (await page.$eval(".trpf-panel", p => p.innerText)).includes("Funkrunde Nord"), "Einstellungen: Erweiterung gelistet, Sprache wählbar");
+ok(errs.length === 0, "keine Seitenfehler " + JSON.stringify(errs));
+await browser.close(); srv.close();
+console.log(fails ? `${fails} FEHLER` : "ALLES OK"); process.exit(fails ? 1 : 0);

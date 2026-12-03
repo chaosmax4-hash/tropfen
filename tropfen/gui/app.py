@@ -160,7 +160,7 @@ class App(_TkBase):
         self.kontakt_box.pack(side="left", padx=4)
         self.kontakt_box.bind("<<ComboboxSelected>>", lambda e: self.kontakt_use())
         for txt, cmd in (("Einsetzen", self.kontakt_use), ("Aktuellen speichern als…", self.kontakt_save),
-                         ("Löschen…", self.kontakt_delete), ("⟳ Geräte-Sync…", self.sync_open), ("▦ Einmal-QR…", self.qr_open)):
+                         ("Löschen…", self.kontakt_delete), ("⟳ Geräte-Sync…", self.sync_open), ("▦ Einmal-QR…", self.qr_open), ("🧩 Erweiterungen…", self.ext_open)):
             ttk.Button(kc, text=txt, command=cmd).pack(side="left", padx=4)
         self.kontakt_txt = tk.StringVar(value="")
         ttk.Label(kc, textvariable=self.kontakt_txt, foreground="#555555").pack(side="left", padx=8)
@@ -219,7 +219,8 @@ class App(_TkBase):
                                        "verschlüsselt mit Stufe 2 bzw. 3 (nach „Bis Stufe“)")
         df.pack(fill="x", pady=4)
         for txt, cmd in (("Datei verschlüsseln…", self.file_encrypt), ("Ordner verschlüsseln…", self.folder_encrypt),
-                         ("Datei entschlüsseln…", self.file_decrypt), ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
+                         ("Datei entschlüsseln…", self.file_decrypt), ("🖼 Im Bild verstecken…", self.file_stego),
+                         ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
             b = ttk.Button(df, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
         if sys.platform.startswith("win"):
             b = ttk.Button(df, text="Explorer-Einbindung…", command=self.shell_toggle); b.pack(side="left", padx=6, pady=4)
@@ -1057,9 +1058,31 @@ class App(_TkBase):
             self._set_status(msg, "ok")
 
     # ---- Aktionen ----
+    def _exts(self):
+        """(3.9, Punkt 118) Erweiterungen aus <Einstellungsordner>/erweiterungen (einmal je Start geladen)."""
+        if getattr(self, "_ext_cache", None) is None:
+            from tropfen.data import erweiterungen
+            self._ext_cache = erweiterungen.load_all()
+        return self._ext_cache[0]
+
+    def ext_open(self):
+        from tropfen.data import erweiterungen
+        self._ext_cache = erweiterungen.load_all()
+        exts, errs = self._ext_cache
+        d = erweiterungen.folder(); os.makedirs(d, exist_ok=True)
+        lines = [f"• {e['name']} {e['version']} – {e['beschreibung']}".rstrip(" –") for e in exts] or [_t("Keine Erweiterungen installiert.")]
+        if errs: lines += ["", _t("Nicht geladen:")] + ["⚠ " + x for x in errs]
+        messagebox.showinfo("Erweiterungen", "\n".join(lines) + "\n\n" + _t("Ordner: {0}\nJSON-Dateien dort ablegen (Format: docs/ERWEITERUNGEN.md), dann Tropfen neu starten.").replace("{0}", d))
+        try:
+            if sys.platform.startswith("win"): os.startfile(d)
+        except OSError: pass
+
     def on_encode(self):
         try:
             p = self._collect(encode=True)
+            if p["in_fmt"] != "bin" and self._exts():
+                from tropfen.data import erweiterungen
+                p["raw"] = erweiterungen.before_encrypt(self._exts(), p["raw"])
         except ValueError as e:
             self._fail("Fehler (Encodieren)", e); return
 
@@ -1117,7 +1140,11 @@ class App(_TkBase):
                 self._set_text(self.output, "")              # kein altes Ergebnis stehen lassen
                 self._fail("Fehler (Decodieren)", err); return
             if res["bits"] is not None: self._set_text(self.binbuf, res["bits"])
-            self._set_text(self.output, res["plain"])
+            plain = res["plain"]
+            if self._exts() and isinstance(plain, str):
+                from tropfen.data import erweiterungen
+                plain = erweiterungen.after_decrypt(self._exts(), plain)
+            self._set_text(self.output, plain)
             self._set_status(f"Decodiert, alle Prüfungen OK. [{res['info']}]" +
                              ("  (Altformat Tropfen 2.x erkannt – neu verschlüsseln empfohlen)" if res["legacy"] else ""),
                              "ok")
@@ -1585,9 +1612,20 @@ class App(_TkBase):
 
     def file_decrypt(self, src: str = None):
         src = src or filedialog.askopenfilename(title="Tropfen-Datei (.trpf) wählen", initialdir=self._dir(),
-                                                filetypes=[("Tropfen-Datei", FILE_EXT), ("Alle Dateien", "*.*")])
+                                                filetypes=[("Tropfen-Datei", FILE_EXT), ("Bild mit Versteck", "*.png"), ("Alle Dateien", "*.*")])
         if not src: return
         self._remember_dir(src)
+        if src.lower().endswith(".png"):                          # (3.9, Punkt 32) Tropfen-Datei im Bild versteckt?
+            try:
+                from tropfen.core import stego
+                with open(src, "rb") as f: hidden = stego.extract(f.read())
+                if hidden is None: raise ValueError("In diesem Bild ist keine Tropfen-Datei versteckt.")
+                import tempfile
+                tmp = os.path.join(tempfile.mkdtemp(prefix="tropfen_bild_"), os.path.splitext(os.path.basename(src))[0] + FILE_EXT)
+                with open(tmp, "wb") as f: f.write(hidden)
+                src = tmp
+            except (ValueError, OSError) as e:
+                self._fail("Datei entschlüsseln", e); return
         try:
             head = peek_file(src)
             m2, m3, extra = self._file_keys()
@@ -1601,8 +1639,56 @@ class App(_TkBase):
             msg = (f"Datei entschlüsselt und vollständig geprüft (Stufe {info['stage']}): gespeichert als {info['path']} "
                    f"({info.get('typ') or 'Datei'}, {human_size(int(info.get('size', 0)))}).")
             self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["path"])
+            self._preview(info["path"])
         self._run_bg(f"Entschlüssele {os.path.basename(src)} …", lambda: decrypt_file(src, out_dir, m2, m3, extra), done,
                      plan=self._file_plan(head["stage"], head["size"], "dec"))
+
+    def _preview(self, path):
+        """(3.9, Punkt 32) Vorschau für entschlüsselte Bilder (PNG/GIF direkt in Tk)."""
+        if not path.lower().endswith((".png", ".gif")) or os.path.getsize(path) > 30 << 20: return
+        try:
+            img = tk.PhotoImage(file=path)
+            k = max(1, (max(img.width(), img.height()) + 479) // 480)
+            if k > 1: img = img.subsample(k)
+            w = tk.Toplevel(self); w.title(os.path.basename(path))
+            lab = ttk.Label(w, image=img); lab.image = img; lab.pack(padx=6, pady=6)
+            ttk.Button(w, text="Schließen", command=w.destroy).pack(pady=(0, 6))
+        except Exception:
+            pass
+
+    def file_stego(self):
+        """(3.9, Punkt 32) Datei verschlüsseln und unsichtbar in einem Bild (PNG) verstecken."""
+        from tropfen.core import stego
+        from tropfen.core.filecrypt import encrypt_bytes
+        src = filedialog.askopenfilename(title="Datei zum Verstecken wählen", initialdir=self._dir())
+        if not src: return
+        cov = filedialog.askopenfilename(title="Tarn-Bild wählen (PNG) – Abbrechen = schlichtes Farbbild",
+                                         initialdir=os.path.dirname(src), filetypes=[("PNG-Bild", "*.png"), ("Alle Dateien", "*.*")])
+        dst = filedialog.asksaveasfilename(title="Bild speichern als", defaultextension=".png", filetypes=[("PNG-Bild", "*.png")],
+                                           initialdir=os.path.dirname(cov or src),
+                                           initialfile=(os.path.splitext(os.path.basename(cov))[0] + "_.png") if cov else "bild.png")
+        if not dst: return
+        stage = self._file_stage()
+        try:
+            m2, m3, extra = self._file_keys()
+            if os.path.getsize(src) > 64 << 20: raise ValueError("Zum Verstecken höchstens 64 MiB – größere Dateien mit „Datei verschlüsseln…“.")
+        except (ValueError, OSError) as e:
+            self._fail("Im Bild verstecken", e); return
+
+        def work():
+            with open(src, "rb") as f: data = f.read()
+            enc = encrypt_bytes(data, os.path.basename(src), stage, m2, m3, extra, file_type=detect_file(src))
+            cover = open(cov, "rb").read() if cov else None
+            png = stego.embed(cover, enc)
+            with open(dst, "wb") as f: f.write(png)
+            return {"size": len(data), "enc": len(enc), "png": len(png)}
+
+        def done(info, err):
+            if err is not None: self._fail("Im Bild verstecken", err); return
+            msg = (f"Datei versteckt (Stufe {stage}): {os.path.basename(src)} ({human_size(info['size'])}) im Bild "
+                   f"{os.path.basename(dst)} ({human_size(info['png'])}). Öffnen mit „Datei entschlüsseln…“ (Bild wählen).")
+            self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst)
+        self._run_bg(f"Verstecke {os.path.basename(src)} im Bild …", work, done)
 
     def file_radio(self):
         src = filedialog.askopenfilename(title="Datei für den Funk wählen (bis 4 MiB – je kleiner, desto besser)",

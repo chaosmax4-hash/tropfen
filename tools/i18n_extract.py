@@ -17,8 +17,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY_UI = ["tropfen/gui/app.py", "tropfen/gui/linkchat.py", "tropfen/gui/live_window.py", "tropfen/gui/quicklive.py",
          "tropfen/gui/syncdlg.py", "tropfen/gui/qrdlg.py", "tropfen/gui/setupwiz.py", "tropfen/audio/looptest.py", "tropfen/deps.py", "tropfen/gui/virtmic.py", "tropfen/gui/winshell.py", "tropfen/gui/theme.py",
          "android/app/src/main/python/tropfen_android/main.py"]
-PY_ERR = ["tropfen/errors.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
-JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
+PY_ERR = ["tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
+JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
       "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js"]
 

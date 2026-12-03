@@ -1,6 +1,6 @@
 // Direktverbindung wie tropfen/audio/link.py (LinkEngine, Protokoll-Version 2, kompatibel zu Tropfen 3.8.6)
 import pako from "pako";
-import { cat, utf8, randomBytes, hex, unhex } from "../core.js";
+import { cat, utf8, randomBytes, hex, unhex, sha256 } from "../core.js";
 import { LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, OFDM_PEAK, PTYPE_LINK, ofdmFrameSeconds, ofdmNetBps, ofdmTxFrames, ofdmProfile, _leadTone } from "./ofdm.js";
 import { TEST_PLAN, OFDM_REQ_SNR, noiseSlope, ofdmRecommend, ofdmTestTx, inflateLimited } from "./channeltest.js";
 import { LiveEngine, probeSeconds } from "./live.js";
@@ -149,6 +149,12 @@ class Layout {
 const chunkNonce = (tid, c, fromInit) => cat(utf8("TLv2"), u32(tid), u64(c), Uint8Array.of(fromInit ? 1 : 2), new Uint8Array(7));
 const chunkAad = (linkId, tid, c, lay, fromInit) => cat(utf8("Tropfen3.6/Link|"), linkId, Uint8Array.of(fromInit ? 1 : 2), u32(tid), u64(c), u64(lay.total), u16(lay.metaLen), Uint8Array.of(c === lay.nchunks - 1 ? 1 : 0));
 
+// (3.9, Punkt 49) Fortsetzen – gleiche Kennung wie file_fid() der App (Inhalt aus dem Speicher)
+export function fileFid(name, size, data) {
+  const h = sha256(cat(utf8(`Tropfen/fid|${name}|${size}|`), data.subarray(0, 65536), data.subarray(Math.max(0, data.length - 65536))));
+  return hex(h).slice(0, 32);
+}
+const MAX_PARKED = 128 << 20;
 class OutTransfer {
   constructor(tid, art, name, typ, size, meta, sess, linkId, fromInit, data, comp) {
     Object.assign(this, { tid, art, name, typ, size, comp, meta, sess, linkId, fromInit, data });
@@ -196,13 +202,37 @@ class InTransfer {
   constructor(eng, tid, total, metaLen, flags) {
     this.lay = new Layout(total, metaLen); this.tid = tid; this.flags = flags; this.n = this.lay.nseg;
     this.upto = 0; this.got = new Set(); this.count = 0; this.cbuf = new Map(); this.cdone = new Uint8Array(this.lay.nchunks); this.ndone = 0;
-    this.meta = null; this.state = ST_RUN; this.grund = ""; this.mem = null;
+    this.meta = null; this.state = ST_RUN; this.grund = ""; this.mem = null; this.eng = eng; this.resumed = 0;
     const limit = flags & F_FILE ? MAX_LINK_MEM : MAX_LINK_TEXT;
     if (this.lay.content > limit) { this.fail("zu groß" + (flags & F_FILE ? " ohne Empfangsordner" : " für eine Nachricht")); return; }
     this.mem = new Uint8Array(this.lay.content);
   }
   fail(g) { this.state = ST_REJ; this.grund = g; this.cleanup(); }
-  cleanup() { this.cbuf = new Map(); }
+  cleanup(keep = false) {
+    this.cbuf = new Map();
+    if (!keep || this.state !== ST_RUN || !this.meta || typeof this.meta.fid !== "string" || !this.mem || !this.eng) return;
+    let k = 1; while (k < this.lay.nchunks && this.cdone[k]) k++;
+    if (k <= 1) return;
+    const P = this.eng.parked || (this.eng.parked = new Map());
+    P.set(this.meta.fid, { total: this.lay.total, metaLen: this.lay.metaLen, k, mem: this.mem });
+    let sum = 0; for (const v of P.values()) sum += v.mem.length;
+    while (sum > MAX_PARKED && P.size > 1) { const [f, v] = P.entries().next().value; P.delete(f); sum -= v.mem.length; }
+  }
+  _tryResume() {
+    const P = this.eng && this.eng.parked, fid = this.meta && this.meta.fid;
+    if (!P || typeof fid !== "string" || !P.has(fid)) return;
+    const r = P.get(fid); if (r.total !== this.lay.total || r.metaLen !== this.lay.metaLen) return;
+    P.delete(fid);
+    this.mem = r.mem;
+    for (let ch = 1; ch < r.k; ch++) { if (!this.cdone[ch]) { this.cdone[ch] = 1; this.ndone++; } this.cbuf.delete(ch); }
+    const s0 = r.k < this.lay.nchunks ? Math.floor(this.lay.chunkSpan(r.k)[0] / SEG) : this.lay.nseg;
+    if (s0 > this.upto) {
+      let below = 0; for (const i of this.got) if (i < s0) below++;
+      this.count += s0 - this.upto - below; this.got = new Set([...this.got].filter(i => i >= s0)); this.upto = s0;
+      while (this.got.has(this.upto)) { this.got.delete(this.upto); this.upto++; }
+    }
+    this.resumed = (r.k - 1) * this.lay.ch;
+  }
   get complete() { return this.state === ST_RUN && this.ndone === this.lay.nchunks; }
   report() {
     let runs = toRuns(this.got);
@@ -234,7 +264,7 @@ class InTransfer {
     try { plain = sess.open(ct, chunkAad(linkId, this.tid, ch, this.lay, peerInit), chunkNonce(this.tid, ch, peerInit)); }
     catch { this.fail("Block ließ sich nicht entschlüsseln (beschädigt oder manipuliert)"); return; }
     try {
-      if (ch === 0) this.meta = this._checkMeta(plain);
+      if (ch === 0) { this.meta = this._checkMeta(plain); this._tryResume(); }
       else this.mem.set(plain, (ch - 1) * this.lay.ch);
     } catch (e) { this.fail(e.message); return; }
     this.cdone[ch] = 1; this.ndone++;
@@ -302,7 +332,13 @@ export class LinkEngine extends LiveEngine {
   _seq() { return ++this.seq; }
   _flags() { return this.initiator ? FL_INIT : 0; }
   _say(zustand, text) { this.events.push(["link", { zustand, text }]); }
-  _setState(st, text) { this.state = st; this._say(st, text); }
+  _setState(st, text) {
+    this.state = st; this._say(st, text);
+    if (st === "verbunden" && this.resend && this.resend.length) {               // (49) Abgebrochenes automatisch weitersenden
+      const todo = this.resend; this.resend = [];
+      for (const [name, typ, data, comp] of todo) { try { this._queue("datei", name, typ, data, comp); this._say(st, `Setze „${name}“ fort …`); } catch {} }
+    }
+  }
   send(signal, what) { const t = this.now(); this.txEnd = Math.max(t, this.txEnd) + signal.length / this.fs + 0.3; super.send(signal, what); }
   get connected() { return this.state === "verbunden"; }
   get duplexActive() { return this.state === "verbunden" && this.duplex; }
@@ -345,13 +381,19 @@ export class LinkEngine extends LiveEngine {
     this._drop("Verbindung getrennt.");
     return !!bye;
   }
-  _cleanupTransfers() { for (const tr of this.inc.values()) tr.cleanup(); }
+  _cleanupTransfers(keep = true) {
+    this.resend = this.resend || [];
+    if (keep) for (const tr of this.out) if (!tr.done && tr.art === "datei") this.resend.push([tr.name, tr.typ, tr.comp ? pako.inflate(tr.data) : tr.data, tr.comp]);
+    this.resend = this.resend.slice(-16);
+    for (const tr of this.inc.values()) tr.cleanup(keep);
+  }
   _drop(text) {
     const lost = this.out.filter(t => !t.done), lostIn = [...this.inc.values()].filter(t => t.state === ST_RUN);
     this._cleanupTransfers();
     this.out = []; this.inc = new Map(); this.oweAck = this.waiting = false; this.handshake = null;
     if (lost.length) text += ` ${lost.length} ausgehende Übertragung(en) nicht zugestellt.`;
-    if (lostIn.length) text += ` ${lostIn.length} eingehende Übertragung(en) unvollständig.`;
+    if (lostIn.length) text += ` ${lostIn.length} eingehende Übertragung(en) unvollständig – Fertiges bleibt aufgehoben, es geht beim nächsten Senden weiter.`;
+    if (lost.length) text += " Nach dem Wiederverbinden sendet Tropfen sie automatisch weiter.";
     this._setState("getrennt", text);
     this.sess = this.sessPre = null; this.linkId = null; this.connectTries = 0; this.confirmPending = false;
   }
@@ -370,7 +412,9 @@ export class LinkEngine extends LiveEngine {
     let comp = false;
     if (compress && size <= MAX_LINK_MEM / 4) { const packed = pako.deflate(data, { level: 6 }); if (packed.length < size - 16) { data = packed; comp = true; } }
     const nm = String(name).replace(/\\/g, "/").split("/").pop().slice(0, 200);
-    const meta = utf8(JSON.stringify({ art, name: nm, groesse: size, typ: String(typ).slice(0, 120), zlib: comp }));
+    const mo = { art, name: nm, groesse: size, typ: String(typ).slice(0, 120), zlib: comp };
+    if (art === "datei" && !comp) mo.fid = fileFid(nm, size, data);               // (49) zum Fortsetzen beim Empfänger
+    const meta = utf8(JSON.stringify(mo));
     if (meta.length > MAX_META) throw new Error("Dateiname zu lang.");
     const tid = this.nextTid++;
     this.out.push(new OutTransfer(tid, art, nm, typ, size, meta, this.sess, this.linkId, this.initiator, data, comp));
@@ -897,3 +941,4 @@ export class LinkEngine extends LiveEngine {
     return concatF([new Float64Array(Math.floor(0.05 * fs)), x]);
   }
 }
+export { OutTransfer, InTransfer };
