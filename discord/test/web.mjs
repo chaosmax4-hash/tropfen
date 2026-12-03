@@ -136,7 +136,8 @@ await pg.locator("button", { hasText: "🔓 Tropfen" }).click();
 const fr2 = pg.frameLocator("iframe");
 await fr2.locator("nav button").first().waitFor({ timeout: 20000 });
 await fr2.getByText("🔓 Entschlüsseln").click();
-await pg.waitForTimeout(1500);
+// langsame Rechner (GitHub): Entschlüsseln mit Argon2 kann dauern – bis zu 30 s auf das Ergebnis warten
+for (let i = 0; i < 60 && (await fr2.locator("section textarea").nth(1).inputValue()) !== "Nachricht im Web-Chat"; i++) await pg.waitForTimeout(500);
 ok((await fr2.locator("section textarea").nth(1).inputValue()) === "Nachricht im Web-Chat", "Geheimtext auf der Seite: „🔓 Tropfen“ beim Überfahren → entschlüsselt");
 const pop = await bc.newPage(); await pop.goto(`chrome-extension://${extId}/panel.html`);
 await pop.locator("nav button").first().waitFor({ timeout: 20000 }).catch(() => {});
