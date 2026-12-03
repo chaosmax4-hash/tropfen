@@ -1,5 +1,5 @@
 import json, sys, hashlib, hmac, ctypes
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo/tests/stubs_full")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 L = open(sys.argv[1]).read().strip().splitlines()
 js = json.loads(L[-1])

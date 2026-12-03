@@ -2,14 +2,15 @@
 import { createRequire } from "module"; import { execFileSync, spawn } from "child_process";
 import fs from "fs"; import os from "os"; import path from "path";
 import { serve } from "./serve.mjs";
+const ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const py = jobs => { const r = JSON.parse(execFileSync("python3", [new URL("./py_sync.py", import.meta.url).pathname], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString()); for (const x of r) if (!x.ok) throw new Error(x.err); return r.map(x => x.r); };
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 18765 + Math.floor(Math.random() * 1000);
-const srvp = spawn("python3", ["/home/claude/w/Tropfen-Repo/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
+const srvp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
 await sleep(800);
 const URL_ = `http://127.0.0.1:${port}/derk`, PW = "gemeinsames Sync-Passwort";
 const PC = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pc")), "schluesselbuende");

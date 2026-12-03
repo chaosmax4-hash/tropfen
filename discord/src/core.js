@@ -1,4 +1,4 @@
-// Tropfen-Kern in JavaScript – byte-genau wie Tropfen 3.8.6 (tropfen/core/*.py, app/jobs.py, core/filecrypt.py,
+// Tropfen-Kern in JavaScript – byte-genau wie Tropfen 3.9 (tropfen/core/*.py, app/jobs.py, core/filecrypt.py,
 // data/bundle.py). Schwere Teile (Argon2id, scrypt, Hashes, XChaCha20-Poly1305) laufen als WebAssembly (tcore.c),
 // AES-256-CTR kommt aus WebCrypto.
 const TE = new TextEncoder();

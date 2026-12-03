@@ -656,7 +656,7 @@ export function createTropfen(host) {
       }
       root.append(h("button", { class: "pri", onclick: () => go({ name: "edit", k: null }) }, "+ Neuer Schlüsselbund"),
         h("button", { onclick: () => importFiles() }, "Importieren (Tropfen-.json) …"),
-        h("button", { onclick: () => go({ name: "paste" }) }, "Einfügen (JSON-Text) …"), status);
+        h("button", { onclick: () => go({ name: "paste" }) }, "Einfügen (JSON-Text oder QR-Link) …"), status);
       root.append(h("div", { class: "trpf-note" }, "Gleiches Format wie die Tropfen-App (gespeicherte Personen in %APPDATA%\\Tropfen\\schluesselbuende). ",
         "Wie in der App unverschlüsselt gespeichert. Schlüssel nie über Discord schicken – persönlich, per USB oder per Tropfen-Tausch."));
       const stSel = h("select", { onchange: () => { settings.stage = +stSel.value; saveSettings(); refreshButtons(); } },
@@ -686,7 +686,7 @@ export function createTropfen(host) {
             await host.save("erweiterungen", extRaw); loadExts(extRaw); applyLang(); toast(`Erweiterung „${e.name}“ geladen.`); draw(); }
           catch (e) { toast(e.message, true, 6000); }
         } }, "🧩 Erweiterung laden …"));
-      root.append(h("h3", {}, "Erweiterungen"), extBox);
+      root.append(h("h3", {}, "Erweiterungen"), extBox, h("div", { class: "trpf-note" }, "Textbausteine, Ersetzungen und Sprachen – eine JSON-Datei, gleich wie in der Tropfen-App (docs/ERWEITERUNGEN.md im Repository). Erweiterungen enthalten keinen Programmcode."));
       root.append(h("h3", {}, "Einstellungen"), h("label", {}, "Sprache / Language:", lgSel), lgLoad, h("label", {}, "Bis Stufe:", stSel), h("label", {}, "Nachrichtenlänge:", limSel),
         cb("auto", "Empfangene Tropfen-Nachrichten automatisch entschlüsseln"),
         cb("tryAll", "Passt der Kanal-Schlüsselbund nicht: alle anderen probieren"),

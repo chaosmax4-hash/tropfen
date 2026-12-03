@@ -8,7 +8,7 @@ try:
 except ImportError:
     sys.path.insert(0, os.path.join(HERE, "stubs_nacl"))
 from loadmod import load
-T = load(sys.argv[1])
+T = load(sys.argv[1] if len(sys.argv) > 1 else __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), ".."))
 ok = True
 def check(name, got, exp):
     global ok

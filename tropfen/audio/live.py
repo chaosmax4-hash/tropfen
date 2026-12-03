@@ -12,6 +12,7 @@
    mit simulierter Funkstrecke testbar), LiveSender (Ablauf beim Absender), LiveRunner (sounddevice + PTT, Thread).
    numpy, sounddevice und pyserial sind optional und werden erst bei Bedarf geladen."""
 import collections, math, os, queue, random, threading, time
+from tropfen.i18n import t as _t
 
 from tropfen import deps
 from tropfen.deps import np, SOUNDDEVICE_HINT, SERIAL_HINT
@@ -162,7 +163,7 @@ class LiveEngine:
         self.tx.append((signal, what))
 
     def log(self, text: str):
-        self.events.append(("log", text))
+        self.events.append(("log", _t(text)))                # (38) in der gewählten Sprache
 
     def _jitter(self) -> float:
         """(50) einer→viele: jeder Empfänger antwortet etwas versetzt (0 … 1,75 s), damit sich Antworten nicht überlagern."""

@@ -1,6 +1,6 @@
 """Live-Funk-Sendung der Tropfen-App (Nachricht an alle, ohne Verbindung) als WAV – für den Fake-Mikrofon-Eingang von Chromium."""
 import sys, json, wave, numpy as np
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo"); sys.path.insert(1, "/home/claude/w/Tropfen-Repo/tests/stubs_full")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "")); sys.path.insert(1, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
 from tropfen.app.jobs import encode_job
 from tropfen.app.ofdm_settings import message_payload
 from tropfen.core.keys import parse_extra

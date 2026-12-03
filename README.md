@@ -25,7 +25,9 @@ Hauptfenster. Dazu ein Plugin für Discord.
 * Formate für Nachbauten: [docs/SPEC.md](docs/SPEC.md) (Englisch) mit Testvektoren in `tests/vectors/`.
 * Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`); selbst nachbauen: [docs/REPRODUZIERBAR.md](docs/REPRODUZIERBAR.md).
 * **Neu in 3.9 außerdem:** Englisch (automatisch, weitere Sprachen per Datei), Einmal-QR für Schlüsselbunde, Such-Index im Plugin,
-  Einrichtungshilfe mit Schleifentest, Ordner verschlüsseln, Dunkelmodus, Drag & Drop. Alle Dokumente: [docs/](docs/README.md).
+  Einrichtungshilfe mit Schleifentest, Ordner verschlüsseln, Dateien im Bild verstecken, fortsetzbare Übertragungen,
+  Live-Funk an viele, Erweiterungen ([docs/ERWEITERUNGEN.md](docs/ERWEITERUNGEN.md)), Web-App und Browser-Erweiterung,
+  Dunkelmodus, Drag & Drop. Alle Dokumente: [docs/](docs/README.md).
 
 ## Rechtliches / Hinweise
 
@@ -47,7 +49,8 @@ Hauptfenster. Dazu ein Plugin für Discord.
 Tropfen is a three-stage (S1/S2/S3) encryption tool for text and files – as text, bits, audio (BFSK/OFDM
 modem), live over radio or as a direct audio link between two Tropfen instances (with key exchange: X25519 + ML-KEM-768).
 Available for PC (Python), Android (APK) and as a Discord plugin (BetterDiscord / Vencord), all byte-compatible with each other.
-The user interface is currently German (English is planned).
+The user interface is available in German and English (automatic, like the system; more languages via language files).
+Also available as an installable web app and a browser extension: [Tropfen Web](https://chaosmax4-hash.github.io/tropfen/).
 
 * **Spec:** [docs/SPEC.md](docs/SPEC.md) with test vectors in `tests/vectors/tropfen-vectors.json`.
 * **License:** [MIT](LICENSE). Provided "as is", without warranty. The cryptography is tested against test vectors and across

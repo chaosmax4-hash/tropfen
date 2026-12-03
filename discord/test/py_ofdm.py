@@ -1,6 +1,6 @@
 """stdin JSON-Aufträge: tx (Signal erzeugen) / rx (Signal decodieren). Signale als float32-Base64."""
 import sys, json, base64, numpy as np
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + ""))
 from tropfen.audio.ofdm import ofdm_tx, ofdm_rx_all
 out = []
 for j in json.load(sys.stdin):

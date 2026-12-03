@@ -60,6 +60,18 @@ NEU IN 3.9
     Schlüsselbunde wandern automatisch mit. Ablageort frei wählbar: Ordner (OneDrive, Dropbox, Google Drive, USB …),
     privater GitHub-Gist, privates GitHub-Repository, eigener Sync-Server (tools/sync_server.py) – oder Tresor als
     Datei exportieren/importieren. Kommandozeile: tropfen sync --ordner … / --gist / --repo / --server / --export.
+  • Sprache: Deutsch oder Englisch (oben rechts, „automatisch“ = wie das System), weitere Sprachen per Datei
+    (tools/i18n_extract.py vorlage). Hilfe auf Englisch, wenn Englisch gewählt ist.
+  • ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): Schlüsselbund als QR-Code – 5/15/60 Minuten gültig, je Gerät nur
+    einmal annehmbar, auf Wunsch mit 8-stelligem Code. Handy-Kamera öffnet Tropfen Web; sonst den Link einfügen.
+  • 🖼 Im Bild verstecken: Datei verschlüsseln und unsichtbar in ein PNG einbauen; „Datei entschlüsseln…“ nimmt auch solche
+    Bilder. Entschlüsselte Bilder bekommen eine Vorschau. Ergebnis aus dem Fenster ziehen oder im Ordner zeigen.
+  • 🧭 Einrichtungshilfe (Live-Leiste): Schleifentest über Kabel/Soundkarte mit Pegel, Störabstand, Verzögerung und Tipps.
+  • Direktverbindung: abgebrochene Übertragungen gehen weiter (Teile bleiben im Empfangsordner unter .tropfen-teile, auch
+    nach einem Neustart); nach dem Wiederverbinden sendet Tropfen Unfertiges automatisch weiter.
+  • Live-Funk an alle: der Absender sammelt die Bestätigungen aller Empfänger („3 Empfänger haben bestätigt“).
+  • 🧩 Erweiterungen: Textbausteine, Ersetzungen und Sprachen als JSON-Datei – gleich in App, Plugin und Web (docs/ERWEITERUNGEN.md).
+  • Web-App (installierbar, offline) und Browser-Erweiterung mit Text, Dateien, Schlüsselbunden, Sync, QR und Erweiterungen.
 
 NEU IN 3.8.6
   • Gespeicherte Schlüsselbunde: für jede Person einen eigenen Schlüsselbund unter einem Namen ablegen, mit einem

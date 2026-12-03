@@ -1,6 +1,6 @@
 """Gegenstelle für den Kreuztest: echte Tropfen-3.8.6-LinkEngine (Python) über stdin/stdout (eine JSON-Zeile je Befehl)."""
 import sys, json, base64, numpy as np
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo"); sys.path.insert(1, "/home/claude/w/Tropfen-Repo/tests/stubs_full")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "")); sys.path.insert(1, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
 from tropfen.audio.link import LinkEngine
 from tropfen.core.linkkeys import LinkKeys
 from tropfen.core.keys import parse_extra

@@ -35,8 +35,9 @@ ok(b.inn.complete && b.inn.resumed > 0 && b.sent < b.out.n * 0.8, `fortgesetzt a
 ok(Buffer.compare(Buffer.from(b.inn.mem), Buffer.from(data)) === 0, 'Ergebnis byte-gleich');
 // gleiche Kennung wie die App (Python, Inhalt aus dem Speicher)
 import { execFileSync } from 'child_process';
+const ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const small = T.randomBytes(200000);
-fs.writeFileSync('/tmp/claude-0/fid.bin', small);
-const pyFid = execFileSync('python3', ['-c', "import sys;sys.path.insert(0,'/home/claude/w/Tropfen-Repo')\nsys.path.insert(1,'/home/claude/w/Tropfen-Repo/tests/stubs_full')\nfrom tropfen.audio.link import file_fid\nd=open('/tmp/claude-0/fid.bin','rb').read();print(file_fid('a b.bin',len(d),data=d))"]).toString().trim();
+const FIDF = (await import('os')).tmpdir() + '/tropfen-fid.bin'; fs.writeFileSync(FIDF, small);
+const pyFid = execFileSync('python3', ['-c', "import sys;sys.path.insert(0,'" + ROOT + "')\nsys.path.insert(1,'" + ROOT + "/tests/stubs_full')\nfrom tropfen.audio.link import file_fid\nd=open('" + FIDF + "','rb').read();print(file_fid('a b.bin',len(d),data=d))"]).toString().trim();
 ok(pyFid === L.fileFid('a b.bin', small.length, small), 'gleiche Datei-Kennung wie die App');
 console.log(fails ? `${fails} FEHLER` : 'ALLES OK'); process.exit(fails ? 1 : 0);

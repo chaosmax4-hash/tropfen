@@ -1,8 +1,9 @@
 // Oberflächen-Test in Chromium mit einer Discord-Attrappe: BetterDiscord-Plugin + Vencord-Modul (generischer Patch).
 import { createRequire } from "module"; import { execFileSync } from "child_process"; import zlib from "zlib";
 import { serve } from "./serve.mjs";
+const TMPD = (await import("fs")).mkdtempSync((await import("os")).tmpdir() + "/tropfen-test-");
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const py = jobs => JSON.parse(execFileSync("python3", [new URL("./pyref.py", import.meta.url).pathname], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString());
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const ANNA = { s1_master: "Anna-S1 ÄÖÜ", s2_master: "Kätzchen 2", s3_master: "drei×Drei", s3_zusatzschluessel: "Wolke 7" };
@@ -51,7 +52,7 @@ await page.waitForFunction(m => document.querySelector(`.trpf-box[data-mid="${m}
 ok(true, "Fremde S3-Nachricht ohne passenden Bund: „kein passender Schlüsselbund“ + Knöpfe");
 // Bund „Anna“ per Einfügen (JSON) übernehmen
 await page.click(LOCK, { button: "right" });
-await page.getByText("Einfügen (JSON-Text) …").click();
+await page.getByText("Einfügen (JSON-Text oder QR-Link) …").click();
 await page.locator(".trpf-bg").last().locator("textarea").fill(fx[3].r);
 await page.getByText("Übernehmen", { exact: true }).click();
 await page.waitForFunction(() => document.querySelector(".trpf-toast")?.innerText.includes("übernommen"), null, { timeout: 10000 });
@@ -204,7 +205,7 @@ ok(py([{ op: "dec", until: 3, code: vres.sent, kr: { s1_master: "A1B2C3D4", s2_m
 const ts = await (async () => { const esb = require("/opt/npm-tools/node_modules/esbuild"); try { await esb.transform(require("fs").readFileSync(new URL("../dist/vencord/tropfen/index.ts", import.meta.url), "utf8"), { loader: "ts" }); await esb.transform(require("fs").readFileSync(new URL("../dist/vencord/tropfen/native.ts", import.meta.url), "utf8"), { loader: "ts" }); return true; } catch (e) { console.log(e.message); return false; } })();
 ok(ts, "Vencord index.ts / native.ts: TypeScript-Syntax ok");
 ok(!errs.length, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
-await page.screenshot({ path: process.env.SHOT || "/tmp/claude-0/-home-claude/28589fca-f6da-583c-9fd3-ad4b0c762103/scratchpad/ui.png" });
+await page.screenshot({ path: process.env.SHOT || `${TMPD}/ui.png` });
 await browser.close(); srv.close();
 console.log(`\nOberfläche: ${fails ? fails + " FEHLER" : "ALLE OK"}`);
 process.exit(fails ? 1 : 0);

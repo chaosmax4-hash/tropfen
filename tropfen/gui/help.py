@@ -46,7 +46,7 @@ Inhalt: 1. Überblick · 2. Schnellstart · 3. Die drei Stufen · 4. Geheimnisse
    18. Sicherheit · 19. Technische Referenz · 20. Aufbau & Tests · 21. Installation · 22. Standardwerte · 23. Neu in 3.4 ·
    24. Direktverbindung (Programm zu Programm per Ton) · 25. Neu in 3.5 · 26. Live-Leiste & Ton-Wahl (in 1–3 Klicks) ·
    27. Neu in 3.6 · 28. Neu in 3.7 · 29. Neu in 3.8 (Tempo je Richtung, von Hand, Qualitätstest) · 30. Neu in 3.8.5 · 31. Neu in 3.8.6 (gespeicherte Schlüsselbunde) ·
-   32. Neu in 3.9 (Geräte-Sync)
+   32. Neu in 3.9 (Geräte-Sync) · 33. Neu in 3.9 – alles Weitere
 
 1. Überblick
 Tropfen verwandelt Text und Dateien in Geheimtext – als Zeichen, als 0/1-Bits, als Ton (WAV) oder live über ein
@@ -744,6 +744,30 @@ S3 – Hochsicherheit
    • Discord-Plugin 1.4: Panel → „⟳ Schlüsselbunde mit PC/Handy abgleichen“ – gleicher Tresor, gleiches Format.
    • Kommandozeile: tropfen sync --ordner PFAD | --gist [ID] | --repo BESITZER/NAME | --server URL  (--token, --passwort
      oder $TROPFEN_SYNC_PASSWORT), tropfen sync --export DATEI / --import DATEI.
+
+33. Neu in 3.9 – alles Weitere
+   • Sprache: oben rechts „Sprache: automatisch“ (wie das System), Deutsch, Englisch oder eine eigene Sprachdatei im
+     Ordner „sprachen“ des Einstellungsordners (Vorlage: python tools/i18n_extract.py vorlage). Gilt nach Neustart.
+   • ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): der aktuelle Schlüsselbund als ruhender QR-Code, 5/15/60 Minuten
+     gültig, je Gerät nur EINMAL annehmbar, auf Wunsch zusätzlich mit einem 8-stelligen Code (mündlich weitergeben).
+     Die Handy-Kamera öffnet Tropfen Web (der Inhalt geht nie an einen Server); in App/Plugin den Link einfügen
+     („Aus Zwischenablage entschlüsseln“ erkennt ihn auch).
+   • 🖼 Im Bild verstecken: Datei mit Stufe 2/3 verschlüsseln und unsichtbar in ein PNG einbauen (niedrigstes Bit von
+     Rot/Grün/Blau). Im Chat sieht man nur ein Bild. „Datei entschlüsseln…“ nimmt auch solche Bilder. Nur verlustfreie
+     Wege benutzen – ein Dienst, der Bilder neu komprimiert, zerstört das Versteck (die Originaldatei schicken).
+   • Entschlüsselte Bilder bekommen eine Vorschau; Ergebnisse lassen sich aus dem Fenster ziehen oder im Ordner zeigen.
+   • 🧭 Einrichtungshilfe (Live-Leiste): „Senden an“ und ein Prüf-Eingang (beim Kabel „CABLE Output“) wählen, Schleifentest:
+     2 Sekunden Prüftöne, Ergebnis mit Pegel, Störabstand, Verzögerung und Tipps. Gleicher Test im Discord-Plugin.
+   • Direktverbindung: Übertragungen sind fortsetzbar. Bricht die Verbindung ab, bleibt Fertiges im Empfangsordner unter
+     „.tropfen-teile“ (auch nach einem Neustart, 30 Tage); beim nächsten Senden derselben Datei geht es dort weiter.
+     Nach dem Wiederverbinden sendet Tropfen unfertige Dateien automatisch weiter.
+   • Live-Funk an alle (ohne Verbindung): Empfänger antworten versetzt; der Absender sammelt alle Bestätigungen und
+     schickt Nachschub, solange einer etwas meldet („3 Empfänger haben bestätigt“).
+   • 🧩 Erweiterungen: JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“): Textbausteine („:gruss“),
+     Ersetzungen vor dem Verschlüsseln / nach dem Entschlüsseln, zusätzliche Sprachen. Bewusst KEIN ausführbarer Code.
+     Gleiches Format im Discord-Plugin und in der Web-App (docs/ERWEITERUNGEN.md).
+   • Außerdem: Ordner verschlüsseln, Dunkelmodus/Kontrast/Schriftgröße, Drag & Drop, Explorer-Einbindung, Android
+     „Teilen → Tropfen“, Installer (MSI, dmg, AppImage), Updates mit Prüfsumme, Web-App und Browser-Erweiterung.
 """
 
 

@@ -1,5 +1,5 @@
 import sys, json, numpy as np
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + ""))
 from tropfen.audio.ldpc import ldpc_code
 out = {}
 r = np.random.default_rng(5)

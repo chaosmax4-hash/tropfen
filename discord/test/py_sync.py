@@ -1,6 +1,6 @@
 """Referenz Geräte-Sync (tropfen/data/sync.py). stdin: JSON-Liste von Aufträgen, stdout: Ergebnisse."""
 import sys, json, base64, os
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo"); sys.path.insert(1, "/home/claude/w/Tropfen-Repo/tests/stubs_full")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "")); sys.path.insert(1, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
 from tropfen.data import kontakte, sync
 out = []
 for j in json.load(sys.stdin):

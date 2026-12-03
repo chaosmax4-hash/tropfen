@@ -2,7 +2,7 @@
 import { createRequire } from "module";
 import { serve } from "./serve.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const srv = await serve();
 const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });

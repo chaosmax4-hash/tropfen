@@ -1,9 +1,10 @@
 // Tropfen Web (PWA), Demo und Browser-Erweiterung in Chromium – Kompatibilität mit der App (Python) und dem Plugin
 import { createRequire } from "module"; import { execFileSync, spawn } from "child_process";
 import http from "http"; import fs from "fs"; import os from "os"; import path from "path";
+const ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
-const D = path.dirname(new URL(import.meta.url).pathname), OUT = `${D}/../out`;
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
+const D = path.dirname(new URL(import.meta.url).pathname), OUT = fs.existsSync(`${D}/../out/web`) ? `${D}/../out` : `${D}/../..`;   // frisch gebaut, sonst die Dateien im Repo
 const py = (f, jobs) => { const r = JSON.parse(execFileSync("python3", [`${D}/${f}`], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString()); for (const x of r) if (!x.ok) throw new Error(x.err); return r.map(x => x.r); };
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -66,14 +67,14 @@ const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 })
 await p2.close();
 fs.writeFileSync(path.join(od, "o.trpf"), fs.readFileSync(await dl2.path()));
 const outd = path.join(od, "aus"); fs.mkdirSync(outd);
-execFileSync("python3", ["-c", `import sys; sys.path[:0]=['/home/claude/w/Tropfen-Repo']; sys.path.append('/home/claude/w/Tropfen-Repo/tests/stubs_full')
+execFileSync("python3", ["-c", `import sys; sys.path[:0]=['${ROOT}']; sys.path.append('${ROOT}/tests/stubs_full')
 from tropfen.core.filecrypt import decrypt_file; from tropfen.core.keys import parse_extra
 print(decrypt_file(sys.argv[1], sys.argv[2], ${JSON.stringify(ANNA.s2_master)}, ${JSON.stringify(ANNA.s3_master)}, parse_extra(${JSON.stringify(ANNA.s3_zusatzschluessel)}))["path"])`, path.join(od, "o.trpf"), outd]);
 ok(fs.readFileSync(path.join(outd, "Fotos", "a.txt"), "utf8") === "eins" && fs.readFileSync(path.join(outd, "Fotos", "sub", "x".repeat(110), "bild.bin")).length === 70000,
   "Ordner im Browser verschlüsselt (lange Pfade) → die App packt ihn wieder als Ordner aus");
 // Sync mit eigenem Server (CORS) – gleicher Tresor wie die App
 const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 19765 + Math.floor(Math.random() * 500);
-const sp = spawn("python3", ["/home/claude/w/Tropfen-Repo/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
+const sp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
 await sleep(700);
 const PC = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pc")), "schluesselbuende");
 py("py_sync.py", [{ op: "save", dir: PC, bunde: [["Bert", "B1x", "B2x", "B3x", ""]] }, { op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/derk`, token: "tok", pw: "pw" }]);

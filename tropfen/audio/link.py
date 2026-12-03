@@ -28,6 +28,7 @@
 import bisect, collections, json, math, os, random, shutil, struct, zlib
 
 from tropfen import resources
+from tropfen.i18n import t as _t
 from tropfen.deps import np
 from tropfen.errors import CryptoError
 from tropfen.audio.ofdm import (LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, PTYPE_LINK, OFDM_MOD_NAMES,
@@ -783,7 +784,7 @@ class LinkEngine(LiveEngine):
         return FL_INIT if self.initiator else 0
 
     def _say(self, zustand: str, text: str):
-        self.events.append(("link", {"zustand": zustand, "text": text}))
+        self.events.append(("link", {"zustand": zustand, "text": _t(text)}))   # (38) in der gewählten Sprache
 
     def _set_state(self, st: str, text: str):
         self.state = st

@@ -2,9 +2,9 @@
 import { createRequire } from "module"; import fs from "fs";
 import { serve } from "./serve.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
-const EXTP = [new URL("../../docs/beispiel-erweiterung.json", import.meta.url).pathname, "/home/claude/w/Tropfen-Repo/docs/beispiel-erweiterung.json"].find(p => fs.existsSync(p));
+const EXTP = [new URL("../../docs/beispiel-erweiterung.json", import.meta.url).pathname].find(p => fs.existsSync(p));
 const EXT = JSON.parse(fs.readFileSync(EXTP, "utf8"));
 const srv = await serve(); const browser = await chromium.launch(); const page = await browser.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
 await page.goto(`http://127.0.0.1:${srv.address().port}/`);

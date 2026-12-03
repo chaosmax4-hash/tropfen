@@ -2,9 +2,10 @@
 
 | Datei | Inhalt |
 |---|---|
-| [SPEC.md](SPEC.md) | Alle Dateiformate (Text S1/S2/S3, `.trpf`, Schlüsselbund, Sync-Tresor, Einmal-QR) – Englisch, mit Testvektoren |
+| [SPEC.md](SPEC.md) | Alle Dateiformate (Text S1/S2/S3, `.trpf`, Schlüsselbund, Sync-Tresor, Einmal-QR, Bild-Versteck) – Englisch, mit Testvektoren |
 | [LIVE-LINK-MAC-LINUX.md](LIVE-LINK-MAC-LINUX.md) | Live-Link auf macOS und Linux einrichten |
 | [REPRODUZIERBAR.md](REPRODUZIERBAR.md) | Reproduzierbare Builds selbst prüfen |
+| [ERWEITERUNGEN.md](ERWEITERUNGEN.md) | Erweiterungen (Textbausteine, Ersetzungen, Sprachen) – Format und Beispiel |
 | [../tools/i18n_extract.py](../tools/i18n_extract.py) | Eigene Sprache: Vorlage erzeugen, übersetzen, in Tropfen laden |
 | [../packaging/fdroid](../packaging/fdroid) | Vorlage für die Aufnahme in F-Droid |
 

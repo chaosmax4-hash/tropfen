@@ -206,7 +206,7 @@ ok(r6["sessions"][0]["itype"] == N.ITYPE_FILE and open(got["path"], "rb").read()
 
 # ---------------------------------------------------------------- 7. Kommandozeile
 def cli(*args, stdin=None):
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if "stubs_nacl" in p))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([p for p in sys.path if "stubs_nacl" in p] + [os.environ.get("PYTHONPATH", "")]))
     pr = subprocess.run([sys.executable, os.path.join(ROOT, "Tropfen.pyw"), *args], capture_output=True, text=True,
                         input=stdin, cwd=D, env=env, timeout=600)
     return pr.returncode, pr.stdout, pr.stderr

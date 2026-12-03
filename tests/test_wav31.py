@@ -6,7 +6,7 @@ try:
     import nacl.bindings  # noqa: F401
 except ImportError:
     sys.path.insert(0, os.path.join(HERE, "stubs_nacl"))
-N = load(sys.argv[1], "NEW")
+N = load(sys.argv[1] if len(sys.argv) > 1 else __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), ".."), "NEW")
 R = random.Random(7); D = os.path.join(HERE, "_wav"); os.makedirs(D, exist_ok=True)
 base = dict(in_fmt="auto", master1="M1", master2="M2", master3="P3", extra3=None, cal_active=False, cal_ts=None,
             inv=False, rev=False, out_fmt="text", sr=48000, bps=1000, f0=750.0, f1=2500.0, auto_fix=True, wav_cands=None)

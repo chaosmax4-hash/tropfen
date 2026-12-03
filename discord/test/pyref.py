@@ -1,6 +1,6 @@
 """Referenz: echte Tropfen-3.8.6-Module. stdin: JSON-Liste von Aufträgen, stdout: JSON-Liste von Ergebnissen."""
 import sys, json, os, base64, tempfile
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo"); sys.path.insert(1, "/home/claude/w/Tropfen-Repo/tests/stubs_full")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "")); sys.path.insert(1, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
 from tropfen.app.jobs import encode_job, decode_job
 from tropfen.core.keys import parse_extra
 from tropfen.core.s1 import parse_human_date

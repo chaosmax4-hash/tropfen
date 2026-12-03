@@ -2,11 +2,14 @@
 // Empfang -> Entschlüsseln -> Anzeige; Senden (Live-Funk an alle) -> abgespielter Ton -> Python liest den Ruf.
 import { createRequire } from "module"; import { execFileSync } from "child_process"; import fs from "fs";
 import { serve } from "./serve.mjs";
+const ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+const TMPD = (await import("fs")).mkdtempSync((await import("os")).tmpdir() + "/tropfen-test-");
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const ANNA = { id: "kA", name: "Anna", s1_master: "Anna-S1 ÄÖÜ", s2_master: "Kätzchen 2", s3_master: "drei×Drei", s3_zusatzschluessel: "Wolke 7", kalender: null, fingerabdruck: "" };
-const WAV = process.env.FUNKWAV || "/tmp/claude-0/-home-claude/28589fca-f6da-583c-9fd3-ad4b0c762103/scratchpad/funk.wav";
+const WAV = process.env.FUNKWAV || `${TMPD}/funk.wav`;
+if (!fs.existsSync(WAV)) execFileSync("python3", [new URL("./py_funkwav.py", import.meta.url).pathname, JSON.stringify(ANNA), "Live-Funk aus der Tropfen-App 📡", WAV]);   // Sendung der App erzeugen
 const srv = await serve();
 const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required"] });
 const ctx = await browser.newContext(); await ctx.grantPermissions(["microphone"]);
@@ -40,13 +43,13 @@ await page.locator(".trpf-live input[type=text]").press("Enter");
 await page.waitForFunction(() => TX.some(b => b.length > 4 * TX.fs), null, { timeout: 60000 });
 await page.waitForTimeout(500);
 const tx = await page.evaluate(() => ({ fs: TX.fs, sig: TX.flatMap(b => [...b, ...new Array(TX.fs).fill(0)]) }));
-fs.writeFileSync("/tmp/claude-0/-home-claude/28589fca-f6da-583c-9fd3-ad4b0c762103/scratchpad/tx.f32", Buffer.from(Float32Array.from(tx.sig).buffer));
+fs.writeFileSync(`${TMPD}/tx.f32`, Buffer.from(Float32Array.from(tx.sig).buffer));
 const pr = JSON.parse(execFileSync("python3", ["-c", `
 import sys, json, numpy as np
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo")
+sys.path.insert(0, "${ROOT}")
 from tropfen.audio.ofdm import ofdm_rx_all
 from tropfen.audio.channeltest import parse_ctrl, ofdm_test_rx
-x = np.fromfile("/tmp/claude-0/-home-claude/28589fca-f6da-583c-9fd3-ad4b0c762103/scratchpad/tx.f32", dtype=np.float32).astype(float)
+x = np.fromfile("${TMPD}/tx.f32", dtype=np.float32).astype(float)
 fr, _e = ofdm_rx_all(x, ${tx.fs})
 m = ofdm_test_rx(x, ${tx.fs})
 print(json.dumps(dict(ctrl=[parse_ctrl(f["payload"]) for f in fr if f["ptype"] == 6], tests=sorted(m["frames"]))))`]).toString());
@@ -55,7 +58,7 @@ ok(pr.ctrl.some(c => c.typ === "ruf") && pr.tests.length === 4, `Eigene Nachrich
 await page.locator(".trpf-live").getByText("■ Stop").click();
 await page.waitForFunction(() => !plug.t._live.running, null, { timeout: 10000 });
 ok(true, "Stop");
-await page.screenshot({ path: "/tmp/claude-0/-home-claude/28589fca-f6da-583c-9fd3-ad4b0c762103/scratchpad/live.png" });
+await page.screenshot({ path: `${TMPD}/live.png` });
 await page.evaluate(() => plug.stop());
 ok(await page.evaluate(() => !document.querySelector(".trpf-live,.trpf-livebtn")), "Plugin-Stop räumt das Live-Fenster weg");
 ok(!errs.length, "keine Fehler" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));

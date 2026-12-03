@@ -1,5 +1,5 @@
 import sys, json, base64, numpy as np
-sys.path.insert(0, "/home/claude/w/Tropfen-Repo")
+sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + ""))
 from tropfen.audio.channeltest import ofdm_test_tx, ofdm_test_rx, ofdm_recommend, bicm_mi, _mi_table
 out = []
 for j in json.load(sys.stdin):

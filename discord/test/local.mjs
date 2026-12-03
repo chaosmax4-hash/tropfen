@@ -1,7 +1,7 @@
 // Ersatzbetrieb ohne Web Worker (z. B. wenn Discords CSP Worker verbietet): S2 automatisch, S3 auf Klick.
 import { createRequire } from "module"; import { execFileSync } from "child_process"; import { serve } from "./serve.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const py = jobs => JSON.parse(execFileSync("python3", [new URL("./pyref.py", import.meta.url).pathname], { input: JSON.stringify(jobs) }).toString());
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const DEF = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };

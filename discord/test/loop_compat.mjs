@@ -2,7 +2,7 @@
 import { execFileSync } from 'child_process';
 import * as L from '../src/looptest.js';
 let fails = 0; const ok = (c, n) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) fails++; };
-const PYR = ['/home/claude/w/Tropfen-Repo', new URL('../..', import.meta.url).pathname];
+const PYR = [new URL('../..', import.meta.url).pathname];
 const py = (code, input) => execFileSync('python3', ['-c', `import sys,json\nsys.path[:0]=${JSON.stringify(PYR)}\nfrom tropfen.audio import looptest as L\n` + code], { input, maxBuffer: 1 << 28 }).toString();
 for (const fs of [44100, 48000]) {
   const ps = JSON.parse(py(`print(json.dumps(L.signal(${fs})))`)), js = L.signal(fs);

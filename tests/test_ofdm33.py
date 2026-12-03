@@ -10,7 +10,7 @@ except ImportError:
 import numpy as np
 from loadmod import load
 import funk_sim as fs_
-N = load(sys.argv[1], "NEW")
+N = load(sys.argv[1] if len(sys.argv) > 1 else __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), ".."), "NEW")
 QUICK = len(sys.argv) > 2 and sys.argv[2] == "schnell"
 fails = 0
 T0 = time.time()

@@ -1,6 +1,6 @@
 import json, sys, os, time
 _H = os.path.dirname(os.path.abspath(__file__))
-for _r in (os.path.join(_H, "..", ".."), os.path.join(_H, "..", "..", "Tropfen-Repo"), "/home/claude/w/Tropfen-Repo"):
+for _r in (os.path.join(_H, "..", ".."), os.path.join(_H, "..", "..", "Tropfen-Repo"), (__import__("os").path.abspath(__file__ + "/../../..") + "")):
     if os.path.isdir(os.path.join(_r, "tropfen")):
         sys.path.insert(0, _r)
         try: import nacl.bindings  # noqa: F401

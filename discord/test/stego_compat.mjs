@@ -2,7 +2,7 @@
 import fs from "fs"; import os from "os"; import path from "path"; import { execFileSync } from "child_process";
 import * as S from "../src/stego.js";
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
-const PYR = ["/home/claude/w/Tropfen-Repo", new URL("../..", import.meta.url).pathname];
+const PYR = [new URL("../..", import.meta.url).pathname];
 const py = code => execFileSync("python3", ["-c", `import sys\nsys.path[:0]=${JSON.stringify(PYR)}\nfrom tropfen.core import stego as S\n` + code], { maxBuffer: 1 << 28 }).toString();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sg"));
 const data = new Uint8Array(30000).map((_, i) => (i * 131 + 7) & 255);

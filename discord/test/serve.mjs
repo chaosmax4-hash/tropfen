@@ -1,6 +1,9 @@
 import http from "http"; import fs from "fs"; import path from "path";
 const D = path.dirname(new URL(import.meta.url).pathname);
-const files = { "/": `${D}/www/index.html`, "/Tropfen.plugin.js": `${D}/../dist/Tropfen.plugin.js`, "/tropfen.js": `${D}/../dist/vencord/tropfen/tropfen.js` };
+// frisch gebaut (dist/) – sonst die im Repo liegenden Fertig-Dateien
+const pick = (...c) => c.find(f => fs.existsSync(f)) || c[0];
+const files = { "/": `${D}/www/index.html`, "/Tropfen.plugin.js": pick(`${D}/../dist/Tropfen.plugin.js`, `${D}/../Tropfen.plugin.js`),
+  "/tropfen.js": pick(`${D}/../dist/vencord/tropfen/tropfen.js`, `${D}/../vencord/tropfen/tropfen.js`) };
 export function serve(extra = {}) {
   return new Promise(res => {
     const s = http.createServer((q, r) => {

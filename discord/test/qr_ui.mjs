@@ -3,9 +3,9 @@ import { createRequire } from "module"; import { execFileSync } from "child_proc
 import http from "http"; import fs from "fs"; import os from "os"; import path from "path";
 import { serve } from "./serve.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
-const D = path.dirname(new URL(import.meta.url).pathname), OUT = `${D}/../out`;
+const D = path.dirname(new URL(import.meta.url).pathname), OUT = fs.existsSync(`${D}/../out/web`) ? `${D}/../out` : `${D}/../..`;   // frisch gebaut, sonst die Dateien im Repo
 const py = jobs => JSON.parse(execFileSync("python3", [`${D}/py_qr.py`], { input: JSON.stringify(jobs) }).toString()).map(x => { if (!x.ok) throw new Error(x.err); return x.r; });
 const cvRead = png => { try { return execFileSync("python3", ["-c", "import cv2,sys\nimg=cv2.imread(sys.argv[1],0)\nfor d in [cv2.QRCodeDetector()]+([cv2.QRCodeDetectorAruco()] if hasattr(cv2,'QRCodeDetectorAruco') else []):\n  t=d.detectAndDecode(img)[0]\n  if t: print(t); break", png]).toString().trim(); } catch { return "?"; } };
 const browser = await chromium.launch(); const errs = [];

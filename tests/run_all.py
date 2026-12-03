@@ -3,7 +3,7 @@
    Oberflächen-Tests brauchen tkinter (unter Linux ohne Bildschirm: xvfb-run python tests/run_all.py)."""
 import os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
-SLOW = {"test_gui31.py", "test_gui33.py", "test_gui34.py", "test_gui36.py", "test_gross36.py", "test_live34.py", "test_link36.py", "test_link38.py"}
+SLOW = {"test_core31.py", "test_gui31.py", "test_gui33.py", "test_gui34.py", "test_gui36.py", "test_gross36.py", "test_live34.py", "test_link36.py", "test_link38.py"}
 files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py")) + ["fuzz39.py"]
 if "--schnell" in sys.argv: files = [f for f in files if f not in SLOW]
 bad = []

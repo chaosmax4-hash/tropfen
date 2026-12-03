@@ -3,9 +3,9 @@ import { createRequire } from "module";
 import http from "http"; import fs from "fs"; import path from "path";
 import { serve } from "./serve.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
-const D = path.dirname(new URL(import.meta.url).pathname), OUT = `${D}/../out`;
+const D = path.dirname(new URL(import.meta.url).pathname), OUT = fs.existsSync(`${D}/../out/web`) ? `${D}/../out` : `${D}/../..`;   // frisch gebaut, sonst die Dateien im Repo
 const browser = await chromium.launch();
 const errs = [];
 

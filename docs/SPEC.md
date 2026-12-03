@@ -155,7 +155,20 @@ code = 8 characters of ABCDEFGHJKLMNPQRSTUVWXYZ23456789, compared after removing
 Readers MUST reject expired codes (`now > exp`) and MUST remember accepted `id`s per device and reject them again ("one-time").
 The fragment is never sent to a server; the web app removes it from the address bar immediately.
 
-## 9. Audio transport (informative)
+## 9. File hidden in a PNG image (3.9)
+A complete `.trpf` file (§5) can be embedded in a lossless PNG (`tropfen/core/stego.py` = `discord/src/stego.js`):
+```
+payload = "TRSG" ‖ u32_be(n) ‖ trpf(n bytes) ‖ u32_be(CRC-32(trpf))
+```
+The payload bits (most significant bit of each byte first) replace the least significant bit of R, G and B of the pixels in
+row order from the top left; alpha is never changed. Capacity = width·height·3/8 − 12 bytes. The result is always an 8-bit
+RGBA PNG. Readers decode the PNG (8 bit, grey/RGB/palette, ± alpha, all filters, no interlace), read the header and verify
+length and CRC before handing the bytes to the `.trpf` decoder. The image only hides *that* data exists; secrecy comes from §5.
+
+## 10. Audio transport (informative)
 BFSK and the OFDM modem (profiles P0–P2, LDPC IRA codes derived via SHAKE, QAM, fountain sessions) and the direct link
-protocol v2 (X25519 + ML-KEM-768 key exchange with SAS, ARQ) are specified by `tropfen/audio/*.py`; the JavaScript port
+protocol v2 (X25519 + ML-KEM-768 key exchange with SAS, ARQ; 3.9: file metadata may carry `"fid"` = first 32 hex digits of
+SHA-256("Tropfen/fid|" ‖ name ‖ "|" ‖ size ‖ "|" ‖ [mtime seconds] ‖ first 64 KiB ‖ last 64 KiB) – a receiver that kept the
+decrypted prefix of an interrupted transfer with the same `fid`, total and metadata length acknowledges up to that point so
+the sender skips it; live broadcast replies `ok`/`nachschub` carry a station id `"von"`) are specified by `tropfen/audio/*.py`; the JavaScript port
 in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_compat.mjs`, `link_compat.mjs`).

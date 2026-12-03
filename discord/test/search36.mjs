@@ -3,7 +3,7 @@ import { createRequire } from "module";
 import { serve } from "./serve.mjs";
 import { parseQuery, search, snippet } from "../src/searchidx.js";
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 
 // --- reine Suchlogik

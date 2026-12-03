@@ -63,7 +63,7 @@ class QuickLive:
         self.game_btn.pack(side="left", padx=2)
         ttk.Button(r, text="🧭 Einrichtungshilfe…", command=self.setup_help).pack(side="left", padx=2)
         self.dev_txt = tk.StringVar(value="")
-        ttk.Label(r, textvariable=self.dev_txt, foreground="#555555").pack(side="left", padx=4)
+        ttk.Label(f, textvariable=self.dev_txt, foreground="#555555", wraplength=1040, justify="left").pack(anchor="w", padx=6)
         ttk.Label(f, text=CABLE_HINT, foreground="#555555", wraplength=1040, justify="left").pack(anchor="w", padx=6)
         # Zeile 2: Tempo und Fehlerschutz je Richtung (gemeinsam mit dem Fenster Live-Funk); das Band (schmal/breit)
         # misst die Verbindung selbst – keine Funk-Arten mehr

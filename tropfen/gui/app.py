@@ -154,6 +154,7 @@ class App(_TkBase):
         # (3.8.6) gespeicherte Schlüsselbunde verschiedener Personen – bleiben nach dem Beenden erhalten
         kc = ttk.LabelFrame(main, text="Gespeicherte Schlüsselbunde (Personen) – bleiben erhalten, auch nach dem Beenden")
         kc.pack(fill="x", pady=4)
+        kco, kc = kc, ttk.Frame(kc); kc.pack(fill="x")
         ttk.Label(kc, text="Person:").pack(side="left", padx=(6, 4), pady=4)
         self.kontakt = tk.StringVar(value="")
         self.kontakt_box = ttk.Combobox(kc, textvariable=self.kontakt, state="readonly", width=44)
@@ -163,7 +164,7 @@ class App(_TkBase):
                          ("Löschen…", self.kontakt_delete), ("⟳ Geräte-Sync…", self.sync_open), ("▦ Einmal-QR…", self.qr_open), ("🧩 Erweiterungen…", self.ext_open)):
             ttk.Button(kc, text=txt, command=cmd).pack(side="left", padx=4)
         self.kontakt_txt = tk.StringVar(value="")
-        ttk.Label(kc, textvariable=self.kontakt_txt, foreground="#555555").pack(side="left", padx=8)
+        ttk.Label(kco, textvariable=self.kontakt_txt, foreground="#555555").pack(anchor="w", padx=8, pady=(0, 4))
 
         # ---- S1 / S2 / S3 ----
         self.master1 = tk.StringVar(value=DEFAULT_MASTER1)
@@ -218,6 +219,7 @@ class App(_TkBase):
         df = ttk.LabelFrame(main, text="Dateien – jede Größe und Art (Video wie AV1/MKV, Bilder, PDF, Archive …), "
                                        "verschlüsselt mit Stufe 2 bzw. 3 (nach „Bis Stufe“)")
         df.pack(fill="x", pady=4)
+        dfo, df = df, ttk.Frame(df); df.pack(fill="x")        # Knöpfe in einer Zeile, Hinweis darunter (passt auch schmal)
         for txt, cmd in (("Datei verschlüsseln…", self.file_encrypt), ("Ordner verschlüsseln…", self.folder_encrypt),
                          ("Datei entschlüsseln…", self.file_decrypt), ("🖼 Im Bild verstecken…", self.file_stego),
                          ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
@@ -232,7 +234,7 @@ class App(_TkBase):
         self.result_btn.pack(side="left", padx=6, pady=4)
         from tropfen.gui import winshell as _ws
         _ws.enable_drag_out(self.result_btn, lambda: self.result_path)
-        ttk.Label(df, textvariable=self.file_info).pack(side="left", padx=8)
+        ttk.Label(dfo, textvariable=self.file_info, wraplength=1100, justify="left").pack(anchor="w", padx=8, pady=(0, 4))
 
         fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
         self.outFormat = tk.StringVar(value="text")
