@@ -801,7 +801,7 @@ var require_crc32 = __commonJS({
       return table;
     }
     var crcTable = makeTable();
-    function crc322(crc, buf, len, pos) {
+    function crc323(crc, buf, len, pos) {
       var t = crcTable, end = pos + len;
       crc ^= -1;
       for (var i = pos; i < end; i++) {
@@ -809,7 +809,7 @@ var require_crc32 = __commonJS({
       }
       return crc ^ -1;
     }
-    module.exports = crc322;
+    module.exports = crc323;
   }
 });
 
@@ -847,7 +847,7 @@ var require_deflate = __commonJS({
     var utils = require_common();
     var trees = require_trees();
     var adler32 = require_adler32();
-    var crc322 = require_crc32();
+    var crc323 = require_crc32();
     var msg = require_messages();
     var Z_NO_FLUSH = 0;
     var Z_PARTIAL_FLUSH = 1;
@@ -950,7 +950,7 @@ var require_deflate = __commonJS({
       if (strm.state.wrap === 1) {
         strm.adler = adler32(strm.adler, buf, len, start);
       } else if (strm.state.wrap === 2) {
-        strm.adler = crc322(strm.adler, buf, len, start);
+        strm.adler = crc323(strm.adler, buf, len, start);
       }
       strm.next_in += len;
       strm.total_in += len;
@@ -1592,7 +1592,7 @@ var require_deflate = __commonJS({
               put_byte(s, s.gzhead.extra.length >> 8 & 255);
             }
             if (s.gzhead.hcrc) {
-              strm.adler = crc322(strm.adler, s.pending_buf, s.pending, 0);
+              strm.adler = crc323(strm.adler, s.pending_buf, s.pending, 0);
             }
             s.gzindex = 0;
             s.status = EXTRA_STATE;
@@ -1629,7 +1629,7 @@ var require_deflate = __commonJS({
           while (s.gzindex < (s.gzhead.extra.length & 65535)) {
             if (s.pending === s.pending_buf_size) {
               if (s.gzhead.hcrc && s.pending > beg) {
-                strm.adler = crc322(strm.adler, s.pending_buf, s.pending - beg, beg);
+                strm.adler = crc323(strm.adler, s.pending_buf, s.pending - beg, beg);
               }
               flush_pending(strm);
               beg = s.pending;
@@ -1641,7 +1641,7 @@ var require_deflate = __commonJS({
             s.gzindex++;
           }
           if (s.gzhead.hcrc && s.pending > beg) {
-            strm.adler = crc322(strm.adler, s.pending_buf, s.pending - beg, beg);
+            strm.adler = crc323(strm.adler, s.pending_buf, s.pending - beg, beg);
           }
           if (s.gzindex === s.gzhead.extra.length) {
             s.gzindex = 0;
@@ -1657,7 +1657,7 @@ var require_deflate = __commonJS({
           do {
             if (s.pending === s.pending_buf_size) {
               if (s.gzhead.hcrc && s.pending > beg) {
-                strm.adler = crc322(strm.adler, s.pending_buf, s.pending - beg, beg);
+                strm.adler = crc323(strm.adler, s.pending_buf, s.pending - beg, beg);
               }
               flush_pending(strm);
               beg = s.pending;
@@ -1674,7 +1674,7 @@ var require_deflate = __commonJS({
             put_byte(s, val);
           } while (val !== 0);
           if (s.gzhead.hcrc && s.pending > beg) {
-            strm.adler = crc322(strm.adler, s.pending_buf, s.pending - beg, beg);
+            strm.adler = crc323(strm.adler, s.pending_buf, s.pending - beg, beg);
           }
           if (val === 0) {
             s.gzindex = 0;
@@ -1690,7 +1690,7 @@ var require_deflate = __commonJS({
           do {
             if (s.pending === s.pending_buf_size) {
               if (s.gzhead.hcrc && s.pending > beg) {
-                strm.adler = crc322(strm.adler, s.pending_buf, s.pending - beg, beg);
+                strm.adler = crc323(strm.adler, s.pending_buf, s.pending - beg, beg);
               }
               flush_pending(strm);
               beg = s.pending;
@@ -1707,7 +1707,7 @@ var require_deflate = __commonJS({
             put_byte(s, val);
           } while (val !== 0);
           if (s.gzhead.hcrc && s.pending > beg) {
-            strm.adler = crc322(strm.adler, s.pending_buf, s.pending - beg, beg);
+            strm.adler = crc323(strm.adler, s.pending_buf, s.pending - beg, beg);
           }
           if (val === 0) {
             s.status = HCRC_STATE;
@@ -2765,7 +2765,7 @@ var require_inflate = __commonJS({
     "use strict";
     var utils = require_common();
     var adler32 = require_adler32();
-    var crc322 = require_crc32();
+    var crc323 = require_crc32();
     var inflate_fast = require_inffast();
     var inflate_table = require_inftrees();
     var CODES2 = 0;
@@ -3069,7 +3069,7 @@ var require_inflate = __commonJS({
                 state.check = 0;
                 hbuf[0] = hold & 255;
                 hbuf[1] = hold >>> 8 & 255;
-                state.check = crc322(state.check, hbuf, 2, 0);
+                state.check = crc323(state.check, hbuf, 2, 0);
                 hold = 0;
                 bits = 0;
                 state.mode = FLAGS;
@@ -3132,7 +3132,7 @@ var require_inflate = __commonJS({
               if (state.flags & 512) {
                 hbuf[0] = hold & 255;
                 hbuf[1] = hold >>> 8 & 255;
-                state.check = crc322(state.check, hbuf, 2, 0);
+                state.check = crc323(state.check, hbuf, 2, 0);
               }
               hold = 0;
               bits = 0;
@@ -3155,7 +3155,7 @@ var require_inflate = __commonJS({
                 hbuf[1] = hold >>> 8 & 255;
                 hbuf[2] = hold >>> 16 & 255;
                 hbuf[3] = hold >>> 24 & 255;
-                state.check = crc322(state.check, hbuf, 4, 0);
+                state.check = crc323(state.check, hbuf, 4, 0);
               }
               hold = 0;
               bits = 0;
@@ -3177,7 +3177,7 @@ var require_inflate = __commonJS({
               if (state.flags & 512) {
                 hbuf[0] = hold & 255;
                 hbuf[1] = hold >>> 8 & 255;
-                state.check = crc322(state.check, hbuf, 2, 0);
+                state.check = crc323(state.check, hbuf, 2, 0);
               }
               hold = 0;
               bits = 0;
@@ -3200,7 +3200,7 @@ var require_inflate = __commonJS({
                 if (state.flags & 512) {
                   hbuf[0] = hold & 255;
                   hbuf[1] = hold >>> 8 & 255;
-                  state.check = crc322(state.check, hbuf, 2, 0);
+                  state.check = crc323(state.check, hbuf, 2, 0);
                 }
                 hold = 0;
                 bits = 0;
@@ -3233,7 +3233,7 @@ var require_inflate = __commonJS({
                     );
                   }
                   if (state.flags & 512) {
-                    state.check = crc322(state.check, input, copy, next);
+                    state.check = crc323(state.check, input, copy, next);
                   }
                   have -= copy;
                   next += copy;
@@ -3259,7 +3259,7 @@ var require_inflate = __commonJS({
                   }
                 } while (len && copy < have);
                 if (state.flags & 512) {
-                  state.check = crc322(state.check, input, copy, next);
+                  state.check = crc323(state.check, input, copy, next);
                 }
                 have -= copy;
                 next += copy;
@@ -3285,7 +3285,7 @@ var require_inflate = __commonJS({
                   }
                 } while (len && copy < have);
                 if (state.flags & 512) {
-                  state.check = crc322(state.check, input, copy, next);
+                  state.check = crc323(state.check, input, copy, next);
                 }
                 have -= copy;
                 next += copy;
@@ -3860,7 +3860,7 @@ var require_inflate = __commonJS({
                 state.total += _out;
                 if (_out) {
                   strm.adler = state.check = /*UPDATE(state.check, put - _out, _out);*/
-                  state.flags ? crc322(state.check, output, _out, put - _out) : adler32(state.check, output, _out, put - _out);
+                  state.flags ? crc323(state.check, output, _out, put - _out) : adler32(state.check, output, _out, put - _out);
                 }
                 _out = left;
                 if ((state.flags ? hold : zswap32(hold)) !== state.check) {
@@ -3926,7 +3926,7 @@ var require_inflate = __commonJS({
       state.total += _out;
       if (state.wrap && _out) {
         strm.adler = state.check = /*UPDATE(state.check, strm.next_out - _out, _out);*/
-        state.flags ? crc322(state.check, output, _out, strm.next_out - _out) : adler32(state.check, output, _out, strm.next_out - _out);
+        state.flags ? crc323(state.check, output, _out, strm.next_out - _out) : adler32(state.check, output, _out, strm.next_out - _out);
       }
       strm.data_type = state.bits + (state.last ? 64 : 0) + (state.mode === TYPE ? 128 : 0) + (state.mode === LEN_ || state.mode === COPY_ ? 256 : 0);
       if ((_in === 0 && _out === 0 || flush === Z_FINISH) && ret === Z_OK) {
@@ -4247,9 +4247,9 @@ var require_pako = __commonJS({
     var deflate = require_deflate2();
     var inflate = require_inflate2();
     var constants = require_constants();
-    var pako6 = {};
-    assign(pako6, deflate, inflate, constants);
-    module.exports = pako6;
+    var pako7 = {};
+    assign(pako7, deflate, inflate, constants);
+    module.exports = pako7;
   }
 });
 
@@ -12979,6 +12979,210 @@ var en_default = {
 // src/lang/index.js
 BUILTIN.en = en_default;
 
+// src/stego.js
+var import_pako6 = __toESM(require_pako());
+var MAGIC = [84, 82, 83, 71];
+var SIG = [137, 80, 78, 71, 13, 10, 26, 10];
+var StegoError = class extends Error {
+  constructor(m) {
+    super(m);
+    this.kind = "stego";
+  }
+};
+var CRC = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc322(b, c = 4294967295) {
+  for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ c >>> 8;
+  return c >>> 0;
+}
+var u322 = (b, o) => (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]) >>> 0;
+var put32 = (v) => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];
+var isPng = (d) => SIG.every((v, i) => d[i] === v);
+function paeth(a, b, c) {
+  const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+function pngRead(d) {
+  if (!isPng(d)) throw new StegoError("Kein PNG-Bild.");
+  let pos = 8, hdr = null, plte = null, trns = null;
+  const idat = [];
+  while (pos + 8 <= d.length) {
+    const n = u322(d, pos), typ = String.fromCharCode(...d.subarray(pos + 4, pos + 8)), body = d.subarray(pos + 8, pos + 8 + n);
+    pos += 12 + n;
+    if (typ === "IHDR") hdr = { w: u322(body, 0), h: u322(body, 4), depth: body[8], ctype: body[9], inter: body[12] };
+    else if (typ === "IDAT") idat.push(body);
+    else if (typ === "PLTE") plte = body;
+    else if (typ === "tRNS") trns = body;
+    else if (typ === "IEND") break;
+  }
+  if (!hdr) throw new StegoError("PNG beschädigt.");
+  const { w, h: h2, depth, ctype, inter } = hdr;
+  if (depth !== 8 || inter !== 0 || ![0, 2, 3, 4, 6].includes(ctype)) throw new StegoError("Dieses PNG-Format wird nicht unterstützt (nur 8 Bit, ohne Interlace).");
+  if (w * h2 > 4e7) throw new StegoError("Bild zu groß.");
+  const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ctype], stride = w * ch;
+  const all = new Uint8Array(idat.reduce((a, b) => a + b.length, 0));
+  let k = 0;
+  for (const b of idat) {
+    all.set(b, k);
+    k += b.length;
+  }
+  const raw = import_pako6.default.inflate(all);
+  if (raw.length < h2 * (stride + 1)) throw new StegoError("PNG beschädigt (zu wenig Bilddaten).");
+  const px = new Uint8Array(w * h2 * 4);
+  let prev = new Uint8Array(stride);
+  k = 0;
+  for (let y = 0; y < h2; y++) {
+    const f = raw[k], line = raw.slice(k + 1, k + 1 + stride);
+    k += stride + 1;
+    if (f === 1) for (let i = ch; i < stride; i++) line[i] = line[i] + line[i - ch] & 255;
+    else if (f === 2) for (let i = 0; i < stride; i++) line[i] = line[i] + prev[i] & 255;
+    else if (f === 3) for (let i = 0; i < stride; i++) line[i] = line[i] + ((i >= ch ? line[i - ch] : 0) + prev[i] >> 1) & 255;
+    else if (f === 4) for (let i = 0; i < stride; i++) line[i] = line[i] + paeth(i >= ch ? line[i - ch] : 0, prev[i], i >= ch ? prev[i - ch] : 0) & 255;
+    else if (f !== 0) throw new StegoError("PNG beschädigt (Filter).");
+    const o = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      let r, g, b, a = 255;
+      if (ctype === 6) {
+        r = line[4 * x];
+        g = line[4 * x + 1];
+        b = line[4 * x + 2];
+        a = line[4 * x + 3];
+      } else if (ctype === 2) {
+        r = line[3 * x];
+        g = line[3 * x + 1];
+        b = line[3 * x + 2];
+      } else if (ctype === 0) {
+        r = g = b = line[x];
+      } else if (ctype === 4) {
+        r = g = b = line[2 * x];
+        a = line[2 * x + 1];
+      } else {
+        if (!plte) throw new StegoError("PNG beschädigt (Palette fehlt).");
+        const i = line[x];
+        r = plte[3 * i];
+        g = plte[3 * i + 1];
+        b = plte[3 * i + 2];
+        a = trns && i < trns.length ? trns[i] : 255;
+      }
+      px[o + 4 * x] = r;
+      px[o + 4 * x + 1] = g;
+      px[o + 4 * x + 2] = b;
+      px[o + 4 * x + 3] = a;
+    }
+    prev = line;
+  }
+  return { w, h: h2, px };
+}
+function pngWrite(w, h2, px) {
+  const stride = w * 4, raw = new Uint8Array(h2 * (stride + 1));
+  for (let y = 0; y < h2; y++) {
+    raw[y * (stride + 1)] = 2;
+    for (let i = 0; i < stride; i++) raw[y * (stride + 1) + 1 + i] = px[y * stride + i] - (y ? px[(y - 1) * stride + i] : 0) & 255;
+  }
+  const chunk = (t, b) => {
+    const tb = new Uint8Array(4 + b.length);
+    tb.set([...t].map((c) => c.charCodeAt(0)));
+    tb.set(b, 4);
+    return [...put32(b.length), ...tb, ...put32(crc322(tb) ^ 4294967295)];
+  };
+  const ihdr = new Uint8Array([...put32(w), ...put32(h2), 8, 6, 0, 0, 0]), z = import_pako6.default.deflate(raw, { level: 9 });
+  const parts = [SIG, chunk("IHDR", ihdr), chunk("IDAT", z), chunk("IEND", new Uint8Array(0))];
+  const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
+  let k = 0;
+  for (const p of parts) {
+    out.set(p, k);
+    k += p.length;
+  }
+  return out;
+}
+var capacity = (w, h2) => Math.max(0, Math.floor(w * h2 * 3 / 8) - 12);
+function embed(img, data) {
+  const { w, h: h2 } = img, px = new Uint8Array(img.px);
+  if (data.length > capacity(w, h2)) throw new StegoError(`Bild zu klein: ${w}×${h2} fasst ${capacity(w, h2)} Byte, gebraucht ${data.length} – mindestens ${Math.floor((data.length + 12) * 8 / 3) + 1} Pixel.`);
+  const c = crc322(data) ^ 4294967295;
+  const pay = new Uint8Array(12 + data.length);
+  pay.set(MAGIC);
+  pay.set(put32(data.length), 4);
+  pay.set(data, 8);
+  pay.set(put32(c >>> 0), 8 + data.length);
+  let bit = 0;
+  for (const byte of pay) for (let k = 7; k >= 0; k--) {
+    const p = Math.floor(bit / 3), i = 4 * p + bit % 3;
+    px[i] = px[i] & 254 | byte >> k & 1;
+    bit++;
+  }
+  return pngWrite(w, h2, px);
+}
+function readBytes(px, startBit, n) {
+  const out = new Uint8Array(n);
+  let bit = startBit;
+  for (let j = 0; j < n; j++) {
+    let v = 0;
+    for (let k = 0; k < 8; k++) {
+      v = v << 1 | px[4 * Math.floor(bit / 3) + bit % 3] & 1;
+      bit++;
+    }
+    out[j] = v;
+  }
+  return out;
+}
+function extract(png) {
+  let img;
+  try {
+    img = pngRead(png);
+  } catch {
+    return null;
+  }
+  const { w, h: h2, px } = img;
+  if (w * h2 * 3 < 96) return null;
+  const head = readBytes(px, 0, 8);
+  if (!MAGIC.every((v, i) => head[i] === v)) return null;
+  const n = u322(head, 4);
+  if (n > capacity(w, h2)) throw new StegoError("Verstecktes Bild beschädigt (Länge).");
+  const body = readBytes(px, 64, n + 4), data = body.slice(0, n);
+  if ((crc322(data) ^ 4294967295) >>> 0 !== u322(body, n)) throw new StegoError("Verstecktes Bild beschädigt (Prüfsumme) – wurde das Bild verändert oder neu gespeichert?");
+  return data;
+}
+function cover(nBytes) {
+  const need = Math.floor((nBytes + 12) * 8 / 3) + 1;
+  let w = 640, h2 = 360;
+  while (w * h2 < need) {
+    w = Math.floor(w * 1.25) + 1;
+    h2 = Math.floor(h2 * 1.25) + 1;
+  }
+  const px = new Uint8Array(w * h2 * 4);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w; x++) {
+    const o = 4 * (y * w + x);
+    px[o] = 40 + Math.floor(120 * x / w);
+    px[o + 1] = 90 + Math.floor(100 * y / h2);
+    px[o + 2] = 200 - Math.floor(80 * x / w);
+    px[o + 3] = 255;
+  }
+  return { w, h: h2, px };
+}
+async function imageFromFile(bytes, type) {
+  if (isPng(bytes)) {
+    try {
+      return pngRead(bytes);
+    } catch {
+    }
+  }
+  const bmp = await createImageBitmap(new Blob([bytes], { type: type || "image/*" }));
+  const c = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(bmp.width, bmp.height) : Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height });
+  const g = c.getContext("2d");
+  g.drawImage(bmp, 0, 0);
+  const px = new Uint8Array(g.getImageData(0, 0, bmp.width, bmp.height).data.buffer.slice(0));
+  for (let i = 3; i < px.length; i += 4) px[i] = 255;
+  return { w: bmp.width, h: bmp.height, px };
+}
+
 // src/qr.js
 var ECC_PER_BLOCK = [
   -1,
@@ -13076,7 +13280,7 @@ function rawModules(v) {
   return r;
 }
 var dataCodewords = (v) => Math.floor(rawModules(v) / 8) - ECC_PER_BLOCK[v] * NUM_BLOCKS[v];
-var capacity = (v) => Math.floor((dataCodewords(v) * 8 - 4 - (v <= 9 ? 8 : 16)) / 8);
+var capacity2 = (v) => Math.floor((dataCodewords(v) * 8 - 4 - (v <= 9 ? 8 : 16)) / 8);
 function mul(x, y) {
   let z = 0;
   for (let i = 7; i >= 0; i--) {
@@ -13266,8 +13470,8 @@ var Q2 = class {
 function encode(data, minVer = 1) {
   if (typeof data === "string") data = new TextEncoder().encode(data);
   let v = Math.max(1, minVer);
-  while (v <= 40 && capacity(v) < data.length) v++;
-  if (v > 40) throw new Error(`Zu viele Daten für einen QR-Code (${data.length} Byte, höchstens ${capacity(40)}).`);
+  while (v <= 40 && capacity2(v) < data.length) v++;
+  if (v > 40) throw new Error(`Zu viele Daten für einen QR-Code (${data.length} Byte, höchstens ${capacity2(40)}).`);
   const cw = codewords(data, v);
   let best = null;
   for (let k = 0; k < 8; k++) {
@@ -13534,6 +13738,9 @@ function createTropfen(host) {
       const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => {
         res([...i.files]);
         i.remove();
+      }, oncancel: () => {
+        res([]);
+        i.remove();
       } });
       document.body.append(i);
       i.click();
@@ -13676,7 +13883,7 @@ function createTropfen(host) {
       c.querySelectorAll("time,[class*='timestamp']").forEach((x) => x.remove());
       content = c.textContent;
     }
-    const atts = (msg && msg.attachments || []).filter((a) => /\.trpf$/i.test(a.filename || ""));
+    const atts = (msg && msg.attachments || []).filter((a) => /\.trpf$/i.test(a.filename || "") || /\.png$/i.test(a.filename || "") && isOn(cid)).map((a) => /\.png$/i.test(a.filename || "") ? { ...a, stego: true } : a);
     let plainOwn = false, mine = false;
     try {
       const me = host.currentUserId && host.currentUserId(), c = chan(cid), ts = msg && msg.timestamp ? +new Date(msg.timestamp) : 0;
@@ -13740,7 +13947,15 @@ function createTropfen(host) {
       btn.disabled = true;
       btn.textContent = T(`📎 ${a.filename}: lade …`);
       try {
-        const data = await host.fetchBytes(a.url);
+        let data = await host.fetchBytes(a.url);
+        if (a.stego) {
+          const hidden = extract(data);
+          if (!hidden) {
+            btn.textContent = T(`🖼 ${a.filename}: kein Versteck`);
+            return;
+          }
+          data = hidden;
+        }
         btn.textContent = T(`📎 ${a.filename}: entschlüssele …`);
         let out = null, last = null;
         for (const kr of tryOrder(info.cid, 3)) {
@@ -13769,7 +13984,7 @@ function createTropfen(host) {
         btn.disabled = false;
         btn.textContent = T(`📎 ${a.filename}: ${T(e.message)} – nochmal`);
       }
-    } }, `🔓 ${a.filename} entschlüsseln`);
+    } }, a.stego ? `🔍 ${a.filename}: Versteck prüfen` : `🔓 ${a.filename} entschlüsseln`);
     wrap.prepend(btn);
     return wrap;
   }
@@ -14205,7 +14420,10 @@ function createTropfen(host) {
           h("label", {}, "Schlüsselbund:", sel)
         );
         if ((chanKr(cid) || STD) === STD && isOn(cid)) root.append(h("div", { class: "trpf-warn" }, "Standard-Schlüssel sind öffentlich (stehen in der Tropfen-Hilfe) – nur Tarnung, keine Geheimhaltung."));
-        root.append(h("button", { class: "pri", onclick: () => sendFile(cid) }, "📎 Datei verschlüsseln & senden …"));
+        root.append(
+          h("button", { class: "pri", onclick: () => sendFile(cid) }, "📎 Datei verschlüsseln & senden …"),
+          h("button", { onclick: () => sendStego(cid) }, "🖼 Datei im Bild verstecken & senden …")
+        );
       }
       root.append(
         h("h3", {}, "Live-Link (Ton über ein virtuelles Kabel)"),
@@ -14753,6 +14971,29 @@ function createTropfen(host) {
     if (files.length) toast(`${n} Schlüsselbund${n === 1 ? "" : "e"} übernommen.` + (msgs.length ? " " + msgs.join(" · ") : ""), msgs.length > 0, 7e3);
     document.querySelectorAll(".trpf-bg").forEach((b) => b.close && b.close());
     if (files.length) openPanel(curCid());
+  }
+  async function sendStego(cid) {
+    const [file] = await pickFiles("*/*");
+    if (!file) return;
+    toast("Jetzt das Tarn-Bild wählen (Foto o. Ä.) – Abbrechen = schlichtes Farbbild.", false, 6e3);
+    const [cov] = await pickFiles("image/*");
+    const st = Math.max(2, stageFor()), kr = chanKr(cid) || STD;
+    toast(`🔒 ${file.name}: verschlüssele (S${st}) …`, false, 6e4);
+    try {
+      const enc2 = await engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, kr);
+      const img = cov ? await imageFromFile(new Uint8Array(await cov.arrayBuffer()), cov.type) : cover(enc2.length);
+      const png = embed(img, enc2);
+      const name = cov ? cov.name.replace(/\.[^.]+$/, "") + ".png" : "bild.png";
+      toastEl && toastEl.remove();
+      document.querySelectorAll(".trpf-bg").forEach((b) => b.close ? b.close() : b.remove());
+      const out = new File([png], name, { type: "image/png" });
+      if (!await host.upload(out, cid)) {
+        download(png, name, "image/png");
+        toast("Hochladen ging nicht automatisch – das Bild wurde gespeichert, bitte in den Chat ziehen.", true, 7e3);
+      } else toast(`🖼 ${name} liegt im Chat bereit – mit Enter senden. Empfänger: „🔍 Versteck prüfen“ unter dem Bild.`, false, 7e3);
+    } catch (e) {
+      toast(e.message, true, 8e3);
+    }
   }
   async function sendFile(cid, kr) {
     const [file] = await pickFiles("*/*");
