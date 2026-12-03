@@ -161,7 +161,10 @@ await page.locator("#fakesettings").getByText("← Zurück").click();
 await page.locator("#fakesettings").getByText("📝 Text ver-/entschlüsseln …").click();
 await page.locator("#fakesettings textarea").first().click();
 await page.keyboard.type("Grüße per Hand");
-await page.locator("#fakesettings select").first().selectOption({ label: await page.locator("#fakesettings select option", { hasText: "Anna" }).first().innerText() });
+// Bund „Anna“ in der ersten Auswahlliste wählen (über den Wert – robust gegen Leerzeichen/Emojis im Text)
+await page.waitForFunction(() => [...document.querySelector("#fakesettings select").options].some(o => o.textContent.includes("Anna")), null, { timeout: 30000 });
+const annaVal = await page.evaluate(() => [...document.querySelector("#fakesettings select").options].find(o => o.textContent.includes("Anna")).value);
+await page.locator("#fakesettings select").first().selectOption(annaVal);
 await page.locator("#fakesettings").getByText("🔒 Verschlüsseln").click();
 await page.waitForFunction(() => document.querySelectorAll("#fakesettings textarea")[1].value.length > 100, null, { timeout: 30000 });
 const handEnc = await page.locator("#fakesettings textarea").nth(1).inputValue();
