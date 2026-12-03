@@ -2,7 +2,7 @@
 // (Chrome/Edge/Firefox, Manifest V3) – aus denselben Quellen wie das Discord-Plugin (src/core.js, src/sync.js …).
 import { createRequire } from "module"; import fs from "fs"; import path from "path";
 const require = createRequire(import.meta.url);
-const esbuild = require(process.env.ESBUILD || "/opt/npm-tools/node_modules/esbuild");
+const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
 const WEB_VERSION = "1.0.0";

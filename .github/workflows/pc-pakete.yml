@@ -24,7 +24,7 @@ jobs:
           - { os: windows-latest, arch: x64, py: "3.13", name: windows-x64 }
           - { os: windows-latest, arch: x86, py: "3.12", name: windows-x86 }
           - { os: macos-latest, arch: arm64, py: "3.13", name: macos-arm64 }
-          - { os: macos-13, arch: x64, py: "3.13", name: macos-x64 }
+          - { os: macos-15-intel, arch: x64, py: "3.13", name: macos-x64 }   # macos-13 gibt es nicht mehr
           - { os: ubuntu-22.04, arch: x64, py: "3.13", name: linux-x64 }
     runs-on: ${{ matrix.os }}
     env:
@@ -44,9 +44,10 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pyinstaller pynacl cryptography argon2-cffi sounddevice pyserial
+          # nur fertige Pakete (wheels): für 32-Bit-Windows nimmt pip dann die neueste Fassung, die es dafür noch gibt
+          python -m pip install --only-binary=cryptography,pynacl,argon2-cffi-bindings,cffi pyinstaller pynacl cryptography argon2-cffi sounddevice pyserial
           python -m pip install tkinterdnd2 || echo "::warning::tkinterdnd2 fehlt – Ergebnis herausziehen nur über „Ergebnis zeigen“"
-          python -m pip install numpy || echo "::warning::numpy fehlt für ${{ matrix.name }} – OFDM-Funk in diesem Paket aus"
+          python -m pip install --only-binary=numpy numpy || echo "::warning::numpy fehlt für ${{ matrix.name }} – OFDM-Funk in diesem Paket aus"
       - name: Bauen (PyInstaller)
         run: python packaging/build_pc.py
       - name: Selbsttest des Pakets

@@ -1,7 +1,7 @@
 // Baut: dist/Tropfen.plugin.js (BetterDiscord) und dist/vencord/tropfen/ (Vencord-Userplugin)
 import { createRequire } from "module"; import fs from "fs"; import path from "path"; import { execFileSync } from "child_process";
 const require = createRequire(import.meta.url);
-const esbuild = require(process.env.ESBUILD || "/opt/npm-tools/node_modules/esbuild");
+const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const VERSION = "1.4.0";
 execFileSync("clang", ["--target=wasm32", "-O3", "-nostdlib", "-mbulk-memory", "-Wl,--no-entry", "-Wl,--export-dynamic",
