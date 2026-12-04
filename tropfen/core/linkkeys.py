@@ -49,6 +49,7 @@ except Exception:                                 # ältere Bibliotheken (z. B. 
 HAS_KEM = True
 HAS_X25519 = _X_BACKEND is not None
 KEM_EK_LEN, KEM_CT_LEN = 1184, 1088
+KEM1024_EK_LEN, KEM1024_CT_LEN = 1568, 1568                  # (3.9.2) ML-KEM-1024
 KEX_HINT = ("Schlüsseltausch braucht X25519: pip install cryptography" if not HAS_X25519 else
             "" if HAS_KEM else "ohne Post-Quanten-Schutz (ML-KEM fehlt – pip install -U cryptography)")
 
@@ -150,23 +151,45 @@ def x25519_shared(priv, peer_pub: bytes) -> bytes:
     return s
 
 
-def kem_new():
-    """(privat, Kapselschlüssel 1184 Byte) – nur mit HAS_KEM."""
-    sk = _mlkem.MLKEM768PrivateKey.generate()
+def _kem_classes(level: int):
+    """(Privat, Öffentlich) für ML-KEM-768 bzw. -1024 – „cryptography“, sonst der Python-Ersatz."""
+    from tropfen.core import mlkem_py
+    for mod in (_mlkem, mlkem_py):
+        try:
+            priv, pub = getattr(mod, f"MLKEM{level}PrivateKey"), getattr(mod, f"MLKEM{level}PublicKey")
+            if mod is not mlkem_py: priv.generate()
+            return priv, pub
+        except Exception:
+            continue
+    raise ValueError(f"ML-KEM-{level} nicht verfügbar")
+
+
+def kem_level(n: int):
+    """Stufe aus der Länge eines Kapselschlüssels (1184 -> 768, 1568 -> 1024) oder einer Kapsel."""
+    return {KEM_EK_LEN: 768, KEM1024_EK_LEN: 1024}.get(n)
+
+
+def kem_new(level: int = 768):
+    """(privat, Kapselschlüssel 1184 bzw. 1568 Byte) – nur mit HAS_KEM. (3.9.2) level 1024 = ML-KEM-1024
+       (NIST-Stufe 5, wie CNSA 2.0), wenn beide Seiten es können."""
+    priv, _pub = _kem_classes(level)
+    sk = priv.generate()
     return sk, sk.public_key().public_bytes_raw()
 
 
 def kem_encaps(ek: bytes):
-    """(Geheimnis 32 Byte, Kapsel 1088 Byte); ValueError bei ungültigem Schlüssel."""
-    if len(ek) != KEM_EK_LEN: raise ValueError("ML-KEM: falsche Schlüssellänge")
+    """(Geheimnis 32 Byte, Kapsel 1088 bzw. 1568 Byte) – Stufe aus der Schlüssellänge; ValueError bei ungültigem
+       Schlüssel."""
+    level = kem_level(len(ek))
+    if level is None: raise ValueError("ML-KEM: falsche Schlüssellänge")
     try:
-        return _mlkem.MLKEM768PublicKey.from_public_bytes(ek).encapsulate()
+        return _kem_classes(level)[1].from_public_bytes(ek).encapsulate()
     except Exception:
         raise ValueError("ML-KEM: ungültiger Schlüssel") from None
 
 
-def kem_decaps(sk, ct: bytes) -> bytes:
-    if len(ct) != KEM_CT_LEN: raise ValueError("ML-KEM: falsche Kapsellänge")
+def kem_decaps(sk, ct: bytes, level: int = 768) -> bytes:
+    if len(ct) != (KEM_CT_LEN if level == 768 else KEM1024_CT_LEN): raise ValueError("ML-KEM: falsche Kapsellänge")
     try:
         return sk.decapsulate(ct)
     except Exception:

@@ -17,8 +17,8 @@ android {
         applicationId = "de.tropfen.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = if (tropfen32) 3909 else 3910
-        versionName = "3.9.1"
+        versionCode = if (tropfen32) 3919 else 3920
+        versionName = "3.9.2"
         ndk {
             // 64-Bit-Handys (arm64-v8a) und der Emulator (x86_64). Python 3.12+ gibt es nur für 64 Bit.
             abiFilters += if (tropfen32) listOf("armeabi-v7a", "x86") else listOf("arm64-v8a", "x86_64")

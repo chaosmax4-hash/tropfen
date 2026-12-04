@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tropfen"
-version = "3.9.1"
+version = "3.9.2"
 description = "Tropfen – Verschlüsselung (S1 · S2 · S3), Dateien (auch Video, viele GB), Schlüsselbund; einfache und erweiterte Ansicht; Übertragung als Text, Bits, BFSK-Ton oder OFDM-Funkmodem mit Live-Audio, Auto-Rate und Direktverbindung (Schlüsseltausch, Vollduplex)"
 readme = "LIESMICH.txt"
 requires-python = ">=3.9"

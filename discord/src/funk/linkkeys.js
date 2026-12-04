@@ -91,8 +91,12 @@ export function x25519Shared(sk, pub) {
 }
 export const _x25519 = x25519;
 
-// ---------- ML-KEM-768 ----------
-const N = 256, Q = 3329, K = 3, DU = 10, DV = 4;
+// ---------- ML-KEM-768 und ML-KEM-1024 (3.9.2) ----------
+const N = 256, Q = 3329;
+const PAR = { 768: { K: 3, DU: 10, DV: 4 }, 1024: { K: 4, DU: 11, DV: 5 } };
+export const KEM1024_EK_LEN = 1568, KEM1024_CT_LEN = 1568;
+/** Stufe aus der Länge eines Kapselschlüssels (1184 -> 768, 1568 -> 1024) */
+export const kemLevel = n => (n === KEM_EK_LEN ? 768 : n === KEM1024_EK_LEN ? 1024 : null);
 const brv7 = i => parseInt(i.toString(2).padStart(7, "0").split("").reverse().join(""), 2);
 const pw = (b, e) => { let r = 1; b %= Q; while (e > 0) { if (e & 1) r = r * b % Q; b = b * b % Q; e >>= 1; } return r; };
 const ZETAS = Array.from({ length: 128 }, (_, i) => pw(17, brv7(i))), GAMMAS = Array.from({ length: 128 }, (_, i) => pw(17, 2 * brv7(i) + 1)), NINV = 3303;
@@ -119,9 +123,9 @@ function sampleNtt(seed) {
 function cbd(b) { const f = new Array(256); for (let i = 0; i < 256; i++) { let x = 0, y = 0; for (let j = 0; j < 2; j++) { const bx = 4 * i + j, by = 4 * i + 2 + j; x += (b[bx >> 3] >> (bx & 7)) & 1; y += (b[by >> 3] >> (by & 7)) & 1; } f[i] = mq(x - y); } return f; }
 const prf = (s, b) => shake256(cat(s, Uint8Array.of(b)), 128);
 const G = c => { const h = sha3_512(c); return [h.slice(0, 32), h.slice(32)]; };
-const matrix = rho => Array.from({ length: K }, (_, i) => Array.from({ length: K }, (_, j) => sampleNtt(cat(rho, Uint8Array.of(j, i)))));
-function pkeKeygen(d) {
-  const [rho, sigma] = G(cat(d, Uint8Array.of(K))), a = matrix(rho);
+const matrix = (rho, K) => Array.from({ length: K }, (_, i) => Array.from({ length: K }, (_, j) => sampleNtt(cat(rho, Uint8Array.of(j, i)))));
+function pkeKeygen(d, lv = 768) {
+  const { K } = PAR[lv], [rho, sigma] = G(cat(d, Uint8Array.of(K))), a = matrix(rho, K);
   let n = 0; const s = [], e = [];
   for (let i = 0; i < K; i++) s.push(cbd(prf(sigma, n++)));
   for (let i = 0; i < K; i++) e.push(cbd(prf(sigma, n++)));
@@ -129,8 +133,9 @@ function pkeKeygen(d) {
   for (let i = 0; i < K; i++) { let acc = eh[i]; for (let j = 0; j < K; j++) acc = padd(acc, pmul(a[i][j], sh[j])); th.push(acc); }
   return [cat(...th.map(p => enc(p, 12)), rho), cat(...sh.map(p => enc(p, 12)))];
 }
-function pkeEncrypt(ek, m, r) {
-  const th = Array.from({ length: K }, (_, i) => dec(ek.subarray(384 * i, 384 * (i + 1)), 12)), a = matrix(ek.subarray(384 * K, 384 * K + 32));
+function pkeEncrypt(ek, m, r, lv = 768) {
+  const { K, DU, DV } = PAR[lv];
+  const th = Array.from({ length: K }, (_, i) => dec(ek.subarray(384 * i, 384 * (i + 1)), 12)), a = matrix(ek.subarray(384 * K, 384 * K + 32), K);
   let n = 0; const y = [], e1 = [];
   for (let i = 0; i < K; i++) y.push(cbd(prf(r, n++)));
   for (let i = 0; i < K; i++) e1.push(cbd(prf(r, n++)));
@@ -141,25 +146,29 @@ function pkeEncrypt(ek, m, r) {
   const v = padd(padd(intt(acc), e2), mu);
   return cat(...u.map(p => enc(compress(p, DU), DU)), enc(compress(v, DV), DV));
 }
-function pkeDecrypt(dk, c) {
+function pkeDecrypt(dk, c, lv = 768) {
+  const { K, DU, DV } = PAR[lv];
   const u = Array.from({ length: K }, (_, i) => decompress(dec(c.subarray(32 * DU * i, 32 * DU * (i + 1)), DU), DU));
   const v = decompress(dec(c.subarray(32 * DU * K, 32 * (DU * K + DV)), DV), DV);
   const sh = Array.from({ length: K }, (_, i) => dec(dk.subarray(384 * i, 384 * (i + 1)), 12));
   let acc = new Array(256).fill(0); for (let j = 0; j < K; j++) acc = padd(acc, pmul(sh[j], ntt(u[j])));
   return enc(compress(psub(v, intt(acc)), 1), 1);
 }
-export function kemKeygenInternal(d, z) { const [ek, dkp] = pkeKeygen(d); return [ek, cat(dkp, ek, sha3_256(ek), z)]; }
-export function kemNew() { const seed = randomBytes(64); const [ek, dk] = kemKeygenInternal(seed.slice(0, 32), seed.slice(32)); return [dk, ek]; }
+export function kemKeygenInternal(d, z, lv = 768) { const [ek, dkp] = pkeKeygen(d, lv); return [ek, cat(dkp, ek, sha3_256(ek), z)]; }
+/** [privat, Kapselschlüssel]; lv 1024 = ML-KEM-1024 (NIST-Stufe 5), wenn beide Seiten es können */
+export function kemNew(lv = 768) { const seed = randomBytes(64); const [ek, dk] = kemKeygenInternal(seed.slice(0, 32), seed.slice(32), lv); return [dk, ek]; }
 function checkEk(ek) {
-  if (ek.length !== KEM_EK_LEN) throw new Error("ML-KEM: falsche Schlüssellänge");
-  for (let i = 0; i < K; i++) { const blk = ek.subarray(384 * i, 384 * (i + 1)); if (!ceq(enc(dec(blk, 12), 12), blk)) throw new Error("ML-KEM: ungültiger Schlüssel"); }
+  const lv = kemLevel(ek.length); if (!lv) throw new Error("ML-KEM: falsche Schlüssellänge");
+  for (let i = 0; i < PAR[lv].K; i++) { const blk = ek.subarray(384 * i, 384 * (i + 1)); if (!ceq(enc(dec(blk, 12), 12), blk)) throw new Error("ML-KEM: ungültiger Schlüssel"); }
+  return lv;
 }
-export function kemEncapsInternal(ek, m) { const [kk, r] = G(cat(m, sha3_256(ek))); return [kk, pkeEncrypt(ek, m, r)]; }
+export function kemEncapsInternal(ek, m) { const lv = kemLevel(ek.length) || 768, [kk, r] = G(cat(m, sha3_256(ek))); return [kk, pkeEncrypt(ek, m, r, lv)]; }
 export function kemEncaps(ek) { checkEk(ek); return kemEncapsInternal(ek, randomBytes(32)); }
 export function kemDecaps(dk, c) {
-  if (c.length !== KEM_CT_LEN) throw new Error("ML-KEM: falsche Kapsellänge");
+  const lv = dk.length === 768 * 4 + 96 ? 1024 : 768, { K } = PAR[lv];
+  if (c.length !== (lv === 1024 ? KEM1024_CT_LEN : KEM_CT_LEN)) throw new Error("ML-KEM: falsche Kapsellänge");
   const dkp = dk.subarray(0, 384 * K), ek = dk.subarray(384 * K, 768 * K + 32), h = dk.subarray(768 * K + 32, 768 * K + 64), z = dk.subarray(768 * K + 64);
   if (!ceq(sha3_256(ek), h)) throw new Error("ML-KEM: privater Schlüssel beschädigt");
-  const m2 = pkeDecrypt(dkp, c), [k2, r2] = G(cat(m2, h)), kbar = shake256(cat(z, c), 32), c2 = pkeEncrypt(ek, m2, r2);
+  const m2 = pkeDecrypt(dkp, c, lv), [k2, r2] = G(cat(m2, h)), kbar = shake256(cat(z, c), 32), c2 = pkeEncrypt(ek, m2, r2, lv);
   return ceq(c, c2) ? k2 : kbar;
 }

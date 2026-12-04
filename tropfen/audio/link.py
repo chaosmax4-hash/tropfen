@@ -37,7 +37,7 @@ from tropfen.audio.channeltest import OFDM_REQ_SNR, TEST_PLAN, noise_slope, ofdm
 from tropfen.audio.live import LiveEngine, probe_seconds
 from tropfen.audio.presets import FUNK_LEITERN, funk_erlaubt, funk_profile
 from tropfen.core.linkkeys import (COMMIT_LEN, HAS_KEM, HAS_X25519, KEM_CT_LEN, KEM_EK_LEN, TAG_LEN, X25519_LEN,
-                                   LinkSession, commit_hash, exchanged_bundle, fingerprint_text, kem_decaps, kem_encaps,
+                                   LinkSession, commit_hash, exchanged_bundle, fingerprint_text, kem_decaps, kem_encaps, kem_level,
                                    kem_new, sas_code, session_okm, transcript, x25519_new, x25519_shared)
 from tropfen.version import VERSION
 
@@ -688,7 +688,7 @@ class LinkEngine(LiveEngine):
 
     def _reset_link(self):
         self.link_id = self.sess = self.sess_pre = self.nonce_a = self.nonce_b = None
-        self.initiator = False; self.modus = None; self.mode_kex = False; self.kem_used = False
+        self.initiator = False; self.modus = None; self.mode_kex = False; self.kem_used = False; self.kem_level = 768
         self.duplex = False; self.sess_stufen = self.stufen
         self.x_priv = self.xpub_self = self.xpub_peer = self.dh = None
         self.kem_sk = None; self.ek_self = b""; self.ek_peer = b""; self.confirm_ct = b""
@@ -837,7 +837,7 @@ class LinkEngine(LiveEngine):
         self.x_priv, self.xpub_self = x25519_new()
         self.connect_tries += 1
         tids = probe_tids(self.stufen)
-        meta = {"v": VERSION, "p": LINK_VERSION, "probe": tids, "kex": self.kex, "kem": HAS_KEM,
+        meta = {"v": VERSION, "p": LINK_VERSION, "probe": tids, "kex": self.kex, "kem": HAS_KEM, "kem1024": HAS_KEM,
                 "duplex": self.want_duplex, "stufen": self.stufen, "pub": bool(self.keys.public)}
         body = self.nonce_a + self.keys.fp + self.xpub_self + _js(meta)
         probe = ofdm_test_tx(self.fs, 0.0, tids=tids, level_db=self.level_db)
@@ -1025,7 +1025,7 @@ class LinkEngine(LiveEngine):
 
     def _connected_text(self) -> str:
         if self.mode_kex:
-            return (f"Verbunden ✓ – Schlüssel getauscht ({'X25519 + ML-KEM-768' if self.kem_used else 'X25519, ohne Post-Quanten-Schutz'}"
+            return (f"Verbunden ✓ – Schlüssel getauscht ({f'X25519 + ML-KEM-{self.kem_level}' if self.kem_used else 'X25519, ohne Post-Quanten-Schutz'}"
                     f"). Vergleichscode folgt – vorlesen und vergleichen!")
         txt = f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint})"
         if self.keys.public: txt += " – ⚠ Standard-Schlüssel: jeder mit Tropfen kann sich verbinden"
@@ -1084,7 +1084,10 @@ class LinkEngine(LiveEngine):
         self.duplex = meta.get("duplex") is True and self.want_duplex
         if modus == "kex":
             self.mode_kex = True
-            if meta.get("kem") is True and HAS_KEM: self.kem_sk, self.ek_self = kem_new()
+            if meta.get("kem") is True and HAS_KEM:
+                # (3.9.2) ML-KEM-1024 (NIST-Stufe 5), wenn die rufende Seite es kann – sonst ML-KEM-768 wie bisher
+                self.kem_level = 1024 if meta.get("kem1024") is True else 768
+                self.kem_sk, self.ek_self = kem_new(self.kem_level)
             self.nb = os.urandom(16)
             self.commit = commit_hash(self.nb, self.xpub_self, self.ek_self)
         tids = [t for t in meta.get("probe", []) if isinstance(t, int) and not isinstance(t, bool)
@@ -1123,7 +1126,8 @@ class LinkEngine(LiveEngine):
             return
         modus = meta.get("modus")
         if modus not in ("psk", "kex") or (modus == "kex" and not self.kex): return
-        if ek_b and (len(ek_b) != KEM_EK_LEN or not HAS_KEM): return
+        if ek_b and (kem_level(len(ek_b)) is None or not HAS_KEM): return
+        if ek_b: self.kem_level = kem_level(len(ek_b))
         th1 = transcript(self.connect_signed, pk["signed"])
         k1 = LinkSession(session_okm((self.keys.root if modus == "psk" else b"") + dh, th1), True)
         if not k1.check(pk["signed"], pk["tag"]): return
@@ -1157,7 +1161,7 @@ class LinkEngine(LiveEngine):
         """Antwortseite beim Tausch mit ML-KEM: erst die Kapsel in der Bestätigung ergibt die Sitzungsschlüssel."""
         try:
             _meta, ct = _split_meta(pk["body"], 0)
-            ss = kem_decaps(self.kem_sk, ct)
+            ss = kem_decaps(self.kem_sk, ct, self.kem_level)
         except ValueError:
             return False
         sess = LinkSession(session_okm(self.sess_pre.root + ss, transcript(self.th1, ct)), False)
@@ -1190,7 +1194,7 @@ class LinkEngine(LiveEngine):
     def _make_sas(self):
         self.sas = sas_code(self.sess.root, self.na, self.nb)
         self.bund = exchanged_bundle(self.sess.root, self.na, self.nb)
-        self.events.append(("link_sas", {"code": self.sas, "pq": self.kem_used, "bund": self.bund,
+        self.events.append(("link_sas", {"code": self.sas, "pq": self.kem_used, "kem": self.kem_level, "bund": self.bund,
                                          "kennung": fingerprint_text(self.peer_kennung or bytes(8))}))
 
     def _on_data(self, pk, it):

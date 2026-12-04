@@ -1,7 +1,7 @@
 // Alle JS-Prüfungen (Plugin, Web, Erweiterung, Kompatibilität zur App) nacheinander:  npm test
 import { spawnSync } from "child_process"; import fs from "fs";
 const D = new URL(".", import.meta.url).pathname;
-const files = fs.readdirSync(D).filter(f => f.endsWith(".mjs") && !["run_all.mjs", "serve.mjs"].includes(f)).sort();
+const files = fs.readdirSync(D).filter(f => f.endsWith(".mjs") && !["run_all.mjs", "serve.mjs", "shots_discord.mjs", "shots_web.mjs"].includes(f)).sort();
 const bad = [];
 for (const f of files) {
   const t = Date.now(), r = spawnSync(process.execPath, [D + f], { encoding: "utf8", timeout: 1800000 });

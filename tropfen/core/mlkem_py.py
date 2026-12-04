@@ -1,4 +1,4 @@
-"""ML-KEM-768 (FIPS 203) in reinem Python – Ersatz, wenn „cryptography“ kein ML-KEM hat (z. B. Android/Chaquopy
+"""ML-KEM-768 und ML-KEM-1024 (FIPS 203) in reinem Python – Ersatz, wenn „cryptography“ kein ML-KEM hat (z. B. Android/Chaquopy
    mit cryptography 42). Nur für den Schlüsseltausch der Direktverbindung (eine Kapselung pro Verbindung), daher
    ist die Geschwindigkeit unkritisch (einige Millisekunden). Gegen „cryptography“ (OpenSSL) kreuzgeprüft:
    gleiche Schlüssel aus demselben Seed, Kapseln in beide Richtungen, implizite Zurückweisung.
@@ -129,125 +129,164 @@ def _J(s: bytes) -> bytes:
     return hashlib.shake_256(s).digest(32)
 
 
-def _matrix(rho: bytes):
-    return [[_sample_ntt(rho + bytes([j, i])) for j in range(K)] for i in range(K)]
+# Parametersätze (FIPS 203, Tabelle 2): k, η1, η2, du, dv
+PARAMS = {768: (3, 2, 2, 10, 4), 1024: (4, 2, 2, 11, 5)}
 
 
-def _pke_keygen(d: bytes):
-    rho, sigma = _G(d + bytes([K]))
-    a = _matrix(rho); n = 0; s = []; e = []
-    for _ in range(K): s.append(_cbd(_prf(ETA1, sigma, n), ETA1)); n += 1
-    for _ in range(K): e.append(_cbd(_prf(ETA1, sigma, n), ETA1)); n += 1
+def sizes(level: int = 768):
+    """(ek, dk, ct) in Byte: 768 -> (1184, 2400, 1088), 1024 -> (1568, 3168, 1568)."""
+    k, _e1, _e2, du, dv = PARAMS[level]
+    return 384 * k + 32, 768 * k + 96, 32 * (du * k + dv)
+
+
+def _matrix(rho: bytes, k: int):
+    return [[_sample_ntt(rho + bytes([j, i])) for j in range(k)] for i in range(k)]
+
+
+def _pke_keygen(d: bytes, level: int):
+    k, eta1, _eta2, _du, _dv = PARAMS[level]
+    rho, sigma = _G(d + bytes([k]))
+    a = _matrix(rho, k); n = 0; s = []; e = []
+    for _ in range(k): s.append(_cbd(_prf(eta1, sigma, n), eta1)); n += 1
+    for _ in range(k): e.append(_cbd(_prf(eta1, sigma, n), eta1)); n += 1
     s_hat = [_ntt(p) for p in s]; e_hat = [_ntt(p) for p in e]
     t_hat = []
-    for i in range(K):
+    for i in range(k):
         acc = e_hat[i]
-        for j in range(K): acc = _add(acc, _mul(a[i][j], s_hat[j]))
+        for j in range(k): acc = _add(acc, _mul(a[i][j], s_hat[j]))
         t_hat.append(acc)
     ek = b"".join(_enc(p, 12) for p in t_hat) + rho
     dk = b"".join(_enc(p, 12) for p in s_hat)
     return ek, dk
 
 
-def _pke_encrypt(ek: bytes, m: bytes, r: bytes) -> bytes:
-    t_hat = [_dec(ek[384 * i:384 * (i + 1)], 12) for i in range(K)]
-    a = _matrix(ek[384 * K:384 * K + 32]); n = 0; y = []; e1 = []
-    for _ in range(K): y.append(_cbd(_prf(ETA1, r, n), ETA1)); n += 1
-    for _ in range(K): e1.append(_cbd(_prf(ETA2, r, n), ETA2)); n += 1
-    e2 = _cbd(_prf(ETA2, r, n), ETA2)
+def _pke_encrypt(ek: bytes, m: bytes, r: bytes, level: int) -> bytes:
+    k, eta1, eta2, du, dv = PARAMS[level]
+    t_hat = [_dec(ek[384 * i:384 * (i + 1)], 12) for i in range(k)]
+    a = _matrix(ek[384 * k:384 * k + 32], k); n = 0; y = []; e1 = []
+    for _ in range(k): y.append(_cbd(_prf(eta1, r, n), eta1)); n += 1
+    for _ in range(k): e1.append(_cbd(_prf(eta2, r, n), eta2)); n += 1
+    e2 = _cbd(_prf(eta2, r, n), eta2)
     y_hat = [_ntt(p) for p in y]
     u = []
-    for i in range(K):
+    for i in range(k):
         acc = [0] * 256
-        for j in range(K): acc = _add(acc, _mul(a[j][i], y_hat[j]))
+        for j in range(k): acc = _add(acc, _mul(a[j][i], y_hat[j]))
         u.append(_add(_intt(acc), e1[i]))
     mu = _decompress(_dec(m, 1), 1)
     acc = [0] * 256
-    for j in range(K): acc = _add(acc, _mul(t_hat[j], y_hat[j]))
+    for j in range(k): acc = _add(acc, _mul(t_hat[j], y_hat[j]))
     v = _add(_add(_intt(acc), e2), mu)
-    return b"".join(_enc(_compress(p, DU), DU) for p in u) + _enc(_compress(v, DV), DV)
+    return b"".join(_enc(_compress(p, du), du) for p in u) + _enc(_compress(v, dv), dv)
 
 
-def _pke_decrypt(dk: bytes, c: bytes) -> bytes:
-    u = [_decompress(_dec(c[32 * DU * i:32 * DU * (i + 1)], DU), DU) for i in range(K)]
-    v = _decompress(_dec(c[32 * DU * K:32 * (DU * K + DV)], DV), DV)
-    s_hat = [_dec(dk[384 * i:384 * (i + 1)], 12) for i in range(K)]
+def _pke_decrypt(dk: bytes, c: bytes, level: int) -> bytes:
+    k, _e1, _e2, du, dv = PARAMS[level]
+    u = [_decompress(_dec(c[32 * du * i:32 * du * (i + 1)], du), du) for i in range(k)]
+    v = _decompress(_dec(c[32 * du * k:32 * (du * k + dv)], dv), dv)
+    s_hat = [_dec(dk[384 * i:384 * (i + 1)], 12) for i in range(k)]
     acc = [0] * 256
-    for j in range(K): acc = _add(acc, _mul(s_hat[j], _ntt(u[j])))
+    for j in range(k): acc = _add(acc, _mul(s_hat[j], _ntt(u[j])))
     w = _sub(v, _intt(acc))
     return _enc(_compress(w, 1), 1)
 
 
-def keygen_internal(d: bytes, z: bytes):
-    """(ek 1184 Byte, dk 2400 Byte) – deterministisch aus d und z (je 32 Byte)."""
-    ek, dk_pke = _pke_keygen(d)
+def keygen_internal(d: bytes, z: bytes, level: int = 768):
+    """(ek, dk) – deterministisch aus d und z (je 32 Byte); 768: 1184/2400 Byte, 1024: 1568/3168 Byte."""
+    ek, dk_pke = _pke_keygen(d, level)
     return ek, dk_pke + ek + _H(ek) + z
 
 
-def check_ek(ek: bytes) -> None:
+def check_ek(ek: bytes, level: int = 768) -> None:
     """Eingangsprüfung nach FIPS 203 (Länge und Modulus-Test)."""
-    if len(ek) != EK_LEN: raise ValueError("ML-KEM: falsche Schlüssellänge")
-    for i in range(K):
+    k = PARAMS[level][0]
+    if len(ek) != sizes(level)[0]: raise ValueError("ML-KEM: falsche Schlüssellänge")
+    for i in range(k):
         blk = ek[384 * i:384 * (i + 1)]
         if _enc(_dec(blk, 12), 12) != blk: raise ValueError("ML-KEM: ungültiger Schlüssel")
 
 
-def encaps_internal(ek: bytes, m: bytes):
-    """(Geheimnis 32 Byte, Kapsel 1088 Byte) mit vorgegebenem m (für Tests)."""
+def encaps_internal(ek: bytes, m: bytes, level: int = 768):
+    """(Geheimnis 32 Byte, Kapsel) mit vorgegebenem m (für Tests)."""
     kk, r = _G(m + _H(ek))
-    return kk, _pke_encrypt(ek, m, r)
+    return kk, _pke_encrypt(ek, m, r, level)
 
 
-def decaps(dk: bytes, c: bytes) -> bytes:
-    if len(c) != CT_LEN: raise ValueError("ML-KEM: falsche Kapsellänge")
-    if len(dk) != DK_LEN: raise ValueError("ML-KEM: falsche Länge des privaten Schlüssels")
-    dk_pke, ek = dk[:384 * K], dk[384 * K:768 * K + 32]
-    h, z = dk[768 * K + 32:768 * K + 64], dk[768 * K + 64:]
+def decaps(dk: bytes, c: bytes, level: int = 768) -> bytes:
+    k = PARAMS[level][0]
+    ek_len, dk_len, ct_len = sizes(level)
+    if len(c) != ct_len: raise ValueError("ML-KEM: falsche Kapsellänge")
+    if len(dk) != dk_len: raise ValueError("ML-KEM: falsche Länge des privaten Schlüssels")
+    dk_pke, ek = dk[:384 * k], dk[384 * k:768 * k + 32]
+    h, z = dk[768 * k + 32:768 * k + 64], dk[768 * k + 64:]
     if _H(ek) != h: raise ValueError("ML-KEM: privater Schlüssel beschädigt")
-    m2 = _pke_decrypt(dk_pke, c)
+    m2 = _pke_decrypt(dk_pke, c, level)
     k2, r2 = _G(m2 + h)
     kbar = _J(z + c)
-    c2 = _pke_encrypt(ek, m2, r2)
+    c2 = _pke_encrypt(ek, m2, r2, level)
     diff = 0
     for a, b in zip(c, c2): diff |= a ^ b
     return k2 if diff == 0 else kbar
 
 
-class MLKEM768PublicKey:
+class _Pub:
+    LEVEL = 768
+
     def __init__(self, ek: bytes):
         self._ek = bytes(ek)
 
     @classmethod
-    def from_public_bytes(cls, data: bytes) -> "MLKEM768PublicKey":
-        check_ek(bytes(data))
+    def from_public_bytes(cls, data: bytes):
+        check_ek(bytes(data), cls.LEVEL)
         return cls(data)
 
     def public_bytes_raw(self) -> bytes:
         return self._ek
 
     def encapsulate(self):
-        return encaps_internal(self._ek, os.urandom(32))
+        return encaps_internal(self._ek, os.urandom(32), self.LEVEL)
 
 
-class MLKEM768PrivateKey:
+class _Priv:
+    LEVEL = 768
+    PUB = _Pub
+
     def __init__(self, seed: bytes):
         if len(seed) != 64: raise ValueError("ML-KEM: Seed muss 64 Byte lang sein")
         self._seed = bytes(seed)
-        self._ek, self._dk = keygen_internal(seed[:32], seed[32:])
+        self._ek, self._dk = keygen_internal(seed[:32], seed[32:], self.LEVEL)
 
     @classmethod
-    def generate(cls) -> "MLKEM768PrivateKey":
+    def generate(cls):
         return cls(os.urandom(64))
 
     @classmethod
-    def from_seed_bytes(cls, seed: bytes) -> "MLKEM768PrivateKey":
+    def from_seed_bytes(cls, seed: bytes):
         return cls(seed)
 
     def private_bytes_raw(self) -> bytes:
         return self._seed
 
-    def public_key(self) -> MLKEM768PublicKey:
-        return MLKEM768PublicKey(self._ek)
+    def public_key(self):
+        return self.PUB(self._ek)
 
     def decapsulate(self, ct: bytes) -> bytes:
-        return decaps(self._dk, bytes(ct))
+        return decaps(self._dk, bytes(ct), self.LEVEL)
+
+
+class MLKEM768PublicKey(_Pub):
+    LEVEL = 768
+
+
+class MLKEM768PrivateKey(_Priv):
+    LEVEL = 768
+    PUB = MLKEM768PublicKey
+
+
+class MLKEM1024PublicKey(_Pub):
+    LEVEL = 1024
+
+
+class MLKEM1024PrivateKey(_Priv):
+    LEVEL = 1024
+    PUB = MLKEM1024PublicKey

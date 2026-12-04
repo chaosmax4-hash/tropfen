@@ -203,7 +203,7 @@ export async function startApp(root, opts = {}) {
           } catch (e) { say(e.message, true); }
         } }, "📁 Ordner wählen & verschlüsseln …"),
         h("h3", {}, "🖼 Im Bild verstecken"),
-        h("p", { class: "note" }, "Die Datei wird verschlüsselt und unsichtbar in ein Bild (PNG) eingebaut – im Chat sieht man nur ein Foto. Öffnen: oben bei „Entschlüsseln“ das Bild wählen."),
+        h("p", { class: "note" }, "Die Datei wird verschlüsselt und unsichtbar in ein Foto eingebaut (JPG, PNG, WebP … – das Ergebnis ist ein PNG; zu kleine Bilder werden vergrößert). Im Chat sieht man nur ein Foto. Öffnen: oben bei „Entschlüsseln“ das Bild wählen."),
         stegoBtn = h("button", { onclick: async () => {
           const [f] = await pick("*/*"); if (!f) return;
           // zweite Auswahl über eigene Knöpfe (Browser öffnen eine Dateiauswahl nur direkt nach einem Klick)

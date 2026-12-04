@@ -1,0 +1,63 @@
+// Bildschirmfotos der Web-App und der Browser-Erweiterung für GitHub (keine Prüfung): node test/shots_web.mjs <Zielordner>
+// Braucht die gebauten Fassungen (node build-web.mjs ..  → ../web und ../browser-extension).
+import { createRequire } from "module"; import { execFileSync } from "child_process"; import http from "http"; import fs from "fs";
+import os from "os"; import path from "path";
+const require = createRequire(import.meta.url);
+const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
+const D = path.dirname(new URL(import.meta.url).pathname), ROOT = path.resolve(D, "..", "..");
+const DST = process.argv[2] || "/tmp/tropfen-bilder"; fs.mkdirSync(DST, { recursive: true });
+const WEB = path.join(ROOT, "web"), EXT = path.join(ROOT, "browser-extension");
+const py = jobs => JSON.parse(execFileSync("python3", [path.join(D, "pyref.py")], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString());
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const ws = http.createServer((q, r) => { let f = q.url.split("?")[0]; if (f.endsWith("/")) f += "index.html"; const p = path.join(WEB, f); if (!fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" }); r.end(fs.readFileSync(p)); }).listen(0, "127.0.0.1");
+await new Promise(r => ws.on("listening", r));
+const base = `http://127.0.0.1:${ws.address().port}/`;
+const b = await chromium.launch();
+// Web-App am PC: Text verschlüsselt, Dateien (mit Bild-Versteck)
+const ctx = await b.newContext({ locale: "de-DE", viewport: { width: 1100, height: 820 }, deviceScaleFactor: 2 });
+const p = await ctx.newPage(); await p.goto(base); await p.waitForTimeout(1500);
+await p.locator("textarea").first().fill("Treffen morgen um 8 am alten Bahnhof 🚉");
+await p.getByText("🔒 Verschlüsseln").first().click(); await p.waitForTimeout(6000);
+await p.screenshot({ path: `${DST}/web_text.png` });
+await p.goto(base + "#datei"); await p.reload(); await p.waitForTimeout(1500);
+await p.screenshot({ path: `${DST}/web_datei.png`, fullPage: true });
+// Demo (Anna ↔ Bert)
+await p.goto(base + "demo.html"); await p.waitForFunction(() => /Fingerabdruck/.test(document.getElementById("fp").textContent), null, { timeout: 20000 });
+await p.fill("#ai", "Treffen um 8 am Bahnhof?"); await p.click("#as");
+await p.waitForFunction(() => document.querySelectorAll("#b .bubble").length === 1, null, { timeout: 30000 }).catch(() => {});
+await p.waitForTimeout(800);
+await p.screenshot({ path: `${DST}/web_demo.png` });
+// Web-App am Handy
+const ph = await b.newContext({ locale: "de-DE", viewport: { width: 412, height: 860 }, deviceScaleFactor: 3, isMobile: true });
+const q = await ph.newPage(); await q.goto(base + "#bunde"); await q.waitForTimeout(1500);
+await q.screenshot({ path: `${DST}/web_phone.png` });
+await b.close(); ws.close();
+
+// Browser-Erweiterung auf einer Web-Seite (Chat-Attrappe): 🔓 beim Überfahren → entschlüsselt
+const kr = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };
+const [m1, m2] = py([{ op: "enc", until: 2, text: "Wir treffen uns um 8 am alten Bahnhof.", kr }, { op: "enc", until: 2, text: "Alles klar, bis dann!", kr }]);
+const site = http.createServer((qq, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(`<!doctype html><html><head><meta charset="utf-8"><style>
+ body{margin:0;font:15px/1.45 "Noto Sans",Helvetica,Arial,sans-serif;background:#eef1f5;color:#1d2433}
+ header{background:#2b3a55;color:#fff;padding:12px 20px;font-weight:600}
+ .chat{max-width:760px;margin:18px auto;background:#fff;border-radius:12px;padding:14px 18px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+ .m{margin:10px 0}.n{font-weight:600;margin-right:6px}.t{word-break:break-all;color:#333}
+ textarea{width:100%;box-sizing:border-box;border:1px solid #ccd3de;border-radius:8px;padding:8px;font:inherit}</style></head><body>
+ <header>Beispiel-Forum · Nachrichten</header><div class="chat">
+ <div class="m"><span class="n">Anna:</span><span class="t" id="m">${m1.r}</span></div>
+ <div class="m"><span class="n">Bert:</span><span class="t">${m2.r}</span></div>
+ <textarea id="t" rows="3">Antwort schreiben …</textarea></div></body></html>`); }).listen(0, "127.0.0.1");
+await new Promise(r => site.on("listening", r));
+const udd = fs.mkdtempSync(path.join(os.tmpdir(), "ext"));
+const bc = await chromium.launchPersistentContext(udd, { headless: false, locale: "de-DE", viewport: { width: 1100, height: 720 }, deviceScaleFactor: 2,
+  args: ["--headless=new", "--lang=de-DE", `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+let [sw] = bc.serviceWorkers(); if (!sw) sw = await bc.waitForEvent("serviceworker", { timeout: 15000 });
+const pg = await bc.newPage(); await pg.goto(`http://127.0.0.1:${site.address().port}/`); await pg.waitForTimeout(800);
+await pg.hover("#m"); await pg.waitForTimeout(400);
+await pg.locator("button", { hasText: "🔓 Tropfen" }).click();
+const fr = pg.frameLocator("iframe"); await fr.locator("nav button").first().waitFor({ timeout: 20000 });
+await fr.getByText("🔓 Entschlüsseln").click();
+for (let i = 0; i < 60 && !(await fr.locator("section textarea").nth(1).inputValue()).includes("Bahnhof"); i++) await pg.waitForTimeout(500);
+await pg.waitForTimeout(600);
+await pg.screenshot({ path: `${DST}/browser_ext.png` });
+await bc.close(); site.close();
+console.log("ok", fs.readdirSync(DST));

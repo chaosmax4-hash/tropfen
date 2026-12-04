@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#f6f8fb;font:16px/1.35 "Inter","Noto Sans",Helvetica,Arial,sans-serif;color:#1d2433}
+.wrap{width:1240px;padding:28px 30px;box-sizing:border-box}
+h1{margin:0 0 4px;font-size:26px} .sub{color:#5b6475;margin-bottom:22px}
+.row{display:flex;align-items:center;gap:14px}
+.box{background:#fff;border:1px solid #dde3ec;border-radius:14px;padding:14px 16px;box-shadow:0 2px 6px rgba(20,40,80,.06)}
+.k{width:150px;text-align:center} .k b{display:block;font-size:17px;margin-bottom:4px}
+.st{width:150px;text-align:center;color:#fff;border:0}
+.s1{background:#7b8798}.s2{background:#2f6fd6}.s3{background:#173f8a}
+.st b{display:block;font-size:18px} .st span{font-size:13px;opacity:.9}
+.arr{font-size:26px;color:#8a94a6}
+.ways{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:26px 0 18px}
+.w{text-align:center} .w .i{font-size:30px} .w b{display:block;margin:4px 0 2px} .w span{font-size:13px;color:#5b6475}
+.foot{display:flex;gap:14px;align-items:center}
+.key{background:#fff7e0;border-color:#f1d48a}
+.small{font-size:13px;color:#5b6475}
+</style></head><body><div class="wrap">
+<h1>💧 So funktioniert Tropfen</h1>
+<div class="sub">Gleicher Schlüsselbund auf beiden Seiten – dazwischen sieht jeder nur Geheimtext.</div>
+<div class="row">
+ <div class="box k"><b>Klartext</b>„Treffen morgen um 8“<br><span class="small">oder eine Datei</span></div><div class="arr">→</div>
+ <div class="box st s1"><b>S1</b><span>Verschleierung</span></div><div class="arr">→</div>
+ <div class="box st s2"><b>S2</b><span>XChaCha20-Poly1305</span></div><div class="arr">→</div>
+ <div class="box st s3"><b>S3</b><span>SHAKE256 · XChaCha20 · AES-256<br>Argon2id + scrypt</span></div><div class="arr">→</div>
+ <div class="box k"><b>Geheimtext</b><span style="font-family:monospace;font-size:13px">q7tzk2m…w4e5</span><br><span class="small">darf jeder sehen</span></div>
+</div>
+<div class="ways">
+ <div class="box w"><div class="i">💬</div><b>Chat</b><span>Discord (Plugin), WhatsApp, Mail, SMS …</span></div>
+ <div class="box w"><div class="i">📄</div><b>Datei .trpf</b><span>jede Größe, Name verschlüsselt</span></div>
+ <div class="box w"><div class="i">🖼</div><b>Im Bild</b><span>unsichtbar in einem Foto</span></div>
+ <div class="box w"><div class="i">🔊</div><b>Ton-Datei</b><span>WAV über Funk oder Kabel</span></div>
+ <div class="box w"><div class="i">📡</div><b>Live</b><span>Funk, Kabel, Sprach-Chat – Chat, Dateien, 🎙 Sprache</span></div>
+</div>
+<div class="foot">
+ <div class="box key">🔑 <b>Schlüsselbund</b> – einmal persönlich, per Einmal-QR oder Schlüsseltausch (quantensicher: X25519 + ML-KEM-1024) weitergeben · Fingerabdruck vergleichen</div>
+ <div class="arr">→</div>
+ <div class="box">🔓 Empfänger: <b>„Decodieren“</b> → Klartext</div>
+</div>
+<div class="small" style="margin-top:16px">PC (Windows · macOS · Linux) · Android · Discord-Plugin · Web-App · Browser-Erweiterung – alle verstehen sich gegenseitig.</div>
+</div></body></html>

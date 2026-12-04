@@ -5,9 +5,9 @@ import { LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, OFDM_PEAK, PTYPE_LINK
 import { TEST_PLAN, OFDM_REQ_SNR, noiseSlope, ofdmRecommend, ofdmTestTx, inflateLimited } from "./channeltest.js";
 import { LiveEngine, probeSeconds } from "./live.js";
 import { FUNK_LEITERN, funkErlaubt, funkProfile, modeText } from "./presets.js";
-import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, LinkSession, commitHash, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
+import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, kemLevel, LinkSession, commitHash, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
 
-export const TROPFEN_VERSION = "3.9.1";
+export const TROPFEN_VERSION = "3.9.2";
 const LINK_VERSION = 2;
 export const K_CONNECT = 1, K_ACCEPT = 2, K_CONFIRM = 3, K_DATA = 4, K_ACK = 5, K_BYE = 6, K_REJECT = 7;
 export const KIND_NAMES = { 1: "Ruf", 2: "Annahme", 3: "Bestätigung", 4: "Daten", 5: "Quittung", 6: "Trennen", 7: "Abgelehnt" };
@@ -296,7 +296,7 @@ export class LinkEngine extends LiveEngine {
     this._resetLink();
   }
   _resetLink() {
-    Object.assign(this, { linkId: null, sess: null, sessPre: null, nonceA: null, nonceB: null, initiator: false, modus: null, modeKex: false, kemUsed: false,
+    Object.assign(this, { linkId: null, sess: null, sessPre: null, nonceA: null, nonceB: null, initiator: false, modus: null, modeKex: false, kemUsed: false, kemLvl: 768,
       duplex: false, sessStufen: this.stufen, xPriv: null, xpubSelf: null, xpubPeer: null, dh: null, kemSk: null, ekSelf: new Uint8Array(0), ekPeer: new Uint8Array(0),
       confirmCt: new Uint8Array(0), na: null, nb: null, commit: null, sas: null, bund: null, connectSigned: null, th1: null, peerKennung: null,
       confirmBody: null, confirmPending: false, tConfirm: null, confirmTries: 0, txMode: { ...ROBUST }, peerMode: null, out: [], inc: new Map(),
@@ -358,7 +358,7 @@ export class LinkEngine extends LiveEngine {
     [this.xPriv, this.xpubSelf] = x25519New();
     this.connectTries++;
     const tids = probeTids(this.stufen);
-    const meta = { v: TROPFEN_VERSION, p: LINK_VERSION, probe: tids, kex: this.kex, kem: HAS_KEM, duplex: this.wantDuplex, stufen: this.stufen, pub: !!this.keys.public };
+    const meta = { v: TROPFEN_VERSION, p: LINK_VERSION, probe: tids, kex: this.kex, kem: HAS_KEM, kem1024: HAS_KEM, duplex: this.wantDuplex, stufen: this.stufen, pub: !!this.keys.public };
     const body = cat(this.nonceA, this.keys.fp, this.xpubSelf, js(meta));
     const probe = ofdmTestTx(this.fs, 0, null, tids, this.levelDb);
     const pkt = pack(K_CONNECT, FL_INIT, this.linkId, this._seq(), body, probe.length / this.fs, d => this.keys.tagStatic(d));
@@ -477,7 +477,7 @@ export class LinkEngine extends LiveEngine {
     else if (k === K_BYE) { if (["verbunden", "verbindet", "antwortet"].includes(this.state)) this._drop("Die Gegenstelle hat die Verbindung getrennt."); }
   }
   _connectedText() {
-    if (this.modeKex) return `Verbunden ✓ – Schlüssel getauscht (${this.kemUsed ? "X25519 + ML-KEM-768" : "X25519, ohne Post-Quanten-Schutz"}). Vergleichscode folgt – vorlesen und vergleichen!`;
+    if (this.modeKex) return `Verbunden ✓ – Schlüssel getauscht (${this.kemUsed ? `X25519 + ML-KEM-${this.kemLvl || 768}` : "X25519, ohne Post-Quanten-Schutz"}). Vergleichscode folgt – vorlesen und vergleichen!`;
     let txt = `Verbunden ✓ – gleicher Schlüsselbund (${this.keys.name || this.keys.fingerprint})`;
     if (this.keys.public) txt += " – ⚠ Standard-Schlüssel: jeder mit Tropfen kann sich verbinden";
     return txt + `. Ich sende mit ${modeText(this.txMode)}.`;
@@ -515,7 +515,8 @@ export class LinkEngine extends LiveEngine {
     this.duplex = meta.duplex === true && this.wantDuplex;
     if (modus === "kex") {
       this.modeKex = true;
-      if (meta.kem === true && HAS_KEM) [this.kemSk, this.ekSelf] = kemNew();
+      // (3.9.2) ML-KEM-1024 (NIST-Stufe 5), wenn die rufende Seite es kann – sonst ML-KEM-768 wie bisher
+      if (meta.kem === true && HAS_KEM) { this.kemLvl = meta.kem1024 === true ? 1024 : 768; [this.kemSk, this.ekSelf] = kemNew(this.kemLvl); }
       this.nb = randomBytes(16);
       this.commit = commitHash(this.nb, this.xpubSelf, this.ekSelf);
     }
@@ -546,7 +547,8 @@ export class LinkEngine extends LiveEngine {
     try { [meta, ekB] = splitMeta(body, 56); dh = x25519Shared(this.xPriv, xpubB); } catch { return; }
     const modus = meta.modus;
     if (!["psk", "kex"].includes(modus) || (modus === "kex" && !this.kex)) return;
-    if (ekB.length && (ekB.length !== KEM_EK_LEN || !HAS_KEM)) return;
+    if (ekB.length && (!kemLevel(ekB.length) || !HAS_KEM)) return;
+    if (ekB.length) this.kemLvl = kemLevel(ekB.length);
     const th1 = transcript(this.connectSigned, pk.signed);
     const k1 = new LinkSession(sessionOkm(cat(modus === "psk" ? this.keys.root : new Uint8Array(0), dh), th1), true);
     if (!k1.check(pk.signed, pk.tag)) return;
@@ -593,7 +595,7 @@ export class LinkEngine extends LiveEngine {
   _makeSas() {
     this.sas = sasCode(this.sess.root, this.na, this.nb);
     this.bund = exchangedBundle(this.sess.root, this.na, this.nb);
-    this.events.push(["link_sas", { code: this.sas, pq: this.kemUsed, bund: this.bund, kennung: fingerprintText(this.peerKennung || new Uint8Array(8)) }]);
+    this.events.push(["link_sas", { code: this.sas, pq: this.kemUsed, kem: this.kemLvl || 768, bund: this.bund, kennung: fingerprintText(this.peerKennung || new Uint8Array(8)) }]);
   }
   _onData(pk, it) {
     let d; try { d = parseData(pk.body); } catch (e) { this.events.push(["fehler", { error: "Direktverbindung: " + e.message }]); return; }

@@ -26,7 +26,7 @@ OFDM_VERSION = 1
 PTYPE_RAW, PTYPE_TEXT, PTYPE_BUNDLE, PTYPE_TEST, PTYPE_FOUNTAIN, PTYPE_CTRL, PTYPE_LINK = 1, 2, 3, 4, 5, 6, 7
 PTYPE_NAMES = {1: "Stufe-2/3-Nachricht", 2: "Stufe-1-Text", 3: "Schlüsselbund", 4: "Kanaltest", 5: "Sitzungspaket",
                6: "Steuer-/Berichtsrahmen", 7: "Direktverbindung"}
-# Spitze/Effektivwert nach der Begrenzung je Modulation und Coderate (3.4: fein abgestimmt – Hilfe, Abschnitt 9).
+# Spitze/Effektivwert nach der Begrenzung je Modulation und Coderate (3.4: fein abgestimmt – Hilfe, Kapitel 13).
 # Weniger = mehr mittlere Leistung bei gleicher Spitze (Funkgeräte begrenzen die Spitze: Hub bzw. Modulationsgrad),
 # aber mehr Eigenverzerrung. Gemessen wurde der nötige Spitzen-Rausch-Abstand bei absolutem Rauschen, ≥ 23/24 Rahmen.
 CLIP_TABLE = {1: (1.5, 1.5, 1.5, 1.5), 2: (1.6, 1.6, 1.6, 1.6), 4: (1.7, 1.8, 1.9, 2.1),

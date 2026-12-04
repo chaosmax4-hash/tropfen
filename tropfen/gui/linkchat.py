@@ -27,7 +27,7 @@ except ImportError:                     # nur mit GUI benutzt
     tk = ttk = filedialog = messagebox = None
 
 LEGAL = ("Rechtlicher Hinweis: Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB "
-         "sind Datenaussendungen je nach Land eingeschränkt (Hilfe, Abschnitte 11 und 24).")
+         "sind Datenaussendungen je nach Land eingeschränkt (Hilfe, Kapitel 23).")
 STATE_TEXT = {"aus": "aus", "startet": "startet …", "frei": "Empfang läuft – bereit, nicht verbunden",
               "getrennt": "Empfang läuft – nicht verbunden", "ruft": "ruft die Gegenstelle …",
               "antwortet": "Verbindungsaufbau …", "verbindet": "Verbindungsaufbau …", "verbunden": "VERBUNDEN"}
@@ -604,7 +604,7 @@ class LinkChat:
             self.sas, self.sas_bund, self.sas_kennung = d["code"], tuple(d["bund"]), d.get("kennung", "")
             self.sas_txt.set(f"Vergleichscode: {d['code']}   – bei beiden gleich? Vorlesen und vergleichen!")
             self._sas_buttons(True)
-            self.log(f"Schlüsseltausch fertig ({'X25519 + ML-KEM-768, auch gegen Quantenrechner' if d.get('pq') else 'X25519 – ohne Post-Quanten-Schutz'}). "
+            self.log(f"Schlüsseltausch fertig ({f"X25519 + ML-KEM-{d.get('kem', 768)}, auch gegen Quantenrechner" if d.get('pq') else 'X25519 – ohne Post-Quanten-Schutz'}). "
                      f"Vergleichscode {d['code']}: mit der Gegenstelle vergleichen (vorlesen). Erst danach „Stimmt – "
                      "Schlüssel merken“.", "ok")
         elif kind == "link_text":

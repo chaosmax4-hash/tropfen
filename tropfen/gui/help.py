@@ -37,125 +37,229 @@ def _rate_table() -> str:
 
 
 _TEXT = r"""
-TROPFEN {{VERSION}} – DOKUMENTATION
+TROPFEN {{VERSION}} – HILFE & DOKUMENTATION
 
-Inhalt: 1. Überblick · 2. Schnellstart · 3. Die drei Stufen · 4. Geheimnisse & Schlüsselableitung · 5. Schlüsselbund ·
-   6. Kalender · 7. Eingabe & Ausgabe · 8. Audio BFSK · 9. Funkmodem OFDM & Kanaltest · 10. Lange Nachrichten, Sitzungen &
-   Nachschub · 11. Live-Funk (Soundkarte, Sendetaste, Auto-Rate) · 12. Dateien verschlüsseln (auch Video) · 13. Fortschritt,
-   Abbrechen & Einstellungen · 14. Kommandozeile · 15. Automatische Korrektur · 16. Decodieren & Altformate · 17. Meldungen ·
-   18. Sicherheit · 19. Technische Referenz · 20. Aufbau & Tests · 21. Installation · 22. Standardwerte · 23. Neu in 3.4 ·
-   24. Direktverbindung (Programm zu Programm per Ton) · 25. Neu in 3.5 · 26. Live-Leiste & Ton-Wahl (in 1–3 Klicks) ·
-   27. Neu in 3.6 · 28. Neu in 3.7 · 29. Neu in 3.8 (Tempo je Richtung, von Hand, Qualitätstest) · 30. Neu in 3.8.5 · 31. Neu in 3.8.6 (gespeicherte Schlüsselbunde) ·
-   32. Neu in 3.9 (Geräte-Sync) · 33. Neu in 3.9 – alles Weitere · 34. Neu in 3.9.1 (Sprechtaste, 1/3, Bild-Versteck)
+Inhalt (oben „Kapitel“ wählen oder „Suchen“):
+   TEIL A – LOSLEGEN
+      1. Was ist Tropfen?
+      2. Erste Schritte in 5 Minuten
+      3. Das Hauptfenster von oben nach unten
+      4. Begriffe kurz erklärt
+   TEIL B – SO GEHT'S
+      5. Texte verschlüsseln und entschlüsseln
+      6. Dateien, Ordner und Bilder
+      7. Schlüsselbunde, Personen und Einmal-QR
+      8. Geräte-Sync (Schlüsselbunde auf PC, Handy und im Plugin gleich halten)
+      9. Live-Funk in 1–3 Klicks: die Live-Leiste
+      10. Direktverbindung: Chat, Dateien und Sprachnachrichten
+      11. Live-Funk ohne Verbindung und das Fenster „Live-Funk“
+      12. Spiele, Discord und virtuelles Kabel
+      13. Ton-Dateien: BFSK, OFDM-Funkmodem und Kanaltest
+      14. Lange Nachrichten, Sitzungen und Nachschub
+      15. Android-App
+      16. Discord-Plugin, Web-App und Browser-Erweiterung
+      17. Erweiterungen und Sprachen
+      18. Kommandozeile
+   TEIL C – WENN ETWAS NICHT KLAPPT
+      19. Häufige Fragen und Probleme lösen
+      20. Meldungen – was sie bedeuten
+      21. Automatische Korrektur (Bits und BFSK)
+      22. Fortschritt, Abbrechen und Einstellungen
+   TEIL D – SICHERHEIT UND TECHNIK
+      23. Sicherheit – was Tropfen schützt und was nicht
+      24. Die drei Stufen im Detail
+      25. Geheimnisse und Schlüsselableitung
+      26. Kalender
+      27. Technische Referenz
+      28. Aufbau und Tests
+      29. Installation
+      30. Standardwerte
+   TEIL E – WAS IST NEU
+      31. Neu in 3.9.2 und 3.9.1
+      32. Neu in 3.9 – Geräte-Sync
+      33. Neu in 3.9 – alles Weitere
+      34. Neu in 3.8.6 – gespeicherte Schlüsselbunde
+      35. Neu in 3.8.5
+      36. Neu in 3.8
+      37. Neu in 3.7
+      38. Neu in 3.6
+      39. Neu in 3.5
+      40. Neu in 3.4
 
-1. Überblick
-Tropfen verwandelt Text und Dateien in Geheimtext – als Zeichen, als 0/1-Bits, als Ton (WAV) oder live über ein
-Funkgerät – und wieder zurück. Es gibt drei Stufen, die aufeinander aufbauen („Bis Stufe“):
-   • Stufe 1 = S1: Verschleierung (vier interne Schritte 1a–1d). Sieht aus wie Buchstabensalat, ist aber KEINE moderne
-     Verschlüsselung. Allein nur für Spielereien geeignet.
-   • Stufe 2 = S1 + S2: echte Verschlüsselung (XChaCha20-Poly1305) mit Master S2.
-   • Stufe 3 = S1 + S2 + S3: Hochsicherheit mit Master S3 und Zusatzschlüssel, drei Chiffren
-     verschiedener Bauart hintereinander.
-Dateien jeder Art und Größe (Videos wie AV1/MKV, Fotos, PDF, Archive …) werden mit Stufe 2 oder 3 als „.trpf“
-verschlüsselt – Block für Block, auch mehrere Gigabyte, mit verschlüsseltem Dateinamen (Abschnitt 12).
-Als Ton gibt es zwei Verfahren: BFSK (zwei Töne, einfach, ~1 kbit/s) und das OFDM-Funkmodem mit eingebautem
-Kanaltest: über Walkie-Talkies/FM/AM im 3-kHz-Band je nach Signal 2–14 kbit/s (mit 1024-QAM bei sehr sauberem Signal
-bis 17 kbit/s), mit 5 kHz Audio-Bandbreite (Datenbuchse, Kabel) bis 29,7 kbit/s. Lange Nachrichten und Dateien laufen
-als „Sitzung“ über viele Rahmen und WAV-Dateien; verlorene Teile ersetzt beliebiger Nachschub (Abschnitt 10). Live-Funk
-sendet und empfängt direkt über die Soundkarte, schaltet die Sendetaste und wählt mit Auto-Rate die schnellste sichere
-Einstellung selbst (Abschnitt 11). Die Direktverbindung (im selben Fenster) verbindet zwei Tropfen-Programme per Ton –
-mit demselben Schlüsselbund oder per Schlüsseltausch beim Verbinden; Nachrichten und Dateien jeder Größe in beide
-Richtungen, auch gleichzeitig; Tempo und Modulation passen sich laufend an (Abschnitt 24).
-Es gibt EINE Ansicht. Live-Funk mit Direktverbindung bedienst du direkt im Hauptfenster („Live verbinden“, Abschnitt
-26); beim Ton wählst du nur „Tempo“ (Stufe 1–13) und „Fehlerschutz“ – alle Einzelwerte liegen unter „Details zeigen“.
-Alle Geheimnisse lassen sich als EINE Datei speichern und laden (Schlüsselbund, als .json oder als .wav).
-Nachrichten aus Tropfen 2.0/2.1 werden beim Decodieren automatisch erkannt (alte Stufe 4/5/6 = neue Stufe 1/2/3).
+TEIL A – LOSLEGEN
 
-2. Schnellstart
-   Live in 1–3 Klicks (Live-Leiste im Hauptfenster): „Hören von“ und „Senden an“ wählen (einmalig), dann beide Seiten
-   „Live verbinden“ (Klick 1) → beim ersten Mal den Vergleichscode vorlesen und „Code stimmt“ (Klick 2) → oben Text
-   eintippen, „Senden“ (Klick 3). Was die Gegenstelle schickt, steht in der Ausgabe. Danach geht es ohne Code.
-   Mit Schlüsselbund (Text, Dateien, WAV):
-   1) „Alles neu erzeugen…“ klicken: erzeugt Master S1, Master S2, Master S3 und einen Zusatzschlüssel und
-      fragt gleich nach dem Speicherort des Schlüsselbunds (.json für Text, .wav für Audio).
-   2) Den Schlüsselbund dem Gegenüber geben (USB-Stick, persönlich …). Zum Abgleich den „Fingerabdruck“ vorlesen –
-      beide Seiten müssen denselben sehen.
-   3) Text eingeben, „Bis Stufe“ wählen (empfohlen: 3), Ausgabe-Format wählen, „Encodieren“.
-   4) Das Gegenüber lädt denselben Schlüsselbund, fügt den Geheimtext (oder die WAV über „Laden…“) ein, wählt dieselbe
-      Stufe und klickt „Decodieren“.
-   Dateien: „Datei verschlüsseln…“ → Datei wählen → es entsteht „name.ext.trpf“. Das Gegenüber: „Datei entschlüsseln…“
-   → .trpf wählen → Zielordner → die Datei erscheint mit ihrem Originalnamen.
-   Über Funk mit WAV-Dateien (OFDM): Verfahren „OFDM-Funkmodem“ wählen → „Kanaltest-WAV erzeugen…“ → über Funk senden und
-   beim Empfänger aufnehmen → „Kanaltest auswerten…“ → „Empfehlung übernehmen“ (oder dem Absender die Antwort-WAV
-   zurückschicken, Abschnitt 9) → „Encodieren“ (Ausgabe „Audio WAV“) → WAV(s) über Funk senden → der Empfänger nimmt
-   auf, „Laden… (Text/WAV)“ (auch mehrere Aufnahmen auf einmal), dann „Decodieren“.
-   Live-Funk mit allen Einstellungen (Auto-Rate ohne Verbindung, Vollduplex, Verlauf …): „Mehr…“ in der Live-Leiste.
-Tipp: Die Statuszeile sagt nach jedem Schritt, was passiert ist und welche Formate erkannt wurden; der Balken darunter
-zeigt Fortschritt und Restzeit, „Abbrechen“ stoppt lange Vorgänge.
+1. Was ist Tropfen?
+   Tropfen macht aus Text und Dateien Geheimtext – und wieder zurück. Lesen kann ihn nur, wer dieselben Schlüssel hat.
+   Der Geheimtext lässt sich auf jedem Weg verschicken: als Text (Discord, WhatsApp, Mail, SMS …), als Datei (.trpf),
+   unsichtbar in einem Foto versteckt, als Ton (WAV) oder live über Funkgerät, Audiokabel oder Sprach-Chat.
+   Tropfen gibt es für:
+    |  PC (Windows, macOS, Linux)   dieses Programm – alles, was in dieser Hilfe steht
+    |  Android                      dieselbe Oberfläche auf dem Handy (APK)
+    |  Discord-Plugin               BetterDiscord/Vencord: Nachrichten im Chat automatisch ver- und entschlüsseln
+    |  Web-App                      im Browser, auch offline: https://chaosmax4-hash.github.io/tropfen/
+    |  Browser-Erweiterung          Chrome, Edge, Firefox: Text auf jeder Webseite ver- und entschlüsseln
+   Alle Versionen verstehen sich gegenseitig: was am PC verschlüsselt wird, öffnet das Handy, das Plugin und die Web-App.
+   Das Wichtigste in einem Satz: Beide Seiten brauchen denselben Schlüsselbund – dann „Encodieren“ auf der einen und
+   „Decodieren“ auf der anderen Seite (Kapitel 2).
+   Was Tropfen NICHT ist: kein Messenger und kein Cloud-Dienst. Tropfen schickt nichts an einen Server; es verwandelt
+   nur – verschickt wird über den Weg, den DU wählst.
+   Was Tropfen alles kann – der Überblick:
+   • Drei Stufen, die aufeinander aufbauen („Bis Stufe“; Kapitel 24):
+     – Stufe 1 = S1: Verschleierung (vier interne Schritte 1a–1d). Sieht aus wie Buchstabensalat, ist aber KEINE
+       moderne Verschlüsselung – allein nur für Spielereien.
+     – Stufe 2 = S1 + S2: echte Verschlüsselung (XChaCha20-Poly1305) mit Master S2.
+     – Stufe 3 = S1 + S2 + S3: Hochsicherheit mit Master S3 und Zusatzschlüssel – drei Chiffren verschiedener Bauart
+       hintereinander. Empfohlen für alles Ernste.
+   • Dateien und Ordner jeder Art und Größe (Videos, Fotos, PDF, Archive, viele Gigabyte) als „.trpf“ – Block für Block,
+     mit verschlüsseltem Dateinamen; auf Wunsch unsichtbar in einem Foto versteckt (Kapitel 6).
+   • Ton: BFSK (zwei Töne, einfach, ≈ 1 kbit/s) und das OFDM-Funkmodem mit eingebautem Kanaltest – über Walkie-Talkies,
+     FM/AM im 3-kHz-Band je nach Signal 2–17 kbit/s, mit 5 kHz Audio-Bandbreite (Datenbuchse, Kabel) bis 29,7 kbit/s.
+     Lange Nachrichten laufen als „Sitzung“ über viele Rahmen; verlorene Teile ersetzt Nachschub (Kapitel 13 und 14).
+   • Live-Funk: senden und empfangen direkt über die Soundkarte, Tempo stellt sich selbst ein (Kapitel 9 und 11).
+   • Direktverbindung: zwei Tropfen-Programme verbinden sich per Ton – mit demselben Schlüsselbund oder per
+     Schlüsseltausch –, Chat, Dateien jeder Größe und 🎙 Sprachnachrichten in beide Richtungen (Kapitel 10).
+   • Schlüsselbunde je Person, Einmal-QR zum Weitergeben, verschlüsselter Geräte-Sync (Kapitel 7 und 8).
+   • Eine Ansicht für alles; Einzelwerte für Fachleute unter „Details zeigen“. Deutsch und Englisch, weitere Sprachen
+     und Erweiterungen per Datei (Kapitel 17).
+   • Nachrichten aus Tropfen 2.0/2.1 werden beim Decodieren automatisch erkannt (alte Stufe 4/5/6 = neue Stufe 1/2/3).
 
-3. Die drei Stufen
-S1 – Verschleierung (intern getrennt, nach außen eine Stufe)
-   1a Lexikon: jeder Buchstabe a–z, ä, ö, ü, ß und jede Ziffer wird ein Symbol (⚘ ⚱ ⚚ …); Großbuchstaben bekommen ⇧ davor.
-      Alle anderen Zeichen (Leerzeichen, Satzzeichen, é, Emoji …) bleiben unverändert stehen.
-   1b Permutation: die 30 Buchstaben- und 10 Ziffernsymbole werden mit einem Schlüssel aus Master S1 vertauscht.
-   1c Digraph: jedes Symbol wird ein Paar aus zwei QWERTZ-Buchstaben (676 mögliche Paare, 40 benutzt); ⇧ wird zum
-      großen ersten Buchstaben. Ist der Kalender aktiv, wird das Buchstaben-Alphabet je nach Datum gedreht.
-   1d Feistel/Transposition/Maske: jede Buchstabenfolge wird paarweise durch ein Feistel-Netz mit 10 Runden über
-      Z₂₆ geschickt, dann in eine Tabelle mit 5–12 Spalten geschrieben und spaltenweise in zufälliger Reihenfolge
-      gelesen, danach maskiert (Verschiebung) und mit 1–2 Füllpaaren aufgefüllt (ein großer zweiter Buchstabe
-      bedeutet „2 Füllpaare“). Jede Buchstabenfolge (jedes Wort) bekommt eigene Masken und eine eigene Tabelle.
-   Alle Zufallsentscheidungen kommen aus SHAKE256 mit eigenen, per HKDF getrennten Schlüsseln je Teilschritt.
-   Beim Decodieren prüft Tropfen jede Eigenschaft, die der Encoder fest erzeugt (gültige Paare, Füllpaar-Anzahl,
-   Kleinschreibung der Füllpaare …). Falscher Master oder falsches Datum fällt so fast immer auf. Das ist eine
-   Plausibilitätsprüfung, KEIN Manipulationsschutz: ein gezielt veränderter S1-Text kann trotzdem „gültig“ sein.
-S2 – XChaCha20-Poly1305
-   Aus Master S2 entsteht ein Wurzelschlüssel (siehe 4.). Für jede Nachricht wird eine zufällige 24-Byte-Nonce gezogen
-   und daraus per HKDF ein eigener Nachrichtenschlüssel abgeleitet. Verschlüsselt wird der S1-Text samt 8–64 Byte
-   Zufallsfüllung; Poly1305 erkennt jede Veränderung. Ausgabe: QWERTZ32-Text aus den Zeichen qwertz…m und 2–7.
-S3 – Hochsicherheit
-   Master S3 + Zusatzschlüssel → pro Nachricht zufälliges 256-Bit-Salt → Argon2id (320 MiB) → scrypt
-   (128 MiB) → HKDF → vier unabhängige Schlüssel. Der S2-Text wird auf ein Vielfaches von 256 Byte aufgefüllt
-   (versteckt die Länge) und dann dreifach verschlüsselt:
-      Schicht 1: SHAKE256-Schlüsselstrom (Keccak/SHA-3 – Schwamm-Bauart)
-      Schicht 2: XChaCha20-Poly1305 (ARX-Bauart)
-      Schicht 3: AES-256 im CTR-Modus (SPN-Bauart)
-   Darüber liegt ein HMAC-SHA-512-Tag (256 Bit), der zugleich den Schlüssel bindet (Key-Commitment).
-   Das Salt steht dreimal im Geheimtext; Bitfehler darin werden per Mehrheitsentscheid behoben. Weichen die Kopien
-   um mehr als 96 Bit voneinander ab, ist es kein S3-Text – dann bricht Tropfen VOR der teuren Ableitung ab.
-   Bricht eine der drei Chiffren-Familien, schützen die beiden anderen weiter.
+2. Erste Schritte in 5 Minuten
+   1) Eigene Schlüssel anlegen: im Rahmen „Schlüsselbund“ auf „Alles neu erzeugen…“ klicken. Tropfen würfelt alle vier
+      Geheimnisse (Master S1, S2, S3 und Zusatzschlüssel) und fragt, wo der Schlüsselbund gespeichert werden soll.
+      Solange die roten Standardwerte drinstehen, ist NICHTS geheim – sie stehen öffentlich im Programm.
+   2) Unter „Gespeicherte Schlüsselbunde“ → „Aktuellen speichern als…“ einen Namen vergeben (z. B. „Anna“). Später
+      wählst du je Person den passenden Bund und klickst „Einsetzen“.
+   3) Den Schlüsselbund der anderen Person geben – persönlich, per USB-Stick, als Einmal-QR (Kapitel 7) oder beim ersten
+      „Live verbinden“ automatisch (Kapitel 9). Danach den „Fingerabdruck“ vergleichen (vorlesen): beide gleich = gut.
+   4) Schreiben: Text ins Eingabefeld, „Bis Stufe“ auf 3 lassen, „Encodieren“. Der Geheimtext steht in der Ausgabe;
+      „Kopieren Ausgabe“ und verschicken, wie du willst.
+   5) Lesen: Geheimtext einfügen (oder gleich „Aus Zwischenablage entschlüsseln“) und „Decodieren“. Tropfen erkennt die
+      Stufe selbst; der Klartext steht in der Ausgabe.
+   Kurzrezepte für alles Weitere:
+   • Live in 1–3 Klicks (Live-Leiste im Hauptfenster): „Hören von“ und „Senden an“ wählen (einmalig), dann beide
+     Seiten „Live verbinden“ (Klick 1) → beim ersten Mal den Vergleichscode vorlesen und „Code stimmt“ (Klick 2) → oben
+     Text eintippen, „Senden“ (Klick 3). Was die Gegenstelle schickt, steht in der Ausgabe. Danach geht es ohne Code.
+   • Sprachnachricht: verbunden „🎙 Sprechen (halten)“ gedrückt halten, sprechen, loslassen (Kapitel 10).
+   • Dateien: „Datei verschlüsseln…“ → Datei wählen → es entsteht „name.ext.trpf“. Das Gegenüber: „Datei
+     entschlüsseln…“ → .trpf wählen → Zielordner → die Datei erscheint mit ihrem Originalnamen.
+   • Datei im Foto verstecken: „🖼 Im Bild verstecken…“ → Datei → Foto → speichern (Kapitel 6).
+   • Über Funk mit WAV-Dateien (OFDM): Verfahren „OFDM-Funkmodem“ wählen → „Kanaltest-WAV erzeugen…“ → über Funk
+     senden und beim Empfänger aufnehmen → „Kanaltest auswerten…“ → „Empfehlung übernehmen“ (oder dem Absender die
+     Antwort-WAV zurückschicken, Kapitel 13) → „Encodieren“ (Ausgabe „Audio WAV“) → WAV(s) über Funk senden → der
+     Empfänger nimmt auf, „Laden… (Text/WAV)“ (auch mehrere Aufnahmen auf einmal), dann „Decodieren“.
+   • Live-Funk mit allen Einstellungen (Auto-Rate ohne Verbindung, Vollduplex, Verlauf …): „Mehr…“ in der Live-Leiste.
+   Tipp: Die Statuszeile sagt nach jedem Schritt, was passiert ist und welche Formate erkannt wurden; der Balken
+   darunter zeigt Fortschritt und Restzeit, „Abbrechen“ stoppt lange Vorgänge.
 
-4. Geheimnisse & Schlüsselableitung
-   • Es gibt KEINE Mindestlängen. Jedes Geheimnis ist erlaubt, auch ein leeres. Die Stärkeanzeige neben jedem
-     Feld färbt sich rot/orange bei schwachen Werten. Für echte Sicherheit: ≥ 80 Bit (S1/S2) bzw. ≥ 128 Bit
-     (S3: Master S3 und Zusatzschlüssel zusammen); „sehr stark“ (≥ 256 Bit) bleibt auch gegen Grover ≥ 128 Bit.
-   • Die Anzeige ist nur bei Werten EXAKT, die Tropfen in dieser Sitzung selbst gewürfelt hat. Alles andere ist eine
-     grobe, eher zu optimistische Schätzung: sie kennt keine Wörter, Namen oder Geburtstage. Gleiche Texte in
-     Master S3 und Zusatzschlüssel zählen nur einmal. hex:/datei:-Werte werden nicht geschätzt.
-   • „Würfeln“ erzeugt ein zufälliges Geheimnis: S1/S2 6 Gruppen à 5 Zeichen (≈175 Bit), Master S3 und
-     Zusatzschlüssel je 9 Gruppen (≈262 Bit). Das Alphabet lässt verwechselbare Zeichen (I, O, l, 0, 1) weg.
-   • Ableitung für S1 und S2 (aus dem Master, deterministisch):
-    |  Master (Unicode-NFKC) → Argon2id (125 MiB, 2 Durchläufe, 4 Lanes) → scrypt (N=2¹⁷, r=8: 128 MiB)
-    |  → HKDF-SHA-512 → 512-Bit-Wurzelschlüssel → per HKDF je Teilschritt eigene Schlüssel
-     Die zwei speicherharten Verfahren laufen HINTEREINANDER: wer rät, muss pro Versuch beide bezahlen.
-     Wichtig: Keine Ableitung macht ein kurzes Geheimnis sicher. Sie macht jeden Rateversuch nur teuer
-     (etwa 0,6 s und 128 MiB je Versuch und Stufe). Ein Geheimnis aus 4 Ziffern ist trotzdem in Stunden gefunden.
-   • Abgeleitete Schlüssel werden nur während EINES Vorgangs zwischengespeichert – damit Selbsttest und
-     Auto-Korrektur Argon2id nicht tausendfach neu rechnen – und danach verworfen.
-   • Es läuft immer nur EINE speicherharte Ableitung gleichzeitig; vorher prüft Tropfen den freien Arbeitsspeicher
-     und meldet klar, wenn er nicht reicht (statt abzustürzen).
-   • Master S3: das Hauptgeheimnis von Stufe 3.
-   • Zusatzschlüssel (nur S3): ein Feld zum Eintippen, das in die S3-Ableitung eingeht. Erlaubt sind:
-    |  beliebiger Text        → SHA-512(Domain | Text)        z. B. ÖLLERS55
-    |  hex:<128 Hex-Zeichen>  → genau diese 64 Byte           (Zusatzschlüssel aus einem 3.0-Schlüsselbund)
-    |  datei:<128 Hex>        → SHA-512-Wert einer Datei      („Aus Datei…“ füllt das aus; = 2.x-Schlüsseldatei)
-     Ein datei:-Wert ist nur so geheim wie die Datei: der Hash eines Dokuments, das andere auch haben (Foto aus dem
-     Netz, PDF), schützt nicht.
-     „Würfeln“ erzeugt einen zufälligen, „Leeren“ entfernt ihn (dann zählt nur Master S3). Die „Kennung“ daneben
-     ist ein kurzer Prüfwert zum Vergleichen; bei einem kaputten hex:/datei:-Wert steht dort „ungültig“.
+3. Das Hauptfenster von oben nach unten
+   Kopfzeile: Versionsnummer und „Bereit: S1 ✅ S2 ✅ S3 ✅“ – zeigt, ob alle Bausteine für die drei Stufen da sind (❌ =
+      ein Paket fehlt, Kapitel 29). Daneben: „Hilfe / Dokumentation“ (dieses Fenster), Hell/Dunkel/„Wie System“, Sprache
+      (Deutsch, English oder eigene Sprachdatei – gilt nach Neustart), „Kontrast“ und A− / A+ für die Schriftgröße.
+   Eingabe: hier steht, was verschlüsselt oder entschlüsselt werden soll. „Eingabe-Format“ Auto erkennt 0/1-Bits selbst.
+   Live-Funk (Live-Leiste): Ton-Verbindung zu einer Gegenstelle – „Hören von“ / „Senden an“, Tempo und Fehlerschutz je
+      Richtung, „▶ Live verbinden“, „Senden (Eingabefeld)“, „Datei senden…“, „🎙 Sprechen (halten)“, „Qualitätstest“,
+      „■ Trennen / aus“ und „Mehr…“ (Fenster Live-Funk mit allen Schaltern). Kapitel 9 bis 12.
+   Schlüsselbund: „Alles neu erzeugen…“, „Schlüsselbund speichern…“ / „laden…“ (.json oder .wav) und der Fingerabdruck
+      (16 Zeichen – gleicher Fingerabdruck = gleiche Schlüssel). Kapitel 7.
+   Gespeicherte Schlüsselbunde (Personen): Liste deiner Bunde, „Einsetzen“, „Aktuellen speichern als…“, „Löschen…“,
+      „⟳ Geräte-Sync…“ (Kapitel 8), „▦ Einmal-QR…“ (Kapitel 7) und „🧩 Erweiterungen…“ (Kapitel 17).
+   S1 / S2 / S3: die vier Geheimnisse mit „Würfeln“ und Stärkeanzeige. Rot = Standardwert oder schwach.
+   Bis Stufe: 1 = nur Verschleierung, 2 = echte Verschlüsselung, 3 = Hochsicherheit (empfohlen). Kapitel 24.
+   Kalender: macht ein Datum zum Teil des S1-Schlüssels (selten nötig). Kapitel 26.
+   Dateien: „Datei verschlüsseln…“, „Ordner verschlüsseln…“, „Datei entschlüsseln…“, „🖼 Im Bild verstecken…“, „Datei per
+      Funk (OFDM-WAV)…“ und „📂 Ergebnis zeigen“. Dateien kann man auch einfach aufs Fenster ziehen. Kapitel 6.
+   Ausgabe-Format: Text/Code, Binär (0/1) oder Audio WAV.
+   Ton (WAV und Live-Funk): Verfahren (OFDM-Funkmodem oder BFSK), „Tempo“ und „Fehlerschutz“ für Ton-Dateien,
+      „Qualitätstest (live, automatisch)“, Kanaltest ohne Live und unter „Details zeigen“ alle Einzelwerte. Kapitel 13.
+   Knopfleiste: „Encodieren“, „Decodieren“, „Aus Zwischenablage entschlüsseln“, „Kopieren Ausgabe“, „Speichern…“,
+      „Laden… (Text/WAV)“; darunter die Ausgabe, die Statuszeile und der Fortschrittsbalken mit „Abbrechen“.
+   Tastatur (PC): Strg+Eingabe = Encodieren, Strg+Umschalt+Eingabe = Decodieren, Strg+Plus / Strg+Minus / Strg+0 =
+      Schrift größer/kleiner/normal, F1 = diese Hilfe. Dateien und Ordner kann man aufs Fenster ziehen.
+   Tipp: Die Statuszeile sagt nach jedem Schritt, was passiert ist. Am Handy ist alles gleich, nur untereinander.
 
-5. Schlüsselbund (eine Datei für alles)
-   Enthält: Master S1, Master S2, Master S3, Zusatzschlüssel (genau wie im Feld), Fingerabdruck, Erstellungszeit und – wenn
-   „Kalender & Audio mitspeichern“ an ist – Kalender (an/aus, Datum) und Audio-Werte (sr, bps, f0, f1, Verfahren
+4. Begriffe kurz erklärt
+   • Schlüsselbund – Eine Datei mit allen vier Geheimnissen (Master S1, S2, S3, Zusatzschlüssel). Wer sie hat, kann
+     alles lesen – wie ein Haustürschlüssel. Nie offen verschicken.
+   • Fingerabdruck – 16 Zeichen, aus dem Schlüsselbund berechnet. Gleich auf beiden Seiten = gleiche Schlüssel.
+   • Stufe (S1/S2/S3) – Wie stark verschlüsselt wird. S3 = drei verschiedene Verfahren übereinander (Kapitel 24).
+   • Geheimtext / Code – Das verschlüsselte Ergebnis (Buchstaben qwertz… und Ziffern 2–7) – darf jeder sehen.
+   • .trpf – Eine verschlüsselte Datei. Name, Größe und Datum stecken verschlüsselt darin.
+   • Live / Live-Funk – Tropfen sendet und hört direkt über die Soundkarte (Funkgerät, Kabel, Lautsprecher/Mikrofon).
+   • Direktverbindung – Feste Verbindung zwischen zwei Tropfen-Programmen per Ton: Chat, Dateien, Sprachnachrichten.
+   • Schlüsseltausch – Beim ersten Verbinden erzeugen beide Seiten gemeinsam neue Schlüssel (auch quantensicher);
+     den 6-stelligen Vergleichscode vorlesen und bestätigen.
+   • Gegenstelle – Das andere Gerät/Programm, mit dem du verbunden bist.
+   • OFDM / BFSK – Zwei Arten, Daten als Ton zu senden: OFDM ist schnell und robust, BFSK einfach und langsam.
+   • Tempo – Wie schnell gesendet wird (Stufe 1 = sehr robust, Stufe 13 = sehr schnell). Auto misst selbst.
+   • Fehlerschutz – Wie viele zusätzliche Prüf-Bits mitgehen: 1/3 am robustesten, 5/6 am schnellsten.
+   • Qualitätstest – Kurze Messung der Ton-Strecke; danach stellt Tropfen das Tempo selbst richtig ein.
+   • Sitzung / Nachschub – Lange Daten werden in viele Pakete zerlegt; fehlende Pakete werden einfach nachgeschickt.
+   • Virtuelles Kabel – Ein Audio-Treiber (z. B. VB-CABLE), damit Spiele/Discord Tropfen als Mikrofon hören.
+   • Geräte-Sync – Hält deine gespeicherten Schlüsselbunde auf PC, Handy und im Plugin gleich (verschlüsselt).
+   • Einmal-QR – Schlüsselbund als QR-Code, der nur kurz gilt und je Gerät nur einmal angenommen wird.
+
+TEIL B – SO GEHT'S
+
+5. Texte verschlüsseln und entschlüsseln
+   Verschlüsseln: Text ins Eingabefeld → „Bis Stufe“ wählen (3 empfohlen) → Ausgabe-Format „Text/Code“ → „Encodieren“.
+   Entschlüsseln: Geheimtext einfügen → „Decodieren“. Ist „Bis Stufe“ 2 oder 3, erkennt Tropfen Stufe 2 und 3 selbst.
+   Schneller: „Aus Zwischenablage entschlüsseln“ nimmt, was du gerade kopiert hast, und entschlüsselt es sofort (erkennt
+   auch Einmal-QR-Links und Schlüsselbunde).
+   Welche Stufe? Für alles Ernste Stufe 3 (ein paar Sekunden Rechenzeit je Nachricht, braucht ≈ 450 MiB freien Speicher).
+   Stufe 2 ist auch echte Verschlüsselung und schneller. Stufe 1 ist nur Verschleierung (Spielerei).
+   Eingabe und Ausgabe im Detail:
+   • Eingabe-Format „Auto“: eine reine 0/1-Folge (Vielfaches von 8, gültiges UTF-8) gilt als Bits, sonst Text.
+     „Text“ bzw. „Binär“ erzwingt die Deutung (z. B. um den Text „01000001“ selbst zu verschlüsseln).
+   • Ausgabe-Format: Text/Code, Binär (0/1) oder Audio WAV (Speicherort wird abgefragt; Verfahren BFSK oder OFDM).
+   • Bit-Optionen „Invertieren“ und „Rückwärts“ wirken auf die Bit-Ausgabe und auf BFSK; beim Decodieren werden sie
+     mit „Automatisch anpassen“ ohnehin selbst erkannt. Auf OFDM wirken sie nicht (nicht nötig).
+   • Leerzeichen und Zeilenumbrüche am Anfang/Ende bleiben exakt erhalten (auch beim Kopieren/Speichern).
+   • „Laden… (Text/WAV)“: eine Textdatei ODER eine bzw. mehrere WAV-Aufnahmen (Mehrfachauswahl mit Strg/Shift).
+   Decodieren und alte Formate:
+   Ist „Bis Stufe“ 2 oder 3, erkennt Tropfen selbst, ob die Nachricht Stufe 2 oder 3 ist (die Statuszeile sagt es).
+   Jede Stufe erkennt ihr Format selbst:
+   • S3: an der Länge (Tropfen 3.x, 2.1 = „S6 v2“, 2.0 = „S6 v1“).
+   • S2: neues Format zuerst, sonst Tropfen-2.x-„S5“ (Master S2 = alter Master S5).
+   • S1: neues Format zuerst, sonst Tropfen-2.x-„S1–S4“ (Master S1 = alter Master S1–S4).
+   Die Statuszeile zeigt den erkannten Weg, z. B. „S3 v3 → S2 v3 → S1 v3“. Altformate werden nur gelesen.
+
+6. Dateien, Ordner und Bilder
+   „Datei verschlüsseln…“ verschlüsselt jede Datei (MKV/WebM mit AV1, VP9, H.264/H.265, MP4/MOV, Fotos, PDF, Office,
+   Archive, Programme …) mit Stufe 3, wenn „Bis Stufe“ = 3, sonst mit Stufe 2. Ergebnis: „name.ext.trpf“.
+   • Datenstrom in Blöcken zu 1 MiB: beliebig große Dateien (auch viele GB) bei wenig Arbeitsspeicher; Fortschritt und
+     Restzeit werden angezeigt, „Abbrechen“ hinterlässt keine halbe Datei.
+   • Jeder Block ist einzeln authentisiert (Poly1305) und nummeriert; ein Bit „letzter Block“ erkennt Abschneiden
+     und Anhängen. Stufe 3 legt wie bei Nachrichten SHAKE256 → XChaCha20-Poly1305 → AES-256 übereinander (Schlüssel aus
+     Master S3 + Zusatzschlüssel mit Zufalls-Salt) und sichert die ganze Datei mit HMAC-SHA-512.
+   • Name, Größe, Datum und Dateityp stehen VERSCHLÜSSELT im ersten Block. Beim Entschlüsseln entsteht die Datei mit
+     ihrem Originalnamen im gewählten Ordner (gibt es ihn schon: „name (entschlüsselt).ext“). Erst nach vollständiger
+     Prüfung wird sie angelegt – eine veränderte Datei ergibt eine klare Fehlermeldung und nie ein halbes Ergebnis.
+   • Kompression: nur wenn sie sich lohnt. Videos, Fotos, Audio und Archive sind schon komprimiert (bleiben, wie sie
+     sind); Text, Tabellen, unkomprimierte Bilder/WAV werden vorher mit zlib verkleinert.
+   • Dateityp-Erkennung am Inhalt (nicht am Namen): bei MKV/WebM und MP4 auch Video- und Ton-Codec (AV1, VP9, HEVC …).
+   • Sichtbar bleibt nur die ungefähre Größe (auf 1 MiB-Blöcke genau) und ob es Stufe 2 oder 3 ist.
+   • „Datei per Funk (OFDM-WAV)…“: verschlüsselt die Datei genauso und erzeugt WAV(s) als Sitzung (Kapitel 14; bis
+     4 MiB, praktisch eher bis einige 100 KiB – 1 MiB dauert bei 9 kbit/s etwa 15 Minuten). Beim Empfänger fragt
+     Tropfen nach dem Laden, ob die Datei gleich entschlüsselt und gespeichert werden soll.
+   Ordner: „Ordner verschlüsseln…“ packt einen ganzen Ordner in EINE .trpf (oder verschlüsselt auf Wunsch jede Datei
+   einzeln). Beim Entschlüsseln entsteht der Ordner wieder, mit allen Unterordnern.
+   Ziehen & Ablegen: Dateien und Ordner einfach aufs Fenster ziehen; das Ergebnis lässt sich mit „📂 Ergebnis zeigen“
+   im Ordner öffnen oder (Windows) aus dem Fenster ziehen. Windows: „Explorer-Einbindung…“ fügt „Mit Tropfen
+   verschlüsseln“ zum Rechtsklick-Menü hinzu, „Senden an → Tropfen“ und Doppelklick auf .trpf.
+   🖼 Im Bild verstecken: die Datei wird mit Stufe 2/3 verschlüsselt und unsichtbar in ein Bild eingebaut (im niedrigsten
+   Bit von Rot, Grün und Blau). Im Chat sieht man nur ein Foto.
+   • So geht's: „🖼 Im Bild verstecken…“ → Datei wählen → Tarnbild wählen (Foto: JPG, PNG, WebP …; Abbrechen = schlichtes
+     Farbbild) → Speicherort. Das Ergebnis ist immer ein PNG.
+   • Zu kleine Bilder werden automatisch vergrößert, sehr große Fotos auf ≈ 3 Megapixel verkleinert (schneller).
+   • Öffnen: „Datei entschlüsseln…“ und das Bild wählen – Tropfen findet das Versteck selbst.
+   • Nur verlustfreie Wege benutzen: Dienste, die Bilder neu komprimieren (viele Messenger, Vorschaubilder), zerstören
+     das Versteck. Discord liefert die Originaldatei – dort klappt es; im Zweifel „als Datei“ senden.
+   • Das Bild verbirgt nur, DASS es eine Datei gibt; geheim bleibt sie durch die Verschlüsselung.
+   Vorschau: entschlüsselte Bilder (PNG/GIF) zeigt Tropfen gleich in einem kleinen Fenster.
+
+7. Schlüsselbunde, Personen und Einmal-QR
+   Enthält: Master S1, Master S2, Master S3, Zusatzschlüssel (genau wie im Feld), Fingerabdruck, Erstellungszeit und –
+   wenn „Kalender & Audio mitspeichern“ an ist – Kalender (an/aus, Datum) und Audio-Werte (sr, bps, f0, f1, Verfahren
    BFSK/OFDM und Band/Modulation/Coderate/Pegel/Vorlauf; ältere Tropfen-Versionen ignorieren unbekannte Felder).
    • .json: lesbarer Text (UTF-8). Eine Prüfsumme erkennt VERSEHENTLICHE Beschädigung; wurde die Datei von Hand geändert,
      wird sie trotzdem geladen und es erscheint eine Warnung.
@@ -171,32 +275,248 @@ S3 – Hochsicherheit
    • ACHTUNG: Der Schlüsselbund ist NICHT verschlüsselt (auch nicht als .wav). Wer die Datei hat, kann alle Nachrichten
      lesen. Einen Schlüsselbund also nie über Funk senden, wenn andere mithören können. Unter Linux/macOS legt Tropfen
      die Datei nur für den eigenen Benutzer lesbar an (Rechte 600).
+   Gespeicherte Schlüsselbunde (Personen):
+   Rahmen „Gespeicherte Schlüsselbunde“ unter dem Schlüsselbund: für jede Person (oder Gruppe) einen eigenen
+   Schlüsselbund ablegen – er bleibt erhalten, auch wenn Tropfen ganz geschlossen wird (PC und Handy).
+   • „Aktuellen speichern als…“: Master S1/S2/S3 und Zusatzschlüssel unter einem Namen speichern (gleicher Name =
+     ersetzen, mit Rückfrage).
+   • „Person“ auswählen (oder „Einsetzen“): ihr Schlüsselbund steht sofort in S1/S2/S3 – zum Ver- und Entschlüsseln
+     mit genau dieser Person. Beim nächsten Start wird der zuletzt benutzte wieder eingesetzt.
+   • „Löschen…“: entfernt ihn endgültig (mit Rückfrage).
+   • Nach einem Schlüsseltausch über Live („Code stimmt“) landet der neue Schlüsselbund automatisch in der Liste
+     („Tausch <Kennung> (Datum)“) – zum Umbenennen einsetzen und unter neuem Namen speichern, den alten löschen.
+   Ort: Einstellungsordner/schluesselbuende (Windows %APPDATA%\Tropfen\schluesselbuende; Android: privater Ordner
+   der App). Jede Datei ist ein normaler Tropfen-Schlüsselbund (.json) – auch mit „Schlüsselbund laden…“ lesbar.
+   Wie jeder Schlüsselbund UNVERSCHLÜSSELT: wer an das Gerät kommt, kann sie lesen.
+   ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): zeigt den aktuellen Schlüsselbund als ruhenden QR-Code.
+   • Gültig 5, 15 oder 60 Minuten, je Gerät nur EINMAL annehmbar; auf Wunsch zusätzlich mit einem 8-stelligen Code
+     geschützt, den du mündlich weitergibst (dann nützt ein abfotografierter QR allein nichts).
+   • Die Handy-Kamera öffnet Tropfen Web (der Inhalt geht nie an einen Server – er steht hinter dem „#“ der Adresse).
+     In der App oder im Plugin den Link einfügen; „Aus Zwischenablage entschlüsseln“ erkennt ihn auch.
+   • Danach den Fingerabdruck vergleichen.
 
-6. Kalender
-   Aktiv = das Datum wird Teil des S1-Schlüssels (inkl. Jahr) und dreht das Digraph-Alphabet. Encodieren und
-   Decodieren brauchen dasselbe Datum. Beim Encodieren wird ein leeres Feld mit dem heutigen Datum gefüllt; beim
-   Decodieren ist das Datum Pflicht (es wird nie geraten). Formate: YYYY-MM-DD oder DD.MM.YYYY (Uhrzeit wird ignoriert).
+8. Geräte-Sync (Schlüsselbunde auf PC, Handy und im Plugin gleich halten)
+   Knopf „⟳ Geräte-Sync…“ im Rahmen „Gespeicherte Schlüsselbunde“. Alle Geräte teilen EINEN verschlüsselten Tresor
+   („tropfen-sync.trps“). Am Ablageort liegen nur verschlüsselte Daten: Schlüssel = Argon2id(Sync-Passwort, 64 MiB),
+   Inhalt mit XChaCha20-Poly1305 versiegelt (Kopf als Zusatzdaten geschützt).
+   • Ablageort: Ordner, den ein Cloud-Programm abgleicht (OneDrive, Dropbox, Google Drive, Nextcloud, Syncthing, USB);
+     privater GitHub-Gist (Token mit Recht „gist“; Gist-ID leer = neu anlegen, danach auf den anderen Geräten
+     eintragen); privates GitHub-Repository (Token nur für dieses Repo, „Contents: read & write“); eigener Server
+     (python tools/sync_server.py --token GEHEIM, Adresse http://RECHNER:8765/name).
+   • Sync-Passwort: auf allen Geräten dasselbe. „Merken“ speichert es auf diesem Gerät (unverschlüsselt, wie die
+     Schlüsselbunde selbst).
+   • „Jetzt abgleichen“: Tresor lesen, mit diesem Gerät zusammenführen, beides zurückschreiben. Je Schlüsselbund gewinnt
+     die jüngste Änderung; Löschungen wandern mit. Konfliktkopien des Cloud-Dienstes werden mit eingelesen.
+   • „Automatisch“: beim Start und nach jedem Speichern/Löschen still im Hintergrund.
+   • Ohne Cloud: „Tresor exportieren…“ / „Tresor importieren…“ (Datei per USB, Live-Link-Dateiversand o. ä.).
+   • Discord-Plugin 1.4: Panel → „⟳ Schlüsselbunde mit PC/Handy abgleichen“ – gleicher Tresor, gleiches Format.
+   • Kommandozeile: tropfen sync --ordner PFAD | --gist [ID] | --repo BESITZER/NAME | --server URL  (--token, --passwort
+     oder $TROPFEN_SYNC_PASSWORT), tropfen sync --export DATEI / --import DATEI.
 
-7. Eingabe & Ausgabe
-   • Eingabe-Format „Auto“: eine reine 0/1-Folge (Vielfaches von 8, gültiges UTF-8) gilt als Bits, sonst Text.
-     „Text“ bzw. „Binär“ erzwingt die Deutung (z. B. um den Text „01000001“ selbst zu verschlüsseln).
-   • Ausgabe-Format: Text/Code, Binär (0/1) oder Audio WAV (Speicherort wird abgefragt; Verfahren BFSK oder OFDM).
-   • Bit-Optionen „Invertieren“ und „Rückwärts“ wirken auf die Bit-Ausgabe und auf BFSK; beim Decodieren werden sie
-     mit „Automatisch anpassen“ ohnehin selbst erkannt. Auf OFDM wirken sie nicht (nicht nötig).
-   • Leerzeichen und Zeilenumbrüche am Anfang/Ende bleiben exakt erhalten (auch beim Kopieren/Speichern).
-   • „Laden… (Text/WAV)“: eine Textdatei ODER eine bzw. mehrere WAV-Aufnahmen (Mehrfachauswahl mit Strg/Shift).
+9. Live-Funk in 1–3 Klicks: die Live-Leiste
+   Live-Leiste (Rahmen „Live-Funk“ im Hauptfenster, unter den Knöpfen „Encodieren/Decodieren“):
+   • „Hören von“ (Eingang) und „Senden an“ (Ausgang) – getrennt wählbar: Soundkarte, Funk-Interface (Digirig,
+     SignaLink, USB-Soundkarte) oder ein virtuelles Kabel. „Standard“ = Windows-Standard. „Geräte neu einlesen“ findet
+     neu eingesteckte Geräte (nur, solange Live aus ist) und sagt, wie viele es gefunden hat.
+   • „Als Spiel-Mikrofon…“: Damit Spiele und Discord Tropfen als Mikrofon sehen, braucht Windows einen Audiotreiber –
+     ein virtuelles Kabel. Einen eigenen Treiber kann Tropfen nicht mitbringen (Windows verlangt eine
+     Microsoft-Signatur).
+     Der Knopf sucht VB-CABLE (Donationware von VB-Audio): ist es installiert, stellt er „Senden an“ auf „CABLE Input“;
+     im Spiel/Discord dann als Mikrofon „CABLE Output“ wählen. Fehlt es, installiert Tropfen es nach Rückfrage: lädt das
+     Paket direkt vom Hersteller (vb-audio.com), prüft die digitale Signatur (nur echt von VB-Audio wird gestartet)
+     und startet den Installer – Windows fragt nach Administratorrechten, im Installer „Install Driver“. Danach sucht
+     Tropfen das Kabel selbst (bis 5 Minuten; manchmal erst nach einem Neustart des PCs). Linux: ein virtuelles
+     Mikrofon „Tropfen-Mikrofon“ über PulseAudio/PipeWire, ohne Treiber. Zum Hören: den Ton des Spiels auf ein zweites
+     virtuelles Kabel legen und bei „Hören von“ wählen (oder „Stereomix“). Im Spiel/Discord Rauschunterdrückung,
+     Echo-Unterdrückung, automatische Lautstärke und Sprachaktivierung aus („immer senden“) – sonst wird der Ton
+     zerstört. Ehrlich: Sprach-Codecs sind für Stimmen
+     gebaut; was durchkommt, zeigt der Qualitätstest. Android: Apps können anderen Apps kein Mikrofon anbieten (nur
+     mit Root) – am Handy geht das nicht.
+   • Eine Sendetaste (PTT) gibt es in der Oberfläche nicht mehr: am PC, im Spiel, mit Mikrofon oder Kabel wird nichts
+     geschaltet; ein Funkgerät mit VOX öffnet sich durch den Vorlauf-Ton.
+   • Klick 1 „▶ Live verbinden“: startet den Empfang und ruft die Gegenstelle; Schlüsseltausch ist immer erlaubt. Es
+     reicht, wenn beide Seiten „Live verbinden“ klicken (oder eine Seite, während die andere schon Live an hat).
+   • Klick 2 „✓ Code stimmt“ (nur beim ersten Mal mit einer neuen Gegenstelle): der 6-stellige Vergleichscode steht in
+     der Leiste – vorlesen, vergleichen, bestätigen. Der getauschte Schlüsselbund wird gemerkt und gleich im
+     Hauptfenster
+     eingesetzt; beim nächsten Mal entfällt der Code. Stimmt er NICHT: „■ Trennen“.
+   • Klick 3 „Senden (Eingabefeld)“: schickt den Text aus dem Eingabefeld oben; „Datei senden…“ für Dateien jeder Größe.
+     Was die Gegenstelle schickt, erscheint in der Ausgabe („Gegenstelle: …“), Dateien im Empfangsordner.
+   • Ohne Verbindung (Live an, aber niemand verbunden – z. B. „Live verbinden“ ohne Antwort): „Senden“ funkt die
+     Nachricht an alle, die zuhören (Live-Funk, verschlüsselt mit Schlüsselbund und „Bis Stufe“). Wer Live an hat,
+     bekommt sie gleich entschlüsselt in die Ausgabe und bestätigt; fehlt etwas, wird nachgeschickt.
+   • Tempo senden / empfangen (je Richtung): „Auto“ – jede Seite misst, was SIE hört, und sagt der anderen, wie schnell
+     sie senden soll. A und B senden also unabhängig voneinander so schnell, wie die jeweilige Richtung es erlaubt (hört
+     A gut und B schlecht, sendet B schnell und A langsam). Das Band (schmal ≈ 400–2900 Hz für Mikrofon/Lautsprecher,
+     breit ≈ 400–4750 Hz für Kabel und PC) misst die Verbindung selbst – es gibt keine Funk-Arten mehr. Oder von Hand
+     eine der 13 Stufen (Band × Modulation, von BPSK bis 1024-QAM): „Tempo senden“ legt fest, womit ICH sende;
+     „Tempo empfangen“ gibt der Gegenstelle vor, womit SIE sendet. Wirkt sofort, auch mitten in einer Datei.
+   • „Fehlerschutz“ (Coderate) neben jedem Tempo: 1/2 (Standard, die Hälfte der Bits ist Fehlerschutz) · 2/3 · 3/4 ·
+     5/6 (am schnellsten) · Auto. Mit Auto-Tempo nimmt die Verbindung die schnellste Modulation, die mit diesem
+     Fehlerschutz sicher ist. Stufe 13 (1024-QAM breit) mit 5/6 = 29,7 kbit/s – nur bei sehr sauberem, breitem Weg.
+   • „Qualitätstest“: beide Seiten senden mit der nächsten Sendung Proben aller Bänder, messen neu und passen das
+     Tempo je Richtung sofort an – auch mitten in einer Datei. Die Gegenstelle nimmt ihn immer an (keine Rückfrage).
+   • „Mehr…“ zeigt das Fenster Live-Funk: dieselben Geräte wie die Leiste, Pegel, Wartezeit, längste Sendung,
+     „Invertieren“/„Rückwärts“ (für Rundrufe ohne Verbindung – beide Seiten gleich einstellen), Verlauf, Chat,
+     Vollduplex (gilt sofort: beide senden und hören gleichzeitig – nur bei getrennten Wegen, z. B. Kabel; beide Seiten
+     müssen es einschalten), Tempo und Fehlerschutz. Dessen „X“ blendet es nur aus, solange Live läuft.
+   Ton-Wahl (Rahmen „Ton“): „Tempo“ (Stufe 1 … 13) × „Fehlerschutz“ (1/2 Standard … 5/6) setzt Band, Modulation und
+   Coderate für WAV-Dateien und Rundrufe und wählt das OFDM-Funkmodem. Pegel und Vorlauf bleiben, wie eingestellt. Der
+   Kanaltest stellt alles nach Messung ein. Alle Einzelwerte (BFSK, Band, Modulation, Coderate, Pegel,
+   Vorlauf, Spitzenbegrenzung, Decoder, Rahmenlänge, Zusatzpakete, Nachschub): „Details zeigen“. Passt eine Einzel-
+   Einstellung zu keiner Voreinstellung, steht „eigene Einstellung“ da.
 
-8. Audio BFSK (zwei Töne)
+10. Direktverbindung: Chat, Dateien und Sprachnachrichten
+   Am einfachsten über die Live-Leiste im Hauptfenster (Kapitel 9); alle Schalter im Fenster Live-Funk („Mehr…“,
+   unterer Teil „Direktverbindung“). Zwei Tropfen-Programme verbinden sich per Ton – über Funkgeräte, ein Audiokabel oder
+   Lautsprecher und Mikrofon – und tauschen verschlüsselt Nachrichten (Chat) und Dateien in beide Richtungen aus.
+   Braucht numpy und sounddevice (python -m pip install numpy sounddevice; für RTS/DTR zusätzlich pyserial). Bedienung
+   • Soundkarte und Sendetaste wie bei Live-Funk (Kapitel 11). Vorlauf-Ton und Pegel kommen aus dem Hauptfenster
+     (OFDM „Vorlauf“ und „Pegel“). „längste Sendung“: bei Funkgeräten mit Sendezeitbegrenzung z. B. 55 s, sonst 0 (frei);
+     mindestens 15 s, weil der Verbindungsaufbau bis zu ≈ 11 s am Stück sendet.
+   • Eine Seite „Empfang starten“ (Live-Leiste: „Live verbinden“ – geht auch auf beiden Seiten gleichzeitig), die andere
+     „Verbinden“ (startet den Empfang selbst).
+   • Schlüssel: Haben beide DENSELBEN Schlüsselbund, verbindet Tropfen sofort („gleicher Schlüsselbund“). Sonst nur, wenn
+     auf BEIDEN Seiten „Schlüssel beim Verbinden tauschen“ an ist (Live-Leiste: immer): dann wird ein Schlüssel
+     getauscht (X25519 + ML-KEM-1024, mit älteren Gegenstellen ML-KEM-768) und beide Fenster zeigen denselben 6-stelligen VERGLEICHSCODE. Vorlesen (Funk,
+     Telefon) und vergleichen. Gleich → „Stimmt – Schlüssel merken“: beide speichern denselben neuen Schlüsselbund (als
+     automatischen Schlüsselbund im Einstellungsordner; über die Live-Leiste sofort im Hauptfenster, im Fenster Live-Funk
+     auf Nachfrage). Beim nächsten Mal verbinden sich beide ohne Code – und Text, Binär und Ton-Dateien zwischen
+     beiden brauchen kein Passwort mehr. Verschieden → „Stimmt nicht – trennen“: dann könnte jemand dazwischenhängen.
+     Der Austausch selbst gibt nichts preis
+     (ein Mithörer erfährt den Schlüssel nicht); der Code schützt gegen einen Angreifer, der aktiv dazwischen sendet.
+   • Tempo: seit 3.8.5 gibt es keine Funk-Arten mehr zu wählen – die Verbindung misst alle Bänder und wählt laufend
+     selbst (Tempo und Fehlerschutz je Richtung, auch von Hand: Kapitel 9). Die Tabelle unten zeigt die früheren
+     Stufen; sie
+     gelten weiter für die Kommandozeile und ältere Gegenstellen.
+   • Vollduplex: beide Seiten senden und empfangen GLEICHZEITIG – nur, wenn Hin- und Rückweg getrennt sind (Kabel in
+     beide Richtungen, zwei Funkgeräte auf zwei Frequenzen) und BEIDE es eingeschaltet haben. Sonst wird abgewechselt
+     (Halbduplex, ein Kanal): die Seiten senden blockweise im Wechsel, und auch so kommen beide Richtungen gleichzeitig
+     voran (wer quittiert, hängt eigene Daten an). Vollduplex auf EINEM Kanal geht nicht (beide würden sich überdecken).
+   • Verbunden: Text eingeben, Enter oder „Senden“; „Datei senden…“ für Dateien JEDER Größe (Datenstrom: die Datei wird
+     stückweise gelesen, beim Empfänger sofort in eine Teil-Datei geschrieben und am Ende umbenannt; vorher prüft er den
+     freien Speicherplatz). Ein Chat-Text wartet nie auf eine laufende Datei. „Übertragung abbrechen“ stoppt die eigene
+     Datei (die Gegenstelle löscht die Teile). „✓ angekommen“ erscheint, sobald die Gegenstelle alles quittiert hat.
+     Empfangene Dateien liegen im Ordner „Empfangene Dateien“ (Standard: Downloads/Tropfen-Empfang; nie überschrieben –
+     bei gleichem Namen „name (2).ext“). Ehrlich zur Dauer: 1 MB braucht bei 10 kbit/s etwa 20 Minuten, 5 GB über Funk
+     Wochen – sehr große Dateien besser als .trpf verschlüsseln (Kapitel 6) und anders weitergeben.
+   • Die Zeile unter dem Zustand zeigt das Tempo (Stufe x/10) in beide Richtungen, Signal, Reserve und Halb-/Vollduplex.
+     „technische Details im Verlauf“ zeigt jede Sendung, Tempowechsel und unlesbare Rahmen. „Trennen“ beendet die
+     Verbindung. Beim Schließen des Fensters (bzw. des Programms) wird ordentlich getrennt: das Fenster verschwindet
+     sofort, die Trenn-Sendung geht noch hinaus, sobald der Kanal frei ist (höchstens 25 s), dann endet das Programm.
+   • Ohne Verbindung empfangene normale Tropfen-Sendungen landen wie bei Live-Funk im Hauptfenster (Live-Leiste:
+     Chat-Texte der Gegenstelle in der Ausgabe). Während einer Verbindung sind die Live-Funk-Knöpfe „Nachricht senden
+     …“ gesperrt.
+   Frühere Stufen je Funk-Art (bis 3.8; kbit/s netto; r/n/s = früher „robust“, „normal“, „schnell“ für Ton-Dateien):
+{{STUFEN_TABELLE}}
+   So funktioniert es
+   • Aufbau (≈ 20 s, mit Schlüsseltausch ≈ 30 s): A ruft mit einer Probe (Testrahmen); B prüft am Prüfwert des Rufs, ob A
+     denselben Schlüsselbund hat, misst A→B und antwortet mit der schnellsten sicheren Einstellung für A und einer
+     eigenen Probe; A misst B→A und bestätigt. Beim Tausch legt sich B vorab mit einem Hash auf eine Zufallszahl fest
+     und
+     deckt sie erst auf, nachdem A seine gesendet hat – so kann ein Angreifer in der Mitte den Vergleichscode nicht
+     passend
+     „würfeln“ (Chance 1 : 1 000 000 je Versuch). Fremder Schlüsselbund ohne Tausch: „abgelehnt“ – beide sehen es.
+   • Schlüssel: immer ein frischer X25519-Austausch (vorwärts sicher: ein später gestohlener Schlüsselbund entschlüsselt
+     aufgezeichnete Verbindungen nicht), dazu der Schlüsselbund bzw. ML-KEM-1024/768; je Richtung eigene Schlüssel.
+   • Übertragung: jede Nachricht/Datei ist ein Strom aus Blöcken (32 KiB, je XChaCha20-Poly1305), gesendet in Teilen zu
+     240 Byte; jeder Funkrahmen trägt einen HMAC. Der Empfänger quittiert, was angekommen ist – nur Fehlendes wird
+     wiederholt.
+   • Anpassung: wer sendet, schickt [Quittung] [kurzer Testrahmen] [Datenblock ≈ 16 s]. Der Empfänger misst und empfiehlt
+     mit der Quittung die schnellste sichere Stufe für den nächsten Block – Band, Modulation, Coderate, Spitzenbegrenzung
+     und Pegel ändern sich laufend, auch mitten in einer Datei. Fehlgeschlagene Rahmen erhöhen die Reserve; bleibt die
+     Quittung aus, wird robuster wiederholt; nach mehreren vergeblichen Versuchen gilt die Verbindung als verloren.
+   • Nutzanteil ≈ 65–75 % des Roh-Tempos (Quittungen, Testrahmen, Umschaltpausen); im Vollduplex kommt fast die doppelte
+     Menge durch, wenn beide Seiten senden.
+   Sicherheit: Mit gemeinsamem Schlüsselbund kann sich nur verbinden, wer ihn hat – mit den Standard-Schlüsseln also
+   jeder (Tropfen warnt; ist der Tausch erlaubt, wird dann trotzdem getauscht). Über die Luft geht nie der
+   Fingerabdruck,
+   sondern eine Kennung aus der langsamen Ableitung. Mithörer sehen, dass eine Verbindung besteht und wie viel
+   übertragen wird, nicht was. Der gemerkte (automatische) Schlüsselbund liegt UNVERSCHLÜSSELT im Einstellungsordner.
+   Ehrlich: geprüft mit simulierten Funkstrecken (Walkie-Talkie-FM, FM-Datenbuchse, AM mit Schwund; Rauschen, Takt-
+   Abweichung, Einbrüche mitten in der Übertragung, verlorene Quittungen, eigenes Echo) und simulierten Soundkarten –
+   nicht mit echten Funkgeräten. Vor dem Ernstfall in Ruhe mit zwei Stationen ausprobieren.
+   Rechtliches: Im Amateurfunk sind verschlüsselte Aussendungen in Deutschland und fast allen anderen Ländern verboten;
+   auf Jedermann-Funk (PMR446, Freenet, CB) sind Datenaussendungen je nach Land und Kanal eingeschränkt.
+   🎙 Sprachnachrichten (Sprechtaste, ab 3.9.1):
+   • „🎙 Sprechen (halten)“ in der Live-Leiste, im Fenster Live-Funk (Chat-Zeile) und im Discord-Plugin (Live-Link).
+   • Gedrückt halten und sprechen – beim Loslassen geht die Sprachnachricht verschlüsselt raus. Kurz antippen = Aufnahme
+     an, noch einmal antippen = senden (praktisch am Handy). Höchstens 60 Sekunden.
+   • Verbunden: über die Direktverbindung (mit Quittung, fortsetzbar). Nicht verbunden, aber Live an: über den Live-Funk
+     an alle, die zuhören.
+   • Die Gegenstelle spielt sie sofort über den normalen Lautsprecher ab und legt sie im Empfangsordner ab
+     („Sprachnachricht-JJJJMMTT-HHMMSS.wav“). Ältere Versionen bekommen eine normale WAV-Datei.
+   • Aufgenommen wird vom normalen Mikrofon (Standard-Eingang), NICHT vom Funk-Kabel bei „Hören von“.
+   • Größe: ≈ 4 KB je Sekunde (8 kHz, IMA-ADPCM). Bei 8 kbit/s dauern 10 Sekunden Sprache etwa 40 Sekunden Funkzeit –
+     kurze Nachrichten sind besser.
+
+11. Live-Funk ohne Verbindung und das Fenster „Live-Funk“
+   Die Live-Leiste im Hauptfenster (Kapitel 9) erledigt das Übliche; „Mehr…“ öffnet das Fenster Live-Funk, das
+   direkt über die Soundkarte sendet und laufend empfängt (braucht numpy und
+   sounddevice: python -m pip install numpy sounddevice; für RTS/DTR zusätzlich pyserial). Seit 3.6 enthält es unten auch
+   die Direktverbindung (Kapitel 10) – beides läuft über denselben Empfang; der Inhalt ist scrollbar.
+   • Soundkarte: Eingang = Ton VOM Funkgerät (Lautsprecher/Datenbuchse), Ausgang = Ton ZUM Funkgerät (Mikrofon/
+     Datenbuchse). Interfaces wie Digirig, SignaLink oder eine USB-Soundkarte mit Kabeln funktionieren. Die Pegelanzeige
+     zeigt den Eingang (ideal −30 … −10 dBFS; „zu laut“ ab −3 dBFS).
+   • Sendetaste (PTT) – seit 3.8.5 nicht mehr in der Oberfläche (am PC, im Spiel, mit Kabel wird nichts geschaltet; ein
+     Funkgerät mit VOX öffnet sich durch den Vorlauf-Ton). Über Kommandozeile und Einstellungsdatei weiterhin:
+    |  VOX / von Hand        nichts schalten – der Vorlauf-Ton öffnet die VOX (Vorlauf dann 1–2 s)
+    |  seriell RTS / DTR     Leitung der seriellen Schnittstelle (Digirig: RTS), „invertiert“ falls nötig
+    |  CAT über rigctld      Hamlib-Dienst (z. B. „rigctld -m <Modell> -r COM5“), Adresse host:port (localhost:4532)
+     Vor-/Nachlauf der Taste (Standard 0,15 s) gibt dem Funkgerät Zeit zum Umschalten. Beim Öffnen der Schnittstelle
+     setzt Tropfen die Leitung sofort auf „aus“ – das Funkgerät geht nicht ungewollt auf Sendung.
+   • Empfang: jeder Rahmen wird decodiert, sobald er vollständig ist (Nachrichten landen im Eingabefeld des
+     Hauptfensters → „Decodieren“; Sitzungen, Dateien und Schlüsselbünde wie beim Laden). Während Tropfen sendet, ist
+     der Eingang stumm (Halbduplex; Ausnahme: Vollduplex der Direktverbindung). Ein empfangener Kanaltest öffnet die
+     Auswertung.
+   • Senden: „Nachricht senden“ verschlüsselt das Eingabefeld mit den Einstellungen des Hauptfensters (Stufe, Schlüssel)
+     und sendet es als Sitzung; „Datei senden…“ ebenso mit einer Datei.
+   • Auto-Rate: zuerst ein kurzer Ruf mit Probe (Testrahmen in P0/P1/P2, ≈ 7 s). Die Gegenstelle misst die Strecke
+     und antwortet mit einem Bericht: schnellste sichere Einstellung für GENAU diese Richtung. Dann sendet Tropfen die
+     Daten damit. Kommt kein Bericht, wird die Probe einmal wiederholt und danach die eingestellte Einstellung benutzt.
+   • Bestätigung: nach den Daten antwortet die Gegenstelle „OK“ – oder „Nachschub: es fehlen n Pakete“; dann sendet
+     Tropfen automatisch weitere Pakete (bis zu 4 Runden). Geht das OK verloren, schickt der Absender nach der Wartezeit
+     noch ein paar Pakete und bekommt das OK erneut.
+   • „automatisch antworten“ (Gegenstelle): beantwortet Ruf/Probe, bestätigt Sitzungen, fordert Nachschub an.
+     „Wartezeit vor dem Senden“ (Standard 1 s): so lange wartet Tropfen nach dem Ende einer Sendung der Gegenstelle,
+     bevor es selbst sendet (Umschaltzeit, VOX-Nachlauf, Rauschsperre). Zusätzlich hört Tropfen vor dem Senden, ob der
+     Kanal frei ist (mit Rauschsperre zuverlässig).
+   • „längste Sendung“: Sendungen über dieser Länge werden nicht gesendet (Schutz gegen Sendezeitbegrenzung); lange
+     Daten teilt „WAV max.“ im Hauptfenster in mehrere Sendungen auf.
+   Ehrlich: Live-Funk ist mit simulierten Funkstrecken, simulierten Soundkarten (auch mit Takt-Abweichung) und einer
+   simulierten seriellen Schnittstelle bzw. einem rigctld-Ersatz geprüft – nicht mit echten Funkgeräten. Vor dem
+   Ernstfall mit zwei Stationen in Ruhe ausprobieren (erst Kanaltest, dann kurze Nachricht).
+   Fenster „Live-Funk“ („Mehr…“): oben Geräte, Pegel, Wartezeit und längste Sendung; dann „Senden“ mit eigenem
+   Eingabefeld „Nachricht:“ (gleicher Text wie das Eingabefeld des Hauptfensters, Enter = senden); darunter der Verlauf
+   und die Direktverbindung mit Chat, Dateien, Sprechtaste, Tempo und Fehlerschutz.
+
+12. Spiele, Discord und virtuelles Kabel
+   Ziel: Tropfen-Daten durch einen Sprach-Chat schicken (Discord, TeamSpeak, Spiele-Voice …). Dafür muss das Spiel
+   Tropfen als „Mikrofon“ hören – das macht ein virtuelles Audiokabel.
+   1) „Als Spiel-Mikrofon…“ in der Live-Leiste: findet bzw. installiert VB-CABLE (vom Hersteller, Signatur geprüft) und
+      stellt „Senden an“ auf „CABLE Input“.
+   2) Im Spiel/Discord als Mikrofon „CABLE Output“ wählen. Rauschunterdrückung, Echo-Unterdrückung, automatische
+      Lautstärke und Sprachaktivierung AUS (bzw. „immer senden“) – sonst wird der Ton zerstört.
+   3) Zum Hören: den Ton des Spiels auf ein zweites virtuelles Kabel legen und bei „Hören von“ wählen (oder „Stereomix“).
+   4) „🧭 Einrichtungshilfe…“: spielt 2 Sekunden Prüftöne auf „Senden an“ und hört über einen Prüf-Eingang mit
+      (beim Kabel „CABLE Output“). Ergebnis: Pegel, Störabstand, Verzögerung und Tipps (Schleifentest).
+   5) „▶ Live verbinden“ – die Gegenstelle (Tropfen-App oder Discord-Plugin mit Live-Link) ebenso.
+   Tipp: Im Discord-Plugin gibt es denselben Live-Link (📡 neben dem Schloss) – er stellt Discords Audiofilter auf
+   Wunsch selbst aus und beim Stopp wieder an.
+   Ehrlich: Sprach-Codecs sind für Stimmen gebaut. Was durchkommt, zeigt der Qualitätstest; meist reicht es für Chat
+   und kleine Dateien. Am Handy (Android) geht das nicht – Apps können anderen Apps kein Mikrofon anbieten.
+
+13. Ton-Dateien: BFSK, OFDM-Funkmodem und Kanaltest
+   Audio BFSK (zwei Töne):
    Jedes Bit wird ein kurzer Ton: f0 für 0, f1 für 1, bps Bits pro Sekunde, Abtastrate sr; vorn und hinten 0,1 s Stille.
    Regeln: f0 ≠ f1, beide unter sr/2, mindestens 4 Samples pro Bit und beim Encodieren |f1 − f0| ≥ bps – liegen die
    Töne näher beieinander als die Bitrate, lassen sie sich innerhalb eines Bits nicht unterscheiden. Für hohe Bitraten
-   die Töne weiter auseinander legen, z. B. 2400 bps mit f0 1200 / f1 6000. Für Funk ist OFDM (Abschnitt 9) besser.
+   die Töne weiter auseinander legen, z. B. 2400 bps mit f0 1200 / f1 6000. Für Funk ist OFDM (Kapitel 13) besser.
    Jedes Bit bekommt ganzzahlig int(sr/bps) Samples – geht das nicht auf (z. B. 44100/1000 = 44), ist die echte
    Bitrate etwas anders (1002,3 bps); die Statuszeile nennt sie dann. Grenzen: WAV bis 512 MiB, sr bis 384 kHz.
    Beim Laden einer WAV misst Tropfen selbst: Abtastrate, beide Töne, Bitrate, Takt und Versatz, leichte
    Tempo-Abweichung, Lautstärke, Mono/Stereo, 8/16/24/32-Bit/Float. Gemessene Werte werden in die Felder eingetragen.
-
-9. Funkmodem OFDM & Kanaltest (schnelles Audio für Funk und Kabel)
+   OFDM-Funkmodem und Kanaltest:
    Prinzip: Statt eines Tons nach dem anderen sendet OFDM 65–140 Töne GLEICHZEITIG (Träger im Abstand 31,25 Hz).
    Jeder Träger trägt pro Symbol (36 ms, davon 4 ms Schutzintervall gegen Filter-Nachlauf) mehrere Bits:
     |  BPSK 1 Bit · QPSK 2 Bit · 16-QAM 4 Bit · 64-QAM 6 Bit · 256-QAM 8 Bit („8 Bit pro Symbol“) · 1024-QAM 10 Bit
@@ -209,7 +529,8 @@ S3 – Hochsicherheit
     |  P2  Breit 5 kHz   406–4750 Hz   Datenbuchse/„9600-Port“ (breites FM, 25-kHz-Kanal), Kabel, PC – nicht über Mikrofon
    Netto-Bitraten (ohne Vorlauf und Rahmenkopf; je Sendung kommen ≈ 0,4 s + Vorlauf dazu):
 {{RATE_TABELLE}}
-   Nötige SNR je Träger (gemessen: ≥ 23 von 24 Sendungen à 1000 Byte fehlerfrei; der Kanaltest rechnet 2 dB Reserve dazu):
+   Nötige SNR je Träger (gemessen: ≥ 23 von 24 Sendungen à 1000 Byte fehlerfrei; der Kanaltest rechnet 2 dB Reserve
+   dazu):
 {{SNR_TABELLE}}
    Spitzenbegrenzung (3.4 fein abgestimmt): Funkgeräte begrenzen die SPITZE des Signals (Hub bei FM, Modulationsgrad
    bei AM). OFDM hat hohe Spitzen; Tropfen kappt sie deshalb je Modulation und Coderate so weit, dass bei gleicher
@@ -256,7 +577,7 @@ S3 – Hochsicherheit
        „Antwort-WAV: nur Ergebnis…“ erzeugt einen kurzen Bericht-Rahmen (≈ 2 s), „Antwort-WAV: Ergebnis + Gegentest…“
        hängt gleich den Kanaltest für die Rückrichtung an. Der Absender lädt die Antwort mit „Laden…“ und übernimmt
        die Empfehlung mit einem Klick – beide Richtungen sind damit in zwei Sendungen gemessen (Zweiwege-Kanaltest).
-       Mit Live-Funk (Abschnitt 11) geht das automatisch.
+       Mit Live-Funk (Kapitel 11) geht das automatisch.
    In Simulationen (Walkie-Talkie-FM, breites FM, AM mit Fading bis 6 dB, Übersteuerung, zu leise, Kabel) kamen mit
    der Empfehlung alle Sendungen fehlerfrei an. Ändert sich die Strecke (anderer Ort, Bewegung, andere Lautstärke),
    den Test wiederholen oder mehr Abstand wählen.
@@ -264,15 +585,17 @@ S3 – Hochsicherheit
    laut = der Hubbegrenzer verzerrt; bei AM führt zu laut zu Übermodulation. Der Kanaltest probiert drei Pegel; war
    −12 dB am besten, ist die Strecke bei voller Lautstärke übersteuert (PC-Lautstärke senken).
    Vorlauf: ein Ton vor den Daten (Standard 0,5 s), damit VOX, Rauschsperre und Pegelregelung einschwingen. Bei VOX
-   oder langsamer Rauschsperre 1–2 s nehmen. Mit PTT-Taste: erst drücken, dann die WAV abspielen, nach dem Ende loslassen.
-   Sendezeit: viele Funkgeräte beenden das Senden nach 60–180 s (Sendezeitbegrenzung/TOT) – „WAV max.“ (Abschnitt 10)
+   oder langsamer Rauschsperre 1–2 s nehmen. Mit PTT-Taste: erst drücken, dann die WAV abspielen, nach dem Ende
+   loslassen.
+   Sendezeit: viele Funkgeräte beenden das Senden nach 60–180 s (Sendezeitbegrenzung/TOT) – „WAV max.“ (Kapitel 14)
    verteilt lange Sendungen auf mehrere WAVs.
    Decoder (Empfang): „Genau“ (Sum-Product, Standard) oder „Schnell“ (Layered: braucht weniger Iterationen, bei
    schwachem Signal bis ≈ 1,5× schneller, gleich gut oder besser; was er nicht schafft, rechnet automatisch der genaue
    Decoder nach). Beide sind gegenüber 3.3 rund 1,7× schneller (numpy float32). Für langsame Rechner und Live-Funk.
    Empfangen: „Laden… (Text/WAV)“ erkennt OFDM automatisch (Band, Modulation, Coderate, Stufe 1/2/3, Schlüsselbund,
    Kanaltest, Bericht, Sitzung); sonst wird die WAV als BFSK gelesen. Der Empfänger
-    • findet jeden Rahmen über eine doppelte Präambel – auch bei verpolten Geräten und jeder Abtastrate von 8 bis 384 kHz,
+    • findet jeden Rahmen über eine doppelte Präambel – auch bei verpolten Geräten und jeder Abtastrate von 8 bis
+      384 kHz,
     • misst den Taktunterschied der Soundkarten (bis ±500 ppm) aus Präambel und Postambel auf etwa 0,3 ppm genau und
       rechnet ihn exakt heraus; fehlt das Ende der Aufnahme, kommt der Takt aus den Piloten,
     • verfolgt Pegel und Laufzeit je Symbol, schätzt Kanal und Rauschen je Träger und erkennt Knackser,
@@ -284,7 +607,7 @@ S3 – Hochsicherheit
    auf Jedermann-Funk (PMR446, Freenet, CB) sind Datenaussendungen je nach Land und Kanal eingeschränkt. Vor dem
    Senden die Regeln für Band und Land prüfen.
 
-10. Lange Nachrichten, Sitzungen & Nachschub
+14. Lange Nachrichten, Sitzungen und Nachschub
    Kurze Nachrichten passen in EINEN Rahmen (lesbar auch mit Tropfen 3.3). Wird ein Rahmen länger als die
    „Rahmenlänge“ (Standard 12 s), sendet Tropfen eine Sitzung: die Nutzlast wird in K gleich große Pakete geteilt, jedes
    ein eigener Rahmen mit eigener Präambel und Prüfsumme. Dazu kommen Zusatzpakete aus einem Fountain-Code
@@ -302,71 +625,51 @@ S3 – Hochsicherheit
    • Grenzen: Sitzungen bis 4 MiB und 512 Pakete; Sitzungen brauchen Tropfen 3.4 beim Empfänger.
    • Rahmenlänge: kürzer = ein Fehler kostet weniger, aber etwas mehr Overhead (≈ 0,15 s je Rahmen). 6–12 s ist gut.
 
-11. Live-Funk (Soundkarte, Sendetaste, Auto-Rate)
-   Die Live-Leiste im Hauptfenster (Abschnitt 26) erledigt das Übliche; „Mehr…“ öffnet das Fenster Live-Funk, das
-   direkt über die Soundkarte sendet und laufend empfängt (braucht numpy und
-   sounddevice: python -m pip install numpy sounddevice; für RTS/DTR zusätzlich pyserial). Seit 3.6 enthält es unten auch
-   die Direktverbindung (Abschnitt 24) – beides läuft über denselben Empfang; der Inhalt ist scrollbar.
-   • Soundkarte: Eingang = Ton VOM Funkgerät (Lautsprecher/Datenbuchse), Ausgang = Ton ZUM Funkgerät (Mikrofon/
-     Datenbuchse). Interfaces wie Digirig, SignaLink oder eine USB-Soundkarte mit Kabeln funktionieren. Die Pegelanzeige
-     zeigt den Eingang (ideal −30 … −10 dBFS; „zu laut“ ab −3 dBFS).
-   • Sendetaste (PTT):
-    |  VOX / von Hand        nichts schalten – der Vorlauf-Ton öffnet die VOX (Vorlauf dann 1–2 s)
-    |  seriell RTS / DTR     Leitung der seriellen Schnittstelle (Digirig: RTS), „invertiert“ falls nötig
-    |  CAT über rigctld      Hamlib-Dienst (z. B. „rigctld -m <Modell> -r COM5“), Adresse host:port (localhost:4532)
-     Vor-/Nachlauf der Taste (Standard 0,15 s) gibt dem Funkgerät Zeit zum Umschalten. Beim Öffnen der Schnittstelle
-     setzt Tropfen die Leitung sofort auf „aus“ – das Funkgerät geht nicht ungewollt auf Sendung.
-   • Empfang: jeder Rahmen wird decodiert, sobald er vollständig ist (Nachrichten landen im Eingabefeld des
-     Hauptfensters → „Decodieren“; Sitzungen, Dateien und Schlüsselbünde wie beim Laden). Während Tropfen sendet, ist
-     der Eingang stumm (Halbduplex; Ausnahme: Vollduplex der Direktverbindung). Ein empfangener Kanaltest öffnet die
-     Auswertung.
-   • Senden: „Nachricht senden“ verschlüsselt das Eingabefeld mit den Einstellungen des Hauptfensters (Stufe, Schlüssel)
-     und sendet es als Sitzung; „Datei senden…“ ebenso mit einer Datei.
-   • Auto-Rate: zuerst ein kurzer Ruf mit Probe (Testrahmen in P0/P1/P2, ≈ 7 s). Die Gegenstelle misst die Strecke
-     und antwortet mit einem Bericht: schnellste sichere Einstellung für GENAU diese Richtung. Dann sendet Tropfen die
-     Daten damit. Kommt kein Bericht, wird die Probe einmal wiederholt und danach die eingestellte Einstellung benutzt.
-   • Bestätigung: nach den Daten antwortet die Gegenstelle „OK“ – oder „Nachschub: es fehlen n Pakete“; dann sendet
-     Tropfen automatisch weitere Pakete (bis zu 4 Runden). Geht das OK verloren, schickt der Absender nach der Wartezeit
-     noch ein paar Pakete und bekommt das OK erneut.
-   • „automatisch antworten“ (Gegenstelle): beantwortet Ruf/Probe, bestätigt Sitzungen, fordert Nachschub an.
-     „Wartezeit vor dem Senden“ (Standard 1 s): so lange wartet Tropfen nach dem Ende einer Sendung der Gegenstelle,
-     bevor es selbst sendet (Umschaltzeit, VOX-Nachlauf, Rauschsperre). Zusätzlich hört Tropfen vor dem Senden, ob der
-     Kanal frei ist (mit Rauschsperre zuverlässig).
-   • „längste Sendung“: Sendungen über dieser Länge werden nicht gesendet (Schutz gegen Sendezeitbegrenzung); lange
-     Daten teilt „WAV max.“ im Hauptfenster in mehrere Sendungen auf.
-   Ehrlich: Live-Funk ist mit simulierten Funkstrecken, simulierten Soundkarten (auch mit Takt-Abweichung) und einer
-   simulierten seriellen Schnittstelle bzw. einem rigctld-Ersatz geprüft – nicht mit echten Funkgeräten. Vor dem
-   Ernstfall mit zwei Stationen in Ruhe ausprobieren (erst Kanaltest, dann kurze Nachricht).
+15. Android-App
+   Die Android-App ist dieselbe Tropfen-Oberfläche wie am PC (gleicher Code), nur untereinander angeordnet.
+   Installieren: die APK (Tropfen-…-android.apk) aufs Handy kopieren und antippen; „Aus dieser Quelle installieren“
+   erlauben. Für sehr alte Handys gibt es eine 32-Bit-APK. Updates: einfach die neue APK drüber installieren – solange
+   sie mit demselben Schlüssel signiert ist (sonst vorher Schlüsselbunde exportieren und die alte App deinstallieren).
+   Besonderheiten:
+   • „Teilen → Tropfen“ aus jeder App (Text, Bilder, Dateien): Geheimtext wird gleich entschlüsselt, alles andere zum
+     Verschlüsseln angeboten. .trpf-Dateien: „Öffnen mit Tropfen“.
+   • Live-Funk und Direktverbindung über Mikrofon und Lautsprecher, ein Headset oder ein USB-Audio-Interface.
+   • Dateien wählen und speichern über die Android-Dateiauswahl; empfangene Dateien liegen im Ordner „Tropfen-Empfang“.
+   • Zurück-Taste schließt Fenster wie das „X“; die Hilfe ist für schmale Bildschirme umbrochen.
+   • Ein Mikrofon für andere Apps (Spiel-Mikrofon) gibt es auf Android nicht.
+   Selbst bauen: Ordner android (LIESMICH_ANDROID.txt) oder auf Windows „APK_BAUEN.bat“ aus dem Paket „APK selbst
+   bauen“. GitHub baut die APK bei jeder Version automatisch und prüft sie im Android-Emulator.
 
-12. Dateien verschlüsseln (auch Video)
-   „Datei verschlüsseln…“ verschlüsselt jede Datei (MKV/WebM mit AV1, VP9, H.264/H.265, MP4/MOV, Fotos, PDF, Office,
-   Archive, Programme …) mit Stufe 3, wenn „Bis Stufe“ = 3, sonst mit Stufe 2. Ergebnis: „name.ext.trpf“.
-   • Datenstrom in Blöcken zu 1 MiB: beliebig große Dateien (auch viele GB) bei wenig Arbeitsspeicher; Fortschritt und
-     Restzeit werden angezeigt, „Abbrechen“ hinterlässt keine halbe Datei.
-   • Jeder Block ist einzeln authentisiert (Poly1305) und nummeriert; ein Bit „letzter Block“ erkennt Abschneiden
-     und Anhängen. Stufe 3 legt wie bei Nachrichten SHAKE256 → XChaCha20-Poly1305 → AES-256 übereinander (Schlüssel aus
-     Master S3 + Zusatzschlüssel mit Zufalls-Salt) und sichert die ganze Datei mit HMAC-SHA-512.
-   • Name, Größe, Datum und Dateityp stehen VERSCHLÜSSELT im ersten Block. Beim Entschlüsseln entsteht die Datei mit
-     ihrem Originalnamen im gewählten Ordner (gibt es ihn schon: „name (entschlüsselt).ext“). Erst nach vollständiger
-     Prüfung wird sie angelegt – eine veränderte Datei ergibt eine klare Fehlermeldung und nie ein halbes Ergebnis.
-   • Kompression: nur wenn sie sich lohnt. Videos, Fotos, Audio und Archive sind schon komprimiert (bleiben, wie sie
-     sind); Text, Tabellen, unkomprimierte Bilder/WAV werden vorher mit zlib verkleinert.
-   • Dateityp-Erkennung am Inhalt (nicht am Namen): bei MKV/WebM und MP4 auch Video- und Ton-Codec (AV1, VP9, HEVC …).
-   • Sichtbar bleibt nur die ungefähre Größe (auf 1 MiB-Blöcke genau) und ob es Stufe 2 oder 3 ist.
-   • „Datei per Funk (OFDM-WAV)…“: verschlüsselt die Datei genauso und erzeugt WAV(s) als Sitzung (Abschnitt 10; bis
-     4 MiB, praktisch eher bis einige 100 KiB – 1 MiB dauert bei 9 kbit/s etwa 15 Minuten). Beim Empfänger fragt
-     Tropfen nach dem Laden, ob die Datei gleich entschlüsselt und gespeichert werden soll.
+16. Discord-Plugin, Web-App und Browser-Erweiterung
+   Discord-Plugin (BetterDiscord oder Vencord):
+   • Installieren: BD_INSTALLIEREN.bat bzw. VENCORD_INSTALLIEREN.bat doppelklicken (Mac/Linux: die .sh-Dateien).
+   • 🔒 neben dem Chat-Feld: Nachrichten in diesem Kanal verschlüsseln. Empfangene Tropfen-Nachrichten werden unter der
+     Nachricht automatisch entschlüsselt (nur bei dir – Discord sieht nur Geheimtext).
+   • Panel (Rechtsklick/Knopf): Schlüsselbund je Kanal, Datei verschlüsseln & senden, Datei im Bild verstecken & senden,
+     Text ver-/entschlüsseln, Suche in entschlüsselten Nachrichten, Geräte-Sync, Erweiterungen, Sprache.
+   • 📡 Live-Link: Ton-Verbindung über ein virtuelles Kabel – wie die Live-Leiste der App (Chat, Dateien, Sprechtaste,
+     Fehlerschutz, Qualitätstest, Einrichtungshilfe). Gegenstelle: Tropfen-App oder ein anderes Plugin.
+   • Schlüsselbunde: gleiches Format wie die App („Importieren (Tropfen-.json)“). Schlüssel nie über Discord schicken.
+   • Hinweis: Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Nutzungsbedingungen von Discord.
+   Web-App (https://chaosmax4-hash.github.io/tropfen/ oder index.html aus dem Paket):
+   • Läuft komplett im Browser, auch offline, und lässt sich aufs Handy „installieren“ (Zum Startbildschirm).
+   • Text, Dateien, Ordner, Bild-Versteck, Schlüsselbunde, Einmal-QR, Geräte-Sync, Erweiterungen. Kein Live-Funk.
+   • demo.html: Vorführung mit Anna und Bert.
+   Browser-Erweiterung (Chrome, Edge, Firefox):
+   • Markierten Text auf jeder Webseite verschlüsseln; Geheimtext beim Überfahren mit „🔓 Tropfen“ entschlüsseln.
+   • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“; Firefox → about:debugging.
 
-13. Fortschritt, Abbrechen & Einstellungen
-   • Alles Rechnen läuft im Hintergrund; das Fenster bleibt bedienbar. Der Balken zeigt den aktuellen Schritt und die
-     geschätzte Restzeit (die Dauer der Schlüsselableitung lernt Tropfen auf dem eigenen Rechner).
-   • „Abbrechen“ stoppt nach dem laufenden Rechenschritt (Argon2id selbst lässt sich nicht unterbrechen – höchstens ein
-     paar Sekunden). Es wird dann nichts gespeichert oder verändert.
-   • Einstellungen merken: Audio-, OFDM-, Sitzungs- und Live-Funk-Einstellungen und der letzte Ordner werden beim
-     Schließen gespeichert (Windows: %APPDATA%\Tropfen\einstellungen.json, sonst ~/.config/tropfen/). NIE gespeichert
-     werden Master S1/S2/S3 und Zusatzschlüssel – dafür gibt es den Schlüsselbund.
+17. Erweiterungen und Sprachen
+   🧩 Erweiterungen sind kleine JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“ öffnet ihn):
+   • Textbausteine: „:gruss“ wird beim Verschlüsseln zu deinem Gruß-Text.
+   • Ersetzungen vor dem Verschlüsseln und nach dem Entschlüsseln (Regeln mit Suchmustern).
+   • Zusätzliche Sprachen für die Oberfläche.
+   Bewusst KEIN ausführbarer Code – eine Erweiterung kann nichts Gefährliches tun. Gleiches Format im Discord-Plugin und
+   in der Web-App („🧩 Erweiterung laden …“). Beschreibung und Beispiel: docs/ERWEITERUNGEN.md.
+   Sprachen: oben rechts „Sprache: automatisch“ (wie das System), Deutsch, English oder eine eigene Sprachdatei im
+   Ordner „sprachen“ des Einstellungsordners. Vorlage: python tools/i18n_extract.py vorlage. Gilt nach einem Neustart.
 
-14. Kommandozeile
+18. Kommandozeile
    Ohne Oberfläche, z. B. für Skripte:  python Tropfen.pyw <befehl> …   (nach „pip install .“ einfach: tropfen <befehl>)
     |  tropfen --hilfe                              Übersicht; tropfen <befehl> --hilfe für alle Optionen
     |  tropfen verschluesseln --stufe 3 --text "…" --bund schluessel.json
@@ -382,26 +685,41 @@ S3 – Hochsicherheit
    „--fortschritt“ zeigt Fortschritt und Restzeit. Ohne --bund bzw. --master… gelten die Standardwerte (mit Warnung).
    Rückgabewert 0 = OK, 1 = Fehler, 2 = falscher Aufruf, 130 = abgebrochen.
 
-15. Automatische Korrektur („Automatisch anpassen & Bitfehler korrigieren“, für Bits und BFSK)
-   Gilt für ALLE Stufen, auch S3. Bei Bits/Audio wird probiert: jeder Kandidat aus der Audio-Messung ×
-   Invertieren × Rückwärts × 8 Bit-Versätze. Bei Stufe 2 und 3 entscheidet die Prüfsumme (Poly1305 bzw. HMAC) –
-   es wird nichts geraten, ein Treffer ist sicher richtig. Danach Bitfehler-Korrektur:
-   • „sichtbare“ Fehler (ein Zeichen ist kein QWERTZ32-Zeichen mehr): bis zu 4 Bit-Flips, bevorzugt an unsicheren Bits;
-   • zusätzlich EIN „unsichtbarer“ Fehler (ein gültiges Zeichen wird zu einem anderen gültigen Zeichen);
-   • S3: Fehler im Salt behebt der Mehrheitsentscheid sofort. Argon2id läuft höchstens für 3 verschiedene Salts.
-   Grenze: zwei oder mehr unsichtbare Fehler sind ohne zusätzliche Fehlerkorrektur-Codes nicht behebbar – genau
-   dafür hat OFDM seine LDPC-Codes. Bei Stufe 1 gibt es keine Prüfsumme: Kandidaten werden nach Plausibilität sortiert
-   und mit der S1-Strukturprüfung bestätigt. Die Suche dauert höchstens 45 Sekunden (mit Fortschritt; abbrechbar).
+TEIL C – WENN ETWAS NICHT KLAPPT
 
-16. Decodieren & Altformate
-   Ist „Bis Stufe“ 2 oder 3, erkennt Tropfen selbst, ob die Nachricht Stufe 2 oder 3 ist (die Statuszeile sagt es).
-   Jede Stufe erkennt ihr Format selbst:
-   • S3: an der Länge (Tropfen 3.x, 2.1 = „S6 v2“, 2.0 = „S6 v1“).
-   • S2: neues Format zuerst, sonst Tropfen-2.x-„S5“ (Master S2 = alter Master S5).
-   • S1: neues Format zuerst, sonst Tropfen-2.x-„S1–S4“ (Master S1 = alter Master S1–S4).
-   Die Statuszeile zeigt den erkannten Weg, z. B. „S3 v3 → S2 v3 → S1 v3“. Altformate werden nur gelesen.
+19. Häufige Fragen und Probleme lösen
+   Entschlüsseln klappt nicht („Prüfsumme passt nicht“):
+   • Beide Seiten müssen DENSELBEN Schlüsselbund haben – Fingerabdruck vergleichen. Ein Zeichen anders = andere
+     Schlüssel.
+   • Wurde der Geheimtext vollständig kopiert? Manche Apps kürzen lange Nachrichten oder fügen Zeichen ein.
+   • Kalender: war er beim Verschlüsseln an, muss beim Entschlüsseln dasselbe Datum stehen.
+   „S3 braucht mehr Speicher“ / sehr langsam: Stufe 3 braucht ≈ 450 MiB freien Arbeitsspeicher und ein paar Sekunden.
+      Andere Programme schließen oder Stufe 2 nehmen.
+   „Bereit: … ❌“: ein Paket fehlt (Kapitel 29). Die fertigen Pakete (MSI, dmg, AppImage, APK) bringen alles mit.
+   Live verbindet nicht („antwortet nicht“):
+   • Hat die Gegenstelle Live an („▶ Live verbinden“ oder „Empfang starten“)?
+   • Richtige Geräte bei „Hören von“ / „Senden an“? „🧭 Einrichtungshilfe…“ prüft den Weg mit Prüftönen.
+   • Lautstärke: Pegel ideal −30 … −10 dBFS; „zu laut“ verzerrt. Rauschunterdrückung/Echo/automatische Lautstärke AUS.
+   • Funkgerät: VOX an oder Vorlauf länger; gleicher Kanal; Rauschsperre nicht zu hoch.
+   Verbindung bricht ab oder ist langsam: „Qualitätstest“ drücken; Tempo auf „Auto“; Fehlerschutz 1/2 oder 1/3; beim
+      Sprach-Chat die Lautstärke des Gegenübers in Discord nicht über 100 %.
+   „Abgelehnt: … ANDEREN Schlüsselbund“: beide müssen denselben Bund haben – oder beim Verbinden Schlüsseltausch erlauben
+      (in der Live-Leiste immer an).
+   Sprachnachricht kommt nicht an oder ist stumm: Mikrofon in Windows/Android erlaubt? Aufgenommen wird vom Standard-
+      Mikrofon. Mindestens ½ Sekunde sprechen. Die Gegenstelle braucht 3.9.1 zum automatischen Abspielen (ältere
+      Versionen speichern nur die WAV).
+   Bild-Versteck wird nicht gefunden: das Bild wurde unterwegs neu komprimiert (Vorschaubild, Messenger). Die Original-
+      datei schicken (in Discord: das Bild selbst, nicht die Vorschau; sonst „als Datei“).
+   „Dieses Bildformat kann Tropfen hier nicht lesen“: am PC fehlt Pillow (python -m pip install pillow) – oder ein PNG
+      als Tarnbild nehmen. Die fertigen Pakete können JPG.
+   Android: „App nicht installiert“: die neue APK ist anders signiert. Schlüsselbunde exportieren, alte App
+      deinstallieren, neue installieren (oder die APK mit „APK_BAUEN.bat“ selbst bauen – dann passt der Schlüssel).
+   Windows SmartScreen warnt beim Installer: „Weitere Informationen“ → „Trotzdem ausführen“ (das Paket ist nicht
+      kostenpflichtig signiert). Die Prüfsummen stehen in SHA256SUMS.txt.
+   Discord-Plugin zeigt nichts: Discord neu laden (Strg+R); in BetterDiscord/Vencord das Plugin einschalten.
+   Fehlerbericht: „tropfen selbsttest“ in der Kommandozeile prüft alles; die Statuszeile nennt die Ursache.
 
-17. Meldungen – was sie bedeuten
+20. Meldungen – was sie bedeuten
    • „S2: Prüfsumme (Poly1305) passt nicht“ → Master S2 falsch, falsche Stufe oder Text beschädigt.
    • „S3: Prüfsumme (HMAC-SHA-512) passt nicht“ → Master S3/Zusatzschlüssel falsch oder Text verändert.
    • „Zusatzschlüssel: nach „hex:“ …“ → der hex:/datei:-Wert ist unvollständig oder enthält Nicht-Hex-Zeichen.
@@ -412,31 +730,88 @@ S3 – Hochsicherheit
    • „Auto-Suche erfolglos …“ → Audio zu stark gestört oder Schlüssel falsch. Die letzte Ursache steht dabei.
    • „OFDM-Rahmen erkannt, aber nicht decodierbar: LDPC: x von y Codewörtern nicht korrigierbar“ → das Signal war für
      diese Modulation/Coderate zu schwach oder gestört: Kanaltest machen, robustere Einstellung wählen, Pegel prüfen.
-   • „Sitzung …: es fehlen noch n“ → weitere Aufnahmen laden oder beim Absender Nachschub anfordern (Abschnitt 10).
+   • „Sitzung …: es fehlen noch n“ → weitere Aufnahmen laden oder beim Absender Nachschub anfordern (Kapitel 14).
    • „Tropfen-Datei: Prüfung fehlgeschlagen“ → Master S2/S3/Zusatzschlüssel falsch oder Datei beschädigt;
      „Block i ist beschädigt“ / „abgeschnitten“ / „Daten nach dem Ende“ → die .trpf wurde verändert.
    • „Zu wenig freier Arbeitsspeicher für …“ → andere Programme schließen (S3 braucht ≈ 450 MiB frei).
    • „Abgebrochen“ → „Abbrechen“ wurde gedrückt; es wurde nichts verändert.
    • „Live-Audio braucht sounddevice“ / „PTT … braucht pyserial“ → mit dem genannten pip-Befehl nachinstallieren.
    • Direktverbindung: „Abgelehnt: … ANDEREN Schlüsselbund“ → beide müssen denselben Schlüsselbund laden (Fingerabdruck
-     vergleichen); „antwortet nicht“ → hat die Gegenstelle „Empfang starten“ gedrückt? Lautstärke, Kabel, Funkgerät, Kanal?
+     vergleichen); „antwortet nicht“ → hat die Gegenstelle „Empfang starten“ gedrückt? Lautstärke, Kabel, Funkgerät,
+     Kanal?
      „Verbindung verloren“ → fünf Blöcke ohne Quittung, neu verbinden; „Live-Funk benutzt gerade die Soundkarte“ → dort
      erst „Stopp“ (es kann immer nur eines von beiden laufen).
    • „Das OFDM-Funkmodem braucht numpy“ → python -m pip install numpy, Tropfen neu starten.
 
-18. Sicherheit
+21. Automatische Korrektur (Bits und BFSK)
+   Gilt für ALLE Stufen, auch S3. Bei Bits/Audio wird probiert: jeder Kandidat aus der Audio-Messung ×
+   Invertieren × Rückwärts × 8 Bit-Versätze. Bei Stufe 2 und 3 entscheidet die Prüfsumme (Poly1305 bzw. HMAC) –
+   es wird nichts geraten, ein Treffer ist sicher richtig. Danach Bitfehler-Korrektur:
+   • „sichtbare“ Fehler (ein Zeichen ist kein QWERTZ32-Zeichen mehr): bis zu 4 Bit-Flips, bevorzugt an unsicheren Bits;
+   • zusätzlich EIN „unsichtbarer“ Fehler (ein gültiges Zeichen wird zu einem anderen gültigen Zeichen);
+   • S3: Fehler im Salt behebt der Mehrheitsentscheid sofort. Argon2id läuft höchstens für 3 verschiedene Salts.
+   Grenze: zwei oder mehr unsichtbare Fehler sind ohne zusätzliche Fehlerkorrektur-Codes nicht behebbar – genau
+   dafür hat OFDM seine LDPC-Codes. Bei Stufe 1 gibt es keine Prüfsumme: Kandidaten werden nach Plausibilität sortiert
+   und mit der S1-Strukturprüfung bestätigt. Die Suche dauert höchstens 45 Sekunden (mit Fortschritt; abbrechbar).
+
+22. Fortschritt, Abbrechen und Einstellungen
+   • Alles Rechnen läuft im Hintergrund; das Fenster bleibt bedienbar. Der Balken zeigt den aktuellen Schritt und die
+     geschätzte Restzeit (die Dauer der Schlüsselableitung lernt Tropfen auf dem eigenen Rechner).
+   • „Abbrechen“ stoppt nach dem laufenden Rechenschritt (Argon2id selbst lässt sich nicht unterbrechen – höchstens ein
+     paar Sekunden). Es wird dann nichts gespeichert oder verändert.
+   • Einstellungen merken: Audio-, OFDM-, Sitzungs- und Live-Funk-Einstellungen und der letzte Ordner werden beim
+     Schließen gespeichert (Windows: %APPDATA%\Tropfen\einstellungen.json, sonst ~/.config/tropfen/). NIE gespeichert
+     werden Master S1/S2/S3 und Zusatzschlüssel – dafür gibt es den Schlüsselbund.
+
+TEIL D – SICHERHEIT UND TECHNIK
+
+23. Sicherheit – was Tropfen schützt und was nicht
+   Kurz und ehrlich:
+   • Stufe 2 und 3 sind echte, moderne Verschlüsselung. Sicher sind sie aber nur mit EIGENEN, zufälligen Geheimnissen
+     („Würfeln“ / „Alles neu erzeugen…“) – die Standardwerte stehen öffentlich im Programm.
+   • Der Schlüsselbund selbst ist NICHT verschlüsselt: gut aufbewahren, nie offen verschicken.
+   • Gegen Schadsoftware auf dem eigenen Gerät hilft keine Verschlüsselung.
+   • Funk/Ton und Discord sind nur Transportwege: wer mithört, sieht Geheimtext – und dass etwas gesendet wurde.
+   • Rechtliches: Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind
+     Datenaussendungen je nach Land eingeschränkt. Die Gesetze zur Verschlüsselung der Länder beachten, in denen du
+     Tropfen benutzt. Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Nutzungsbedingungen von Discord.
+   • Die Verschlüsselung ist gegen Testvektoren und zwischen allen Umsetzungen (Python, JavaScript/WebAssembly) geprüft,
+     aber nicht unabhängig begutachtet (Audit). Tropfen kommt ohne Gewähr (MIT-Lizenz).
+   Im Detail:
    Was schützt wovor:
    • S1 allein schützt nicht gegen jemanden, der sich Mühe gibt (Struktur bleibt erkennbar). S1 ist Verschleierung.
    • S2 ist moderne authentisierte Verschlüsselung. Die Stärke hängt vom Master S2 ab.
    • S3 ist für hohe Ansprüche. Die Stärke hängt von Master S3 und Zusatzschlüssel ab.
-   • Dateien: Stufe 2 oder 3 wie Nachrichten (Abschnitt 12).
+   • Dateien: Stufe 2 oder 3 wie Nachrichten (Kapitel 6).
    • BFSK, OFDM, Sitzungen und Live-Funk sind nur Übertragungswege: wer mithört, bekommt den Geheimtext, mehr nicht.
      Sitzungs-, Steuer- und Berichtsrahmen (Paketnummern, „OK“, Kanaltest-Ergebnisse) sind UNVERSCHLÜSSELT – sie
      verraten, dass und wie viel gesendet wurde, nicht was. Die Sicherheit kommt allein aus S2/S3 – über Funk deshalb
      immer mindestens Stufe 2, besser 3.
-   Quantencomputer: Shors Algorithmus bricht RSA/ECC – Tropfen benutzt kein Public-Key-Verfahren. Grovers Algorithmus
-   halbiert die effektive Schlüssellänge: 256 Bit → 128 Bit, das gilt als sicher. Damit das auch für selbst gewählte
-   Geheimnisse gilt, braucht S3 zusammen ≥ 256 Bit Ratbarkeit (z. B. gewürfelter Master S3 ≈262 Bit).
+   Quantenrechner und neue Angriffe (Stand Dezember 2026):
+   Im Dezember 2026 haben NSA und CISA (mit Anthropic, Apple, Google, Microsoft und anderen) dazu aufgerufen, so schnell
+   wie möglich auf Post-Quanten-Verfahren nach NIST umzusteigen – neue Erkenntnisse schwächen „einige heute benutzte“
+   Public-Key-Verfahren (genannt werden vor allem elliptische Kurven wie X25519/Ed25519 und RSA; AES-256 und SHA-2 gelten
+   als nicht betroffen). So steht Tropfen da:
+   • Text, Dateien, Bild-Versteck, Ton-Dateien, Geräte-Sync, Einmal-QR: nur symmetrische Verfahren (XChaCha20-Poly1305,
+     AES-256, SHAKE256, HMAC-SHA-512, Argon2id, scrypt) mit 256-Bit-Schlüsseln. Shors Algorithmus betrifft sie nicht;
+     Grovers Algorithmus halbiert die wirksame Schlüssellänge (256 → 128 Bit) – das gilt weiter als sicher. Bedingung:
+     eigene, gewürfelte Geheimnisse (S3 zusammen ≥ 256 Bit Ratbarkeit, z. B. gewürfelter Master S3 ≈ 262 Bit).
+   • Direktverbindung mit GLEICHEM Schlüsselbund: die Sitzungsschlüssel kommen aus dem Schlüsselbund (symmetrisch) und
+     zusätzlich aus einem frischen X25519. Fällt X25519, bleibt die Verbindung geheim – nur die Vorwärts-Sicherheit
+     (Schutz, falls dein Schlüsselbund SPÄTER gestohlen wird) hängt dann am Schlüsselbund allein.
+   • Direktverbindung mit SCHLÜSSELTAUSCH: hybrid X25519 + ML-KEM (FIPS 203). Sicher, solange EINES von beiden hält. Seit
+     3.9.2 nimmt Tropfen ML-KEM-1024 (höchste NIST-Stufe 5, wie von der NSA für Staatsgeheimnisse verlangt), wenn beide
+     Seiten 3.9.2 oder neuer haben; mit älteren Gegenstellen ML-KEM-768 (Stufe 3). Die Anzeige sagt, welches benutzt
+     wurde („X25519 + ML-KEM-1024“).
+   • Signaturen benutzt Tropfen nicht (deine Schlüssel liegen nie bei einem Server). Die Download-Prüfsummen
+     (SHA256SUMS.txt) beruhen auf SHA-256 und sind nicht betroffen.
+   Was DU tun kannst, damit es so bleibt:
+   1) Beide Seiten auf Tropfen 3.9.2 (oder neuer) bringen – dann ML-KEM-1024 beim Schlüsseltausch.
+   2) Immer „Bis Stufe“ 3 und eigene, gewürfelte Schlüssel („Alles neu erzeugen…“); die Standardwerte nie für Geheimes.
+   3) Am sichersten: den Schlüsselbund PERSÖNLICH weitergeben (USB-Stick, Einmal-QR mit 8-stelligem Code). Dann hängt
+      gar nichts an Public-Key-Verfahren – und die Live-Verbindung nutzt den gemeinsamen Schlüsselbund statt Tausch.
+   4) Beim Schlüsseltausch den Vergleichscode immer vorlesen und vergleichen.
+   5) Alte Schlüsselbunde, die einmal über einen unsicheren Weg gingen, durch neue ersetzen („Alles neu erzeugen…“).
    Ehrliche Grenzen: Python kann Geheimnisse im Arbeitsspeicher nicht sicher löschen; gegen Schadsoftware auf dem
    Rechner hilft keine Verschlüsselung; der Schlüsselbund ist unverschlüsselt; Wortgrenzen und Länge sind in S1
    sichtbar; S2 verrät die Länge bis auf 8–64 Byte Zufallsfüllung ungefähr, erst S3 nur noch in 256-Byte-Stufen.
@@ -444,7 +819,73 @@ S3 – Hochsicherheit
    Angreifer kann Ratelisten für häufige Master einmal vorrechnen. S3 (und jede .trpf-Datei der Stufe 3) nutzt ein
    zufälliges Salt.
 
-19. Technische Referenz
+24. Die drei Stufen im Detail
+S1 – Verschleierung (intern getrennt, nach außen eine Stufe)
+   1a Lexikon: jeder Buchstabe a–z, ä, ö, ü, ß und jede Ziffer wird ein Symbol (⚘ ⚱ ⚚ …); Großbuchstaben bekommen ⇧
+   davor.
+      Alle anderen Zeichen (Leerzeichen, Satzzeichen, é, Emoji …) bleiben unverändert stehen.
+   1b Permutation: die 30 Buchstaben- und 10 Ziffernsymbole werden mit einem Schlüssel aus Master S1 vertauscht.
+   1c Digraph: jedes Symbol wird ein Paar aus zwei QWERTZ-Buchstaben (676 mögliche Paare, 40 benutzt); ⇧ wird zum
+      großen ersten Buchstaben. Ist der Kalender aktiv, wird das Buchstaben-Alphabet je nach Datum gedreht.
+   1d Feistel/Transposition/Maske: jede Buchstabenfolge wird paarweise durch ein Feistel-Netz mit 10 Runden über
+      Z₂₆ geschickt, dann in eine Tabelle mit 5–12 Spalten geschrieben und spaltenweise in zufälliger Reihenfolge
+      gelesen, danach maskiert (Verschiebung) und mit 1–2 Füllpaaren aufgefüllt (ein großer zweiter Buchstabe
+      bedeutet „2 Füllpaare“). Jede Buchstabenfolge (jedes Wort) bekommt eigene Masken und eine eigene Tabelle.
+   Alle Zufallsentscheidungen kommen aus SHAKE256 mit eigenen, per HKDF getrennten Schlüsseln je Teilschritt.
+   Beim Decodieren prüft Tropfen jede Eigenschaft, die der Encoder fest erzeugt (gültige Paare, Füllpaar-Anzahl,
+   Kleinschreibung der Füllpaare …). Falscher Master oder falsches Datum fällt so fast immer auf. Das ist eine
+   Plausibilitätsprüfung, KEIN Manipulationsschutz: ein gezielt veränderter S1-Text kann trotzdem „gültig“ sein.
+S2 – XChaCha20-Poly1305
+   Aus Master S2 entsteht ein Wurzelschlüssel (Kapitel 25). Für jede Nachricht wird eine zufällige 24-Byte-Nonce gezogen
+   und daraus per HKDF ein eigener Nachrichtenschlüssel abgeleitet. Verschlüsselt wird der S1-Text samt 8–64 Byte
+   Zufallsfüllung; Poly1305 erkennt jede Veränderung. Ausgabe: QWERTZ32-Text aus den Zeichen qwertz…m und 2–7.
+S3 – Hochsicherheit
+   Master S3 + Zusatzschlüssel → pro Nachricht zufälliges 256-Bit-Salt → Argon2id (320 MiB) → scrypt
+   (128 MiB) → HKDF → vier unabhängige Schlüssel. Der S2-Text wird auf ein Vielfaches von 256 Byte aufgefüllt
+   (versteckt die Länge) und dann dreifach verschlüsselt:
+      Schicht 1: SHAKE256-Schlüsselstrom (Keccak/SHA-3 – Schwamm-Bauart)
+      Schicht 2: XChaCha20-Poly1305 (ARX-Bauart)
+      Schicht 3: AES-256 im CTR-Modus (SPN-Bauart)
+   Darüber liegt ein HMAC-SHA-512-Tag (256 Bit), der zugleich den Schlüssel bindet (Key-Commitment).
+   Das Salt steht dreimal im Geheimtext; Bitfehler darin werden per Mehrheitsentscheid behoben. Weichen die Kopien
+   um mehr als 96 Bit voneinander ab, ist es kein S3-Text – dann bricht Tropfen VOR der teuren Ableitung ab.
+   Bricht eine der drei Chiffren-Familien, schützen die beiden anderen weiter.
+
+25. Geheimnisse und Schlüsselableitung
+   • Es gibt KEINE Mindestlängen. Jedes Geheimnis ist erlaubt, auch ein leeres. Die Stärkeanzeige neben jedem
+     Feld färbt sich rot/orange bei schwachen Werten. Für echte Sicherheit: ≥ 80 Bit (S1/S2) bzw. ≥ 128 Bit
+     (S3: Master S3 und Zusatzschlüssel zusammen); „sehr stark“ (≥ 256 Bit) bleibt auch gegen Grover ≥ 128 Bit.
+   • Die Anzeige ist nur bei Werten EXAKT, die Tropfen in dieser Sitzung selbst gewürfelt hat. Alles andere ist eine
+     grobe, eher zu optimistische Schätzung: sie kennt keine Wörter, Namen oder Geburtstage. Gleiche Texte in
+     Master S3 und Zusatzschlüssel zählen nur einmal. hex:/datei:-Werte werden nicht geschätzt.
+   • „Würfeln“ erzeugt ein zufälliges Geheimnis: S1/S2 6 Gruppen à 5 Zeichen (≈175 Bit), Master S3 und
+     Zusatzschlüssel je 9 Gruppen (≈262 Bit). Das Alphabet lässt verwechselbare Zeichen (I, O, l, 0, 1) weg.
+   • Ableitung für S1 und S2 (aus dem Master, deterministisch):
+    |  Master (Unicode-NFKC) → Argon2id (125 MiB, 2 Durchläufe, 4 Lanes) → scrypt (N=2¹⁷, r=8: 128 MiB)
+    |  → HKDF-SHA-512 → 512-Bit-Wurzelschlüssel → per HKDF je Teilschritt eigene Schlüssel
+     Die zwei speicherharten Verfahren laufen HINTEREINANDER: wer rät, muss pro Versuch beide bezahlen.
+     Wichtig: Keine Ableitung macht ein kurzes Geheimnis sicher. Sie macht jeden Rateversuch nur teuer
+     (etwa 0,6 s und 128 MiB je Versuch und Stufe). Ein Geheimnis aus 4 Ziffern ist trotzdem in Stunden gefunden.
+   • Abgeleitete Schlüssel werden nur während EINES Vorgangs zwischengespeichert – damit Selbsttest und
+     Auto-Korrektur Argon2id nicht tausendfach neu rechnen – und danach verworfen.
+   • Es läuft immer nur EINE speicherharte Ableitung gleichzeitig; vorher prüft Tropfen den freien Arbeitsspeicher
+     und meldet klar, wenn er nicht reicht (statt abzustürzen).
+   • Master S3: das Hauptgeheimnis von Stufe 3.
+   • Zusatzschlüssel (nur S3): ein Feld zum Eintippen, das in die S3-Ableitung eingeht. Erlaubt sind:
+    |  beliebiger Text        → SHA-512(Domain | Text)        z. B. ÖLLERS55
+    |  hex:<128 Hex-Zeichen>  → genau diese 64 Byte           (Zusatzschlüssel aus einem 3.0-Schlüsselbund)
+    |  datei:<128 Hex>        → SHA-512-Wert einer Datei      („Aus Datei…“ füllt das aus; = 2.x-Schlüsseldatei)
+     Ein datei:-Wert ist nur so geheim wie die Datei: der Hash eines Dokuments, das andere auch haben (Foto aus dem
+     Netz, PDF), schützt nicht.
+     „Würfeln“ erzeugt einen zufälligen, „Leeren“ entfernt ihn (dann zählt nur Master S3). Die „Kennung“ daneben
+     ist ein kurzer Prüfwert zum Vergleichen; bei einem kaputten hex:/datei:-Wert steht dort „ungültig“.
+
+26. Kalender
+   Aktiv = das Datum wird Teil des S1-Schlüssels (inkl. Jahr) und dreht das Digraph-Alphabet. Encodieren und
+   Decodieren brauchen dasselbe Datum. Beim Encodieren wird ein leeres Feld mit dem heutigen Datum gefüllt; beim
+   Decodieren ist das Datum Pflicht (es wird nie geraten). Formate: YYYY-MM-DD oder DD.MM.YYYY (Uhrzeit wird ignoriert).
+
+27. Technische Referenz
     |  QWERTZ32-Alphabet: qwertzuiopasdfghjklyxcvbnm234567 (5 Bit je Zeichen, Rest-Bits = 0, kein Padding-Zeichen)
     |  S2 = QWERTZ32( Nonce 24 | XChaCha20-Poly1305_k( 03 | p | Zufall[p] | UTF-8(S1) , AAD=Kontext ) )
     |       k = HKDF-SHA-512(Wurzel_S2, Salt=Nonce, Info=Kontext|"msg"), p ∈ [8, 64]
@@ -465,7 +906,7 @@ S3 – Hochsicherheit
     |       Kopf: 64 Bit = Version 4 | Profil 3 | Modulation 3 | Rate 2 | Typ 3 | Länge 24 | Testindex 9 | CRC-16,
     |             LDPC (256, 64), verwürfelt, BPSK über 2–5 Symbole
     |       Typ: 1 = Stufe-2/3-Rohbytes, 2 = Stufe-1-Text, 3 = Schlüsselbund, 4 = Kanaltest, 5 = Sitzungspaket,
-    |            6 = Steuer-/Berichtsrahmen, 7 = Direktverbindung (Abschnitt 24)
+    |            6 = Steuer-/Berichtsrahmen, 7 = Direktverbindung (Kapitel 10)
     |       Daten: Bytes | CRC-32 → LDPC (2304, k), verkürzt → Verschachtelung (SHAKE256-Permutation) → Verwürfelung
     |             → Gray-QAM (BPSK … 1024-QAM, mittlere Energie 1)
     |       LDPC: systematischer IRA-Code, Spaltengewicht 4, ohne 4er-Zyklen; Decoder Sum-Product (Fluten) oder
@@ -484,7 +925,7 @@ S3 – Hochsicherheit
    Bausteine und wurden nicht unabhängig begutachtet. Das OFDM-Modem ist eine eigene Implementierung nach Lehrbuch
    (WLAN/DVB-Bauweise), geprüft mit simulierten Funkstrecken.
 
-20. Aufbau & Tests
+28. Aufbau und Tests
    Tropfen {{VERSION}} ist ein Python-Paket in Schichten (jede benutzt nur die darunter):
     |  tropfen/deps, errors, resources   optionale Pakete, Fehlerarten, Grenzen/Budgets, Abbruch, Fortschritt,
     |                                    höchstens eine speicherharte Ableitung gleichzeitig, Speicherprüfung
@@ -503,7 +944,7 @@ S3 – Hochsicherheit
    simulierten Stationen (Auto-Rate, Nachschub, verlorene Rahmen, Threads), Kommandozeile, Abbruch/Fortschritt,
    Zufallseingaben gegen alle Parser (Fuzzing) und Geschwindigkeitsmessungen.
 
-21. Installation
+29. Installation
    • Python 3.9 oder neuer (Windows: python.org, „Add Python to PATH“ ankreuzen).
    • Pakete:  python -m pip install pynacl cryptography argon2-cffi numpy
      PyNaCl (libsodium) ist Pflicht für XChaCha20 (Stufe 2 und 3), „cryptography“ ist Pflicht für AES-256 (Stufe 3).
@@ -515,8 +956,12 @@ S3 – Hochsicherheit
    • Linux braucht ggf. tkinter:  sudo apt install python3-tk  – und für Live-Funk/Direktverbindung PortAudio:
      sudo apt install libportaudio2
    • Start: Doppelklick auf „Tropfen.pyw“ (der Ordner „tropfen“ muss daneben liegen) oder  python -m tropfen
+   Fertige Pakete ohne Python (seit 3.9): Windows-Installer (.msi) und portable .zip (64 und 32 Bit), macOS (.dmg),
+   Linux (.AppImage, .tar.gz), Android (.apk) – alle unter github.com/chaosmax4-hash/tropfen/releases, mit
+   SHA256SUMS.txt.
+   Für Bilder (Fotos als Tarnbild) am PC mit Python zusätzlich: python -m pip install pillow
 
-22. Standardwerte
+30. Standardwerte
    Master S1: A1B2C3D4 · Master S2: DULLUNGEN · Master S3: DACHADUS · Zusatzschlüssel: ÖLLERS55
    – alle öffentlich bekannt (stehen im Programm), bitte für echte Geheimnisse ersetzen
    („Alles neu erzeugen…“). Kalender aus. Bis Stufe: 2. Audio-Verfahren: BFSK mit sr=48000, bps=1000, f0=750, f1=2500.
@@ -529,159 +974,78 @@ S3 – Hochsicherheit
    Tempo je Richtung „Auto“ mit Fehlerschutz 1/2, Halbduplex, Wartezeit 0,6 s. Ton-Datei: Stufe 6, Fehlerschutz 1/2.
    „Bis Stufe“: 3 (S3).
 
-23. Neu in 3.4
-   Paket statt einer Datei (Schichten, Abschnitt 20), Kommandozeile, „pip install“; Fortschritt mit Restzeit und
-   Abbrechen für alle langen Vorgänge; Dateien jeder Größe verschlüsseln (Video AV1/MKV …) und per Funk senden;
-   Sitzungen mit Fountain-Code über viele Rahmen/WAVs, Nachschub; mehrere Aufnahmen auf einmal laden; Live-Funk über
-   die Soundkarte mit PTT (VOX, RTS/DTR, Hamlib rigctld), Auto-Rate und automatischer Bestätigung; Zweiwege-Kanaltest
-   (Antwort-WAV mit Ergebnis und Gegentest); schnellerer LDPC-Decoder (≈ 1,7× „Genau“, bis ≈ 2,6× „Schnell“); fein
-   abgestimmte Spitzenbegrenzung je Modulation und Coderate mit Variante „sauber“ für sehr gute Signale – der Kanaltest
-   wählt (in Simulationen nie langsamer als 3.3, teils eine Stufe schneller); Einstellungen werden
-   gemerkt (ohne Geheimnisse); Speicherprüfung und nur eine speicherharte Ableitung gleichzeitig.
+TEIL E – WAS IST NEU
 
-24. Direktverbindung (Programm zu Programm per Ton)
-   Am einfachsten über die Live-Leiste im Hauptfenster (Abschnitt 26); alle Schalter im Fenster Live-Funk („Mehr…“,
-   unterer Teil „Direktverbindung“). Zwei Tropfen-Programme verbinden sich per Ton – über Funkgeräte, ein Audiokabel oder
-   Lautsprecher und Mikrofon – und tauschen verschlüsselt Nachrichten (Chat) und Dateien in beide Richtungen aus.
-   Braucht numpy und sounddevice (python -m pip install numpy sounddevice; für RTS/DTR zusätzlich pyserial).
-   Bedienung
-   • Soundkarte und Sendetaste wie bei Live-Funk (Abschnitt 11). Vorlauf-Ton und Pegel kommen aus dem Hauptfenster
-     (OFDM „Vorlauf“ und „Pegel“). „längste Sendung“: bei Funkgeräten mit Sendezeitbegrenzung z. B. 55 s, sonst 0 (frei);
-     mindestens 15 s, weil der Verbindungsaufbau bis zu ≈ 11 s am Stück sendet.
-   • Eine Seite „Empfang starten“ (Live-Leiste: „Live verbinden“ – geht auch auf beiden Seiten gleichzeitig), die andere „Verbinden“ (startet den Empfang selbst).
-   • Schlüssel: Haben beide DENSELBEN Schlüsselbund, verbindet Tropfen sofort („gleicher Schlüsselbund“). Sonst nur, wenn
-     auf BEIDEN Seiten „Schlüssel beim Verbinden tauschen“ an ist (Live-Leiste: immer): dann wird ein Schlüssel
-     getauscht (X25519 + ML-KEM-768) und beide Fenster zeigen denselben 6-stelligen VERGLEICHSCODE. Vorlesen (Funk,
-     Telefon) und vergleichen. Gleich → „Stimmt – Schlüssel merken“: beide speichern denselben neuen Schlüsselbund (als
-     automatischen Schlüsselbund im Einstellungsordner; über die Live-Leiste sofort im Hauptfenster, im Fenster Live-Funk
-     auf Nachfrage). Beim nächsten
-     Mal verbinden sich beide ohne Code – und Text, Binär und Ton-Dateien zwischen beiden brauchen kein Passwort mehr.
-     Verschieden → „Stimmt nicht – trennen“: dann könnte jemand dazwischenhängen. Der Austausch selbst gibt nichts preis
-     (ein Mithörer erfährt den Schlüssel nicht); der Code schützt gegen einen Angreifer, der aktiv dazwischen sendet.
-   • Stufen (Funk-Art): „Walkie-Talkie“, „FM (Datenbuchse/Kabel)“ oder „AM (Kurzwelle/CB)“ – je 10 Stufen von robust bis
-     schnell (Tabelle unten), unter denen die Verbindung laufend selbst wählt; „frei“ = jede Einstellung (wie 3.5). Es gilt
-     die Wahl der rufenden Seite.
-   • Vollduplex: beide Seiten senden und empfangen GLEICHZEITIG – nur, wenn Hin- und Rückweg getrennt sind (Kabel in beide
-     Richtungen, zwei Funkgeräte auf zwei Frequenzen) und BEIDE es eingeschaltet haben. Sonst wird abgewechselt
-     (Halbduplex, ein Kanal): die Seiten senden blockweise im Wechsel, und auch so kommen beide Richtungen gleichzeitig
-     voran (wer quittiert, hängt eigene Daten an). Vollduplex auf EINEM Kanal geht nicht (beide würden sich überdecken).
-   • Verbunden: Text eingeben, Enter oder „Senden“; „Datei senden…“ für Dateien JEDER Größe (Datenstrom: die Datei wird
-     stückweise gelesen, beim Empfänger sofort in eine Teil-Datei geschrieben und am Ende umbenannt; vorher prüft er den
-     freien Speicherplatz). Ein Chat-Text wartet nie auf eine laufende Datei. „Übertragung abbrechen“ stoppt die eigene
-     Datei (die Gegenstelle löscht die Teile). „✓ angekommen“ erscheint, sobald die Gegenstelle alles quittiert hat.
-     Empfangene Dateien liegen im Ordner „Empfangene Dateien“ (Standard: Downloads/Tropfen-Empfang; nie überschrieben –
-     bei gleichem Namen „name (2).ext“). Ehrlich zur Dauer: 1 MB braucht bei 10 kbit/s etwa 20 Minuten, 5 GB über Funk
-     Wochen – sehr große Dateien besser als .trpf verschlüsseln (Abschnitt 12) und anders weitergeben.
-   • Die Zeile unter dem Zustand zeigt das Tempo (Stufe x/10) in beide Richtungen, Signal, Reserve und Halb-/Vollduplex.
-     „technische Details im Verlauf“ zeigt jede Sendung, Tempowechsel und unlesbare Rahmen. „Trennen“ beendet die
-     Verbindung. Beim Schließen des Fensters (bzw. des Programms) wird ordentlich getrennt: das Fenster verschwindet
-     sofort, die Trenn-Sendung geht noch hinaus, sobald der Kanal frei ist (höchstens 25 s), dann endet das Programm.
-   • Ohne Verbindung empfangene normale Tropfen-Sendungen landen wie bei Live-Funk im Hauptfenster (Live-Leiste: Chat-Texte
-     der Gegenstelle in der Ausgabe). Während einer Verbindung sind die Live-Funk-Knöpfe „Nachricht senden …“ gesperrt.
-   Die 10 Stufen je Funk-Art (kbit/s netto; r/n/s = die festen Stufen „robust“, „normal“, „schnell“ für Ton-Dateien):
-{{STUFEN_TABELLE}}
-   So funktioniert es
-   • Aufbau (≈ 20 s, mit Schlüsseltausch ≈ 30 s): A ruft mit einer Probe (Testrahmen); B prüft am Prüfwert des Rufs, ob A
-     denselben Schlüsselbund hat, misst A→B und antwortet mit der schnellsten sicheren Einstellung für A und einer eigenen
-     Probe; A misst B→A und bestätigt. Beim Tausch legt sich B vorab mit einem Hash auf eine Zufallszahl fest und deckt sie
-     erst auf, nachdem A seine gesendet hat – so kann ein Angreifer in der Mitte den Vergleichscode nicht passend
-     „würfeln“ (Chance 1 : 1 000 000 je Versuch). Fremder Schlüsselbund ohne Tausch: „abgelehnt“ – beide sehen es.
-   • Schlüssel: immer ein frischer X25519-Austausch (vorwärts sicher: ein später gestohlener Schlüsselbund entschlüsselt
-     aufgezeichnete Verbindungen nicht), dazu der Schlüsselbund bzw. ML-KEM-768; je Richtung eigene Schlüssel.
-   • Übertragung: jede Nachricht/Datei ist ein Strom aus Blöcken (32 KiB, je XChaCha20-Poly1305), gesendet in Teilen zu
-     240 Byte; jeder Funkrahmen trägt einen HMAC. Der Empfänger quittiert, was angekommen ist – nur Fehlendes wird
-     wiederholt.
-   • Anpassung: wer sendet, schickt [Quittung] [kurzer Testrahmen] [Datenblock ≈ 16 s]. Der Empfänger misst und empfiehlt
-     mit der Quittung die schnellste sichere Stufe für den nächsten Block – Band, Modulation, Coderate, Spitzenbegrenzung
-     und Pegel ändern sich laufend, auch mitten in einer Datei. Fehlgeschlagene Rahmen erhöhen die Reserve; bleibt die
-     Quittung aus, wird robuster wiederholt; nach mehreren vergeblichen Versuchen gilt die Verbindung als verloren.
-   • Nutzanteil ≈ 65–75 % des Roh-Tempos (Quittungen, Testrahmen, Umschaltpausen); im Vollduplex kommt fast die doppelte
-     Menge durch, wenn beide Seiten senden.
-   Sicherheit: Mit gemeinsamem Schlüsselbund kann sich nur verbinden, wer ihn hat – mit den Standard-Schlüsseln also jeder
-   (Tropfen warnt; ist der Tausch erlaubt, wird dann trotzdem getauscht). Über die Luft geht nie der Fingerabdruck,
-   sondern eine Kennung aus der langsamen Ableitung. Mithörer sehen, dass eine Verbindung besteht und wie viel
-   übertragen wird, nicht was. Der gemerkte (automatische) Schlüsselbund liegt UNVERSCHLÜSSELT im Einstellungsordner.
-   Ehrlich: geprüft mit simulierten Funkstrecken (Walkie-Talkie-FM, FM-Datenbuchse, AM mit Schwund; Rauschen, Takt-
-   Abweichung, Einbrüche mitten in der Übertragung, verlorene Quittungen, eigenes Echo) und simulierten Soundkarten –
-   nicht mit echten Funkgeräten. Vor dem Ernstfall in Ruhe mit zwei Stationen ausprobieren.
-   Rechtliches: Im Amateurfunk sind verschlüsselte Aussendungen in Deutschland und fast allen anderen Ländern verboten;
-   auf Jedermann-Funk (PMR446, Freenet, CB) sind Datenaussendungen je nach Land und Kanal eingeschränkt.
+31. Neu in 3.9.2 und 3.9.1
+   3.9.2:
+   • Quantensicherer Schlüsseltausch: die Direktverbindung tauscht Schlüssel jetzt mit X25519 + ML-KEM-1024 (höchste
+     NIST-Stufe), wenn beide Seiten 3.9.2 haben – Antwort auf den Aufruf von NSA/CISA vom Dezember 2026. Mit älteren
+     Gegenstellen wie bisher ML-KEM-768. Neues Unterkapitel „Quantenrechner und neue Angriffe“ in Kapitel 23.
+   • Diese Hilfe ist neu geordnet: fünf Teile (Loslegen · So geht's · Probleme lösen · Sicherheit & Technik · Neues),
+     oben „Kapitel“ zum Springen und „Suchen“. Neue Kapitel: Erste Schritte in 5 Minuten, das Hauptfenster von oben nach
+     unten, Begriffe, Spiele & Discord, Android, Plugin/Web-App/Erweiterung, Erweiterungen & Sprachen und „Häufige Fragen
+     und Probleme lösen“. Die englische Hilfe ist gleich aufgebaut und deutlich ausführlicher.
+   • Android: „Kapitel“ springt jetzt wirklich an die Stelle (auch sonst scrollen Textfelder genau dorthin).
+   • Discord-Plugin 1.4.2: im Live-Link-Fenster bleibt die Eingabezeile (Senden, 📎, 🎙) immer sichtbar.
+   • GitHub: Seite mit Bildern aller Plattformen; Prüfsummen der Pakete werden einmal am Ende berechnet.
+   3.9.1:
+   • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen
+     = die Sprachnachricht geht verschlüsselt raus (verbunden: über die Direktverbindung, sonst Live-Funk an alle).
+     Kurz antippen = Aufnahme an, noch einmal antippen = senden (so am Handy). Die Gegenstelle spielt sie sofort ab und
+     legt sie im Empfangsordner ab („Sprachnachricht-…wav“, 8 kHz, ≈ 4 KB je Sekunde, höchstens 60 Sekunden).
+     Aufgenommen wird vom normalen Mikrofon (nicht vom Funk-Kabel), abgespielt über den normalen Lautsprecher.
+   • Fehlerschutz 1/3: noch robuster als 1/2 (braucht ≈ 2 dB weniger Signal, dafür ⅔ des Tempos). Wählbar bei
+     „Fehlerschutz“ (Live-Leiste, Fenster Live-Funk, Ton-Datei, Discord-Plugin); „Auto“ nimmt 1/3 von selbst, wenn das
+     Signal sehr schwach ist. Ältere Versionen (bis 3.9) können 1/3 nicht empfangen – beide Seiten aktualisieren.
+   • 🖼 Im Bild verstecken: jetzt auch mit Fotos (JPG, WebP …) als Tarnbild; zu kleine Bilder werden automatisch
+     vergrößert, sehr große Fotos auf ≈ 3 Megapixel verkleinert (schneller). Im Plugin/in der Web-App erscheint für das
+     Tarnbild ein eigener Knopf (vorher öffnete sich die zweite Dateiauswahl manchmal gar nicht).
+   • Fenster Live-Funk („Mehr…“): eigenes Eingabefeld „Nachricht:“ (gleicher Text wie das Eingabefeld des Hauptfensters,
+     Enter = senden).
 
-25. Neu in 3.5
-   Direktverbindung zweier Programme per Ton (Abschnitt 24): nur mit demselben Schlüsselbund, Chat und Dateien in beide
-   Richtungen, laufende Anpassung von Band, Modulation, Coderate, Spitzenbegrenzung und Pegel, nur fehlende Teile werden
-   wiederholt. Live-Funk und Laden ignorieren Rahmen einer Direktverbindung (statt einer Fehlermeldung). Kommandozeile:
-   „entschluesseln“ ohne --stufe probiert die andere Stufe, wenn die vermutete nicht passt. Hilfe: das Inhaltsverzeichnis
-   wird nicht mehr teilweise als Überschrift angezeigt.
+32. Neu in 3.9 – Geräte-Sync
+   Siehe Kapitel 8 (Geräte-Sync) – Schlüsselbunde auf PC, Handy, im Plugin und in der Web-App gleich halten.
 
-26. Live-Leiste & Ton-Wahl (in 1–3 Klicks)
-   Live-Leiste (Rahmen „Live-Funk“ im Hauptfenster, unter den Knöpfen „Encodieren/Decodieren“):
-   • „Hören von“ (Eingang) und „Senden an“ (Ausgang) – getrennt wählbar: Soundkarte, Funk-Interface (Digirig,
-     SignaLink, USB-Soundkarte) oder ein virtuelles Kabel. „Standard“ = Windows-Standard. „Geräte neu einlesen“ findet
-     neu eingesteckte Geräte (nur, solange Live aus ist) und sagt, wie viele es gefunden hat.
-   • „Als Spiel-Mikrofon…“: Damit Spiele und Discord Tropfen als Mikrofon sehen, braucht Windows einen Audiotreiber –
-     ein virtuelles Kabel. Einen eigenen Treiber kann Tropfen nicht mitbringen (Windows verlangt eine Microsoft-Signatur).
-     Der Knopf sucht VB-CABLE (Donationware von VB-Audio): ist es installiert, stellt er „Senden an“ auf „CABLE Input“;
-     im Spiel/Discord dann als Mikrofon „CABLE Output“ wählen. Fehlt es, installiert Tropfen es nach Rückfrage: lädt das
-     Paket direkt vom Hersteller (vb-audio.com), prüft die digitale Signatur (nur echt von VB-Audio wird gestartet)
-     und startet den Installer – Windows fragt nach Administratorrechten, im Installer „Install Driver“. Danach sucht
-     Tropfen das Kabel selbst (bis 5 Minuten; manchmal erst nach einem Neustart des PCs). Linux: ein virtuelles
-     Mikrofon „Tropfen-Mikrofon“ über PulseAudio/PipeWire, ohne Treiber. Zum Hören: den Ton des Spiels auf ein zweites virtuelles Kabel legen und bei „Hören
-     von“ wählen (oder „Stereomix“). Im Spiel/Discord Rauschunterdrückung, Echo-Unterdrückung, automatische Lautstärke
-     und Sprachaktivierung aus („immer senden“) – sonst wird der Ton zerstört. Ehrlich: Sprach-Codecs sind für Stimmen
-     gebaut; was durchkommt, zeigt der Qualitätstest. Android: Apps können anderen Apps kein Mikrofon anbieten (nur
-     mit Root) – am Handy geht das nicht.
-   • Eine Sendetaste (PTT) gibt es in der Oberfläche nicht mehr: am PC, im Spiel, mit Mikrofon oder Kabel wird nichts
-     geschaltet; ein Funkgerät mit VOX öffnet sich durch den Vorlauf-Ton.
-   • Klick 1 „▶ Live verbinden“: startet den Empfang und ruft die Gegenstelle; Schlüsseltausch ist immer erlaubt. Es reicht,
-     wenn beide Seiten „Live verbinden“ klicken (oder eine Seite, während die andere schon Live an hat).
-   • Klick 2 „✓ Code stimmt“ (nur beim ersten Mal mit einer neuen Gegenstelle): der 6-stellige Vergleichscode steht in der
-     Leiste – vorlesen, vergleichen, bestätigen. Der getauschte Schlüsselbund wird gemerkt und gleich im Hauptfenster
-     eingesetzt; beim nächsten Mal entfällt der Code. Stimmt er NICHT: „■ Trennen“.
-   • Klick 3 „Senden (Eingabefeld)“: schickt den Text aus dem Eingabefeld oben; „Datei senden…“ für Dateien jeder Größe.
-     Was die Gegenstelle schickt, erscheint in der Ausgabe („Gegenstelle: …“), Dateien im Empfangsordner.
-   • Ohne Verbindung (Live an, aber niemand verbunden – z. B. „Live verbinden“ ohne Antwort): „Senden“ funkt die
-     Nachricht an alle, die zuhören (Live-Funk, verschlüsselt mit Schlüsselbund und „Bis Stufe“). Wer Live an hat,
-     bekommt sie gleich entschlüsselt in die Ausgabe und bestätigt; fehlt etwas, wird nachgeschickt.
-   • Tempo senden / empfangen (je Richtung): „Auto“ – jede Seite misst, was SIE hört, und sagt der anderen, wie schnell
-     sie senden soll. A und B senden also unabhängig voneinander so schnell, wie die jeweilige Richtung es erlaubt (hört
-     A gut und B schlecht, sendet B schnell und A langsam). Das Band (schmal ≈ 400–2900 Hz für Mikrofon/Lautsprecher,
-     breit ≈ 400–4750 Hz für Kabel und PC) misst die Verbindung selbst – es gibt keine Funk-Arten mehr. Oder von Hand
-     eine der 13 Stufen (Band × Modulation, von BPSK bis 1024-QAM): „Tempo senden“ legt fest, womit ICH sende;
-     „Tempo empfangen“ gibt der Gegenstelle vor, womit SIE sendet. Wirkt sofort, auch mitten in einer Datei.
-   • „Fehlerschutz“ (Coderate) neben jedem Tempo: 1/2 (Standard, die Hälfte der Bits ist Fehlerschutz) · 2/3 · 3/4 ·
-     5/6 (am schnellsten) · Auto. Mit Auto-Tempo nimmt die Verbindung die schnellste Modulation, die mit diesem
-     Fehlerschutz sicher ist. Stufe 13 (1024-QAM breit) mit 5/6 = 29,7 kbit/s – nur bei sehr sauberem, breitem Weg.
-   • „Qualitätstest“: beide Seiten senden mit der nächsten Sendung Proben aller Bänder, messen neu und passen das
-     Tempo je Richtung sofort an – auch mitten in einer Datei. Die Gegenstelle nimmt ihn immer an (keine Rückfrage).
-   • „Mehr…“ zeigt das Fenster Live-Funk: dieselben Geräte wie die Leiste, Pegel, Wartezeit, längste Sendung,
-     „Invertieren“/„Rückwärts“ (für Rundrufe ohne Verbindung – beide Seiten gleich einstellen), Verlauf, Chat,
-     Vollduplex (gilt sofort: beide senden und hören gleichzeitig – nur bei getrennten Wegen, z. B. Kabel; beide Seiten
-     müssen es einschalten), Tempo und Fehlerschutz. Dessen „X“ blendet es nur aus, solange Live läuft.
-   Ton-Wahl (Rahmen „Ton“): „Tempo“ (Stufe 1 … 13) × „Fehlerschutz“ (1/2 Standard … 5/6) setzt Band, Modulation und
-   Coderate für WAV-Dateien und Rundrufe und wählt das OFDM-Funkmodem. Pegel und Vorlauf bleiben, wie eingestellt. Der Kanaltest stellt alles nach Messung ein. Alle Einzelwerte (BFSK, Band, Modulation, Coderate, Pegel,
-   Vorlauf, Spitzenbegrenzung, Decoder, Rahmenlänge, Zusatzpakete, Nachschub): „Details zeigen“. Passt eine Einzel-
-   Einstellung zu keiner Voreinstellung, steht „eigene Einstellung“ da.
+33. Neu in 3.9 – alles Weitere
+   • Sprache: oben rechts „Sprache: automatisch“ (wie das System), Deutsch, Englisch oder eine eigene Sprachdatei im
+     Ordner „sprachen“ des Einstellungsordners (Vorlage: python tools/i18n_extract.py vorlage). Gilt nach Neustart.
+   • ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): der aktuelle Schlüsselbund als ruhender QR-Code, 5/15/60
+     Minuten gültig, je Gerät nur EINMAL annehmbar, auf Wunsch zusätzlich mit einem 8-stelligen Code (mündlich
+     weitergeben). Die Handy-Kamera öffnet Tropfen Web (der Inhalt geht nie an einen Server); in App/Plugin den Link
+     einfügen („Aus Zwischenablage entschlüsseln“ erkennt ihn auch).
+   • 🖼 Im Bild verstecken: Datei mit Stufe 2/3 verschlüsseln und unsichtbar in ein PNG einbauen (niedrigstes Bit von
+     Rot/Grün/Blau). Im Chat sieht man nur ein Bild. „Datei entschlüsseln…“ nimmt auch solche Bilder. Nur verlustfreie
+     Wege benutzen – ein Dienst, der Bilder neu komprimiert, zerstört das Versteck (die Originaldatei schicken).
+   • Entschlüsselte Bilder bekommen eine Vorschau; Ergebnisse lassen sich aus dem Fenster ziehen oder im Ordner zeigen.
+   • 🧭 Einrichtungshilfe (Live-Leiste): „Senden an“ und ein Prüf-Eingang (beim Kabel „CABLE Output“) wählen,
+     Schleifentest: 2 Sekunden Prüftöne, Ergebnis mit Pegel, Störabstand, Verzögerung und Tipps. Gleicher Test im
+     Discord-Plugin.
+   • Direktverbindung: Übertragungen sind fortsetzbar. Bricht die Verbindung ab, bleibt Fertiges im Empfangsordner unter
+     „.tropfen-teile“ (auch nach einem Neustart, 30 Tage); beim nächsten Senden derselben Datei geht es dort weiter.
+     Nach dem Wiederverbinden sendet Tropfen unfertige Dateien automatisch weiter.
+   • Live-Funk an alle (ohne Verbindung): Empfänger antworten versetzt; der Absender sammelt alle Bestätigungen und
+     schickt Nachschub, solange einer etwas meldet („3 Empfänger haben bestätigt“).
+   • 🧩 Erweiterungen: JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“): Textbausteine („:gruss“),
+     Ersetzungen vor dem Verschlüsseln / nach dem Entschlüsseln, zusätzliche Sprachen. Bewusst KEIN ausführbarer Code.
+     Gleiches Format im Discord-Plugin und in der Web-App (docs/ERWEITERUNGEN.md).
+   • Außerdem: Ordner verschlüsseln, Dunkelmodus/Kontrast/Schriftgröße, Drag & Drop, Explorer-Einbindung, Android
+     „Teilen → Tropfen“, Installer (MSI, dmg, AppImage), Updates mit Prüfsumme, Web-App und Browser-Erweiterung.
 
-27. Neu in 3.6
-   • Live-Funk und Direktverbindung sind EIN Fenster („Live-Funk…“) mit einer Engine.
-   • Direktverbindung 2 (Abschnitt 24): Schlüsseltausch beim Verbinden (X25519 + ML-KEM-768, Vergleichscode, der gemeinsame
-     Schlüsselbund wird gemerkt), Vollduplex, 10 Stufen je Funk-Art (Walkie-Talkie, FM, AM), Dateien jeder Größe im
-     Datenstrom (statt bis 32 MiB), Übertragung abbrechen, eigene Schlüssel je Richtung, Vorwärts-Sicherheit. Nicht
-     kompatibel mit der Direktverbindung von 3.5 (beide Seiten brauchen 3.6 – Tropfen sagt es).
-   • Ton-Voreinstellungen: je Funk-Art drei feste Stufen für WAV-Dateien.
-   • Dateien weit über 5 GB: .trpf im Datenstrom (geprüft mit 5 GiB), live ebenso.
-   • Fix: ohne argon2-cffi und ohne aktuelle „cryptography“ startete das Programm gar nicht (Importfehler) – jetzt startet
-     es und sagt klar, welches Paket fehlt.
+34. Neu in 3.8.6 – gespeicherte Schlüsselbunde
+   Siehe Kapitel 7 (Schlüsselbunde, Personen und Einmal-QR).
 
-28. Neu in 3.7
-   • Die einfache Ansicht und die Startauswahl sind wieder weg – es gibt eine Ansicht (--einfach/--erweitert werden still
-     angenommen).
-   • Live-Leiste im Hauptfenster: verbinden, Code bestätigen, senden in höchstens 3 Klicks (Abschnitt 26); Empfangenes in
-     der Ausgabe; das Fenster Live-Funk ist nur noch „Mehr…“.
-   • Ton-Einstellungen vereinfacht: „Funkgerät“ × „Tempo“; die Einzelwerte unter „Details zeigen“.
+35. Neu in 3.8.5
+   • Keine Funk-Arten mehr („Walkie-Talkie“, „AM/FM“ …): die Verbindung misst alle Bänder und passt sich selbst an.
+   • Tempo von Hand: 13 Stufen bis 1024-QAM breit, daneben „Fehlerschutz“ 1/3 (am robustesten, ab 3.9.1) · 1/2
+     (Standard) · 2/3 · 3/4 · 5/6 · Auto – je Richtung, live und für Ton-Dateien; bis 29,7 kbit/s.
+   • „Als Spiel-Mikrofon…“: installiert auf Wunsch VB-CABLE (vom Hersteller, Signatur geprüft) und stellt „Senden an“
+     ein; Linux: virtuelles Mikrofon ohne Treiber – siehe Kapitel 9.
+   • Fenster Live-Funk: Geräte = dieselben wie die Live-Leiste; keine Sendetaste mehr; „Invertieren“/„Rückwärts“
+     (gelten auch für Rundrufe); Vollduplex gilt sofort während der Verbindung.
+   • Kürzere Pausen im abwechselnden Betrieb (Wartezeit 0,6 s, schnellere Antwort und Wiederholung).
+   • „Bis Stufe“ steht standardmäßig auf S3 (PC und Handy).
 
-29. Neu in 3.8
+36. Neu in 3.8
    • Tempo je Richtung, auch von Hand (Live-Leiste und Fenster Live-Funk): „Tempo senden“ und „empfangen“ – Auto oder
      eine der 10 Stufen; wirkt sofort. Ton-Dateien: „Tempo“ bietet zusätzlich „Stufe 1“ … „Stufe 10“.
    • Qualitätstest auf Knopfdruck: beide Richtungen werden neu gemessen, auch während einer Datei; wird nie abgelehnt.
@@ -702,87 +1066,40 @@ S3 – Hochsicherheit
    • Beide Seiten brauchen 3.8 für Qualitätstest und Nachfrage (eine 3.7-Gegenstelle verbindet sich weiterhin, kennt
      beides aber nicht).
 
-30. Neu in 3.8.5
-   • Keine Funk-Arten mehr („Walkie-Talkie“, „AM/FM“ …): die Verbindung misst alle Bänder und passt sich selbst an.
-   • Tempo von Hand: 13 Stufen bis 1024-QAM breit, daneben „Fehlerschutz“ 1/3 (am robustesten, ab 3.9.1) · 1/2 (Standard) · 2/3 · 3/4 · 5/6 · Auto –
-     je Richtung, live und für Ton-Dateien; bis 29,7 kbit/s.
-   • „Als Spiel-Mikrofon…“: installiert auf Wunsch VB-CABLE (vom Hersteller, Signatur geprüft) und stellt „Senden an“
-     ein; Linux: virtuelles Mikrofon ohne Treiber – siehe Abschnitt 26.
-   • Fenster Live-Funk: Geräte = dieselben wie die Live-Leiste; keine Sendetaste mehr; „Invertieren“/„Rückwärts“
-     (gelten auch für Rundrufe); Vollduplex gilt sofort während der Verbindung.
-   • Kürzere Pausen im abwechselnden Betrieb (Wartezeit 0,6 s, schnellere Antwort und Wiederholung).
-   • „Bis Stufe“ steht standardmäßig auf S3 (PC und Handy).
+37. Neu in 3.7
+   • Die einfache Ansicht und die Startauswahl sind wieder weg – es gibt eine Ansicht (--einfach/--erweitert werden still
+     angenommen).
+   • Live-Leiste im Hauptfenster: verbinden, Code bestätigen, senden in höchstens 3 Klicks (Kapitel 9); Empfangenes in
+     der Ausgabe; das Fenster Live-Funk ist nur noch „Mehr…“.
+   • Ton-Einstellungen vereinfacht: „Funkgerät“ × „Tempo“; die Einzelwerte unter „Details zeigen“.
 
-31. Neu in 3.8.6 – gespeicherte Schlüsselbunde (Personen)
-   Rahmen „Gespeicherte Schlüsselbunde“ unter dem Schlüsselbund: für jede Person (oder Gruppe) einen eigenen
-   Schlüsselbund ablegen – er bleibt erhalten, auch wenn Tropfen ganz geschlossen wird (PC und Handy).
-   • „Aktuellen speichern als…“: Master S1/S2/S3 und Zusatzschlüssel unter einem Namen speichern (gleicher Name =
-     ersetzen, mit Rückfrage).
-   • „Person“ auswählen (oder „Einsetzen“): ihr Schlüsselbund steht sofort in S1/S2/S3 – zum Ver- und Entschlüsseln
-     mit genau dieser Person. Beim nächsten Start wird der zuletzt benutzte wieder eingesetzt.
-   • „Löschen…“: entfernt ihn endgültig (mit Rückfrage).
-   • Nach einem Schlüsseltausch über Live („Code stimmt“) landet der neue Schlüsselbund automatisch in der Liste
-     („Tausch <Kennung> (Datum)“) – zum Umbenennen einsetzen und unter neuem Namen speichern, den alten löschen.
-   Ort: Einstellungsordner/schluesselbuende (Windows %APPDATA%\Tropfen\schluesselbuende; Android: privater Ordner
-   der App). Jede Datei ist ein normaler Tropfen-Schlüsselbund (.json) – auch mit „Schlüsselbund laden…“ lesbar.
-   Wie jeder Schlüsselbund UNVERSCHLÜSSELT: wer an das Gerät kommt, kann sie lesen.
+38. Neu in 3.6
+   • Live-Funk und Direktverbindung sind EIN Fenster („Live-Funk…“) mit einer Engine.
+   • Direktverbindung 2 (Kapitel 10): Schlüsseltausch beim Verbinden (X25519 + ML-KEM-768, Vergleichscode, der gemeinsame
+     Schlüsselbund wird gemerkt), Vollduplex, 10 Stufen je Funk-Art (Walkie-Talkie, FM, AM), Dateien jeder Größe im
+     Datenstrom (statt bis 32 MiB), Übertragung abbrechen, eigene Schlüssel je Richtung, Vorwärts-Sicherheit. Nicht
+     kompatibel mit der Direktverbindung von 3.5 (beide Seiten brauchen 3.6 – Tropfen sagt es).
+   • Ton-Voreinstellungen: je Funk-Art drei feste Stufen für WAV-Dateien.
+   • Dateien weit über 5 GB: .trpf im Datenstrom (geprüft mit 5 GiB), live ebenso.
+   • Fix: ohne argon2-cffi und ohne aktuelle „cryptography“ startete das Programm gar nicht (Importfehler) – jetzt
+     startet es und sagt klar, welches Paket fehlt.
 
-32. Neu in 3.9 – Geräte-Sync (Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich)
-   Knopf „⟳ Geräte-Sync…“ im Rahmen „Gespeicherte Schlüsselbunde“. Alle Geräte teilen EINEN verschlüsselten Tresor
-   („tropfen-sync.trps“). Am Ablageort liegen nur verschlüsselte Daten: Schlüssel = Argon2id(Sync-Passwort, 64 MiB),
-   Inhalt mit XChaCha20-Poly1305 versiegelt (Kopf als Zusatzdaten geschützt).
-   • Ablageort: Ordner, den ein Cloud-Programm abgleicht (OneDrive, Dropbox, Google Drive, Nextcloud, Syncthing, USB);
-     privater GitHub-Gist (Token mit Recht „gist“; Gist-ID leer = neu anlegen, danach auf den anderen Geräten
-     eintragen); privates GitHub-Repository (Token nur für dieses Repo, „Contents: read & write“); eigener Server
-     (python tools/sync_server.py --token GEHEIM, Adresse http://RECHNER:8765/name).
-   • Sync-Passwort: auf allen Geräten dasselbe. „Merken“ speichert es auf diesem Gerät (unverschlüsselt, wie die
-     Schlüsselbunde selbst).
-   • „Jetzt abgleichen“: Tresor lesen, mit diesem Gerät zusammenführen, beides zurückschreiben. Je Schlüsselbund gewinnt
-     die jüngste Änderung; Löschungen wandern mit. Konfliktkopien des Cloud-Dienstes werden mit eingelesen.
-   • „Automatisch“: beim Start und nach jedem Speichern/Löschen still im Hintergrund.
-   • Ohne Cloud: „Tresor exportieren…“ / „Tresor importieren…“ (Datei per USB, Live-Link-Dateiversand o. ä.).
-   • Discord-Plugin 1.4: Panel → „⟳ Schlüsselbunde mit PC/Handy abgleichen“ – gleicher Tresor, gleiches Format.
-   • Kommandozeile: tropfen sync --ordner PFAD | --gist [ID] | --repo BESITZER/NAME | --server URL  (--token, --passwort
-     oder $TROPFEN_SYNC_PASSWORT), tropfen sync --export DATEI / --import DATEI.
+39. Neu in 3.5
+   Direktverbindung zweier Programme per Ton (Kapitel 10): nur mit demselben Schlüsselbund, Chat und Dateien in beide
+   Richtungen, laufende Anpassung von Band, Modulation, Coderate, Spitzenbegrenzung und Pegel, nur fehlende Teile werden
+   wiederholt. Live-Funk und Laden ignorieren Rahmen einer Direktverbindung (statt einer Fehlermeldung). Kommandozeile:
+   „entschluesseln“ ohne --stufe probiert die andere Stufe, wenn die vermutete nicht passt. Hilfe: das Inhaltsverzeichnis
+   wird nicht mehr teilweise als Überschrift angezeigt.
 
-33. Neu in 3.9 – alles Weitere
-   • Sprache: oben rechts „Sprache: automatisch“ (wie das System), Deutsch, Englisch oder eine eigene Sprachdatei im
-     Ordner „sprachen“ des Einstellungsordners (Vorlage: python tools/i18n_extract.py vorlage). Gilt nach Neustart.
-   • ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): der aktuelle Schlüsselbund als ruhender QR-Code, 5/15/60 Minuten
-     gültig, je Gerät nur EINMAL annehmbar, auf Wunsch zusätzlich mit einem 8-stelligen Code (mündlich weitergeben).
-     Die Handy-Kamera öffnet Tropfen Web (der Inhalt geht nie an einen Server); in App/Plugin den Link einfügen
-     („Aus Zwischenablage entschlüsseln“ erkennt ihn auch).
-   • 🖼 Im Bild verstecken: Datei mit Stufe 2/3 verschlüsseln und unsichtbar in ein PNG einbauen (niedrigstes Bit von
-     Rot/Grün/Blau). Im Chat sieht man nur ein Bild. „Datei entschlüsseln…“ nimmt auch solche Bilder. Nur verlustfreie
-     Wege benutzen – ein Dienst, der Bilder neu komprimiert, zerstört das Versteck (die Originaldatei schicken).
-   • Entschlüsselte Bilder bekommen eine Vorschau; Ergebnisse lassen sich aus dem Fenster ziehen oder im Ordner zeigen.
-   • 🧭 Einrichtungshilfe (Live-Leiste): „Senden an“ und ein Prüf-Eingang (beim Kabel „CABLE Output“) wählen, Schleifentest:
-     2 Sekunden Prüftöne, Ergebnis mit Pegel, Störabstand, Verzögerung und Tipps. Gleicher Test im Discord-Plugin.
-   • Direktverbindung: Übertragungen sind fortsetzbar. Bricht die Verbindung ab, bleibt Fertiges im Empfangsordner unter
-     „.tropfen-teile“ (auch nach einem Neustart, 30 Tage); beim nächsten Senden derselben Datei geht es dort weiter.
-     Nach dem Wiederverbinden sendet Tropfen unfertige Dateien automatisch weiter.
-   • Live-Funk an alle (ohne Verbindung): Empfänger antworten versetzt; der Absender sammelt alle Bestätigungen und
-     schickt Nachschub, solange einer etwas meldet („3 Empfänger haben bestätigt“).
-   • 🧩 Erweiterungen: JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“): Textbausteine („:gruss“),
-     Ersetzungen vor dem Verschlüsseln / nach dem Entschlüsseln, zusätzliche Sprachen. Bewusst KEIN ausführbarer Code.
-     Gleiches Format im Discord-Plugin und in der Web-App (docs/ERWEITERUNGEN.md).
-   • Außerdem: Ordner verschlüsseln, Dunkelmodus/Kontrast/Schriftgröße, Drag & Drop, Explorer-Einbindung, Android
-     „Teilen → Tropfen“, Installer (MSI, dmg, AppImage), Updates mit Prüfsumme, Web-App und Browser-Erweiterung.
-
-34. Neu in 3.9.1 (Sprechtaste, 1/3, Bild-Versteck)
-   • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen
-     = die Sprachnachricht geht verschlüsselt raus (verbunden: über die Direktverbindung, sonst Live-Funk an alle).
-     Kurz antippen = Aufnahme an, noch einmal antippen = senden (so am Handy). Die Gegenstelle spielt sie sofort ab und
-     legt sie im Empfangsordner ab („Sprachnachricht-…wav“, 8 kHz, ≈ 4 KB je Sekunde, höchstens 60 Sekunden).
-     Aufgenommen wird vom normalen Mikrofon (nicht vom Funk-Kabel), abgespielt über den normalen Lautsprecher.
-   • Fehlerschutz 1/3: noch robuster als 1/2 (braucht ≈ 2 dB weniger Signal, dafür ⅔ des Tempos). Wählbar bei
-     „Fehlerschutz“ (Live-Leiste, Fenster Live-Funk, Ton-Datei, Discord-Plugin); „Auto“ nimmt 1/3 von selbst, wenn das
-     Signal sehr schwach ist. Ältere Versionen (bis 3.9) können 1/3 nicht empfangen – beide Seiten aktualisieren.
-   • 🖼 Im Bild verstecken: jetzt auch mit Fotos (JPG, WebP …) als Tarnbild; zu kleine Bilder werden automatisch
-     vergrößert, sehr große Fotos auf ≈ 3 Megapixel verkleinert (schneller). Im Plugin/in der Web-App erscheint für das
-     Tarnbild ein eigener Knopf (vorher öffnete sich die zweite Dateiauswahl manchmal gar nicht).
-   • Fenster Live-Funk („Mehr…“): eigenes Eingabefeld „Nachricht:“ (gleicher Text wie das Eingabefeld des Hauptfensters,
-     Enter = senden).
+40. Neu in 3.4
+   Paket statt einer Datei (Schichten, Kapitel 28), Kommandozeile, „pip install“; Fortschritt mit Restzeit und
+   Abbrechen für alle langen Vorgänge; Dateien jeder Größe verschlüsseln (Video AV1/MKV …) und per Funk senden;
+   Sitzungen mit Fountain-Code über viele Rahmen/WAVs, Nachschub; mehrere Aufnahmen auf einmal laden; Live-Funk über
+   die Soundkarte mit PTT (VOX, RTS/DTR, Hamlib rigctld), Auto-Rate und automatischer Bestätigung; Zweiwege-Kanaltest
+   (Antwort-WAV mit Ergebnis und Gegentest); schnellerer LDPC-Decoder (≈ 1,7× „Genau“, bis ≈ 2,6× „Schnell“); fein
+   abgestimmte Spitzenbegrenzung je Modulation und Coderate mit Variante „sauber“ für sehr gute Signale – der Kanaltest
+   wählt (in Simulationen nie langsamer als 3.3, teils eine Stufe schneller); Einstellungen werden
+   gemerkt (ohne Geheimnisse); Speicherprüfung und nur eine speicherharte Ableitung gleichzeitig.
 """
 
 
@@ -808,7 +1125,7 @@ _ITEM = re.compile(r"^\s*(?:[•\-–*]\s|\d+[.)]\s|[a-z]\)\s)")
 
 def _is_heading(line: str) -> bool:
     num = line.partition(". ")[0]
-    return line.startswith("TROPFEN") or (num.isdigit() and line[:1].isdigit())
+    return line.startswith(("TROPFEN", "TEIL ", "PART ")) or (num.isdigit() and line[:1].isdigit())
 
 
 def reflow(lines):

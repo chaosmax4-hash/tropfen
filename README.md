@@ -1,64 +1,248 @@
-# Tropfen 3.9
+# 💧 Tropfen
 
-![Tropfen](docs/social-preview.png)
+[![Neueste Version](https://img.shields.io/github/v/release/chaosmax4-hash/tropfen?label=Version)](../../releases/latest)
+[![Prüfungen](https://github.com/chaosmax4-hash/tropfen/actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
+[![Android-APK](https://github.com/chaosmax4-hash/tropfen/actions/workflows/android.yml/badge.svg)](../../actions/workflows/android.yml)
+[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green.svg)](LICENSE)
 
-Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien – als Text, Bits, Ton (BFSK/OFDM), live über ein
-Funkgerät oder per Direktverbindung von Programm zu Programm (mit Schlüsseltausch). Live-Funk in 1–3 Klicks direkt im
-Hauptfenster. Dazu ein Plugin für Discord.
+**Verschlüsselung für Text, Dateien, Bilder und Ton – auf PC, Handy, in Discord und im Browser.**
+Tropfen macht aus einer Nachricht Geheimtext, den nur lesen kann, wer denselben Schlüsselbund hat. Verschicken kannst
+du ihn auf jedem Weg: als Chat-Nachricht, als Datei, unsichtbar in einem Foto, als Ton-Datei oder live über Funkgerät,
+Kabel oder Sprach-Chat – jetzt auch als 🎙 Sprachnachricht.
 
-| Version | Was | Download |
+![So funktioniert Tropfen](docs/bilder/so-funktionierts.png)
+
+*English version: [see below](#english).*
+
+---
+
+## Was kann Tropfen?
+
+| | |
+|---|---|
+| 🔒 **Drei Stufen** | S1 Verschleierung · S2 XChaCha20-Poly1305 · S3 Hochsicherheit (SHAKE256 → XChaCha20 → AES-256, Argon2id 320 MiB + scrypt) |
+| 📄 **Dateien & Ordner** | jede Größe (auch viele GB, Videos, Fotos, Archive); Name, Größe und Datum werden mitverschlüsselt |
+| 🖼 **Im Bild verstecken** | Datei verschlüsseln und unsichtbar in ein Foto einbauen – im Chat sieht man nur ein Bild |
+| 🔑 **Schlüsselbunde** | je Person ein Bund, Fingerabdruck zum Vergleichen, ▦ Einmal-QR, ⟳ Geräte-Sync (verschlüsselt) |
+| 📡 **Live-Funk** | Ton-Verbindung über Funkgerät, Kabel oder Discord-Voice: Chat, Dateien, Schlüsseltausch (X25519 + ML-KEM-1024, quantensicher) |
+| 🎙 **Sprechtaste** | halten, sprechen, loslassen – die Sprachnachricht kommt verschlüsselt an und wird sofort abgespielt |
+| 🔊 **Ton-Dateien** | OFDM-Funkmodem bis 29,7 kbit/s mit Kanaltest, Fehlerschutz 1/3 … 5/6, oder einfaches BFSK |
+| 💬 **Discord** | Plugin für BetterDiscord/Vencord: Nachrichten automatisch ver- und entschlüsseln, Live-Link |
+| 🌐 **Web & Browser** | Web-App (offline, installierbar) und Erweiterung für Chrome, Edge, Firefox |
+| 🌍 **Sprachen** | Deutsch und Englisch, weitere per Sprachdatei; 🧩 Erweiterungen ohne Programmcode |
+
+Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen Handy, Plugin und Web-App.
+
+---
+
+## Herunterladen
+
+Alles liegt unter **[Releases](../../releases/latest)** – mit `SHA256SUMS.txt` zum Prüfen.
+
+| Plattform | Datei | Hinweis |
 |---|---|---|
-| **PC** (Windows, macOS, Linux) | Installer ohne Python: Windows `.msi` (64/32 Bit) oder portable `.zip`, macOS `.dmg`, Linux `.AppImage` – oder der Quelltext (`Tropfen.pyw`) | [Releases](../../releases) · `pip install tropfen` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
-| **Android** 7–17 (64 und 32 Bit) | fertige App, automatische Updates mit [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) (F-Droid in Vorbereitung) | [Releases](../../releases): `Tropfen-3.9-android.apk` |
-| **Discord: BetterDiscord** | Plugin `Tropfen.plugin.js` | [Releases](../../releases) bzw. [`discord/`](discord/) |
-| **Web-App** (jeder Browser, auch iPhone/Mac/Linux, offline) | im Browser öffnen oder „Zum Startbildschirm“ | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo](https://chaosmax4-hash.github.io/tropfen/demo.html) |
-| **Browser-Erweiterung** (Chrome, Edge, Firefox) | 🔒 an jedem Textfeld, 🔓 für Geheimtext auf Webseiten (WhatsApp Web, Mail …) | [Releases](../../releases): `Tropfen-Browser-Erweiterung-…zip` |
-| **Discord: Vencord** | Userplugin (Vencord wird dafür selbst gebaut – Skript liegt bei) | [Releases](../../releases): `TropfenDiscord_1_4.zip` |
+| **Windows** 10/11 | `Tropfen-…-windows-x64.msi` (Installer) oder `…-windows-x64-portable.zip` | 32-Bit-Windows: `…-windows-x86…`. SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“ |
+| **macOS** | `Tropfen-…-macos-x64.dmg` | öffnen, Tropfen nach „Programme“ ziehen (läuft auch auf Apple Silicon) |
+| **Linux** | `Tropfen-…-linux-x64.AppImage` oder `.tar.gz` | ausführbar machen und starten |
+| **Android** 7–17 | `Tropfen-…-android.apk` (64 Bit) bzw. `…-android-32bit.apk` | aufs Handy kopieren und antippen; Updates z. B. mit [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) |
+| **Discord** (BetterDiscord) | `Tropfen.plugin.js` | oder `BD_INSTALLIEREN.bat` aus [`discord/`](discord/) |
+| **Discord** (Vencord) | `TropfenDiscord_1_4.zip` | `VENCORD_INSTALLIEREN.bat` baut Vencord mit dem Plugin |
+| **Web-App** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo mit Anna & Bert](https://chaosmax4-hash.github.io/tropfen/demo.html) |
+| **Browser-Erweiterung** | `Tropfen-Browser-Erweiterung-…-chrome-edge.zip` / `…-firefox.zip` | Entwicklermodus → „Entpackte Erweiterung laden“ |
+| **Python** (alle Systeme) | Quelltext: `Tropfen.pyw` | `pip install tropfen` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
 
-* PC: Anleitung in [LIESMICH.txt](LIESMICH.txt).
-* Android: [android/LIESMICH_ANDROID.txt](android/LIESMICH_ANDROID.txt) · für Entwickler: [android/UEBERGABE.md](android/UEBERGABE.md).
-* Discord: [discord/LIESMICH.txt](discord/LIESMICH.txt) – Nachrichten und Dateien ver-/entschlüsseln (kompatibel zur App),
-  Personen-Schlüsselbunde, Live-Link über ein virtuelles Audiokabel (wie die Live-Leiste der App).
-* **Neu in 3.9 – Geräte-Sync:** gespeicherte Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich halten – über einen
-  Cloud-Ordner, einen privaten GitHub-Gist/-Repository, einen eigenen Server (`tools/sync_server.py`) oder als Datei.
-  Am Ablageort liegen nur verschlüsselte Daten (Argon2id + XChaCha20-Poly1305).
-* Formate für Nachbauten: [docs/SPEC.md](docs/SPEC.md) (Englisch) mit Testvektoren in `tests/vectors/`.
-* Downloads prüfen: Jedes Release enthält `SHA256SUMS.txt` (Windows: `certutil -hashfile Datei SHA256`); selbst nachbauen: [docs/REPRODUZIERBAR.md](docs/REPRODUZIERBAR.md).
-* **Neu in 3.9.1:** 🎙 Sprechtaste im Live-Funk (PC, Android, Discord): halten, sprechen, loslassen – die Sprachnachricht geht
-  verschlüsselt raus und die Gegenstelle spielt sie sofort ab. Fehlerschutz 1/3 (noch robuster als 1/2). Im Bild verstecken
-  jetzt auch mit Fotos (JPG …), zu kleine Bilder werden vergrößert. Eingabefeld im Fenster Live-Funk („Mehr…“).
-* **Neu in 3.9 außerdem:** Englisch (automatisch, weitere Sprachen per Datei), Einmal-QR für Schlüsselbunde, Such-Index im Plugin,
-  Einrichtungshilfe mit Schleifentest, Ordner verschlüsseln, Dateien im Bild verstecken, fortsetzbare Übertragungen,
-  Live-Funk an viele, Erweiterungen ([docs/ERWEITERUNGEN.md](docs/ERWEITERUNGEN.md)), Web-App und Browser-Erweiterung,
-  Dunkelmodus, Drag & Drop. Alle Dokumente: [docs/](docs/README.md).
+---
+
+## So sieht es aus
+
+### PC (Windows, macOS, Linux)
+
+![Tropfen – Hauptfenster](docs/bilder/app-hauptfenster.png)
+
+Oben die Eingabe, darunter die **Live-Leiste** (Ton-Verbindung in 1–3 Klicks), die Schlüsselbunde und die gespeicherten
+Personen. Nach „Encodieren“ steht der Geheimtext in der Ausgabe:
+
+![Tropfen – verschlüsselter Text in der Ausgabe](docs/bilder/app-verschluesselt.png)
+
+<details>
+<summary><b>Das ganze Fenster ansehen</b></summary>
+
+![Tropfen – ganzes Hauptfenster](docs/bilder/app-komplett.png)
+</details>
+
+**Live-Funk** („Mehr…“): Geräte, eigenes Nachrichtenfeld, Direktverbindung mit Chat, Dateien und 🎙 Sprechtaste.
+
+![Tropfen – Fenster Live-Funk](docs/bilder/app-live-funk.png)
+
+**Hilfe & Dokumentation** – in fünf Teilen geordnet (Loslegen · So geht's · Probleme lösen · Sicherheit & Technik ·
+Neues), mit Kapitel-Auswahl und Suche:
+
+![Tropfen – Hilfe mit Kapiteln und Suche](docs/bilder/app-hilfe.png)
+
+### Android
+
+Dieselbe Oberfläche auf dem Handy – Live-Funk über Mikrofon und Lautsprecher, „Teilen → Tropfen“ aus jeder App.
+
+![Tropfen auf Android](docs/bilder/android.png)
+
+| Live-Funk am Handy (Nachricht, 🎙 Sprechtaste) | Hilfe mit Kapitel-Sprung |
+|---|---|
+| ![Android – Live-Funk und Hilfe](docs/bilder/android-live-hilfe.png) | Die Hilfe ist auch am Handy in Teile und Kapitel geordnet: Kapitel antippen, Tropfen springt hin. |
+
+### Discord-Plugin
+
+Tropfen-Nachrichten werden direkt unter der Nachricht entschlüsselt – Discord selbst sieht nur Geheimtext.
+
+![Discord – entschlüsselte Nachrichten](docs/bilder/discord-chat.png)
+
+| Panel (🔒 je Kanal, Dateien, Bild-Versteck, Sync …) | 📡 Live-Link (Ton über ein virtuelles Kabel, 🎙 Sprechtaste) |
+|---|---|
+| ![Discord – Tropfen-Panel](docs/bilder/discord-panel.png) | ![Discord – Live-Link](docs/bilder/discord-live-link.png) |
+
+### Web-App und Browser-Erweiterung
+
+| Am PC | Am Handy |
+|---|---|
+| ![Tropfen Web](docs/bilder/web-app.png) | ![Tropfen Web am Handy](docs/bilder/web-app-handy.png) |
+
+Die Web-App läuft ganz im Browser (auch offline als App installierbar) – nichts geht an einen Server.
+Unter **Dateien** lassen sich Dateien verschlüsseln oder **in einem Foto verstecken**:
+
+![Tropfen Web – Dateien und Bild-Versteck](docs/bilder/web-app-dateien.png)
+
+**Ausprobieren ohne Installation:** die Demo zeigt zwei Personen (Anna ↔ Bert), die verschlüsselt schreiben –
+links Klartext, in der Mitte das, was ein Mitleser sieht, rechts wieder Klartext:
+
+![Tropfen Web – Demo Anna und Bert](docs/bilder/web-demo.png)
+
+**Browser-Erweiterung** (Chrome, Edge, Firefox): Auf jeder Web-Seite erscheint beim Überfahren eines Geheimtexts
+der Knopf „🔓 Tropfen“ – ein Klick, und die Nachricht steht im Klartext daneben. Die Seite selbst bekommt den Klartext nie.
+
+![Browser-Erweiterung entschlüsselt in einem Forum](docs/bilder/browser-erweiterung.png)
+
+### Datei im Foto verstecken (alle Plattformen)
+
+Ein Foto rein, eine verschlüsselte Datei rein – heraus kommt ein Foto, das ganz normal aussieht. Nur wer den
+Schlüsselbund hat, holt die Datei wieder heraus. Geht am PC, am Handy, im Discord-Plugin und in der Web-App.
+
+![Datei im Foto verstecken](docs/bilder/bild-versteck.png)
+
+---
+
+## In 5 Minuten loslegen
+
+1. **Eigene Schlüssel:** „Alles neu erzeugen…“ – Tropfen würfelt alle Geheimnisse und speichert den Schlüsselbund.
+   Solange die roten Standardwerte drinstehen, ist nichts geheim.
+2. **Person anlegen:** „Aktuellen speichern als…“ (z. B. „Anna“).
+3. **Weitergeben:** persönlich, per USB-Stick, als ▦ Einmal-QR oder automatisch beim ersten „▶ Live verbinden“.
+   Danach den **Fingerabdruck** vergleichen.
+4. **Schreiben:** Text eingeben → „Encodieren“ → Geheimtext kopieren und verschicken.
+5. **Lesen:** Geheimtext einfügen (oder „Aus Zwischenablage entschlüsseln“) → „Decodieren“.
+
+Ausführlich: Knopf **„Hilfe / Dokumentation“** im Programm (oder F1) – vierzig Kapitel, mit Suche.
+
+## Live-Funk und Sprachnachrichten
+
+* **Live-Leiste:** „Hören von“ / „Senden an“ wählen → beide Seiten **„▶ Live verbinden“** → beim ersten Mal den
+  6-stelligen Vergleichscode vorlesen → schreiben, Dateien schicken, sprechen.
+* **🎙 Sprechtaste:** gedrückt halten und sprechen, loslassen = senden (am Handy: antippen, sprechen, nochmal antippen).
+  Die Gegenstelle spielt die Nachricht sofort ab (≈ 4 KB je Sekunde, bis 60 Sekunden).
+* **Über Discord oder Spiele:** „Als Spiel-Mikrofon…“ richtet ein virtuelles Kabel (VB-CABLE) ein; die
+  **🧭 Einrichtungshilfe** prüft den Weg mit Prüftönen. Das Discord-Plugin hat denselben Live-Link.
+* **Tempo und Fehlerschutz** passen sich je Richtung selbst an; „Qualitätstest“ misst neu. Fehlerschutz **1/3** ist der
+  robusteste (für sehr schwache Verbindungen).
+
+## Sicherheit in Kürze
+
+| Stufe | Verfahren | Wofür |
+|---|---|---|
+| S1 | Verschleierung (Lexikon, Permutation, Digraph, Feistel) | nur gegen neugierige Blicke |
+| S2 | XChaCha20-Poly1305, Schlüssel aus Argon2id + scrypt | echte Verschlüsselung, schnell |
+| S3 | SHAKE256 → XChaCha20-Poly1305 → AES-256, HMAC-SHA-512, zufälliges Salt | Hochsicherheit (empfohlen) |
+
+* Schlüsseltausch der Direktverbindung: hybrid X25519 + ML-KEM-1024 (NIST-Stufe 5; mit älteren Gegenstellen ML-KEM-768),
+  mit Vergleichscode – sicher, solange eines von beiden hält.
+* **Quantenrechner** (NSA/CISA-Aufruf vom Dezember 2026): Text, Dateien, Bild-Versteck und Sync sind rein symmetrisch
+  (256-Bit-Schlüssel: XChaCha20, AES-256, SHAKE256) und nicht betroffen; der Schlüsseltausch ist post-quantensicher.
+  Am sichersten: Schlüsselbund persönlich weitergeben, Stufe 3, eigene gewürfelte Schlüssel. Hilfe, Kapitel 23.
+* Geräte-Sync: nur verschlüsselt (Argon2id + XChaCha20-Poly1305) – am Ablageort liegen keine lesbaren Schlüssel.
+* Alle Formate offen beschrieben: [docs/SPEC.md](docs/SPEC.md) mit Testvektoren; Builds reproduzierbar:
+  [docs/REPRODUZIERBAR.md](docs/REPRODUZIERBAR.md).
+* Ehrlich: geprüft gegen Testvektoren und zwischen allen Versionen, **nicht unabhängig auditiert**.
+
+## Häufige Fragen
+
+* **Entschlüsseln klappt nicht?** Beide brauchen denselben Schlüsselbund – Fingerabdruck vergleichen; Text vollständig kopiert?
+* **Live verbindet nicht?** Hat die Gegenstelle Live an? Richtige Geräte? 🧭 Einrichtungshilfe benutzen; in Discord/Spiel
+  Rauschunterdrückung, Echo und automatische Lautstärke aus.
+* **Bild-Versteck nicht gefunden?** Das Bild wurde unterwegs neu komprimiert – die Originaldatei schicken.
+* **Android „App nicht installiert“?** Andere Signatur: Schlüsselbunde exportieren, alte App deinstallieren, neue installieren.
+* Mehr: Hilfe im Programm, Kapitel 19 „Häufige Fragen und Probleme lösen“.
+
+## Dokumentation
+
+| | |
+|---|---|
+| [LIESMICH.txt](LIESMICH.txt) | Anleitung für die PC-App, alle Neuerungen |
+| [android/LIESMICH_ANDROID.txt](android/LIESMICH_ANDROID.txt) | Android-App (Installieren, Bauen) |
+| [discord/LIESMICH.txt](discord/LIESMICH.txt) | Discord-Plugin (BetterDiscord/Vencord), Live-Link |
+| [docs/](docs/README.md) | Spezifikation, Erweiterungen, Live-Link auf macOS/Linux, reproduzierbare Builds, Bilder |
+
+## Für Entwickler
+
+```bash
+python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow
+python Tropfen.pyw                     # PC-App starten (Python 3.9 oder neuer)
+python tests/run_all.py --schnell      # alle Python-Prüfungen
+cd discord && npm install && npm test  # Plugin, Web-App, Erweiterung bauen und alle JS-Prüfungen
+```
+
+`tropfen/` Kern und PC-App · `android/` Android (Chaquopy + tkweb) · `discord/` Plugin, Web-App, Erweiterung (Quellen) ·
+`web/`, `browser-extension/` gebaute Fassungen · `tests/`, `discord/test/` Prüfungen · `packaging/` Installer · `docs/` Dokumentation.
+Jede Version baut GitHub automatisch für alle Plattformen (Actions); die Android-APK wird im Emulator geprüft.
 
 ## Rechtliches / Hinweise
 
 * **Lizenz:** [MIT](LICENSE) – frei nutzbar, veränderbar und weitergebbar, auch kommerziell.
-* **Keine Gewähr:** Tropfen wird ohne jede Garantie bereitgestellt (siehe Lizenz). Die Verschlüsselung wurde gegen
-  Testvektoren und zwischen allen Versionen geprüft, aber **nicht von unabhängiger Seite auditiert**. Für Leib-und-Leben-Geheimnisse
+* **Keine Gewähr:** Tropfen wird ohne jede Garantie bereitgestellt. Die Verschlüsselung wurde gegen Testvektoren und
+  zwischen allen Versionen geprüft, aber **nicht von unabhängiger Seite auditiert**. Für Leib-und-Leben-Geheimnisse
   bitte zusätzlich etablierte Werkzeuge (z. B. Signal) nutzen.
 * **Discord:** Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Discord-Nutzungsbedingungen. Nutzung auf eigenes Risiko.
 * **Funk:** Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind Datenaussendungen je nach
   Land und Kanal eingeschränkt. Vor dem Senden die Regeln deines Landes prüfen.
-* **Export:** Tropfen ist frei veröffentlichte Open-Source-Kryptografie. In den meisten Ländern ist das unproblematisch; wer
-  Tropfen in andere Länder weitergibt oder dort nutzt, ist selbst für die Einhaltung der dortigen Gesetze verantwortlich.
+* **Export:** Tropfen ist frei veröffentlichte Open-Source-Kryptografie. Wer Tropfen in andere Länder weitergibt oder dort
+  nutzt, ist selbst für die Einhaltung der dortigen Gesetze verantwortlich.
 * **Standard-Schlüssel** (A1B2C3D4 / DULLUNGEN / DACHADUS / ÖLLERS55) sind öffentlich – nur Tarnung, keine Geheimhaltung.
 
 ---
 
 ## English
 
-Tropfen is a three-stage (S1/S2/S3) encryption tool for text and files – as text, bits, audio (BFSK/OFDM
-modem), live over radio or as a direct audio link between two Tropfen instances (with key exchange: X25519 + ML-KEM-768).
-Available for PC (Python), Android (APK) and as a Discord plugin (BetterDiscord / Vencord), all byte-compatible with each other.
-The user interface is available in German and English (automatic, like the system; more languages via language files).
-Also available as an installable web app and a browser extension: [Tropfen Web](https://chaosmax4-hash.github.io/tropfen/).
+**Tropfen encrypts text, files, pictures and sound – on PC, phone, in Discord and in the browser.** Only someone with the
+same keyring can read the result. Send it any way you like: as a chat message, as a file, invisibly hidden in a photo,
+as a sound file or live through a radio, a cable or a voice chat – now also as a 🎙 voice message.
 
+![Tropfen – main window in English](docs/bilder/app-main-window-en.png)
+
+* **Three stages:** S1 obfuscation · S2 XChaCha20-Poly1305 · S3 high security (SHAKE256 → XChaCha20 → AES-256,
+  Argon2id 320 MiB + scrypt, HMAC-SHA-512).
+* **Files and folders** of any size, **hide a file in a picture**, **keyrings per person** with fingerprint, one-time QR
+  and encrypted device sync.
+* **Live radio / direct link** over a radio, an audio cable or Discord voice: chat, files, key exchange (X25519 +
+  ML-KEM-1024), **talk key** for voice messages, adaptive speed and error protection (1/3 … 5/6).
+* **Platforms:** PC (Windows, macOS, Linux), Android, Discord plugin (BetterDiscord / Vencord), web app
+  ([Tropfen Web](https://chaosmax4-hash.github.io/tropfen/)) and browser extension – all byte-compatible.
+* **Language:** German and English (automatic, like the system); more languages via language files.
+* **Help:** button “Help / documentation” (F1) – organised in parts with chapter selection and search:
+
+![Tropfen – help in English](docs/bilder/app-help-en.png)
+
+* **Downloads:** [Releases](../../releases/latest) – MSI/portable (Windows 64/32 bit), dmg, AppImage, APK, plugin, web app,
+  extension, with `SHA256SUMS.txt`.
 * **Spec:** [docs/SPEC.md](docs/SPEC.md) with test vectors in `tests/vectors/tropfen-vectors.json`.
-* **License:** [MIT](LICENSE). Provided "as is", without warranty. The cryptography is tested against test vectors and across
-  all versions but has **not been independently audited**.
+* **License:** [MIT](LICENSE). Provided "as is", without warranty. The cryptography is tested against test vectors and
+  across all versions but has **not been independently audited**.
 * **Discord:** client mods (BetterDiscord, Vencord) violate Discord's Terms of Service – use at your own risk.
 * **Radio:** encrypted transmissions are prohibited on amateur radio; data on PMR446/Freenet/CB is restricted depending on country.
-* **Export:** publicly available open-source cryptography; you are responsible for complying with the laws where you use or distribute it.
-* Verify downloads with the `SHA256SUMS.txt` attached to each release.
+* **Export:** publicly available open-source cryptography; you are responsible for complying with the laws where you use or
+  distribute it.

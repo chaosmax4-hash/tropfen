@@ -169,7 +169,7 @@ factor k (each pixel repeated k×k) so that the payload fits; very large photos 
 
 ## 10. Audio transport (informative)
 BFSK and the OFDM modem (profiles P0–P2, LDPC IRA codes derived via SHAKE, QAM, fountain sessions) and the direct link
-protocol v2 (X25519 + ML-KEM-768 key exchange with SAS, ARQ; 3.9: file metadata may carry `"fid"` = first 32 hex digits of
+protocol v2 (X25519 + ML-KEM-768/1024 key exchange with SAS, ARQ; 3.9: file metadata may carry `"fid"` = first 32 hex digits of
 SHA-256("Tropfen/fid|" ‖ name ‖ "|" ‖ size ‖ "|" ‖ [mtime seconds] ‖ first 64 KiB ‖ last 64 KiB) – a receiver that kept the
 decrypted prefix of an interrupted transfer with the same `fid`, total and metadata length acknowledges up to that point so
 the sender skips it; live broadcast replies `ok`/`nachschub` carry a station id `"von"`) are specified by `tropfen/audio/*.py`; the JavaScript port
@@ -179,6 +179,10 @@ in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_com
 * **Code rate 1/3** (rate index 4, LDPC (2304, 768) IRA code built like the others). The 2-bit rate field of the 64-bit
   OFDM frame header is full, so rate 1/3 is signalled as header **version 2** with rate field 0; versions ≤ 3.9 ignore such
   frames. Required SNR ≈ 2.2 dB below rate 1/2 of the same modulation.
+* **ML-KEM-1024 (3.9.2):** the caller adds `"kem1024": true` to the connect metadata. A responder that supports it
+  answers the key exchange with an ML-KEM-1024 encapsulation key (1568 bytes) instead of ML-KEM-768 (1184 bytes); the
+  caller detects the parameter set from the key length and returns a 1568-byte ciphertext. Older callers never send the
+  flag and keep ML-KEM-768. Everything else (transcript, commitment, SAS, session derivation) is unchanged.
 * **Voice messages:** an ordinary file transfer whose file name is `Sprachnachricht-YYYYMMDD-HHMMSS.wav`. The file is a
   standard RIFF/WAVE, format tag 0x0011 (IMA ADPCM), mono, 8000 Hz, block align 256 (505 samples per block: 4-byte header
   = predictor int16 LE + step index + 0, then 4-bit codes low nibble first), with a `fact` chunk holding the sample count;

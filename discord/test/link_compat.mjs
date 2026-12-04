@@ -103,7 +103,8 @@ if (!OPUS) {
   await pyA.peer.cmd({ op: 'connect' });
   await run(pyA, jsB, ab, ba, 150, () => evs(pyA, 'link_sas').length && evs(jsB, 'link_sas').length);
   const sa = evs(pyA, 'link_sas')[0], sb = evs(jsB, 'link_sas')[0];
-  ok(sa && sb && sa.code === sb.code && sa.pq && sb.pq && JSON.stringify(sa.bund) === JSON.stringify(sb.bund), `Schlüsseltausch App -> JS: gleicher Vergleichscode ${sa && sa.code} (X25519 + ML-KEM-768), gleicher neuer Schlüsselbund`);
+  ok(sa && sb && sa.code === sb.code && sa.pq && sb.pq && JSON.stringify(sa.bund) === JSON.stringify(sb.bund), `Schlüsseltausch App -> JS: gleicher Vergleichscode ${sa && sa.code} (X25519 + ML-KEM-${sa && sa.kem}/${sb && sb.kem}), gleicher neuer Schlüsselbund`);
+  ok(sa && sb && sa.kem === 1024 && sb.kem === 1024, "Schlüsseltausch nutzt ML-KEM-1024, wenn beide Seiten es können (3.9.2)");
   jsB.eng.sendText('nach dem Tausch');
   await run(pyA, jsB, ab, ba, 90, () => evs(pyA, 'link_text').length);
   ok(evs(pyA, 'link_text')[0]?.text === 'nach dem Tausch', 'Text über die getauschte Sitzung');

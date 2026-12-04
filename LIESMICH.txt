@@ -1,10 +1,27 @@
-TROPFEN 3.9
+TROPFEN 3.9.2
 =============
 
-Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Bits, Ton
-(BFSK oder OFDM-Funkmodem), live über die Soundkarte eines Funkgeräts oder per Direktverbindung von Programm zu Programm
-(mit Schlüsseltausch beim Verbinden). Eine Ansicht; Live-Funk direkt im Hauptfenster in 1–3 Klicks. Die vollständige
-Anleitung steht im Programm unter „Hilfe“ (31 Abschnitte).
+Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Datei, unsichtbar
+in einem Foto, als Ton (BFSK oder OFDM-Funkmodem), live über Funkgerät, Kabel oder Sprach-Chat oder per Direktverbindung
+von Programm zu Programm (mit Schlüsseltausch und 🎙 Sprachnachrichten). Dieselben Formate gibt es auf Android, im
+Discord-Plugin, in der Web-App und in der Browser-Erweiterung.
+
+DIE HILFE IM PROGRAMM
+  Knopf „Hilfe / Dokumentation“ (oder F1): 40 Kapitel in fünf Teilen, mit Kapitel-Auswahl oben und Suche.
+    Teil A  Loslegen            Was ist Tropfen? · Erste Schritte in 5 Minuten · das Hauptfenster · Begriffe
+    Teil B  So geht's           Texte · Dateien/Ordner/Bilder · Schlüsselbunde & Einmal-QR · Geräte-Sync · Live-Leiste ·
+                                Direktverbindung & Sprachnachrichten · Spiele/Discord · Ton-Dateien · Android · Plugin/Web
+    Teil C  Probleme lösen      Häufige Fragen · Meldungen · automatische Korrektur · Einstellungen
+    Teil D  Sicherheit/Technik  was Tropfen schützt · die drei Stufen · Schlüsselableitung · Referenz · Installation
+    Teil E  Was ist neu         alle Versionen
+
+ERSTE SCHRITTE
+  1. „Alles neu erzeugen…“ – eigene Schlüssel würfeln und den Schlüsselbund speichern (die roten Standardwerte sind
+     öffentlich und schützen nicht).
+  2. „Aktuellen speichern als…“ – unter einem Namen merken (z. B. „Anna“).
+  3. Den Schlüsselbund persönlich, per USB-Stick, als ▦ Einmal-QR oder beim ersten „▶ Live verbinden“ weitergeben und
+     den Fingerabdruck vergleichen.
+  4. Text eingeben → „Encodieren“ → Geheimtext verschicken. Die Gegenseite: einfügen → „Decodieren“.
 
 INHALT DIESES ORDNERS
   Tropfen.pyw      Starter – Doppelklick öffnet die Oberfläche (der Ordner „tropfen“ muss daneben liegen)
@@ -35,10 +52,19 @@ KOMMANDOZEILE (Beispiele)
   python Tropfen.pyw kanaltest-auswerten aufnahme.wav --antwort antwort.wav --gegentest
   python Tropfen.pyw selbsttest
 
-ANDROID (NEU)
+ANDROID
   Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
   Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbünde und Ton-Formate). Gebaut wird die APK
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+
+NEU IN 3.9.2
+  • Quantensicher: Schlüsseltausch der Direktverbindung mit X25519 + ML-KEM-1024 (höchste NIST-Stufe), wenn beide Seiten
+    3.9.2 haben (sonst ML-KEM-768). Text, Dateien, Bild-Versteck und Sync waren und sind rein symmetrisch (256 Bit) und
+    vom NSA/CISA-Aufruf vom Dezember 2026 nicht betroffen. Hilfe, Kapitel 23 „Quantenrechner und neue Angriffe“.
+  • Hilfe neu geordnet: fünf Teile, Kapitel-Auswahl und Suche, viele neue Kapitel (Erste Schritte, Hauptfenster, Begriffe,
+    Häufige Fragen, Android, Discord/Web, Spiele). Die englische Hilfe ist gleich aufgebaut.
+  • Android: Kapitel-Auswahl springt an die richtige Stelle. Discord-Plugin 1.4.2: Live-Link-Eingabezeile immer sichtbar.
+  • GitHub-Seite mit Bildern aller Plattformen.
 
 NEU IN 3.9.1
   • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen =
@@ -126,7 +152,7 @@ NEU IN 3.7
 NEU IN 3.6
   • Live-Funk und Direktverbindung sind EIN Fenster.
   • Direktverbindung 2: Schlüssel müssen nicht vorher ausgetauscht werden – beim Verbinden wird getauscht (X25519 +
-    ML-KEM-768), beide vergleichen einen 6-stelligen Code, danach merken sich beide denselben Schlüsselbund (auch Text,
+    ML-KEM-768, ab 3.9.2 ML-KEM-1024), beide vergleichen einen 6-stelligen Code, danach merken sich beide denselben Schlüsselbund (auch Text,
     Binär und Ton-Dateien zwischen beiden gehen dann ohne Passwort). Senden und Empfangen gleichzeitig: auf einem Kanal
     abwechselnd, mit getrennten Wegen (Kabel, zwei Frequenzen) echt gleichzeitig (Vollduplex). Je Funk-Art 10 Stufen,
     unter denen die Verbindung laufend wählt. Dateien jeder Größe im Datenstrom, Abbrechen möglich.

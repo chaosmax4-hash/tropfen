@@ -276,7 +276,7 @@ class App(_TkBase):
         ttk.Label(rk, text="Ohne Live:", width=10).pack(side="left", padx=6)
         for txt, cmd in (("Kanaltest-WAV erzeugen…", self.ofdm_test_save), ("Kanaltest auswerten…", self.ofdm_test_eval)):
             b = ttk.Button(rk, text=txt, command=cmd); b.pack(side="left", padx=6); self._buttons.append(b)
-        ttk.Label(rk, text="(Test als Datei abspielen, beim Empfänger aufnehmen und auswerten – Hilfe, Abschnitt 9)")\
+        ttk.Label(rk, text="(Test als Datei abspielen, beim Empfänger aufnehmen und auswerten – Hilfe, Kapitel 13)")\
             .pack(side="left", padx=8)
         r1 = ttk.Frame(det); r1.pack(fill="x", pady=2)
         ttk.Label(r1, text="BFSK:", width=6).pack(side="left", padx=6)
@@ -1803,27 +1803,75 @@ class App(_TkBase):
             return "Fenster „Live-Funk“"
         return ""
 
-    def show_help(self):
-        t = tk.Toplevel(self); t.title(f"Hilfe & Dokumentation — Tropfen {VERSION}"); t.geometry("980x820")
-        sb = ttk.Scrollbar(t, orient="vertical")
-        txt = tk.Text(t, wrap="word", yscrollcommand=sb.set, padx=12, pady=8, font=("Segoe UI", 10))
-        sb.configure(command=txt.yview); sb.pack(side="right", fill="y"); txt.pack(fill="both", expand=True)
-        txt.tag_configure("h1", font=("Segoe UI", 15, "bold"), spacing1=6, spacing3=6)
-        txt.tag_configure("h2", font=("Segoe UI", 12, "bold"), spacing1=10, spacing3=3)
-        txt.tag_configure("code", font=("Consolas", 9))
+    def show_help(self, chapter: int = None):
+        """Hilfe & Dokumentation: Kapitel-Auswahl, Suche, Teile (TEIL A–E) und Kapitel als Überschriften."""
+        t = tk.Toplevel(self); t.title(f"Hilfe & Dokumentation — Tropfen {VERSION}"); t.geometry("1020x840")
         text = HELP_TEXT
         if i18n.LANG != "de":                                     # (38) andere Sprache: englische Hilfe
             from tropfen.gui.help_en import HELP_TEXT_EN
             text = HELP_TEXT_EN
         lines = text.strip("\n").split("\n")
         if getattr(tk, "TKWEB", False): lines = help_reflow(lines)     # Android: Absätze statt fester Zeilen
-        for line in lines:
+        # Kopfleiste: Kapitel springen, Suchen
+        bar = ttk.Frame(t); bar.pack(fill="x", padx=8, pady=(6, 2))
+        ttk.Label(bar, text="Kapitel:").pack(side="left")
+        chap = tk.StringVar(value="")
+        box = ttk.Combobox(bar, textvariable=chap, state="readonly", width=52)
+        box.pack(side="left", padx=(4, 12))
+        ttk.Label(bar, text="Suchen:").pack(side="left")
+        q = tk.StringVar(value="")
+        ent = ttk.Entry(bar, textvariable=q, width=22); ent.pack(side="left", padx=4)
+        found = tk.StringVar(value="")
+        body = ttk.Frame(t); body.pack(fill="both", expand=True)
+        sb = ttk.Scrollbar(body, orient="vertical")
+        txt = tk.Text(body, wrap="word", yscrollcommand=sb.set, padx=14, pady=8, font=("Segoe UI", 10))
+        sb.configure(command=txt.yview); sb.pack(side="right", fill="y"); txt.pack(fill="both", expand=True)
+        txt.tag_configure("h1", font=("Segoe UI", 16, "bold"), spacing1=6, spacing3=8)
+        txt.tag_configure("part", font=("Segoe UI", 13, "bold"), foreground="#1f4fa0", spacing1=18, spacing3=4)
+        txt.tag_configure("h2", font=("Segoe UI", 12, "bold"), spacing1=12, spacing3=3)
+        txt.tag_configure("code", font=("Consolas", 9))
+        txt.tag_configure("hit", background="#ffe066")
+        heads = []                                               # (Beschriftung, Zeile)
+        for i, line in enumerate(lines, start=1):
             num = line.partition(". ")[0]
-            tag = ("h1" if line.startswith("TROPFEN") else "h2" if num.isdigit() and line[:1].isdigit()
-                   else "code" if line.startswith("    |") else None)
+            if line.startswith("TROPFEN"): tag = "h1"
+            elif line.startswith(("TEIL ", "PART ")): tag = "part"; heads.append(("— " + line + " —", i))
+            elif num.isdigit() and line[:1].isdigit(): tag = "h2"; heads.append((line, i))
+            elif line.startswith("    |"): tag = "code"
+            else: tag = None
             txt.insert("end", line + "\n", tag or ())
         txt.configure(state="disabled")
+        box.configure(values=[h for h, _i in heads])
 
+        def go(_e=None):
+            for h, i in heads:
+                if h == chap.get():
+                    txt.see("end"); txt.see(f"{i}.0"); break
+        box.bind("<<ComboboxSelected>>", go)
+        pos = {"i": "1.0"}
+
+        def find(_e=None):
+            s = q.get().strip()
+            txt.tag_remove("hit", "1.0", "end")
+            if not s: found.set(""); return
+            i = txt.search(s, pos["i"], stopindex="end", nocase=True)
+            if not i:
+                i = txt.search(s, "1.0", stopindex="end", nocase=True)
+            if not i:
+                found.set("nicht gefunden"); return
+            end = f"{i}+{len(s)}c"
+            txt.tag_add("hit", i, end); txt.see(i); pos["i"] = end
+            n = len([1 for ln in lines if s.lower() in ln.lower()])
+            found.set(f"{n} Zeilen – Enter = weiter")
+        ent.bind("<Return>", find)
+        ttk.Button(bar, text="Suchen", command=find).pack(side="left", padx=4)
+        ttk.Label(bar, textvariable=found, foreground="#555555").pack(side="left", padx=6)
+        ttk.Button(bar, text="↑ Inhalt", command=lambda: txt.see("1.0")).pack(side="right")
+        if chapter:
+            for h, i in heads:
+                if h.startswith(f"{chapter}. "):
+                    chap.set(h); t.after(100, go); break
+        return t
 
 def _warm_up():
     try:

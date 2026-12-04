@@ -1,5 +1,9 @@
-TROPFEN FÜR DISCORD 1.4  (BetterDiscord und Vencord)
+TROPFEN FÜR DISCORD 1.4.2  (BetterDiscord und Vencord)
 =====================================================
+
+NEU IN 1.4.2 (zur Tropfen-App 3.9.2)
+  • 📡 Live-Link: Schlüsseltausch mit X25519 + ML-KEM-1024 (quantensicher, höchste NIST-Stufe), mit älteren Gegenstellen ML-KEM-768.
+  • 📡 Live-Link: die Eingabezeile (Nachricht, Senden, 📎, 🎙) bleibt auch in kleinen Fenstern sichtbar.
 
 NEU IN 1.4.1 (zur Tropfen-App 3.9.1)
   • 📡 Live-Link: Sprechtaste „🎙 Sprechen (halten)“ – halten, sprechen, loslassen: die Sprachnachricht geht verschlüsselt

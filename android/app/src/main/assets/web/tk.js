@@ -548,12 +548,32 @@
     }
   }
   function scrollTarget(n) { return n.area || n.rich || n.el; }
+  // Bildschirmposition eines Zeichens im Rich-Text (für see(): genau die Zeile, nicht nur ungefähr)
+  function posRect(n, pos) {
+    const root = n.rich; if (!root) return null;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let k = 0, node;
+    while ((node = w.nextNode())) {
+      const L = node.data.length;
+      if (k + L > pos) { const r = document.createRange(); r.setStart(node, pos - k); r.setEnd(node, Math.min(L, pos - k + 1)); return r.getBoundingClientRect(); }
+      k += L;
+    }
+    return null;
+  }
+  function scrollerOf(el) {
+    for (let p = el; p; p = p.parentElement)
+      if (p.scrollHeight > p.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+    return null;
+  }
   function seeOp(op) {
     const n = N.get(op.id); if (!n) return;
     const t = scrollTarget(n);
     requestAnimationFrame(() => {
-      if (op.end) t.scrollTop = t.scrollHeight;
-      else { const total = fullText(n).length || 1; t.scrollTop = t.scrollHeight * (op.pos / total) - t.clientHeight / 2; }
+      const own = t.scrollHeight > t.clientHeight + 4;
+      if (op.end) { if (own) t.scrollTop = t.scrollHeight; return; }
+      // Text wächst mit dem Inhalt (z. B. Hilfe): das umgebende Fenster so scrollen, dass die Stelle oben steht
+      const sc = own ? t : scrollerOf(t.parentElement), r = posRect(n, op.pos);
+      if (sc && r) { sc.scrollTop += r.top - sc.getBoundingClientRect().top - (own ? sc.clientHeight / 3 : 12); return; }
+      if (own) { const total = fullText(n).length || 1; t.scrollTop = t.scrollHeight * (op.pos / total) - t.clientHeight / 2; }
     });
   }
   function yviewOp(op) {

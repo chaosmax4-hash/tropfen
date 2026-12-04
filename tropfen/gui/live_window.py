@@ -167,7 +167,7 @@ class LiveWindow:
         self.log("Live-Funk: Geräte wählen, „Empfang starten“. Empfangene Nachrichten landen entschlüsselt in der Ausgabe "
                  "des Hauptfensters. Direktverbindung (unten): eine Seite „Empfang starten“, die andere „Verbinden“ – Chat und "
                  "Dateien in beide Richtungen. Verschlüsselte Funkübertragungen sind im Amateurfunk verboten – Hilfe, "
-                 "Abschnitt 9." + (f"  ⚠ {why}" if why else "") + (f"  ({kex_note()})" if kex_note() else ""))
+                 "Kapitel 23." + (f"  ⚠ {why}" if why else "") + (f"  ({kex_note()})" if kex_note() else ""))
 
     # ---- Hilfen ----
     def alive(self) -> bool:

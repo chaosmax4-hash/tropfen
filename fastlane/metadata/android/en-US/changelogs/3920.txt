@@ -1,0 +1,1 @@
+New in 3.9.2: quantum-safe key exchange for the direct link with ML-KEM-1024 (when both sides run 3.9.2), help reorganized and much extended (chapter jump on the phone), push-to-talk sends encrypted voice messages, error protection 1/3, hide-in-image fixed, message field in live radio is back.

@@ -11,6 +11,13 @@ ok(T.hex(ss) === p.ss && T.hex(ct) === p.ct, 'ML-KEM-768 Kapsel wie Python');
 ok(T.hex(L.kemDecaps(dk, ct)) === p.ss, 'ML-KEM-768 Entkapseln');
 const bad = ct.slice(); bad[5] ^= 1; ok(T.hex(L.kemDecaps(dk, bad)) !== p.ss, 'ML-KEM-768 implizite Zurückweisung');
 const [dk2, ek2] = L.kemNew(), [s2, c2] = L.kemEncaps(ek2); ok(T.hex(L.kemDecaps(dk2, c2)) === T.hex(s2), 'ML-KEM zufällig: Rundlauf');
+// (3.9.2) ML-KEM-1024
+const [ek4, dk4] = L.kemKeygenInternal(R(0), R(32), 1024), [ss4, ct4] = L.kemEncapsInternal(ek4, R(64));
+ok(ek4.length === 1568 && T.hex(ek4) === p.ek4 && T.hex(dk4) === p.dk4, 'ML-KEM-1024 Schlüssel aus Seed wie Python');
+ok(ct4.length === 1568 && T.hex(ss4) === p.ss4 && T.hex(ct4) === p.ct4, 'ML-KEM-1024 Kapsel wie Python');
+ok(T.hex(L.kemDecaps(dk4, ct4)) === p.ss4, 'ML-KEM-1024 Entkapseln');
+const bad4 = ct4.slice(); bad4[9] ^= 1; ok(T.hex(L.kemDecaps(dk4, bad4)) !== p.ss4, 'ML-KEM-1024 implizite Zurückweisung');
+const [dk5, ek5] = L.kemNew(1024), [s5, c5] = L.kemEncaps(ek5); ok(L.kemLevel(ek5.length) === 1024 && T.hex(L.kemDecaps(dk5, c5)) === T.hex(s5), 'ML-KEM-1024 zufällig: Rundlauf');
 ok(T.hex(L._x25519(Uint8Array.from({ length: 32 }, (_, i) => 100 + i), (() => { const b = new Uint8Array(32); b[0] = 9; return b; })())) === p.pub, 'X25519 öffentlicher Schlüssel wie cryptography');
 const peer = L._x25519(Uint8Array.from({ length: 32 }, (_, i) => 7 + i), (() => { const b = new Uint8Array(32); b[0] = 9; return b; })());
 ok(T.hex(L.x25519Shared(Uint8Array.from({ length: 32 }, (_, i) => 100 + i), peer)) === p.sh, 'X25519 gemeinsames Geheimnis wie cryptography');

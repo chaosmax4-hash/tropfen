@@ -114,7 +114,7 @@ export function createLiveUI(ctx) {
   function showSas(d) {
     if (!sasBox) return;
     sasBox.replaceChildren(h("div", { class: "trpf-warn" }, `Vergleichscode: `, h("b", { style: "font-size:18px;letter-spacing:2px" }, d.code),
-      ` – auf beiden Seiten gleich? (${d.pq ? "X25519 + ML-KEM-768" : "X25519"})`),
+      ` – auf beiden Seiten gleich? (${d.pq ? `X25519 + ML-KEM-${d.kem || 768}` : "X25519"})`),
       h("button", { class: "pri", onclick: async () => {
         const name = `Tausch ${d.kennung} (${new Date().toLocaleDateString("de-DE")})`;
         try { await ctx.addKeyring({ name, s1_master: d.bund[0], s2_master: d.bund[1], s3_master: d.bund[2], s3_zusatzschluessel: d.bund[3], kalender: null });
@@ -408,7 +408,7 @@ export const LIVE_CSS = `
 .trpf-xf{margin:4px 0;font-size:12px} .trpf-xfh{display:flex;justify-content:space-between;gap:8px}
 .trpf-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden} .trpf-bar>div{height:100%;background:#5865f2;transition:width .3s}
 .trpf-spark{display:block}
-.trpf-live{position:fixed;right:24px;bottom:84px;z-index:10003;width:min(440px,92vw);max-height:78vh;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:8px;
+.trpf-live{position:fixed;right:24px;bottom:84px;z-index:10003;width:min(440px,92vw);max-height:78vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:8px;
  background:var(--modal-background,var(--background-primary,#313338));color:var(--text-normal,#dbdee1);font-size:13px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
 .trpf-live label{display:block;margin:3px 0}
 .trpf-live select,.trpf-live input[type=text]{box-sizing:border-box;width:100%;padding:5px 7px;border:0;border-radius:4px;background:var(--input-background,var(--background-tertiary,#1e1f22));color:var(--text-normal,#dbdee1);font:inherit}
@@ -419,9 +419,9 @@ export const LIVE_CSS = `
 .trpf-x{margin-left:auto!important;background:none!important;color:var(--interactive-normal,#b5bac1)!important}
 .trpf-ls{font-size:12px;color:var(--text-muted,#949ba4)} .trpf-ls.on{color:var(--text-warning,#f0b232)} .trpf-ls.ok{color:var(--status-positive,#23a55a)}
 .trpf-meter{height:4px;border-radius:2px;background:var(--background-tertiary,#1e1f22);overflow:hidden} .trpf-meter-in{height:100%;width:0;background:var(--status-positive,#23a55a);transition:width .2s}
-.trpf-log{flex:1;min-height:120px;max-height:36vh;overflow:auto;padding:6px;border-radius:4px;background:var(--background-secondary,rgba(0,0,0,.15));user-select:text}
+.trpf-log{flex:1 0 auto;min-height:120px;max-height:36vh;overflow:auto;padding:6px;border-radius:4px;background:var(--background-secondary,rgba(0,0,0,.15));user-select:text}
 .trpf-ll{margin:2px 0;white-space:pre-wrap;word-break:break-word} .trpf-lt{color:var(--text-muted,#949ba4);font-size:11px}
 .trpf-ll.trpf-sys{color:var(--text-muted,#949ba4)} .trpf-ll.trpf-in{color:var(--text-normal,#dbdee1)} .trpf-ll.trpf-out{color:var(--text-link,#00a8fc)}
 .trpf-ll.trpf-ok{color:var(--status-positive,#23a55a)} .trpf-ll.trpf-err{color:var(--status-danger,#f23f43)}
-.trpf-lrow{display:flex;gap:6px;align-items:center} .trpf-lrow input{flex:1} .trpf-lrow button{margin:0!important}
+.trpf-lrow{display:flex;gap:6px;align-items:center;flex:none;position:sticky;bottom:-12px;padding:6px 0 2px;background:inherit} .trpf-lrow input{flex:1} .trpf-lrow button{margin:0!important}
 `;
