@@ -5,6 +5,9 @@ import os, sys, tempfile, hashlib, resource, filecmp
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
 from tropfen.core import filecrypt, folder
+import atexit, shutil
+_BASIS = tempfile.mkdtemp(prefix="tropfen-ordner39-"); tempfile.tempdir = _BASIS   # alles darunter, am Ende weg
+atexit.register(shutil.rmtree, _BASIS, True)
 fails = 0
 def ok(c, n):
     global fails
