@@ -1,9 +1,9 @@
-TROPFEN 3.9.2 FÜR ANDROID
+TROPFEN 3.9.3 FÜR ANDROID
 =======================
 
 Dieselbe Tropfen-Oberfläche wie am PC – Hauptfenster mit Live-Leiste, Live-Funk mit Direktverbindung,
 Schlüsselbund, Kanaltest, Nachschub und Hilfe – als App für Android 7 bis Android 17 (64-Bit-Handys, also praktisch
-alle Geräte seit 2017). Verschlüsselung, Dateien (.trpf), Schlüsselbünde (.json/.wav) und Ton-Formate (BFSK, OFDM,
+alle Geräte seit 2017). Verschlüsselung, Dateien (.trpf), Schlüsselbunde (.json/.wav) und Ton-Formate (BFSK, OFDM,
 Direktverbindung) sind zu 100 % mit der PC-Version kompatibel: es läuft derselbe Programmcode.
 
 Wie das funktioniert: Die App enthält Python 3.13 (Chaquopy) mit dem unveränderten Tropfen-Kern und der

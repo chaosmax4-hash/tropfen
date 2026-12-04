@@ -67,7 +67,7 @@ class SyncDialog:
         ttk.Label(f, foreground="#777777", wraplength=720, justify="left", text=(
             "Hinweis: Wie die Schlüsselbunde selbst ist ein gemerktes Sync-Passwort auf diesem Gerät NICHT verschlüsselt. "
             "GitHub-Token: github.com → Settings → Developer settings → Personal access tokens (Gist: Recht „gist“; "
-            "Repository: fein-granular, nur dieses Repo, „Contents: read & write“). Eigener Server: tools/sync_server.py.")
+            "Repository: feingranular, nur dieses Repo, „Contents: read & write“). Eigener Server: tools/sync_server.py.")
                   ).pack(fill="x", pady=(10, 0))
         self._show()
         t.protocol("WM_DELETE_WINDOW", self.close)

@@ -562,7 +562,7 @@ export function createTropfen(host) {
     const cur = cid && chan(cid).kr;
     return h("select", {},
       withAuto ? h("option", { value: "" }, "– automatisch (der passende wird gemerkt) –") : null,
-      allKeyrings().map(k => h("option", { value: k.id, selected: cur ? cur === k.id : (!withAuto && k === (keyrings[0] || STD)) }, k.id === "std" ? k.name : `${k.name}  ·  ${k.fingerabdruck}`)));
+      allKeyrings().map(k => h("option", { value: k.id, selected: cur ? cur === k.id : (!withAuto && k === (keyrings[0] || STD)) }, k.id === "std" || !k.fingerabdruck ? k.name : `${k.name}  ·  ${k.fingerabdruck}`)));
   }
 
   /** Einstellungs-Oberfläche – im Fenster (Rechtsklick auf 🔒) und in den Plugin-Einstellungen. Alles in EINEM Fenster

@@ -10,9 +10,11 @@ Tropfen macht aus einer Nachricht Geheimtext, den nur lesen kann, wer denselben 
 du ihn auf jedem Weg: als Chat-Nachricht, als Datei, unsichtbar in einem Foto, als Ton-Datei oder live über Funkgerät,
 Kabel oder Sprach-Chat – jetzt auch als 🎙 Sprachnachricht.
 
-![So funktioniert Tropfen](docs/bilder/so-funktionierts.png)
+**[⬇ Herunterladen](../../releases/latest)** · **[🌐 Im Browser öffnen](https://chaosmax4-hash.github.io/tropfen/)** ·
+**[▶ Demo ansehen](https://chaosmax4-hash.github.io/tropfen/demo.html)** · **[❓ Häufige Fragen](#häufige-fragen)** ·
+*[English](#english)*
 
-*English version: [see below](#english).*
+![So funktioniert Tropfen](docs/bilder/so-funktionierts.png)
 
 ---
 
@@ -33,6 +35,21 @@ Kabel oder Sprach-Chat – jetzt auch als 🎙 Sprachnachricht.
 
 Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen Handy, Plugin und Web-App.
 
+### Was gibt es wo?
+
+| | PC | Android | Discord-Plugin | Web-App | Browser-Erweiterung |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Text S1 / S2 / S3 | ✅ | ✅ | ✅ automatisch im Chat | ✅ | ✅ in jedem Textfeld |
+| Dateien und Ordner (.trpf) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🖼 Datei im Foto verstecken | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🔑 Schlüsselbunde, Fingerabdruck, ▦ Einmal-QR | ✅ | ✅ | ✅ | ✅ | ✅ |
+| ⟳ Geräte-Sync (verschlüsselt) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 📡 Live-Funk / Direktverbindung, quantensicherer Schlüsseltausch | ✅ | ✅ | ✅ | ✅ | ✅ (eigener Tab) |
+| 🎙 Sprechtaste (Sprachnachrichten) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🔊 Ton-Dateien (WAV, BFSK/OFDM), Kanaltest | ✅ | ✅ | – | – | – |
+| ❓ Hilfe mit Kapiteln und Suche | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Deutsch / Englisch, 🧩 Erweiterungen | ✅ | ✅ | ✅ | ✅ | ✅ |
+
 ---
 
 ## Herunterladen
@@ -42,14 +59,14 @@ Alles liegt unter **[Releases](../../releases/latest)** – mit `SHA256SUMS.txt`
 | Plattform | Datei | Hinweis |
 |---|---|---|
 | **Windows** 10/11 | `Tropfen-…-windows-x64.msi` (Installer) oder `…-windows-x64-portable.zip` | 32-Bit-Windows: `…-windows-x86…`. SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“ |
-| **macOS** | `Tropfen-…-macos-x64.dmg` | öffnen, Tropfen nach „Programme“ ziehen (läuft auch auf Apple Silicon) |
+| **macOS** | `Tropfen-…-macos-arm64.dmg` (Apple Silicon) bzw. `…-macos-x64.dmg` (Intel) | öffnen, Tropfen nach „Programme“ ziehen; beim ersten Start Rechtsklick → „Öffnen“ |
 | **Linux** | `Tropfen-…-linux-x64.AppImage` oder `.tar.gz` | ausführbar machen und starten |
 | **Android** 7–17 | `Tropfen-…-android.apk` (auf dem PC gebaut, eigener Schlüssel) | aufs Handy kopieren und antippen; Updates z. B. mit [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) |
 | **Discord** (BetterDiscord) | `Tropfen.plugin.js` | oder `BD_INSTALLIEREN.bat` aus [`discord/`](discord/) |
 | **Discord** (Vencord) | `TropfenDiscord_1_4.zip` | `VENCORD_INSTALLIEREN.bat` baut Vencord mit dem Plugin |
 | **Web-App** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo mit Anna & Bert](https://chaosmax4-hash.github.io/tropfen/demo.html) |
 | **Browser-Erweiterung** | `Tropfen-Browser-Erweiterung-…-chrome-edge.zip` / `…-firefox.zip` | Entwicklermodus → „Entpackte Erweiterung laden“ |
-| **Python** (alle Systeme) | Quelltext: `Tropfen.pyw` | `pip install tropfen` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
+| **Python** (alle Systeme) | `Tropfen_…zip` (Quelltext mit `Tropfen.pyw`) | `pip install "git+https://github.com/chaosmax4-hash/tropfen"` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
 
 ---
 
@@ -148,7 +165,8 @@ Schlüsselbund hat, holt die Datei wieder heraus. Geht am PC, am Handy, im Disco
 4. **Schreiben:** Text eingeben → „Encodieren“ → Geheimtext kopieren und verschicken.
 5. **Lesen:** Geheimtext einfügen (oder „Aus Zwischenablage entschlüsseln“) → „Decodieren“.
 
-Ausführlich: Knopf **„Hilfe / Dokumentation“** im Programm (oder F1) – vierzig Kapitel, mit Suche.
+Ausführlich: Knopf **„Hilfe / Dokumentation“** im Programm (oder F1) – vierzig Kapitel, mit Suche. Dieselbe Hilfe
+steht im Discord-Plugin („❓ Hilfe & Dokumentation“) und in Web-App und Erweiterung (Tab „❓ Hilfe“).
 
 ## Live-Funk und Sprachnachrichten
 
@@ -158,6 +176,8 @@ Ausführlich: Knopf **„Hilfe / Dokumentation“** im Programm (oder F1) – vi
   Die Gegenstelle spielt die Nachricht sofort ab (≈ 4 KB je Sekunde, bis 60 Sekunden).
 * **Über Discord oder Spiele:** „Als Spiel-Mikrofon…“ richtet ein virtuelles Kabel (VB-CABLE) ein; die
   **🧭 Einrichtungshilfe** prüft den Weg mit Prüftönen. Das Discord-Plugin hat denselben Live-Link.
+* **Im Browser:** Web-App und Erweiterung haben den Tab **📡 Live** – über Lautsprecher und Mikrofon (z. B. Handy
+  daneben legen) oder ein virtuelles Kabel. Alle Versionen verbinden sich miteinander.
 * **Tempo und Fehlerschutz** passen sich je Richtung selbst an; „Qualitätstest“ misst neu. Fehlerschutz **1/3** ist der
   robusteste (für sehr schwache Verbindungen).
 
@@ -186,6 +206,15 @@ Ausführlich: Knopf **„Hilfe / Dokumentation“** im Programm (oder F1) – vi
   Rauschunterdrückung, Echo und automatische Lautstärke aus.
 * **Bild-Versteck nicht gefunden?** Das Bild wurde unterwegs neu komprimiert – die Originaldatei schicken.
 * **Android „App nicht installiert“?** Andere Signatur: Schlüsselbunde exportieren, alte App deinstallieren, neue installieren.
+  Die APKs im Release sind auf dem PC mit dem Tropfen-Schlüssel gebaut – Updates installieren sich darüber.
+* **Ist Tropfen sicher gegen Quantenrechner?** Text, Dateien und Sync ja (256-Bit-Schlüssel, rein symmetrisch); der
+  Schlüsseltausch der Direktverbindung ist hybrid mit ML-KEM-1024. Am besten beide Seiten auf dem neuesten Stand.
+* **Brauche ich Internet?** Nein. Alles läuft auf deinem Gerät – auch die Web-App, wenn sie einmal geladen war.
+  Internet braucht nur der Geräte-Sync (und der schickt nur Verschlüsseltes).
+* **Wo liegen meine Schlüssel?** Nur auf deinem Gerät (PC/Android: Einstellungsordner, Browser: Speicher der Seite,
+  Discord: Plugin-Daten) – **unverschlüsselt**. Gerät mit Passwort/Bildschirmsperre schützen.
+* **Ich habe den Schlüsselbund verloren.** Dann lässt sich nichts mehr entschlüsseln – es gibt keine Hintertür.
+  Darum: Schlüsselbund als Datei sichern (z. B. USB-Stick) oder Geräte-Sync nutzen.
 * Mehr: Hilfe im Programm, Kapitel 19 „Häufige Fragen und Probleme lösen“.
 
 ## Dokumentation
@@ -241,14 +270,19 @@ as a sound file or live through a radio, a cable or a voice chat – now also as
 * **Live radio / direct link** over a radio, an audio cable or Discord voice: chat, files, key exchange (X25519 +
   ML-KEM-1024), **talk key** for voice messages, adaptive speed and error protection (1/3 … 5/6).
 * **Platforms:** PC (Windows, macOS, Linux), Android, Discord plugin (BetterDiscord / Vencord), web app
-  ([Tropfen Web](https://chaosmax4-hash.github.io/tropfen/)) and browser extension – all byte-compatible.
+  ([Tropfen Web](https://chaosmax4-hash.github.io/tropfen/)) and browser extension – all byte-compatible. Live link,
+  talk key and the full help are on every platform (sound files/WAV: PC and Android).
+* **Quantum computers:** text, files and sync are purely symmetric (256-bit keys) and not affected; the direct-link key
+  exchange is hybrid X25519 + ML-KEM-1024 (NIST level 5).
+* **Offline:** everything runs on your device; only device sync uses the internet (and only sends encrypted data).
 * **Language:** German and English (automatic, like the system); more languages via language files.
-* **Help:** button “Help / documentation” (F1) – organised in parts with chapter selection and search:
+* **Help:** button “Help / documentation” (F1) – organised in parts with chapter selection and search; the same help is in
+  the Discord plugin and in the web app / browser extension:
 
 ![Tropfen – help in English](docs/bilder/app-help-en.png)
 
-* **Downloads:** [Releases](../../releases/latest) – MSI/portable (Windows 64/32 bit), dmg, AppImage, APK, plugin, web app,
-  extension, with `SHA256SUMS.txt`.
+* **Downloads:** [Releases](../../releases/latest) – MSI/portable (Windows 64/32 bit), dmg (Apple Silicon/Intel), AppImage,
+  APK (built on the author's PC with the Tropfen key), plugin, web app, extension, with `SHA256SUMS.txt`.
 * **Spec:** [docs/SPEC.md](docs/SPEC.md) with test vectors in `tests/vectors/tropfen-vectors.json`.
 * **License:** [MIT](LICENSE). Provided "as is", without warranty. The cryptography is tested against test vectors and
   across all versions but has **not been independently audited**.

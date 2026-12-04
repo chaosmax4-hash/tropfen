@@ -75,7 +75,7 @@ Inhalt (oben „Kapitel“ wählen oder „Suchen“):
       29. Installation
       30. Standardwerte
    TEIL E – WAS IST NEU
-      31. Neu in 3.9.2 und 3.9.1
+      31. Neu in 3.9.3, 3.9.2 und 3.9.1
       32. Neu in 3.9 – Geräte-Sync
       33. Neu in 3.9 – alles Weitere
       34. Neu in 3.8.6 – gespeicherte Schlüsselbunde
@@ -268,7 +268,7 @@ TEIL B – SO GEHT'S
      steht dreimal hintereinander und wird beim Laden per Mehrheitsentscheid vereint.
    • .wav mit Verfahren OFDM: derselbe Inhalt (zlib-JSON) als OFDM-Rahmen – immer QPSK 1/2 (sehr robust), Band/Pegel/
      Vorlauf wie eingestellt, LDPC + CRC-32. Lädt man eine Schlüsselbund-WAV über „Laden…“, fragt Tropfen nach.
-   • Schlüsselbünde aus Tropfen 3.0 (mit „s3_passphrase“) werden weiterhin geladen.
+   • Schlüsselbunde aus Tropfen 3.0 (mit „s3_passphrase“) werden weiterhin geladen.
    • Fingerabdruck: 16 Hex-Zeichen aus allen vier Geheimnissen. Gleicher Fingerabdruck = gleiche Schlüssel.
    • Prüfsumme und Fingerabdruck sind KEIN Schutz gegen absichtliche Änderung. Deshalb den Fingerabdruck über einen
      ANDEREN Weg vergleichen (Telefon, persönlich) als den, über den der Schlüsselbund kam.
@@ -466,7 +466,7 @@ TEIL B – SO GEHT'S
      Vor-/Nachlauf der Taste (Standard 0,15 s) gibt dem Funkgerät Zeit zum Umschalten. Beim Öffnen der Schnittstelle
      setzt Tropfen die Leitung sofort auf „aus“ – das Funkgerät geht nicht ungewollt auf Sendung.
    • Empfang: jeder Rahmen wird decodiert, sobald er vollständig ist (Nachrichten landen im Eingabefeld des
-     Hauptfensters → „Decodieren“; Sitzungen, Dateien und Schlüsselbünde wie beim Laden). Während Tropfen sendet, ist
+     Hauptfensters → „Decodieren“; Sitzungen, Dateien und Schlüsselbunde wie beim Laden). Während Tropfen sendet, ist
      der Eingang stumm (Halbduplex; Ausnahme: Vollduplex der Direktverbindung). Ein empfangener Kanaltest öffnet die
      Auswertung.
    • Senden: „Nachricht senden“ verschlüsselt das Eingabefeld mit den Einstellungen des Hauptfensters (Stufe, Schlüssel)
@@ -664,6 +664,15 @@ TEIL B – SO GEHT'S
    • Im Symbol-Fenster alles wie die Web-App: Text, Dateien, Schlüsselbunde, Sync, ❓ Hilfe und 📡 Live (Live öffnet
      sich in einem eigenen Tab, weil Browser das Mikrofon nur dort erlauben).
    • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“; Firefox → about:debugging.
+   Was gibt es wo?
+    |  Funktion                                PC   Android   Discord   Web-App   Erweiterung
+    |  Text S1/S2/S3, Dateien, Ordner          ja   ja        ja        ja        ja
+    |  Datei im Foto verstecken                ja   ja        ja        ja        ja
+    |  Schlüsselbunde, Einmal-QR, Sync         ja   ja        ja        ja        ja
+    |  Live-Funk, Direktverbindung             ja   ja        ja        ja        ja (eigener Tab)
+    |  Sprechtaste (Sprachnachrichten)         ja   ja        ja        ja        ja
+    |  Ton-Dateien (WAV), Kanaltest            ja   ja        –         –         –
+    |  Hilfe, Deutsch/Englisch, Erweiterungen  ja   ja        ja        ja        ja
 
 17. Erweiterungen und Sprachen
    🧩 Erweiterungen sind kleine JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“ öffnet ihn):
@@ -724,6 +733,14 @@ TEIL C – WENN ETWAS NICHT KLAPPT
       kostenpflichtig signiert). Die Prüfsummen stehen in SHA256SUMS.txt.
    Discord-Plugin zeigt nichts: Discord neu laden (Strg+R); in BetterDiscord/Vencord das Plugin einschalten.
    Fehlerbericht: „tropfen selbsttest“ in der Kommandozeile prüft alles; die Statuszeile nennt die Ursache.
+   Web-App/Erweiterung: Live hört nichts: der Browser muss das Mikrofon erlauben (Schloss-Symbol in der Adresszeile).
+      In der Erweiterung öffnet sich Live deshalb in einem eigenen Tab.
+   Brauche ich Internet? Nein – alles läuft auf deinem Gerät, auch die Web-App, wenn sie einmal geladen war. Nur der
+      Geräte-Sync geht übers Netz, und er schickt nur Verschlüsseltes.
+   Wo liegen meine Schlüssel? Nur auf deinem Gerät (PC/Android: Einstellungsordner, Browser: Speicher der Seite, Discord:
+      Plugin-Daten) – unverschlüsselt. Gerät mit Passwort bzw. Bildschirmsperre schützen.
+   Schlüsselbund verloren: dann lässt sich nichts mehr entschlüsseln – es gibt keine Hintertür. Darum den Schlüsselbund
+      als Datei sichern (z. B. auf einem USB-Stick) oder den Geräte-Sync benutzen.
 
 20. Meldungen – was sie bedeuten
    • „S2: Prüfsumme (Poly1305) passt nicht“ → Master S2 falsch, falsche Stufe oder Text beschädigt.
@@ -982,7 +999,17 @@ S3 – Hochsicherheit
 
 TEIL E – WAS IST NEU
 
-31. Neu in 3.9.2 und 3.9.1
+31. Neu in 3.9.3, 3.9.2 und 3.9.1
+   3.9.3:
+   • Alle Plattformen haben jetzt alles, was es dort geben kann: Web-App und Browser-Erweiterung mit 📡 Live (Chat,
+     Dateien, 🎙 Sprechtaste, quantensicherer Schlüsseltausch) und ❓ Hilfe; im Discord-Plugin „❓ Hilfe & Dokumentation“.
+     Übersicht „Was gibt es wo?“ in Kapitel 16.
+   • Texte überall durchgesehen und erweitert: neue Antworten in Kapitel 19 (Internet nötig? Wo liegen die Schlüssel?
+     Schlüsselbund verloren?), Tabellen sauber ausgerichtet, einheitliche Schreibweise. Fehlende englische Übersetzungen
+     ergänzt (z. B. die Sprechtaste im Plugin).
+   • Live: „■ Stop“ beendet sofort, auch wenn gerade viel gerechnet wird.
+   • Android: die APK im Release wird nur noch auf dem eigenen PC gebaut und mit dem Tropfen-Schlüssel signiert –
+     Updates installieren sich einfach über die alte App.
    3.9.2:
    • Quantensicherer Schlüsseltausch: die Direktverbindung tauscht Schlüssel jetzt mit X25519 + ML-KEM-1024 (höchste
      NIST-Stufe), wenn beide Seiten 3.9.2 haben – Antwort auf den Aufruf von NSA/CISA vom Dezember 2026. Mit älteren
@@ -1114,12 +1141,12 @@ TEIL E – WAS IST NEU
 
 def _stufen_table() -> str:
     from tropfen.audio.presets import FUNK_ARTEN, FUNK_LEITERN, TEMPO_STUFE, stufe_text
-    rows = ["    |  Stufe  " + "".join(f"{FUNK_ARTEN[a]:<30s}" for a in ("walkie", "fm", "am"))]
+    rows = ["    |  Stufe  " + "".join(f"{FUNK_ARTEN[a]:<38s}" for a in ("walkie", "fm", "am")).rstrip()]
     for i in range(10):
         cells = []
         for a in ("walkie", "fm", "am"):
             mark = next((t[0] for t, n in TEMPO_STUFE[a].items() if n == i + 1), " ")
-            cells.append(f"{stufe_text(*FUNK_LEITERN[a][i]).replace(' kbit/s', '')}  {mark}".ljust(30))
+            cells.append(f"{stufe_text(*FUNK_LEITERN[a][i]).replace(' kbit/s', '')}  {mark}".ljust(38))
         rows.append(f"    |  {i + 1:>4}   " + "".join(cells).rstrip())
     return "\n".join(rows)
 

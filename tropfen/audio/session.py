@@ -1,4 +1,4 @@
-"""Übertragungs-Schicht: Funk-Sitzungen – lange Nachrichten, Dateien und Schlüsselbünde über VIELE OFDM-Rahmen.
+"""Übertragungs-Schicht: Funk-Sitzungen – lange Nachrichten, Dateien und Schlüsselbunde über VIELE OFDM-Rahmen.
 
    Die Nutzlast wird in K Quellpakete geteilt (je ein Rahmen von etwa „Rahmenlänge“ Sekunden), dazu kommen
    Zusatzpakete aus dem Fountain-Code. Jeder Rahmen trägt ein Sitzungspaket (Rahmentyp 5):

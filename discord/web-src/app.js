@@ -74,7 +74,7 @@ export async function startApp(root, opts = {}) {
   const all = () => [STD, ...keyrings], byId = id => all().find(k => k.id === id) || STD;
   const status = h("div", { class: "msg" }), say = (t, bad) => { status.className = "msg " + (bad ? "bad" : "ok"); status.textContent = T(t); };
   const krSel = (val, withAuto) => h("select", {}, withAuto ? h("option", { value: "" }, "automatisch (alle probieren)") : null,
-    all().map(k => h("option", { value: k.id, selected: val === k.id }, k.id === "std" ? k.name : `${k.name} · ${k.fingerabdruck || ""}`)));
+    all().map(k => h("option", { value: k.id, selected: val === k.id }, k.id === "std" || !k.fingerabdruck ? k.name : `${k.name} · ${k.fingerabdruck}`)));
   const order = id => id ? [byId(id)] : [...keyrings, STD];
   async function decodeAny(text, krId) {
     let last = null;
@@ -302,7 +302,7 @@ export async function startApp(root, opts = {}) {
     } else {
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
-        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.2 und das Discord-Plugin 1.4.3: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
+        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.3 und das Discord-Plugin 1.4.4: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
         h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „📡 Live“."),
         h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen" }, "Quelltext & Downloads auf GitHub")));
       const lg = h("select", { onchange: () => { settings.lang = lg.value; save(); location.reload(); } },

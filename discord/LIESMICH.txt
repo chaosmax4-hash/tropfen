@@ -1,5 +1,9 @@
-TROPFEN FÜR DISCORD 1.4.3  (BetterDiscord und Vencord)
+TROPFEN FÜR DISCORD 1.4.4  (BetterDiscord und Vencord)
 =====================================================
+
+NEU IN 1.4.4 (zur Tropfen-App 3.9.3)
+  • Texte durchgesehen; die Sprechtaste zeigt ihre Anzeige jetzt auch auf Englisch („🔴 3 s – release = send“).
+  • Hilfe mit neuer Übersicht „Was gibt es wo?“ und neuen häufigen Fragen.
 
 NEU IN 1.4.3 (zur Tropfen-App 3.9.2)
   • ❓ Hilfe & Dokumentation im Panel: dieselbe Hilfe wie in der App (Teile A–E, alle Kapitel), mit Kapitel-Auswahl und Suche.

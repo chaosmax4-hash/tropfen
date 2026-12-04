@@ -1,0 +1,1 @@
+New in 3.9.3: texts checked and extended everywhere (new FAQ answers, overview of what is where), missing English translations added, live stop is immediate. APK built on the own PC and signed with the Tropfen key. Plus from 3.9.2: quantum-safe key exchange (ML-KEM-1024), help with 40 chapters.

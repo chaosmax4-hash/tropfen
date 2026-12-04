@@ -1,11 +1,11 @@
 {
-  "version": "3.9",
+  "version": "3.9.3",
   "description": "Tropfen – Verschlüsselung S1/S2/S3 für Text und Dateien, Funkmodem, Geräte-Sync",
   "homepage": "https://github.com/chaosmax4-hash/tropfen",
   "license": "MIT",
   "architecture": {
-    "64bit": { "url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v3.9/Tropfen-3.9-windows-x64-portable.zip", "extract_dir": "Tropfen" },
-    "32bit": { "url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v3.9/Tropfen-3.9-windows-x86-portable.zip", "extract_dir": "Tropfen" }
+    "64bit": { "url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v3.9.3/Tropfen-3.9.3-windows-x64-portable.zip", "extract_dir": "Tropfen" },
+    "32bit": { "url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v3.9.3/Tropfen-3.9.3-windows-x86-portable.zip", "extract_dir": "Tropfen" }
   },
   "bin": "Tropfen.exe",
   "shortcuts": [["Tropfen.exe", "Tropfen"]],

@@ -27,13 +27,23 @@ Contents (choose a “Chapter” at the top or use “Search”):
       17. Command line
    PART C – WHEN SOMETHING DOES NOT WORK
       18. Frequent questions and fixes
-      19. Messages and what they mean
+      
+   Web app/extension: live hears nothing: the browser must allow the microphone (lock icon in the address bar). That is
+   why live opens in its own tab in the extension.
+   Do I need the internet? No – everything runs on your device, the web app too once it has been loaded. Only device
+   sync uses the network, and it only sends encrypted data.
+   Where are my keys? Only on your device (PC/Android: settings folder, browser: storage of the page, Discord: plugin
+   data) – unencrypted. Protect the device with a password or screen lock.
+   Lost your keyring: then nothing can be decrypted any more – there is no back door. Keep a copy of the keyring file
+   (e.g. on a USB stick) or use device sync.
+
+19. Messages and what they mean
    PART D – SECURITY AND TECHNOLOGY
       20. Security – what Tropfen protects and what it does not
       21. The three stages in detail
       22. Installation and default values
    PART E – WHAT IS NEW
-      23. New in 3.9.2 and 3.9.1
+      23. New in 3.9.3, 3.9.2 and 3.9.1
       24. New in 3.9
 
 PART A – GETTING STARTED
@@ -231,6 +241,8 @@ PART B – HOW TO
    over speaker and microphone or a virtual cable.
    Browser extension (Chrome, Edge, Firefox): lock button on text fields, “🔓 Tropfen” on ciphertext in any page; the
    toolbar window has everything of the web app (📡 Live opens in its own tab – browsers allow the microphone only there).
+   Everything is on every platform except sound files (WAV, BFSK/OFDM) and the channel test: those are in the PC and
+   Android app only.
 
 16. Extensions and languages
    Extensions are single JSON files (no program code): text snippets (“:greeting” is replaced before encrypting),
@@ -329,7 +341,12 @@ PART D – SECURITY AND TECHNOLOGY
 
 PART E – WHAT IS NEW
 
-23. New in 3.9.2 and 3.9.1
+23. New in 3.9.3, 3.9.2 and 3.9.1
+   3.9.3: every platform now has everything it can have – web app and browser extension with 📡 Live (chat, files,
+   🎙 talk key, quantum-safe key exchange) and ❓ Help, the Discord plugin with “❓ Help & documentation”; texts checked
+   and extended everywhere (new answers in chapter 18, overview of what is where in chapter 15), missing English
+   translations added; “■ Stop” in live ends at once; the APK in the release is built on the own PC only and signed
+   with the Tropfen key, so updates install over the old app.
    3.9.2: the direct link key exchange now uses X25519 + ML-KEM-1024 (NIST level 5) when both sides have 3.9.2 – the
    answer to the NSA/CISA call of December 2026 (see chapter 20); this help has a new structure (parts A–E, chapter selection and search, many new chapters); on Android the
    chapter selection jumps to the right place; Discord plugin 1.4.2 keeps the input row of the Live link window visible;

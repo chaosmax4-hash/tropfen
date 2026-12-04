@@ -70,7 +70,7 @@ import { runWebAudio as runLoopTest, summary as loopSummary } from "./looptest.j
 export function createLiveUI(ctx) {
   // ctx: {h, toast, download, keyrings(), allKeyrings(), krById, chanKr(cid), curCid(), addKeyring(k), settings, saveSettings(), host, stage()}
   // ctx.web: Web-App / Browser-Erweiterung (3.9.2) – ohne Discord-Knöpfe, Fenster im Tab statt schwebend
-  const { h, toast } = ctx, WEB = !!ctx.web, HOST = ctx.host || {};
+  const { h, toast } = ctx, WEB = !!ctx.web, HOST = ctx.host || {}, tt = s => (ctx.t ? ctx.t(s) : s);
   let engine = null, audio = null, win = null, running = false, st = { zustand: "aus" }, level = -100, logEl = null, sasBox = null, kennung = "";
   const S = new Proxy({}, { get: (_, k) => ctx.getSettings()[k], set: (_, k, v) => { ctx.getSettings()[k] = v; return true; } });
 
@@ -364,7 +364,7 @@ export function createLiveUI(ctx) {
     let rec = null, tDown = 0, hold = false, timer = null, starting = false;
     const btn = h("button", { title: "Gedrückt halten und sprechen – beim Loslassen geht die Sprachnachricht verschlüsselt raus (kurz antippen: an/aus)" }, IDLE);
     const finish = async () => {
-      const r = rec; rec = null; clearInterval(timer); btn.textContent = IDLE; btn.classList.remove("bad");
+      const r = rec; rec = null; clearInterval(timer); btn.textContent = tt(IDLE); btn.classList.remove("bad");
       if (!r) return;
       let wav = null; try { wav = r.stop(); } catch (e) { log("⚠ Sprachnachricht: " + e.message, "trpf-err"); return; }
       if (!wav) { log("Sprachnachricht zu kurz (mindestens ½ Sekunde sprechen) – nichts gesendet.", "trpf-sys"); return; }
@@ -380,9 +380,9 @@ export function createLiveUI(ctx) {
       try { await r.start(); } catch (err) { starting = false; log("⚠ Mikrofon: " + (err.message || err.name), "trpf-err"); return; }
       starting = false;
       rec = r; btn.classList.add("bad");
-      timer = setInterval(() => { if (!rec) return; const s = rec.seconds(); btn.textContent = `🔴 ${Math.floor(s)} s – ${hold ? "loslassen = senden" : "antippen = senden"}`; if (s >= MAX_VOICE_S) finish(); }, 250);
+      timer = setInterval(() => { if (!rec) return; const s = rec.seconds(); btn.textContent = tt(`🔴 ${Math.floor(s)} s – ${hold ? "loslassen = senden" : "antippen = senden"}`); if (s >= MAX_VOICE_S) finish(); }, 250);
     });
-    const up = () => { if (!rec) { if (starting) hold = false; return; } if (hold && performance.now() - tDown >= 600) finish(); else { hold = false; btn.textContent = "⏹ Senden (antippen)"; } };
+    const up = () => { if (!rec) { if (starting) hold = false; return; } if (hold && performance.now() - tDown >= 600) finish(); else { hold = false; btn.textContent = tt("⏹ Senden (antippen)"); } };
     btn.addEventListener("pointerup", up); btn.addEventListener("pointercancel", up);
     return btn;
   }

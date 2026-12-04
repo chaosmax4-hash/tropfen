@@ -1,4 +1,4 @@
-TROPFEN 3.9.2
+TROPFEN 3.9.3
 =============
 
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Datei, unsichtbar
@@ -54,8 +54,16 @@ KOMMANDOZEILE (Beispiele)
 
 ANDROID
   Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
-  Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbünde und Ton-Formate). Gebaut wird die APK
+  Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbunde und Ton-Formate). Gebaut wird die APK
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+
+NEU IN 3.9.3
+  • Alle Plattformen haben alles, was es dort geben kann: Web-App und Browser-Erweiterung (1.0.4) mit 📡 Live (Chat,
+    Dateien, 🎙 Sprechtaste, quantensicherer Schlüsseltausch) und ❓ Hilfe; Discord-Plugin 1.4.4 mit „❓ Hilfe &
+    Dokumentation“. Übersicht „Was gibt es wo?“ in der Hilfe, Kapitel 16, und auf der GitHub-Seite.
+  • Texte überall durchgesehen und erweitert (Hilfe, LIESMICH, GitHub-Seite): neue häufige Fragen (Internet nötig?
+    Wo liegen die Schlüssel? Schlüsselbund verloren?), saubere Tabellen, fehlende englische Übersetzungen ergänzt.
+  • Live: „■ Stop“ beendet sofort. Android-APK nur noch auf dem eigenen PC gebaut (eigener Tropfen-Schlüssel).
 
 NEU IN 3.9.2
   • Quantensicher: Schlüsseltausch der Direktverbindung mit X25519 + ML-KEM-1024 (höchste NIST-Stufe), wenn beide Seiten
