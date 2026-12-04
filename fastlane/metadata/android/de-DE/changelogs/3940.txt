@@ -1,0 +1,1 @@
+Neu in 3.9.4: Immer aktuell – Tropfen holt neue Versionen selbst von GitHub (beim Start und alle 6 Stunden, mit Prüfsumme) und installiert sie beim nächsten Start. Das erste Mal fragt Android einmal nach. Dazu aus 3.9.3: Texte und Übersetzungen überall verbessert.

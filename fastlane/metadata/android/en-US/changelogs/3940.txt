@@ -1,0 +1,1 @@
+New in 3.9.4: always up to date – Tropfen fetches new versions from GitHub by itself (at start and every 6 hours, with checksum) and installs them at the next start. The first time Android asks once. Plus from 3.9.3: texts and translations improved everywhere.

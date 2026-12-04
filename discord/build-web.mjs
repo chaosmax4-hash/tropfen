@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
-const WEB_VERSION = "1.0.4";
+const WEB_VERSION = "1.0.5";
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
 const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], bundle: true, format: "iife", write: false, target: "es2020", legalComments: "none", minify: true });
 const virt = { name: "virt", setup(b) {

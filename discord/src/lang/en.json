@@ -1555,6 +1555,25 @@
   "X25519, ohne Post-Quanten-Schutz": "X25519, without post-quantum protection",
   "🔴 {0} s – loslassen = senden": "🔴 {0} s – release = send",
   "🔴 {0} s – antippen = senden": "🔴 {0} s – tap = send",
-  "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.3 und das Discord-Plugin 1.4.4: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton.": "Same formats as the Tropfen app (PC/Android) 3.9.3 and the Discord plugin 1.4.4: text S1/S2/S3, files .trpf, keyrings .json, sync vault .trps, live link over sound."
+  "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.4 und das Discord-Plugin 1.4.5: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton.": "Same formats as the Tropfen app (PC/Android) 3.9.4 and the Discord plugin 1.4.5: text S1/S2/S3, files .trpf, keyrings .json, sync vault .trps, live link over sound.",
+  "Automatisch aktualisieren (neueste Version von GitHub, mit Prüfsumme – im Hintergrund)": "Update automatically (newest version from GitHub, with checksum – in the background)",
+  "Neue Versionen melden (Vencord: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen)": "Report new versions (Vencord: run VENCORD_INSTALLIEREN.bat again to update)",
+  "⟳ Jetzt nach Updates suchen": "⟳ Check for updates now",
+  "Plugin-Version {0}": "Plugin version {0}",
+  "Tropfen-Plugin {0} ist aktuell.": "Tropfen plugin {0} is up to date.",
+  "Tropfen-Plugin auf {0} aktualisiert (geprüft) – wird neu geladen.": "Tropfen plugin updated to {0} (verified) – reloading.",
+  "Neue Tropfen-Version {0}: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen ({1}).": "New Tropfen version {0}: run VENCORD_INSTALLIEREN.bat again to update ({1}).",
+  "Update: {0}": "Update: {0}",
+  "⟳ Updates": "⟳ Updates",
+  "Erweiterung {0} – aktuell. Tropfen schaut alle 6 Stunden bei GitHub nach neuen Versionen.": "Extension {0} – up to date. Tropfen checks GitHub for new versions every 6 hours.",
+  "Neue Version {0} der Erweiterung ist da (installiert: {1}).": "New version {0} of the extension is available (installed: {1}).",
+  "⬇ Chrome/Edge": "⬇ Chrome/Edge",
+  "⬇ Firefox": "⬇ Firefox",
+  "Browser lassen eine selbst geladene Erweiterung nicht automatisch ersetzen: Zip entpacken, den alten Ordner damit überschreiben, dann unter chrome://extensions bei Tropfen „Neu laden“ (Firefox: neu laden). Schlüsselbunde bleiben erhalten.": "Browsers do not replace a self-loaded extension automatically: unpack the zip, overwrite the old folder with it, then click “Reload” for Tropfen under chrome://extensions (Firefox: reload). Keyrings are kept.",
+  "Neue Version {0} der Erweiterung – siehe ℹ Info.": "New version {0} of the extension – see ℹ Info.",
+  "Tropfen {0} ist installiert – gilt ab dem nächsten Start.": "Tropfen {0} is installed – active from the next start.",
+  "Tropfen {0} ist geladen und geprüft – wird beim nächsten Start installiert.": "Tropfen {0} is downloaded and verified – it will be installed at the next start.",
+  "Tropfen {0} ist geladen und geprüft – wird beim Beenden still eingespielt.": "Tropfen {0} is downloaded and verified – it will be installed silently when you quit.",
+  "Tropfen wird aktualisiert …": "Updating Tropfen …"
  }
 }

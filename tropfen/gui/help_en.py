@@ -43,7 +43,7 @@ Contents (choose a “Chapter” at the top or use “Search”):
       21. The three stages in detail
       22. Installation and default values
    PART E – WHAT IS NEW
-      23. New in 3.9.3, 3.9.2 and 3.9.1
+      23. New in 3.9.4 to 3.9.1
       24. New in 3.9
 
 PART A – GETTING STARTED
@@ -336,12 +336,21 @@ PART D – SECURITY AND TECHNOLOGY
    (.AppImage, .tar.gz), Android (.apk) – github.com/chaosmax4-hash/tropfen/releases, with SHA256SUMS.txt.
    With Python 3.9 or newer: python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow, then
    double-click Tropfen.pyw (or python -m tropfen). Linux may need: sudo apt install python3-tk libportaudio2.
+   Always up to date (since 3.9.4): at start and then every 6 hours Tropfen looks for the newest GitHub release,
+   downloads it in the background and checks it against SHA256SUMS.txt; only then it is installed silently – MSI and
+   portable Windows and the Python version when you quit, the Linux AppImage at once (from the next start), Android at
+   the next start (the first time Android asks once), the BetterDiscord plugin replaces itself and reloads, the web app
+   always loads the newest version. macOS, Vencord and the browser extension show a note with a download link.
+   Turn it off: “updates”: “aus” in the settings file (plugin: settings). Git working copies are never overwritten.
    Default values (public – replace them!): master S1 A1B2C3D4 · master S2 DULLUNGEN · master S3 DACHADUS · additional
    key ÖLLERS55. Up to stage: 3. Live bar: devices “Standard”, speed “Auto”, error protection 1/2.
 
 PART E – WHAT IS NEW
 
-23. New in 3.9.3, 3.9.2 and 3.9.1
+23. New in 3.9.4 to 3.9.1
+   3.9.4: always up to date – Tropfen fetches new versions from GitHub by itself (at start and every 6 hours, in the
+   background, only with a matching checksum) and installs them silently on Windows, Linux (AppImage), the Python
+   version and Android; the BetterDiscord plugin replaces itself, the web app always loads the newest version (chapter 22).
    3.9.3: every platform now has everything it can have – web app and browser extension with 📡 Live (chat, files,
    🎙 talk key, quantum-safe key exchange) and ❓ Help, the Discord plugin with “❓ Help & documentation”; texts checked
    and extended everywhere (new answers in chapter 18, overview of what is where in chapter 15), missing English

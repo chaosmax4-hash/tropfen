@@ -9,6 +9,7 @@ import { qrShow, qrTake, looksLike as looksLikeQR } from "../src/qrui.js";
 import * as EXT from "../src/erweiterungen.js";
 import { createLiveUI, LIVE_CSS } from "../src/liveui.js";
 import { hilfeView, HILFE_CSS } from "../src/hilfeui.js";
+import * as UPD from "../src/selfupdate.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 // (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
@@ -302,7 +303,7 @@ export async function startApp(root, opts = {}) {
     } else {
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
-        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.3 und das Discord-Plugin 1.4.4: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
+        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.4 und das Discord-Plugin 1.4.5: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
         h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „📡 Live“."),
         h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen" }, "Quelltext & Downloads auf GitHub")));
       const lg = h("select", { onchange: () => { settings.lang = lg.value; save(); location.reload(); } },
@@ -322,9 +323,47 @@ export async function startApp(root, opts = {}) {
       box.append(h("h3", {}, "🧩 Erweiterungen"), h("ul", { class: "list" }, exts.map(e => h("li", {}, h("b", {}, e.name + (e.version ? " " + e.version : "")), h("span", { class: "fp" }, e.beschreibung),
           h("button", { class: "bad", onclick: () => { extRaw = extRaw.filter(x => x.id !== e.id); store.set("erweiterungen", extRaw); loadExts(); draw(); } }, "Entfernen")))),
         h("div", { class: "row" }, h("button", { onclick: () => extFile.click() }, "🧩 Erweiterung laden …"), extFile));
+      if (isExt) box.append(h("h3", {}, "⟳ Updates"), updBox());
       box.append(h("h3", {}, "Sprache / Language"), h("div", { class: "row" }, lg, h("button", { onclick: () => lgFile.click() }, "Sprachdatei laden …"), lgFile));
     }
     return box;
+  }
+  // (3.9.4) Immer aktuell. Web-App: lädt immer zuerst die neueste Fassung vom Netz; ist während der Benutzung eine neue
+  // erschienen, wird sie beim nächsten Wegschalten (Tab im Hintergrund, kein Live) still aktiviert.
+  // Erweiterung: schaut alle 6 h im GitHub-Release nach; entpackte Erweiterungen kann der Browser nicht selbst ersetzen –
+  // dann ein Hinweis mit direktem Download.
+  let extUpd = store.get("upd_ext", null);
+  function updBox() {
+    const mine = (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "?";
+    if (!extUpd || UPD.vcmp(extUpd.ver, mine) <= 0)
+      return h("p", { class: "note" }, `Erweiterung ${mine} – aktuell. Tropfen schaut alle 6 Stunden bei GitHub nach neuen Versionen.`);
+    return h("div", {}, h("p", {}, `Neue Version ${extUpd.ver} der Erweiterung ist da (installiert: ${mine}).`),
+      h("div", { class: "row" }, extUpd.ce ? h("a", { href: extUpd.ce, target: "_blank" }, "⬇ Chrome/Edge") : null, " ", extUpd.ff ? h("a", { href: extUpd.ff, target: "_blank" }, "⬇ Firefox") : null),
+      h("p", { class: "note" }, "Browser lassen eine selbst geladene Erweiterung nicht automatisch ersetzen: Zip entpacken, den alten Ordner damit überschreiben, dann unter chrome://extensions bei Tropfen „Neu laden“ (Firefox: neu laden). Schlüsselbunde bleiben erhalten."));
+  }
+  async function updCheck() {
+    if (isExt) {
+      const last = store.get("upd_zeit", 0);
+      if (Date.now() - last < UPD.INTERVAL) return;
+      store.set("upd_zeit", Date.now());
+      try {
+        const rel = await UPD.latestRelease(http), a = UPD.assetLike(rel, /^Tropfen-Browser-Erweiterung-[\d.]+-chrome-edge\.zip$/);
+        if (!a) return;
+        const ver = /-([\d.]+)-chrome-edge/.exec(a.name)[1], ff = UPD.assetLike(rel, /^Tropfen-Browser-Erweiterung-[\d.]+-firefox\.zip$/);
+        extUpd = { ver, ce: a.browser_download_url, ff: ff && ff.browser_download_url }; store.set("upd_ext", extUpd);
+        if (UPD.vcmp(ver, chrome.runtime.getManifest().version) > 0) say(`Neue Version ${ver} der Erweiterung – siehe ℹ Info.`);
+      } catch {}
+    } else if (!opts.embedded && navigator.serviceWorker) {
+      try {
+        const t = await (await fetch("sw.js", { cache: "no-store" })).text();
+        if (updCheck.sw == null) { updCheck.sw = t; return; }
+        if (t !== updCheck.sw) { updCheck.neu = true; const r = await navigator.serviceWorker.getRegistration(); r && r.update(); }
+      } catch {}
+    }
+  }
+  if (!opts.embedded || isExt) {
+    setTimeout(updCheck, 4000); setInterval(updCheck, isExt ? UPD.INTERVAL : 3600 * 1000);
+    document.addEventListener("visibilitychange", () => { if (updCheck.neu && document.hidden && !live.running) location.reload(); });
   }
   draw();
   if (syncReady()) runSync(false).then(r => say("⟳ Sync: " + syncMsg(r.stats))).catch(e => say("Sync: " + e.message, true));

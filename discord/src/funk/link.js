@@ -7,7 +7,7 @@ import { LiveEngine, probeSeconds } from "./live.js";
 import { FUNK_LEITERN, funkErlaubt, funkProfile, modeText } from "./presets.js";
 import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, kemLevel, LinkSession, commitHash, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
 
-export const TROPFEN_VERSION = "3.9.3";
+export const TROPFEN_VERSION = "3.9.4";
 const LINK_VERSION = 2;
 export const K_CONNECT = 1, K_ACCEPT = 2, K_CONFIRM = 3, K_DATA = 4, K_ACK = 5, K_BYE = 6, K_REJECT = 7;
 export const KIND_NAMES = { 1: "Ruf", 2: "Annahme", 3: "Bestätigung", 4: "Daten", 5: "Quittung", 6: "Trennen", 7: "Abgelehnt" };

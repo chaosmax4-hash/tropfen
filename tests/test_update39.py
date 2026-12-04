@@ -12,6 +12,7 @@ def get(url, limit=0, timeout=0):
     if not update.ALLOWED.match(url): raise ValueError("Adresse")
     return WEB[url]
 update.sys = type("S", (), {"platform": "win32", "frozen": True})(); update.platform.architecture = lambda: ("64bit", "")
+update.kind = lambda: "msi"                                    # (3.9.4) installiert per MSI
 def release(tag, sums):
     WEB[update.API] = json.dumps({"tag_name": tag, "html_url": "https://github.com/chaosmax4-hash/tropfen/releases/tag/" + tag, "assets": [
         {"name": f"Tropfen-{tag[1:]}-windows-x64.msi", "browser_download_url": "https://github.com/x/msi"},
@@ -23,7 +24,7 @@ good = hashlib.sha256(msi).hexdigest()
 release("v4.0.1", f"{good}  Tropfen-4.0.1-windows-x64.msi\n")
 st = {}; info = update.check(st, get=get)
 ok(info and info["version"] == "4.0.1" and info["sha256"] == good and info["asset"]["name"].endswith("windows-x64.msi"), "neuere Version: passendes MSI + Prüfsumme gefunden")
-ok(update.check(st, get=get) is None, "höchstens einmal am Tag")
+ok(update.check(st, get=get) is None, "höchstens alle 6 Stunden (ohne force)")
 p = update.download(info, get=get); ok(open(p, "rb").read() == msi, "Download geprüft und gespeichert")
 WEB["https://github.com/x/msi"] = msi + b"!"
 try: update.download(info, get=get); ok(False, "Prüfsumme")

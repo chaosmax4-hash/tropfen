@@ -375,7 +375,7 @@ class App(_TkBase):
         try: self.bind_class("Toplevel", "<Map>", lambda e: self.after(30, self.apply_theme), add="+")
         except Exception: pass
         self.after(60, self.apply_theme)
-        self.after(5000, self.update_check)                 # (3.9) Updates (höchstens einmal am Tag)
+        self.after(5000, self.update_check)                 # (3.9.4) Updates: beim Start, dann alle 6 Stunden
         self.after(200, lambda: setattr(self, "_drop_ok", __import__("tropfen.gui.winshell", fromlist=["x"]).enable_drop(self, self.open_paths)))
         if self.kontakt.get():                              # (3.8.6) zuletzt benutzten Schlüsselbund wieder einsetzen
             self.kontakt_use()
@@ -425,10 +425,11 @@ class App(_TkBase):
 
     def _finish_close(self):
         self.save_settings()
-        if getattr(self, "_pending_update", None):                 # (3.9) geprüftes Update still installieren
+        pend = getattr(self, "_pending_update", None)             # (3.9.4) geprüftes Update still einspielen
+        if pend and pend[0]:
             try:
                 from tropfen.data import update
-                update.install_on_exit(self._pending_update)
+                update.apply_on_exit(pend[0], pend[1])
             except Exception:
                 pass
         self.destroy()
@@ -976,15 +977,35 @@ class App(_TkBase):
             self._fail("Explorer-Einbindung", e)
 
     def update_check(self, force: bool = False):
-        """(3.9) Neues Release? Installiert (MSI) + „automatisch“: laden, prüfen, beim Beenden still installieren."""
+        """(3.9.4) Immer aktuell: beim Start und dann alle 6 Stunden bei GitHub nachsehen; ein neueres Release im
+           Hintergrund laden, gegen SHA256SUMS prüfen und still einspielen (MSI/portabel/Python-Fassung beim Beenden,
+           AppImage sofort für den nächsten Start, Android beim nächsten Start). Einstellung „updates“: auto | hinweis | aus."""
         mode = self._config.get("updates", "auto")
+        if not force:                                                  # nächste Prüfung in 6 Stunden
+            tm = threading.Timer(6 * 3600, lambda: self.after(0, self.update_check)); tm.daemon = True; tm.start()
         if mode == "aus" and not force: return
         from tropfen.data import update
+        k = update.kind()
+        if k == "android" and not getattr(self, "_apk_checked", False):    # beim Start: geladene APK jetzt installieren
+            self._apk_checked = True
+            apk = update.apk_pending(self._update_dir())
+            if apk and mode == "auto":
+                try:
+                    from tropfen_android import main as am
+                    if am.ACT is not None and am.ACT.installApk(apk):
+                        self._set_status("Tropfen wird aktualisiert …", "ok"); return
+                except Exception:
+                    pass
+        pend = getattr(self, "_pending_update", None)
         st = {"geprueft": self._config.get("update_geprueft", 0)}
         def bg():
             try:
-                info = update.check(st, force=force)
-                path = update.download(info) if info and mode == "auto" and update.installed_via_msi() else None
+                info = update.check(st, force=True)                      # beim Start und alle 6 h – immer nachsehen
+                path = None
+                if info and pend and pend[2] == info["version"]: info = None          # schon geladen
+                elif info and mode == "auto" and update.can_auto() and info.get("asset") and info.get("sha256"):
+                    path = update.download(info, folder=self._update_dir() if k == "android" else None)
+                    path = update.prepare(path, k)
                 res = (info, path, None)
             except Exception as e:
                 res = (None, None, e)
@@ -998,12 +1019,22 @@ class App(_TkBase):
             if not info:
                 if force: self._set_status(f"Tropfen {VERSION} ist aktuell.", "ok")
                 return
-            if path:
-                self._pending_update = path
-                self._set_status(f"Tropfen {info['version']} ist geladen und geprüft – wird beim Beenden still installiert.", "ok")
+            v = info["version"]
+            if k == "appimage" and mode == "auto" and update.can_auto() and path is None and info.get("sha256"):
+                self._set_status(f"Tropfen {v} ist installiert – gilt ab dem nächsten Start.", "ok")
+            elif path and k == "android":
+                self._pending_update = (None, k, v)
+                self._set_status(f"Tropfen {v} ist geladen und geprüft – wird beim nächsten Start installiert.", "ok")
+            elif path:
+                self._pending_update = (path, k, v)
+                self._set_status(f"Tropfen {v} ist geladen und geprüft – wird beim Beenden still eingespielt.", "ok")
             else:
-                self._set_status(f"Neue Version: Tropfen {info['version']} – {info['url']}", "warn")
+                self._set_status(f"Neue Version: Tropfen {v} – {info['url']}", "warn")
         threading.Thread(target=bg, daemon=True).start()
+
+    def _update_dir(self) -> str:
+        return os.path.join(os.path.expanduser("~"), ".tropfen-updates") if not getattr(tk, "TKWEB", False) \
+            else os.path.join(os.path.expanduser("~"), "updates")
 
     def apply_theme(self):
         from tropfen.gui import theme

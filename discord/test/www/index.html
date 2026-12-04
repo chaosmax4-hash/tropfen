@@ -46,7 +46,7 @@ window.BdApi = {
     unpatchAll() { patches.splice(0).forEach(u => u()); },
   },
   UI: { showToast: (t) => console.log("toast", t) },
-  Net: { fetch: (u) => fetch(u) },
+  Net: { fetch: (u, o) => /github/.test(String(u)) ? Promise.resolve(new Response("", { status: 404 })) : fetch(u, o) },   // Prüfungen: kein echtes GitHub (Selbst-Update)
 };
 window.loadBD = async () => {
   const src = await (await fetch("/Tropfen.plugin.js")).text();

@@ -39,6 +39,14 @@ export default class Tropfen {
       navigate: path => { const r = byKeys("transitionTo", "replaceWith"); if (!r) return false; r.transitionTo(path); },
       locale: () => store("LocaleStore")?.locale,
       upload: (file, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), file, cid),
+      // (3.9.4) Selbst-Update: neue, geprüfte Plugin-Datei an ihren Platz schreiben – BetterDiscord lädt sie neu
+      async writeSelf(bytes) {
+        const fs = require("fs"), path = require("path");
+        const p = BdApi.Plugins.get ? BdApi.Plugins.get("Tropfen") : null;
+        const file = path.join(BdApi.Plugins.folder, (p && p.filename) || "Tropfen.plugin.js");
+        fs.writeFileSync(file + ".neu", bytes);
+        fs.renameSync(file + ".neu", file);
+      },
     };
     this.t = createTropfen(host);
     this.t.start().catch(e => { console.error("[Tropfen]", e); BdApi.UI?.showToast?.("Tropfen: " + e.message, { type: "error" }); });

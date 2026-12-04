@@ -75,7 +75,7 @@ Inhalt (oben „Kapitel“ wählen oder „Suchen“):
       29. Installation
       30. Standardwerte
    TEIL E – WAS IST NEU
-      31. Neu in 3.9.3, 3.9.2 und 3.9.1
+      31. Neu in 3.9.4 bis 3.9.1
       32. Neu in 3.9 – Geräte-Sync
       33. Neu in 3.9 – alles Weitere
       34. Neu in 3.8.6 – gespeicherte Schlüsselbunde
@@ -983,6 +983,19 @@ S3 – Hochsicherheit
    Linux (.AppImage, .tar.gz), Android (.apk) – alle unter github.com/chaosmax4-hash/tropfen/releases, mit
    SHA256SUMS.txt.
    Für Bilder (Fotos als Tarnbild) am PC mit Python zusätzlich: python -m pip install pillow
+   Updates – immer aktuell (seit 3.9.4): Tropfen schaut beim Start und danach alle 6 Stunden bei GitHub nach dem
+   neuesten Release, lädt es im Hintergrund und prüft es gegen SHA256SUMS.txt. Nur mit passender Prüfsumme wird es
+   eingespielt – still und ohne Rückfrage:
+    |  Windows-Installer (.msi)          beim Beenden still installiert
+    |  Windows portabel (.zip)           beim Beenden wird der Programmordner ersetzt
+    |  Linux AppImage                    Datei sofort ersetzt, gilt ab dem nächsten Start
+    |  Python-Fassung (Tropfen.pyw)      beim Beenden werden Programmdateien ersetzt (eigene Dateien bleiben)
+    |  Android                           beim nächsten Start installiert (das erste Mal fragt Android einmal nach)
+    |  Discord-Plugin (BetterDiscord)    Datei wird ersetzt, BetterDiscord lädt das Plugin neu
+    |  Web-App                           lädt immer die neueste Fassung; neue wird beim Wegschalten aktiv
+    |  macOS, Vencord, Erweiterung       Hinweis mit Download (diese lassen sich nicht selbst ersetzen)
+   Ausschalten: in der Einstellungsdatei „updates“: „aus“ (nur Hinweis: „hinweis“); im Discord-Plugin unter
+   Einstellungen. Git-Arbeitskopien (Ordner mit .git) werden nie überschrieben.
 
 30. Standardwerte
    Master S1: A1B2C3D4 · Master S2: DULLUNGEN · Master S3: DACHADUS · Zusatzschlüssel: ÖLLERS55
@@ -999,7 +1012,12 @@ S3 – Hochsicherheit
 
 TEIL E – WAS IST NEU
 
-31. Neu in 3.9.3, 3.9.2 und 3.9.1
+31. Neu in 3.9.4 bis 3.9.1
+   3.9.4:
+   • Immer aktuell: Tropfen holt neue Versionen selbst von GitHub – beim Start und alle 6 Stunden, im Hintergrund, nur
+     mit passender Prüfsumme. Windows (MSI und portabel), Linux-AppImage, Python-Fassung und Android spielen das Update
+     still ein; das Discord-Plugin (BetterDiscord) ersetzt sich selbst; die Web-App lädt immer die neueste Fassung.
+     macOS, Vencord und die Browser-Erweiterung zeigen einen Hinweis mit Download. Einzelheiten: Kapitel 29.
    3.9.3:
    • Alle Plattformen haben jetzt alles, was es dort geben kann: Web-App und Browser-Erweiterung mit 📡 Live (Chat,
      Dateien, 🎙 Sprechtaste, quantensicherer Schlüsseltausch) und ❓ Hilfe; im Discord-Plugin „❓ Hilfe & Dokumentation“.

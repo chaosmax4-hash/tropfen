@@ -49,6 +49,7 @@ Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen
 | 🔊 Ton-Dateien (WAV, BFSK/OFDM), Kanaltest | ✅ | ✅ | – | – | – |
 | ❓ Hilfe mit Kapiteln und Suche | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Deutsch / Englisch, 🧩 Erweiterungen | ✅ | ✅ | ✅ | ✅ | ✅ |
+| ⟳ Updates automatisch von GitHub (mit Prüfsumme) | ✅ (macOS: Hinweis) | ✅ | ✅ BetterDiscord (Vencord: Hinweis) | ✅ | Hinweis mit Download |
 
 ---
 
@@ -213,6 +214,9 @@ steht im Discord-Plugin („❓ Hilfe & Dokumentation“) und in Web-App und Erw
   Internet braucht nur der Geräte-Sync (und der schickt nur Verschlüsseltes).
 * **Wo liegen meine Schlüssel?** Nur auf deinem Gerät (PC/Android: Einstellungsordner, Browser: Speicher der Seite,
   Discord: Plugin-Daten) – **unverschlüsselt**. Gerät mit Passwort/Bildschirmsperre schützen.
+* **Wie bleibt Tropfen aktuell?** Von selbst: beim Start und alle 6 Stunden schaut Tropfen nach dem neuesten Release,
+  lädt es im Hintergrund, prüft die Prüfsumme und spielt es still ein (Windows, Linux, Android, Python-Fassung,
+  BetterDiscord-Plugin, Web-App). macOS, Vencord und die Browser-Erweiterung melden neue Versionen mit Download-Link.
 * **Ich habe den Schlüsselbund verloren.** Dann lässt sich nichts mehr entschlüsseln – es gibt keine Hintertür.
   Darum: Schlüsselbund als Datei sichern (z. B. USB-Stick) oder Geräte-Sync nutzen.
 * Mehr: Hilfe im Programm, Kapitel 19 „Häufige Fragen und Probleme lösen“.
@@ -274,6 +278,9 @@ as a sound file or live through a radio, a cable or a voice chat – now also as
   talk key and the full help are on every platform (sound files/WAV: PC and Android).
 * **Quantum computers:** text, files and sync are purely symmetric (256-bit keys) and not affected; the direct-link key
   exchange is hybrid X25519 + ML-KEM-1024 (NIST level 5).
+* **Always up to date:** at start and every 6 hours Tropfen fetches the newest release in the background, checks the
+  checksum and installs it silently (Windows, Linux, Android, Python version, BetterDiscord plugin, web app); macOS,
+  Vencord and the browser extension show a download note.
 * **Offline:** everything runs on your device; only device sync uses the internet (and only sends encrypted data).
 * **Language:** German and English (automatic, like the system); more languages via language files.
 * **Help:** button “Help / documentation” (F1) – organised in parts with chapter selection and search; the same help is in

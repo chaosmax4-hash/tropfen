@@ -5,6 +5,7 @@ import { Engine } from "./engine.js";
 import { guessStage, looksLikeQ32 } from "./core.js";
 import { createLiveUI, LIVE_CSS } from "./liveui.js";
 import { hilfeView, HILFE_CSS } from "./hilfeui.js";
+import * as UPD from "./selfupdate.js";
 import { syncOnce } from "./syncnet.js";
 import { pick as pickLang, languages, validLang } from "./i18n.js";
 import "./lang/index.js";
@@ -15,7 +16,9 @@ import { search as idxSearch, snippet as idxSnippet, snowflakeTime, MAX_ENTRIES,
 
 const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
   s3_zusatzschluessel: "ÖLLERS55", kalender: null, fingerabdruck: "" };
-const DEF_SETTINGS = { stage: 3, limit: "auto", auto: true, tryAll: true, hide: true, rim: true, badge: true, index: true, lang: "auto" };
+const DEF_SETTINGS = { stage: 3, limit: "auto", auto: true, tryAll: true, hide: true, rim: true, badge: true, index: true, lang: "auto", autoUpdate: true };
+/* global __TROPFEN_PLUGIN_VERSION__ */
+export const PLUGIN_VERSION = typeof __TROPFEN_PLUGIN_VERSION__ !== "undefined" ? __TROPFEN_PLUGIN_VERSION__ : "0";
 const PLAIN_WARN = { kind: "err", err: "⚠ diese Nachricht ging UNVERSCHLÜSSELT raus (Discord-Update? Tropfen konnte das Senden nicht abfangen)" };
 const GEN = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const CSS = `
@@ -695,7 +698,10 @@ export function createTropfen(host) {
         cb("hide", "Geheimtext unter der entschlüsselten Nachricht klein machen"),
         cb("rim", "Farbigen Rand ums Eingabefeld zeigen, solange verschlüsselt wird (mit Stufe und Schlüsselbund)"),
         cb("badge", "Stufe und Schlüsselbund an jeder entschlüsselten Nachricht anzeigen"),
-        cb("index", "Entschlüsselte Nachrichten für die Suche merken (nur verschlüsselt gespeichert)"));
+        cb("index", "Entschlüsselte Nachrichten für die Suche merken (nur verschlüsselt gespeichert)"),
+        cb("autoUpdate", host.writeSelf ? "Automatisch aktualisieren (neueste Version von GitHub, mit Prüfsumme – im Hintergrund)" : "Neue Versionen melden (Vencord: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen)"),
+        h("button", { onclick: () => autoUpdate(true) }, "⟳ Jetzt nach Updates suchen"),
+        h("div", { class: "trpf-note" }, `Plugin-Version ${PLUGIN_VERSION}`));
       root.append(h("div", { class: "trpf-note" }, `Rechenwerk: ${T(engine.mode === "worker" ? "eigener Thread (Discord bleibt flüssig)" : "Hauptthread – S3 nur auf Klick")} · ${host.client}. `,
         "Erwähnungen, Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht. Client-Mods verstoßen gegen die Discord-Nutzungsbedingungen."));
     }
@@ -973,6 +979,31 @@ export function createTropfen(host) {
     } catch (e) { toast("Datei: " + e.message, true, 7000); }
   }
 
+  // (3.9.4) Immer aktuell: neueste Plugin-Version aus dem GitHub-Release laden, Prüfsumme prüfen, Datei ersetzen
+  // (BetterDiscord lädt das Plugin dann von selbst neu). Vencord kann sich nicht selbst ersetzen – dort nur ein Hinweis.
+  let updTimer = 0, updBusy = false;
+  async function autoUpdate(manual) {
+    clearTimeout(updTimer);
+    if (alive) updTimer = setTimeout(() => autoUpdate(false), UPD.INTERVAL);
+    if ((!manual && settings.autoUpdate === false) || updBusy || !host.http) return;
+    updBusy = true;
+    try {
+      const rel = await UPD.latestRelease((m, u, hd) => host.http(m, u, hd));
+      const bytes = await UPD.fetchVerified((m, u, hd) => host.http(m, u, hd), rel, "Tropfen.plugin.js");
+      const text = new TextDecoder().decode(bytes), ver = UPD.pluginVersionOf(text);
+      if (!ver || UPD.vcmp(ver, PLUGIN_VERSION) <= 0) { if (manual) toast(`Tropfen-Plugin ${PLUGIN_VERSION} ist aktuell.`); return; }
+      if (host.writeSelf) {
+        await host.writeSelf(bytes);
+        toast(`Tropfen-Plugin auf ${ver} aktualisiert (geprüft) – wird neu geladen.`, false, 8000);
+      } else if (manual || settings.updHinweis !== ver) {
+        settings.updHinweis = ver; saveSettings();
+        toast(`Neue Tropfen-Version ${ver}: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen (${UPD.RELEASES}).`, false, 12000);
+      }
+    } catch (e) {
+      if (manual) toast("Update: " + e.message, true, 8000);
+    } finally { updBusy = false; }
+  }
+
   return {
     async start() {
       alive = true;
@@ -987,9 +1018,10 @@ export function createTropfen(host) {
       setTimeout(() => idxLoad(), 2500);
       if (syncReady()) setTimeout(() => runSync(true).catch(() => {}), 4000);
       if (settings.notice !== 1) setTimeout(() => showNotice(), 1500);
+      updTimer = setTimeout(() => autoUpdate(false), 30000);           // (3.9.4) immer aktuell: nach 30 s, dann alle 6 h
     },
     stop() {
-      alive = false; clearTimeout(syncTimer);
+      alive = false; clearTimeout(syncTimer); clearTimeout(updTimer);
       if (idxDirty.size) idxSave().catch(() => {});
       try { live.stop(); } catch {}
       for (const u of unpatch.splice(0)) { try { u(); } catch {} }
@@ -1000,7 +1032,7 @@ export function createTropfen(host) {
       engine.stop(); cache.clear(); queue.length = 0;
     },
     settingsPanel() { const root = h("div", { class: "trpf-panel", style: "width:auto;max-height:none;box-shadow:none" }); buildPanel(root, null, null, null); return root; },
-    _engine: engine, _openPanel: openPanel, _runSync: runSync, get _keyrings() { return keyrings; }, _stats: stats, _live: live, _idx: idx, _idxSave: () => idxSave(), get _exts() { return exts; },
+    _autoUpdate: m => autoUpdate(m), _engine: engine, _openPanel: openPanel, _runSync: runSync, get _keyrings() { return keyrings; }, _stats: stats, _live: live, _idx: idx, _idxSave: () => idxSave(), get _exts() { return exts; },
   };
 }
 

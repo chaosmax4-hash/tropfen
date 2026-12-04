@@ -288,6 +288,11 @@ public class MainActivity extends Activity {
         return FileShareProvider.launch(this, path, true);
     }
 
+    /** (3.9.4) Selbst-Update: geladene, geprüfte APK installieren (Python ruft das beim Start auf). */
+    public boolean installApk(String path) {
+        return SelfUpdate.install(this, path);
+    }
+
     // ------------------------------------------------------------------ (3.9) Teilen → Tropfen
     @Override
     protected void onNewIntent(Intent intent) {

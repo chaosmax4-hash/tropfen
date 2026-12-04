@@ -1,5 +1,10 @@
-TROPFEN FÜR DISCORD 1.4.4  (BetterDiscord und Vencord)
+TROPFEN FÜR DISCORD 1.4.5  (BetterDiscord und Vencord)
 =====================================================
+
+NEU IN 1.4.5 (zur Tropfen-App 3.9.4)
+  • Immer aktuell: BetterDiscord – das Plugin holt neue Versionen selbst von GitHub (nach dem Start und alle 6 Stunden),
+    prüft die Prüfsumme und ersetzt sich; BetterDiscord lädt es neu. Vencord – Hinweis, dann VENCORD_INSTALLIEREN.bat
+    erneut ausführen. Ausschalten und „⟳ Jetzt nach Updates suchen“ in den Plugin-Einstellungen.
 
 NEU IN 1.4.4 (zur Tropfen-App 3.9.3)
   • Texte durchgesehen; die Sprechtaste zeigt ihre Anzeige jetzt auch auf Englisch („🔴 3 s – release = send“).

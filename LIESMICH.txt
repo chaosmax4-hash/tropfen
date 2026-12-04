@@ -1,4 +1,4 @@
-TROPFEN 3.9.3
+TROPFEN 3.9.4
 =============
 
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Datei, unsichtbar
@@ -56,6 +56,12 @@ ANDROID
   Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
   Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbunde und Ton-Formate). Gebaut wird die APK
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+
+NEU IN 3.9.4
+  • Immer aktuell: Tropfen holt neue Versionen selbst von GitHub – beim Start und alle 6 Stunden, im Hintergrund, nur mit
+    passender Prüfsumme (SHA256SUMS.txt). Windows (MSI und portabel), Linux-AppImage, Python-Fassung und Android spielen
+    das Update still ein; das Discord-Plugin (BetterDiscord) ersetzt sich selbst; die Web-App lädt immer die neueste
+    Fassung. macOS, Vencord und die Browser-Erweiterung zeigen einen Hinweis mit Download. Hilfe, Kapitel 29.
 
 NEU IN 3.9.3
   • Alle Plattformen haben alles, was es dort geben kann: Web-App und Browser-Erweiterung (1.0.4) mit 📡 Live (Chat,
