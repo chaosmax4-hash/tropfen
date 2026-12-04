@@ -425,7 +425,7 @@ class App(_TkBase):
 
     def _finish_close(self):
         self.save_settings()
-        pend = getattr(self, "_pending_update", None)             # (3.9.4) geprüftes Update still einspielen
+        pend = self.__dict__.get("_pending_update")             # (3.9.4) geprüftes Update still einspielen
         if pend and pend[0]:
             try:
                 from tropfen.data import update
@@ -986,7 +986,7 @@ class App(_TkBase):
         if mode == "aus" and not force: return
         from tropfen.data import update
         k = update.kind()
-        if k == "android" and not getattr(self, "_apk_checked", False):    # beim Start: geladene APK jetzt installieren
+        if k == "android" and not self.__dict__.get("_apk_checked", False):    # beim Start: geladene APK jetzt installieren
             self._apk_checked = True
             apk = update.apk_pending(self._update_dir())
             if apk and mode == "auto":
@@ -996,7 +996,7 @@ class App(_TkBase):
                         self._set_status("Tropfen wird aktualisiert …", "ok"); return
                 except Exception:
                     pass
-        pend = getattr(self, "_pending_update", None)
+        pend = self.__dict__.get("_pending_update")
         st = {"geprueft": self._config.get("update_geprueft", 0)}
         def bg():
             try:
@@ -1093,7 +1093,7 @@ class App(_TkBase):
     # ---- Aktionen ----
     def _exts(self):
         """(3.9, Punkt 118) Erweiterungen aus <Einstellungsordner>/erweiterungen (einmal je Start geladen)."""
-        if getattr(self, "_ext_cache", None) is None:
+        if self.__dict__.get("_ext_cache") is None:
             from tropfen.data import erweiterungen
             self._ext_cache = erweiterungen.load_all()
         return self._ext_cache[0]

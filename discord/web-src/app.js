@@ -303,7 +303,7 @@ export async function startApp(root, opts = {}) {
     } else {
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
-        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.4 und das Discord-Plugin 1.4.5: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
+        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.5 und das Discord-Plugin 1.4.6: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
         h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „📡 Live“."),
         h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen" }, "Quelltext & Downloads auf GitHub")));
       const lg = h("select", { onchange: () => { settings.lang = lg.value; save(); location.reload(); } },

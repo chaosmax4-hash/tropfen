@@ -1,0 +1,1 @@
+New in 3.9.5: in the live radio window, “Send message”, “Send file”, “Quality test” and “Cancel sending” also work during a direct link. Messages there in English too. Plus from 3.9.4: automatic updates from GitHub.

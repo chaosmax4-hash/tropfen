@@ -75,7 +75,7 @@ Inhalt (oben „Kapitel“ wählen oder „Suchen“):
       29. Installation
       30. Standardwerte
    TEIL E – WAS IST NEU
-      31. Neu in 3.9.4 bis 3.9.1
+      31. Neu in 3.9.5 bis 3.9.1
       32. Neu in 3.9 – Geräte-Sync
       33. Neu in 3.9 – alles Weitere
       34. Neu in 3.8.6 – gespeicherte Schlüsselbunde
@@ -1012,7 +1012,13 @@ S3 – Hochsicherheit
 
 TEIL E – WAS IST NEU
 
-31. Neu in 3.9.4 bis 3.9.1
+31. Neu in 3.9.5 bis 3.9.1
+   3.9.5:
+   • Fenster „Live-Funk“: Besteht eine Direktverbindung, gehen „Nachricht senden“, „Datei senden“, „Qualitätstest“ und
+     „Senden abbrechen“ im oberen Teil jetzt über die Verbindung (verschlüsselt, mit Quittung) – vorher kam nur ein
+     Hinweis. Ohne Verbindung wie bisher als Live-Funk an alle.
+   • Englische Oberfläche: Meldungen im Fenster „Live-Funk“ (Verbindungsaufbau, Schlüsseltausch, Senden, Tempo-Zeile)
+     jetzt auch auf Englisch.
    3.9.4:
    • Immer aktuell: Tropfen holt neue Versionen selbst von GitHub – beim Start und alle 6 Stunden, im Hintergrund, nur
      mit passender Prüfsumme. Windows (MSI und portabel), Linux-AppImage, Python-Fassung und Android spielen das Update

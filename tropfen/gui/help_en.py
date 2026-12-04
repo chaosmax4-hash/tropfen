@@ -43,7 +43,7 @@ Contents (choose a “Chapter” at the top or use “Search”):
       21. The three stages in detail
       22. Installation and default values
    PART E – WHAT IS NEW
-      23. New in 3.9.4 to 3.9.1
+      23. New in 3.9.5 to 3.9.1
       24. New in 3.9
 
 PART A – GETTING STARTED
@@ -347,7 +347,10 @@ PART D – SECURITY AND TECHNOLOGY
 
 PART E – WHAT IS NEW
 
-23. New in 3.9.4 to 3.9.1
+23. New in 3.9.5 to 3.9.1
+   3.9.5: in the “Live radio” window, “Send message”, “Send file”, “Quality test” and “Cancel sending” at the top now go
+   over the direct link when one is connected (before, only a note appeared); messages of the live window are now in
+   English too.
    3.9.4: always up to date – Tropfen fetches new versions from GitHub by itself (at start and every 6 hours, in the
    background, only with a matching checksum) and installs them silently on Windows, Linux (AppImage), the Python
    version and Android; the BetterDiscord plugin replaces itself, the web app always loads the newest version (chapter 22).

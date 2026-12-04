@@ -5,6 +5,7 @@
    Das Bedienteil rechnet nichts selbst: Befehle gehen über runner.call() an die Engine im Empfangs-Thread, Ereignisse
    kommen über das Fenster (host._poll -> chat.event). Die Schlüssel der Verbindung werden einmal je Schlüsselbund im
    Hintergrund abgeleitet (derive_link_keys)."""
+from tropfen.i18n import t as _t
 import datetime, os, re, subprocess, sys, threading, time
 
 from tropfen import deps, resources
@@ -382,6 +383,8 @@ class LinkChat:
                 "link_kex": self.opts()["kex"]}
 
     def log(self, text: str, tag: str = "sys", who: str = ""):
+        if not who: text = _t(text)                            # (3.9.5) Systemmeldungen übersetzen, Nachrichten nie
+        else: who = _t(who)
         line = f"[{datetime.datetime.now().strftime('%H:%M')}] {who + ': ' if who else ''}{text}"
         self.lines.append(line)
         if len(self.lines) > 5000: del self.lines[:1000]
@@ -674,7 +677,7 @@ class LinkChat:
         parts.append(f"Reserve {_de(d.get('reserve', 0), 0)} dB")
         parts.append("Vollduplex" if d.get("duplex") else "abwechselnd")
         if d.get("modus") == "kex": parts.append("getauschte Schlüssel" + (" (PQ)" if d.get("pq") else ""))
-        self.tempo_txt.set("   ·   ".join(parts))
+        self.tempo_txt.set("   ·   ".join(_t(p) for p in parts))
 
     def _progress(self, d: dict):
         tot = max(1, int(d.get("gesamt") or 1)); done = min(tot, int(d.get("fertig") or 0))

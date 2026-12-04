@@ -5,6 +5,7 @@
    Alles Rechnen läuft im Empfangs-Thread des LiveRunner (bzw. für Verschlüsselung im Hintergrund-Auftrag des
    Hauptfensters); dieses Fenster liest nur dessen Ereignis-Warteschlange (alle 150 ms). Der Inhalt ist scrollbar
    (kleine Bildschirme)."""
+from tropfen.i18n import t as _t
 import os, queue, time
 
 from tropfen import deps
@@ -207,6 +208,7 @@ class LiveWindow:
         return self.runner is not None or self.starting
 
     def log(self, text: str, tag: str = ""):
+        text = _t(text)                                         # (3.9.5) Meldungen in der gewählten Sprache
         self.lines.append(text)
         if self.win is None: return
         self.log_w.insert("end", text + "\n", tag) if tag else self.log_w.insert("end", text + "\n")
@@ -521,9 +523,9 @@ class LiveWindow:
             messagebox.showwarning("Live-Funk", "Erst „Empfang starten“ – gesendet wird über dieselbe Soundkarte.",
                                    parent=self.dialog_parent())
             return False
-        if self.chat.state in _LINK_BUSY:
-            messagebox.showwarning("Live-Funk", "Gerade besteht eine Direktverbindung – Nachrichten und Dateien bitte unten "
-                                   "über den Chat bzw. „Datei senden…“ schicken (oder erst „Trennen“).", parent=self.dialog_parent())
+        if self.chat.state in _LINK_BUSY:                     # (3.9.5) verbunden: das erledigen die Aufrufer selbst
+            messagebox.showwarning("Live-Funk", "Die Direktverbindung wird gerade aufgebaut – bitte einen Moment warten, "
+                                   "dann noch einmal senden.", parent=self.dialog_parent())
             return False
         if self.sender is not None and not self.sender.finished:
             messagebox.showwarning("Live-Funk", "Es läuft schon eine Sendung (oder „Senden abbrechen“).", parent=self.dialog_parent())
@@ -569,8 +571,20 @@ class LiveWindow:
     def send_message(self, probe: bool, mode=None) -> bool:
         """Live-Funk ohne Verbindung (an alle, die zuhören). mode: feste (Band, Bit/Symbol, Rate-Index) statt der
            Einstellung im Hauptfenster."""
-        if not self._need_runner(): return False
         a = self.app
+        if self.chat.connected():                             # (3.9.5) verbunden: über die Direktverbindung
+            text = self.msg.get().strip()
+            if not text and hasattr(a, "input"): text = a.input.get("1.0", "end-1c").strip()
+            if not text: return False
+            ok = self.chat.send_text(text)
+            if ok:
+                self.msg.set("")
+                try:
+                    if hasattr(a, "input") and a.input.get("1.0", "end-1c").strip() == text: a.input.delete("1.0", "end")
+                except Exception: pass
+                self.log("Gesendet über die Direktverbindung (verschlüsselt, mit Quittung) – siehe Chat unten.", "ok")
+            return ok
+        if not self._need_runner(): return False
         self._msg_push()
         try:
             p = a._collect(encode=True)
@@ -590,6 +604,9 @@ class LiveWindow:
         return True
 
     def send_file(self, path: str = None):
+        if self.chat.connected():                             # (3.9.5) verbunden: über die Direktverbindung
+            if self.chat.send_file(path): self.log("Datei geht über die Direktverbindung – Fortschritt im Chat unten.", "ok")
+            return
         if not self._need_runner(): return
         a = self.app
         src = path or filedialog.askopenfilename(title="Datei für den Live-Funk", initialdir=a._dir(), parent=self.dialog_parent())
@@ -645,6 +662,8 @@ class LiveWindow:
 
     def cancel_send(self):
         if self.runner is None: return
+        if self.chat.connected():                             # (3.9.5) laufende Übertragung der Direktverbindung
+            self.chat.cancel_send()
 
         def stop(eng):
             if eng.sender is not None: eng.sender.cancel()

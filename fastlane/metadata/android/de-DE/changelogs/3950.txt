@@ -1,0 +1,1 @@
+Neu in 3.9.5: Im Fenster Live-Funk funktionieren „Nachricht senden“, „Datei senden“, „Qualitätstest“ und „Senden abbrechen“ auch während einer Direktverbindung. Meldungen dort auch auf Englisch. Dazu aus 3.9.4: Updates automatisch von GitHub.

@@ -1,5 +1,8 @@
-TROPFEN FÜR DISCORD 1.4.5  (BetterDiscord und Vencord)
+TROPFEN FÜR DISCORD 1.4.6  (BetterDiscord und Vencord)
 =====================================================
+
+NEU IN 1.4.6 (zur Tropfen-App 3.9.5)
+  • Hilfe auf dem Stand der App 3.9.5 (Live-Funk-Fenster: Senden auch während der Direktverbindung).
 
 NEU IN 1.4.5 (zur Tropfen-App 3.9.4)
   • Immer aktuell: BetterDiscord – das Plugin holt neue Versionen selbst von GitHub (nach dem Start und alle 6 Stunden),

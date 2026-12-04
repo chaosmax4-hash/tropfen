@@ -204,8 +204,10 @@ check(ok and os.path.basename(got) == "bild.png" and os.path.dirname(got) == P("
       and open(got, "rb").read() == open(bild, "rb").read(),
       f"Datei B -> A direkt im Empfangsordner, identisch ({air.t / FS:.0f} s Funkzeit)")
 check("kbit/s" in A_.chat.tempo_txt.get() and "Senden:" in A_.chat.tempo_txt.get(), f"Tempo-Anzeige: {A_.chat.tempo_txt.get()[:90]}")
+A_.msg.set("Oben getippt, über die Verbindung")      # (3.9.5) obere „Nachricht senden“ geht während der Verbindung direkt
 n = len(messagebox.LOG); A_.send_message(True)
-check(len(messagebox.LOG) > n and "Direktverbindung" in messagebox.LOG[-1][2], "Live-Funk-Senden während der Verbindung: gesperrt, mit Hinweis")
+ok = S.pump(lambda: any("Gegenstelle: Oben getippt, über die Verbindung" in l for l in B_.chat.lines), 240)
+check(ok and len(messagebox.LOG) == n and A_.msg.get() == "", "obere „Nachricht senden“ während der Verbindung: geht über die Direktverbindung, kommt an")
 A_.send_test()                                     # (3.8) Qualitätstest während der Verbindung = Test der Verbindung
 ok = S.pump(lambda: any("Qualitätstest fertig" in l for l in A_.chat.lines), 240)
 check(ok, "„Qualitätstest“ im Fenster während der Verbindung: misst beide Richtungen, Ergebnis im Verlauf")
