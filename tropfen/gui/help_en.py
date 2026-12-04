@@ -222,12 +222,15 @@ PART B – HOW TO
    Discord plugin (BetterDiscord or Vencord): install with BD_INSTALLIEREN.bat or VENCORD_INSTALLIEREN.bat. 🔒 next to
    the chat box encrypts your messages in this channel; received Tropfen messages are decrypted under the message
    (only for you). The panel offers a keyring per channel, encrypt & send a file, hide a file in an image & send, text
-   encryption, search in decrypted messages, device sync, extensions and language. 📡 Live link works like the live bar
-   of the app (chat, files, talk key, error protection, quality test, setup help).
+   encryption, search in decrypted messages, device sync, extensions, language and “❓ Help & documentation” (this help).
+   📡 Live link works like the live bar of the app (chat, files, talk key, error protection, quality test, setup help).
    Client mods like BetterDiscord and Vencord violate the Discord Terms of Service.
    Web app (https://chaosmax4-hash.github.io/tropfen/ or index.html of the package): runs entirely in the browser, also
-   offline, installable on phones; text, files, folders, hide in image, keyrings, one-time QR, sync, extensions.
-   Browser extension (Chrome, Edge, Firefox): lock button on text fields, “🔓 Tropfen” on ciphertext in any page.
+   offline, installable on phones; text, files, folders, hide in image, keyrings, one-time QR, sync, extensions, ❓ help
+   and 📡 Live – the same sound link as the live bar and the plugin (chat, files, 🎙 talk key, quantum-safe key exchange),
+   over speaker and microphone or a virtual cable.
+   Browser extension (Chrome, Edge, Firefox): lock button on text fields, “🔓 Tropfen” on ciphertext in any page; the
+   toolbar window has everything of the web app (📡 Live opens in its own tab – browsers allow the microphone only there).
 
 16. Extensions and languages
    Extensions are single JSON files (no program code): text snippets (“:greeting” is replaced before encrypting),
@@ -329,7 +332,9 @@ PART E – WHAT IS NEW
 23. New in 3.9.2 and 3.9.1
    3.9.2: the direct link key exchange now uses X25519 + ML-KEM-1024 (NIST level 5) when both sides have 3.9.2 – the
    answer to the NSA/CISA call of December 2026 (see chapter 20); this help has a new structure (parts A–E, chapter selection and search, many new chapters); on Android the
-   chapter selection jumps to the right place; Discord plugin 1.4.2 keeps the input row of the Live link window visible.
+   chapter selection jumps to the right place; Discord plugin 1.4.2 keeps the input row of the Live link window visible;
+   web app and browser extension now also have 📡 Live and ❓ Help, the Discord plugin has “❓ Help & documentation” –
+   all platforms show the same help.
    3.9.1:
    • 🎙 Talk key in live radio (PC, Android, Discord plugin) – voice messages, played automatically (chapter 10).
    • Error protection 1/3 – even more robust than 1/2 (about 2 dB less signal needed).

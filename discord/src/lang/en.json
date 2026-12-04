@@ -1537,6 +1537,21 @@
   "{0} Zeilen – Enter = weiter": "{0} lines – Enter = next",
   "↑ Inhalt": "↑ Contents",
   "Die Datei wird verschlüsselt und unsichtbar in ein Foto eingebaut (JPG, PNG, WebP … – das Ergebnis ist ein PNG; zu kleine Bilder werden vergrößert). Im Chat sieht man nur ein Foto. Öffnen: oben bei „Entschlüsseln“ das Bild wählen.": "The file is encrypted and hidden invisibly inside a photo (JPG, PNG, WebP … – the result is a PNG; pictures that are too small are enlarged). The chat only shows a photo. To open it, choose the picture under “Decrypt” above.",
-  "ML-KEM-{0} nicht verfügbar": "ML-KEM-{0} not available"
+  "ML-KEM-{0} nicht verfügbar": "ML-KEM-{0} not available",
+  "❓ Hilfe": "❓ Help",
+  "❓ Hilfe & Dokumentation …": "❓ Help & documentation …",
+  "❓ Hilfe & Dokumentation": "❓ Help & documentation",
+  "📡 Live-Link (Ton)": "📡 Live link (sound)",
+  "📡 Live in eigenem Tab öffnen": "📡 Open live in its own tab",
+  "Das Mikrofon darf die Erweiterung nur in einem eigenen Tab benutzen.": "The extension may only use the microphone in its own tab.",
+  "Text, Dateien und 🎙 Sprachnachrichten verschlüsselt über Ton – mit der Tropfen-App, dem Discord-Plugin oder der Web-App. Schlüsseltausch quantensicher (X25519 + ML-KEM-1024).": "Text, files and 🎙 voice messages encrypted over sound – with the Tropfen app, the Discord plugin or the web app. Quantum-safe key exchange (X25519 + ML-KEM-1024).",
+  "Senden an (Lautsprecher, Kopfhörer oder virtuelles Kabel):": "Send to (speaker, headphones or virtual cable):",
+  "Hören von (Mikrofon – oder z. B. „CABLE Output“ / „Stereomix“):": "Listen from (microphone – or e.g. “CABLE Output” / “Stereo Mix”):",
+  "Ohne Kabel geht es auch über Lautsprecher und Mikrofon (z. B. Handy mit Tropfen daneben legen, leise Umgebung, Strecke „Walkie-Talkie“). Gegenstelle: Tropfen-App, Discord-Plugin oder diese Seite – alle verstehen sich.": "It also works without a cable over speaker and microphone (e.g. put a phone with Tropfen next to it, quiet surroundings, channel “Walkie-talkie”). Other side: Tropfen app, Discord plugin or this page – they all understand each other.",
+  "Ton-Verbindung wie die Live-Leiste der Tropfen-App: „Live starten“, die Gegenstelle auch (Tropfen-App, Discord-Plugin oder Web), dann „Verbinden“. Text, Dateien und 🎙 Sprachnachrichten gehen verschlüsselt; Schlüsseltausch quantensicher (X25519 + ML-KEM-1024).": "Sound connection like the live bar of the Tropfen app: “Start live”, the other side too (Tropfen app, Discord plugin or web), then “Connect”. Text, files and 🎙 voice messages are encrypted; quantum-safe key exchange (X25519 + ML-KEM-1024).",
+  "Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt dieser Browser hier nicht.": "Live Link needs its own computing thread (Web Worker) – this browser does not allow it here.",
+  "Wie die Live-Leiste der Tropfen-App: Tropfen sendet als „Mikrofon“ in Discord-Voice (über VB-CABLE) und hört mit – verbinden, Text, Dateien und 🎙 Sprachnachrichten in beide Richtungen, mit der App, der Web-App oder einem anderen Plugin. Schlüsseltausch quantensicher (X25519 + ML-KEM-1024).": "Like the live bar of the Tropfen app: Tropfen sends as a “microphone” into Discord voice (via VB-CABLE) and listens – connect, text, files and 🎙 voice messages in both directions, with the app, the web app or another plugin. Quantum-safe key exchange (X25519 + ML-KEM-1024).",
+  "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „📡 Live“.": "Notes: default keys are public (camouflage only). The encryption is checked but not independently audited – no warranty (MIT license). Live radio/direct link over sound: tab “📡 Live”.",
+  "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.2 und das Discord-Plugin 1.4.3: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton.": "Same formats as the Tropfen app (PC/Android) 3.9.2 and the Discord plugin 1.4.3: text S1/S2/S3, files .trpf, keyrings .json, sync vault .trps, live link over sound."
  }
 }

@@ -157,6 +157,10 @@ def zusammen():
     if have("web_demo.png"):
         wd = o("web_demo.png"); b = content_bottom(wd); save(wd.crop((0, 0, wd.width, min(b + 30, wd.height))), "web-demo.png", 1100)
     if have("web_phone.png"): save(o("web_phone.png"), "web-app-handy.png", 412)
+    if have("web_live.png"):
+        wl = o("web_live.png"); b = content_bottom(wl); save(wl.crop((0, 0, wl.width, min(b + 40, wl.height))), "web-live.png", 1100)
+    if have("web_hilfe.png"):
+        wh = o("web_hilfe.png"); b = content_bottom(wh); save(wh.crop((0, 0, wh.width, min(b + 40, wh.height))), "web-hilfe.png", 1100)
     if have("browser_ext.png"): save(o("browser_ext.png"), "browser-erweiterung.png", 1100)
     if have("so_funktionierts.png"): save(o("so_funktionierts.png"), "so-funktionierts.png", 1240)
     if have("bild_versteck.png"): save(o("bild_versteck.png"), "bild-versteck.png", 1240)

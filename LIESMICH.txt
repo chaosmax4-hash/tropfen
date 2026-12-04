@@ -65,6 +65,9 @@ NEU IN 3.9.2
     Häufige Fragen, Android, Discord/Web, Spiele). Die englische Hilfe ist gleich aufgebaut.
   • Android: Kapitel-Auswahl springt an die richtige Stelle. Discord-Plugin 1.4.2: Live-Link-Eingabezeile immer sichtbar.
   • GitHub-Seite mit Bildern aller Plattformen.
+  • Web-App und Browser-Erweiterung 1.0.3: jetzt auch 📡 Live (Ton-Verbindung mit Chat, Dateien, 🎙 Sprechtaste,
+    quantensicherem Schlüsseltausch – versteht sich mit App und Plugin) und ❓ Hilfe. Discord-Plugin 1.4.3: ❓ Hilfe im
+    Panel. Alle Plattformen zeigen dieselbe Hilfe.
 
 NEU IN 3.9.1
   • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen =

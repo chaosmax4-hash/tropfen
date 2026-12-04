@@ -10,7 +10,10 @@ async function boot(text) {
     } });
   if (inline) document.getElementById("hint").textContent = "Verschlüsseln setzt das Ergebnis ins Textfeld ein.";
 }
-if (inline) {
+if (!inline && location.hash === "#live") {             // (3.9.2) Live-Link im eigenen Tab (Mikrofon erlaubt)
+  document.body.classList.add("tab");
+  startApp(document.getElementById("app"), { tab: "live" }).then(a => { app = a; });
+} else if (inline) {
   window.addEventListener("message", e => { if (e.data && e.data.tropfen === "text" && !app) boot(String(e.data.text || "")); });
   parent.postMessage({ tropfen: "ready" }, "*");
   setTimeout(() => { if (!app) boot(""); }, 1500);

@@ -1,5 +1,10 @@
-TROPFEN FÜR DISCORD 1.4.2  (BetterDiscord und Vencord)
+TROPFEN FÜR DISCORD 1.4.3  (BetterDiscord und Vencord)
 =====================================================
+
+NEU IN 1.4.3 (zur Tropfen-App 3.9.2)
+  • ❓ Hilfe & Dokumentation im Panel: dieselbe Hilfe wie in der App (Teile A–E, alle Kapitel), mit Kapitel-Auswahl und Suche.
+  • 📡 Live-Link versteht sich jetzt auch mit der Web-App und der Browser-Erweiterung (dort gibt es Live jetzt auch).
+  • „■ Stop“ beendet Live sofort, auch wenn gerade viel gerechnet wird.
 
 NEU IN 1.4.2 (zur Tropfen-App 3.9.2)
   • 📡 Live-Link: Schlüsseltausch mit X25519 + ML-KEM-1024 (quantensicher, höchste NIST-Stufe), mit älteren Gegenstellen ML-KEM-768.

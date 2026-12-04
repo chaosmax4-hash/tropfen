@@ -69,7 +69,8 @@ export async function listDevices() {
 import { runWebAudio as runLoopTest, summary as loopSummary } from "./looptest.js";
 export function createLiveUI(ctx) {
   // ctx: {h, toast, download, keyrings(), allKeyrings(), krById, chanKr(cid), curCid(), addKeyring(k), settings, saveSettings(), host, stage()}
-  const { h, toast } = ctx;
+  // ctx.web: Web-App / Browser-Erweiterung (3.9.2) – ohne Discord-Knöpfe, Fenster im Tab statt schwebend
+  const { h, toast } = ctx, WEB = !!ctx.web, HOST = ctx.host || {};
   let engine = null, audio = null, win = null, running = false, st = { zustand: "aus" }, level = -100, logEl = null, sasBox = null, kennung = "";
   const S = new Proxy({}, { get: (_, k) => ctx.getSettings()[k], set: (_, k, v) => { ctx.getSettings()[k] = v; return true; } });
 
@@ -215,13 +216,13 @@ export function createLiveUI(ctx) {
     const kr = ctx.krById(sel.kr) || ctx.allKeyrings()[0];
     try {
       engine = new Engine();
-      if ((await engine.start()) !== "worker") throw new Error("Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt diese Discord-Version nicht.");
+      if ((await engine.start()) !== "worker") throw new Error(WEB ? "Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt dieser Browser hier nicht." : "Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt diese Discord-Version nicht.");
       engine.onLive = onLive;
       audio = new LiveAudio(blk => engine.post("live_audio", [blk], [blk.buffer]));
       const fs = await audio.start(sel.inId, sel.outId);
       const r = await engine.direct("live_start", { fs, kr: strip(kr), krs: ctx.allKeyrings().map(strip), public: kr.id === "std", kex: sel.kex, stufen: sel.stufen, duplex: false, stage: ctx.stage(), txCr: sel.cr || "auto", rxCr: sel.cr || "auto" });
       kennung = r.kennung; running = true; st = { zustand: "frei" };
-      if (S.liveAutoDiscord !== false) setupDiscord(true);
+      if (!WEB && S.liveAutoDiscord !== false) setupDiscord(true);
       log(`Live an – ${fs} Hz, Schlüsselbund „${kr.name}“ (Kennung ${kennung}). Andere Seite: auch Live an, dann „Verbinden“.`, "trpf-ok");
       if (!audio.sinkOk) log("⚠ Ausgang nicht gewählt – Ton geht an den Standard-Lautsprecher.", "trpf-err");
       if (kr.id === "std") log("⚠ Standard-Schlüsselbund ist öffentlich – für Geheimes eigenen Bund wählen oder Schlüsseltausch erlauben.", "trpf-err");
@@ -229,7 +230,8 @@ export function createLiveUI(ctx) {
     drawSetup(); drawStatus(); drawControls();
   }
   async function stop() {
-    if (engine && running) { try { await engine.direct("live_disconnect"); await new Promise(r => setTimeout(r, 300)); } catch {} }
+    // höchstens 1,5 s auf das Trennen warten (rechnet der Worker gerade viel, soll „Stop“ trotzdem sofort gehen)
+    if (engine && running) { try { await Promise.race([engine.direct("live_disconnect").then(() => new Promise(r => setTimeout(r, 300))), new Promise(r => setTimeout(r, 1500))]); } catch {} }
     running = false;
     try { restoreDiscord(); } catch {}
     try { audio && audio.stop(); } catch {}
@@ -251,15 +253,16 @@ export function createLiveUI(ctx) {
     const crSel = h("select", {}, CRS.map(([v, t]) => h("option", { value: v, selected: String(S.liveCr ?? "auto") === v }, t)));
     const kex = h("input", { type: "checkbox", checked: S.liveKex !== false });
     const autoD = h("input", { type: "checkbox", checked: S.liveAutoDiscord !== false, onchange: () => { S.liveAutoDiscord = autoD.checked; ctx.saveSettings(); } });
-    setupEl.append(h("label", {}, "Schlüsselbund:", krSel), h("label", {}, "Senden an (virtuelles Kabel, z. B. „CABLE Input“):", outSel),
-      h("label", {}, "Hören von (was Discord abspielt, z. B. „Stereomix“ oder ein zweites Kabel):", inSel),
+    setupEl.append(h("label", {}, "Schlüsselbund:", krSel),
+      h("label", {}, WEB ? "Senden an (Lautsprecher, Kopfhörer oder virtuelles Kabel):" : "Senden an (virtuelles Kabel, z. B. „CABLE Input“):", outSel),
+      h("label", {}, WEB ? "Hören von (Mikrofon – oder z. B. „CABLE Output“ / „Stereomix“):" : "Hören von (was Discord abspielt, z. B. „Stereomix“ oder ein zweites Kabel):", inSel),
       h("label", {}, "Strecke:", stSel), h("label", {}, "Fehlerschutz (beide Richtungen):", crSel), h("label", {}, kex, " Schlüssel beim Verbinden tauschen, wenn die Gegenstelle einen anderen Bund hat"),
-      h("label", {}, autoD, " Discord-Audiofilter beim Start automatisch aus und beim Stopp wieder an"),
+      WEB ? "" : h("label", {}, autoD, " Discord-Audiofilter beim Start automatisch aus und beim Stopp wieder an"),
       h("button", { class: "pri", onclick: () => {
         Object.assign(S, { liveKr: krSel.value, liveIn: inSel.value, liveOut: outSel.value, liveStufen: stSel.value, liveKex: kex.checked, liveCr: crSel.value }); ctx.saveSettings();
         start({ kr: krSel.value, inId: inSel.value, outId: outSel.value, stufen: stSel.value, kex: kex.checked, cr: crSel.value });
       } }, "▶ Live starten"),
-      h("button", { onclick: () => setupDiscord() }, "Discord-Sprache dafür einstellen"),
+      WEB ? "" : h("button", { onclick: () => setupDiscord() }, "Discord-Sprache dafür einstellen"),
       h("button", { onclick: () => wizard() }, "🧭 Einrichtungshilfe (Schleifentest)"));
     const wiz = h("div", {}); setupEl.append(wiz);
     // (43) Einrichtungshilfe: Prüftöne auf „Senden an“ spielen und über „Prüfen über“ (z. B. CABLE Output) mithören
@@ -283,7 +286,8 @@ export function createLiveUI(ctx) {
       const { ins, outs } = await listDevices();
       for (const d of outs) outSel.append(h("option", { value: d.id, selected: S.liveOut ? S.liveOut === d.id : /cable input/i.test(d.label) }, d.label));
       for (const d of ins) inSel.append(h("option", { value: d.id, selected: S.liveIn ? S.liveIn === d.id : LOOPBACK.test(d.label) }, d.label));
-      if (!outs.some(d => /cable input|voicemeeter in|hi-?fi cable input/i.test(d.label)))
+      if (WEB) setupEl.append(h("div", { class: "trpf-note" }, "Ohne Kabel geht es auch über Lautsprecher und Mikrofon (z. B. Handy mit Tropfen daneben legen, leise Umgebung, Strecke „Walkie-Talkie“). Gegenstelle: Tropfen-App, Discord-Plugin oder diese Seite – alle verstehen sich."));
+      else if (!outs.some(d => /cable input|voicemeeter in|hi-?fi cable input/i.test(d.label)))
         setupEl.append(h("div", { class: "trpf-warn" }, "Kein virtuelles Kabel gefunden. Am PC: in der Tropfen-App „Als Spiel-Mikrofon…“ (installiert VB-CABLE) – oder VB-CABLE von vb-audio.com."));
     } catch {}
   }
@@ -291,7 +295,7 @@ export function createLiveUI(ctx) {
   const FILTERS = [["EchoCancellation", "Echounterdrückung aus"], ["NoiseSuppression", "Rauschunterdrückung aus"], ["NoiseCancellation", "Krisp aus"], ["AutomaticGainControl", "automatische Verstärkung aus"]];
   let saved = null;
   function snapshotDiscord() {
-    const M = ctx.host.mediaEngineStore && ctx.host.mediaEngineStore();
+    const M = HOST.mediaEngineStore && HOST.mediaEngineStore();
     if (!M) return null;
     const snap = {};
     for (const [n] of FILTERS) { const g = M["get" + n]; if (typeof g === "function") { try { snap[n] = !!g.call(M); } catch {} } }
@@ -299,7 +303,7 @@ export function createLiveUI(ctx) {
     return snap;
   }
   function restoreDiscord() {
-    const A = ctx.host.audioActions && ctx.host.audioActions();
+    const A = HOST.audioActions && HOST.audioActions();
     if (!A || !saved) { saved = null; return; }
     const back = [];
     for (const [n] of FILTERS) if (n in saved && typeof A["set" + n] === "function") { try { A["set" + n](saved[n]); back.push(n); } catch {} }
@@ -309,7 +313,7 @@ export function createLiveUI(ctx) {
   }
   async function setupDiscord(auto = false) {
     // versuchsweise: Discords Spracheinstellungen über die internen Funktionen (Namen können sich ändern)
-    const A = ctx.host.audioActions && ctx.host.audioActions(), M = ctx.host.mediaEngineStore && ctx.host.mediaEngineStore();
+    const A = HOST.audioActions && HOST.audioActions(), M = HOST.mediaEngineStore && HOST.mediaEngineStore();
     const done = [];
     if (auto && !saved) saved = snapshotDiscord();
     try {
@@ -382,23 +386,32 @@ export function createLiveUI(ctx) {
     btn.addEventListener("pointerup", up); btn.addEventListener("pointercancel", up);
     return btn;
   }
-  function open() {
-    if (win) { win.style.display = win.style.display === "none" ? "" : "none"; return; }
+  function build(inPage) {
     statusEl = h("span", { class: "trpf-ls" }); meterEl = h("div", { class: "trpf-meter-in" });
     ctrlEl = h("div", {}); setupEl = h("div", {}); sasBox = h("div", {}); logEl = h("div", { class: "trpf-log" });
     sigEl = h("div", { class: "trpf-sigbox" }); xferEl = h("div", {});
     try { if (typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission().catch(() => {}); } catch {}
     const inp = h("input", { type: "text", placeholder: "Nachricht (verbunden: an die Gegenstelle · sonst Live-Funk an alle)", onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); send(inp.value, inp); } } });
-    win = h("div", { class: "trpf-live" },
-      h("div", { class: "trpf-lh" }, h("b", {}, "📡 Tropfen Live-Link"), statusEl, h("button", { class: "trpf-x", title: "Fenster schließen (Live läuft weiter)", onclick: () => { win.style.display = "none"; } }, "✕")),
+    win = h("div", { class: "trpf-live" + (inPage ? " trpf-live-in" : "") },
+      h("div", { class: "trpf-lh" }, h("b", {}, "📡 Tropfen Live-Link"), statusEl,
+        inPage ? null : h("button", { class: "trpf-x", title: "Fenster schließen (Live läuft weiter)", onclick: () => { win.style.display = "none"; } }, "✕")),
       h("div", { class: "trpf-meter" }, meterEl), sigEl, setupEl, ctrlEl, sasBox, xferEl, logEl,
       h("div", { class: "trpf-lrow" }, inp, h("button", { class: "pri", onclick: () => send(inp.value, inp) }, "Senden"), h("button", { onclick: sendFile, title: "Datei senden" }, "📎"), voiceKey()));
     for (const t of ["keydown", "keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut", "focusin", "focusout"]) win.addEventListener(t, e => e.stopPropagation());
-    document.body.append(win);
-    log("Ton-Verbindung wie die Live-Leiste der Tropfen-App: Tropfen sendet in ein virtuelles Kabel (Discord-Mikrofon = „CABLE Output“) und hört, was Discord abspielt. Gegenstelle: Tropfen-App (Live an) oder dieses Plugin.", "trpf-sys");
+    log(WEB ? "Ton-Verbindung wie die Live-Leiste der Tropfen-App: „Live starten“, die Gegenstelle auch (Tropfen-App, Discord-Plugin oder Web), dann „Verbinden“. Text, Dateien und 🎙 Sprachnachrichten gehen verschlüsselt; Schlüsseltausch quantensicher (X25519 + ML-KEM-1024)."
+      : "Ton-Verbindung wie die Live-Leiste der Tropfen-App: Tropfen sendet in ein virtuelles Kabel (Discord-Mikrofon = „CABLE Output“) und hört, was Discord abspielt. Gegenstelle: Tropfen-App (Live an) oder dieses Plugin.", "trpf-sys");
     drawSetup(); drawStatus(); drawControls();
   }
-  return { open, stop, get running() { return running; }, _onLive: onLive, _xfers: xfers };
+  function open() {
+    if (win) { win.style.display = win.style.display === "none" ? "" : "none"; return; }
+    build(false); document.body.append(win);
+  }
+  /** (3.9.2) Web-App/Erweiterung: Live-Fenster in einen Tab einsetzen (bleibt beim Tab-Wechsel erhalten) */
+  function mount(container) {
+    if (!win) build(true);
+    container.append(win);
+  }
+  return { open, mount, stop, get running() { return running; }, _onLive: onLive, _xfers: xfers };
 }
 
 export const LIVE_CSS = `
@@ -410,6 +423,8 @@ export const LIVE_CSS = `
 .trpf-spark{display:block}
 .trpf-live{position:fixed;right:24px;bottom:84px;z-index:10003;width:min(440px,92vw);max-height:78vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:8px;
  background:var(--modal-background,var(--background-primary,#313338));color:var(--text-normal,#dbdee1);font-size:13px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.trpf-live.trpf-live-in{position:static;width:auto;max-height:none;box-shadow:none;background:transparent;color:inherit;padding:0;font-size:14px}
+.trpf-live.trpf-live-in .trpf-log{max-height:40vh}
 .trpf-live label{display:block;margin:3px 0}
 .trpf-live select,.trpf-live input[type=text]{box-sizing:border-box;width:100%;padding:5px 7px;border:0;border-radius:4px;background:var(--input-background,var(--background-tertiary,#1e1f22));color:var(--text-normal,#dbdee1);font:inherit}
 .trpf-live button{font:inherit;font-size:13px;padding:4px 10px;margin:3px 6px 0 0;border:0;border-radius:4px;cursor:pointer;background:var(--button-secondary-background,#4e5058);color:#fff}

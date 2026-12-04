@@ -4,6 +4,7 @@
 import { Engine } from "./engine.js";
 import { guessStage, looksLikeQ32 } from "./core.js";
 import { createLiveUI, LIVE_CSS } from "./liveui.js";
+import { hilfeView, HILFE_CSS } from "./hilfeui.js";
 import { syncOnce } from "./syncnet.js";
 import { pick as pickLang, languages, validLang } from "./i18n.js";
 import "./lang/index.js";
@@ -630,11 +631,12 @@ export function createTropfen(host) {
       }
       root.append(h("h3", {}, "Live-Link (Ton über ein virtuelles Kabel)"),
         h("button", { class: "pri", onclick: () => { close && close(); live.open(); } }, "📡 Live-Link öffnen …"),
-        h("div", { class: "trpf-note" }, "Wie die Live-Leiste der Tropfen-App: Tropfen sendet als „Mikrofon“ in Discord-Voice (über VB-CABLE) und hört mit – verbinden, Text und Dateien in beide Richtungen, mit der App oder einem anderen Plugin."));
+        h("div", { class: "trpf-note" }, "Wie die Live-Leiste der Tropfen-App: Tropfen sendet als „Mikrofon“ in Discord-Voice (über VB-CABLE) und hört mit – verbinden, Text, Dateien und 🎙 Sprachnachrichten in beide Richtungen, mit der App, der Web-App oder einem anderen Plugin. Schlüsseltausch quantensicher (X25519 + ML-KEM-1024)."));
       root.append(h("h3", {}, "Dateien & Text"),
         h("button", { onclick: () => go({ name: "file" }) }, "📂 Datei entschlüsseln / verschlüsseln …"),
         h("button", { onclick: () => go({ name: "text" }) }, "📝 Text ver-/entschlüsseln …"),
-        h("button", { onclick: () => go({ name: "search" }) }, "🔎 In entschlüsselten Nachrichten suchen …"));
+        h("button", { onclick: () => go({ name: "search" }) }, "🔎 In entschlüsselten Nachrichten suchen …"),
+        h("button", { onclick: () => go({ name: "hilfe" }) }, "❓ Hilfe & Dokumentation …"));
       root.append(h("h3", {}, "Geräte-Sync"),
         h("button", { onclick: () => go({ name: "sync" }) }, "⟳ Schlüsselbunde mit PC/Handy abgleichen …"),
         h("div", { class: "trpf-note" }, syncCfg.letzter ? "Zuletzt abgeglichen: " + syncCfg.letzter : "Noch nicht eingerichtet."));
@@ -893,6 +895,10 @@ export function createTropfen(host) {
       run();
     }
 
+    function viewHilfe() {                     // (3.9.2) dieselbe Hilfe wie in der App (Teile A–E, alle Kapitel)
+      root.append(h("h2", {}, "❓ Hilfe & Dokumentation"), hilfeView(h, T.lang || "de"), h("div", { style: "text-align:right;margin-top:6px" }, back()));
+    }
+
     function draw() {
       root.replaceChildren(); status.textContent = "";
       if (view.name === "edit") viewEdit(view.k);
@@ -901,6 +907,7 @@ export function createTropfen(host) {
       else if (view.name === "file") viewFile();
       else if (view.name === "sync") viewSync();
       else if (view.name === "search") viewSearch();
+      else if (view.name === "hilfe") viewHilfe();
       else if (view.name === "qr") viewQR(view.k);
       else viewMain();
       if (close && view.name === "main") root.append(h("div", { style: "text-align:right" }, h("button", { onclick: close }, "Schließen")));
@@ -970,7 +977,7 @@ export function createTropfen(host) {
     async start() {
       alive = true;
       await loadAll();
-      styleEl = h("style", { id: "tropfen-css" }, CSS + LIVE_CSS); document.head.append(styleEl);
+      styleEl = h("style", { id: "tropfen-css" }, CSS + LIVE_CSS + HILFE_CSS); document.head.append(styleEl);
       await engine.start();
       sendOk = patchSending();
       if (!sendOk) toast("Tropfen: Senden ließ sich nicht einbinden (Discord-Update?) – Entschlüsseln geht trotzdem.", true, 8000);

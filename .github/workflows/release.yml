@@ -11,6 +11,9 @@ on:
       tag:
         description: "Release-Tag, z. B. v3.9"
         required: true
+      quelle:
+        description: "Bauen aus (leer = der Tag; z. B. main, um Plugin/Web/Erweiterung im Release zu erneuern)"
+        required: false
 
 permissions:
   contents: write
@@ -27,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.quelle || github.event.release.tag_name || inputs.tag }}
 
       - name: Pakete bauen
         run: |
@@ -60,3 +63,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$T" out/* --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Bei Erneuerung (von Hand gestartet) – alte Web-/Erweiterungs-Pakete weg, SHA256SUMS neu
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R="$GITHUB_REPOSITORY"; W=$(grep -oP 'WEB_VERSION = "\K[^"]+' discord/build-web.mjs)
+          for a in $(gh release view "$T" --repo "$R" --json assets -q '.assets[].name'); do
+            case "$a" in Tropfen-Browser-Erweiterung-*|Tropfen-Web-*) case "$a" in *"-$W-"*|*"-$W.zip") ;; *) gh release delete-asset "$T" "$a" --repo "$R" -y ;; esac ;; esac
+          done
+          rm -rf alle && mkdir alle && gh release download "$T" --repo "$R" -D alle
+          (cd alle && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release upload "$T" alle/SHA256SUMS.txt --repo "$R" --clobber

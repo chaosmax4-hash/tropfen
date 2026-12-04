@@ -7,6 +7,8 @@ import "../src/lang/index.js";
 import * as Stego from "../src/stego.js";
 import { qrShow, qrTake, looksLike as looksLikeQR } from "../src/qrui.js";
 import * as EXT from "../src/erweiterungen.js";
+import { createLiveUI, LIVE_CSS } from "../src/liveui.js";
+import { hilfeView, HILFE_CSS } from "../src/hilfeui.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 // (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
@@ -128,7 +130,13 @@ export async function startApp(root, opts = {}) {
     return el;
   }
   let tab = opts.tab || location.hash.slice(1) || "text", editK = null;
-  const tabs = [["text", "📝 Text"], ["datei", "📂 Dateien"], ["bunde", "🔑 Schlüsselbunde"], ["sync", "⟳ Sync"], ["info", "ℹ Info"]];
+  const tabs = [["text", "📝 Text"], ["datei", "📂 Dateien"], ["live", "📡 Live"], ["bunde", "🔑 Schlüsselbunde"], ["sync", "⟳ Sync"], ["hilfe", "❓ Hilfe"], ["info", "ℹ Info"]];
+  // (3.9.2) Live-Link (Ton) und Hilfe wie in App und Discord-Plugin – alle Plattformen haben alles
+  if (!document.getElementById("trpf-css-live")) document.head.append(h("style", { id: "trpf-css-live" }, document.createTextNode(LIVE_CSS + HILFE_CSS)));
+  const isExt = typeof chrome !== "undefined" && !!(chrome.runtime && chrome.runtime.id);
+  const live = createLiveUI({ h, web: true, t: s => T(s), toast: (t, bad) => say(t, bad), download: (d, n) => download(d, n),
+    allKeyrings: () => all(), krById: id => all().find(k => k.id === id), chanKr: () => null, curCid: () => "",
+    addKeyring: k => addKeyring(k).then(r => { draw(); return r; }), getSettings: () => settings, saveSettings: () => save(), stage: () => settings.stage || 3 });
   function draw() {
     root.replaceChildren(
       h("nav", {}, tabs.map(([k, t]) => h("button", { class: tab === k ? "on" : "", onclick: () => { tab = k; editK = null; if (!opts.embedded) location.hash = k; draw(); } }, t))),
@@ -256,6 +264,15 @@ export async function startApp(root, opts = {}) {
             h("button", { class: "bad", onclick: () => { if (!confirm(`„${k.name}“ löschen?`)) return; keyrings = keyrings.filter(x => x !== k); save(); syncSoon(); draw(); } }, "Löschen")))),
         qrBox(),
         h("p", { class: "note" }, "Schlüsselbunde liegen nur in diesem Browser (unverschlüsselt, wie in der App). Mit „⟳ Sync“ auf allen Geräten gleich halten."));
+    } else if (tab === "live") {
+      if (opts.embedded && isExt) {                      // Erweiterung: Mikrofon geht nur in einem eigenen Tab
+        box.append(h("h3", {}, "📡 Live-Link (Ton)"),
+          h("p", {}, "Text, Dateien und 🎙 Sprachnachrichten verschlüsselt über Ton – mit der Tropfen-App, dem Discord-Plugin oder der Web-App. Schlüsseltausch quantensicher (X25519 + ML-KEM-1024)."),
+          h("p", { class: "note" }, "Das Mikrofon darf die Erweiterung nur in einem eigenen Tab benutzen."),
+          h("button", { class: "pri", onclick: () => { window.open(chrome.runtime.getURL("panel.html#live"), "_blank"); } }, "📡 Live in eigenem Tab öffnen"));
+      } else live.mount(box);
+    } else if (tab === "hilfe") {
+      box.append(hilfeView(h, T.lang || "de"));
     } else if (tab === "sync") {
       const z = cfg, inp = (v, ph, type = "text") => h("input", { type, value: v || "", placeholder: ph || "", autocomplete: "off" });
       const ART = [["gist", "Privater GitHub-Gist"], ["repo", "Privates GitHub-Repository"], ["server", "Eigener Sync-Server"], ["datei", "Nur Datei (exportieren / importieren)"]];
@@ -285,8 +302,8 @@ export async function startApp(root, opts = {}) {
     } else {
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
-        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9 und das Discord-Plugin 1.4: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps."),
-        h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton gibt es in der App und im Discord-Plugin."),
+        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.2 und das Discord-Plugin 1.4.3: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
+        h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „📡 Live“."),
         h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen" }, "Quelltext & Downloads auf GitHub")));
       const lg = h("select", { onchange: () => { settings.lang = lg.value; save(); location.reload(); } },
         [["auto", "automatisch (wie der Browser)"], ...Object.entries(languages(customLangs))].map(([v, n]) => h("option", { value: v, selected: (settings.lang || "auto") === v }, n)));

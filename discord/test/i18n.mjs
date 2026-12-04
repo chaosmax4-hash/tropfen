@@ -44,6 +44,10 @@ await page.waitForTimeout(300);
 txt = await page.$eval(".trpf-panel", p => p.innerText);
 ok(/Einstellungen/i.test(txt) && !/^Settings$/im.test(txt), "umschaltbar auf Deutsch (sofort)");
 ok(await page.evaluate(() => BdApi.Data.load("Tropfen", "settings").lang) === "de", "Sprache wird gemerkt");
+// (3.9.2) Hilfe im Plugin: dieselbe Hilfe wie in der App
+await page.locator(".trpf-panel button", { hasText: "❓ Hilfe & Dokumentation …" }).click();
+await page.waitForSelector(".trpf-panel .trpf-hl.h2", { timeout: 10000 }).catch(() => {});
+ok(await page.locator(".trpf-panel .trpf-hl.h2").count() >= 40 && /HILFE & DOKUMENTATION/.test(await page.locator(".trpf-panel .trpf-hl.h1").innerText().catch(() => "")), "Plugin: Hilfe & Dokumentation mit allen Kapiteln");
 srv.close();
 
 // ---- Web-App + Demo (Browser-Sprache Englisch)

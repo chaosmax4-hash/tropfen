@@ -18,3 +18,12 @@ button.pri{background:var(--pri);color:#fff;border-color:var(--pri)}button.bad{c
 .chat{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;min-height:260px;display:flex;flex-direction:column;gap:6px}
 .bubble{border-radius:10px;padding:6px 9px;background:var(--bg);font-size:14px}.bubble .c{font-family:ui-monospace,monospace;font-size:11px;color:var(--mut);word-break:break-all}
 .wire{background:#111;color:#7f7;font-family:ui-monospace,monospace;font-size:11px;border-radius:8px;padding:8px;word-break:break-all;min-height:60px}
+/* (3.9.2) Live-Link und Hilfe im Tab – Farben wie die Web-App */
+.trpf-live.trpf-live-in select,.trpf-live.trpf-live-in input[type=text]{background:var(--bg);color:var(--fg);border:1px solid var(--bd);padding:8px;border-radius:6px}
+.trpf-live.trpf-live-in button{background:var(--card);color:var(--fg);border:1px solid var(--bd);padding:7px 12px;border-radius:6px;font-size:14px}
+.trpf-live.trpf-live-in button.pri{background:var(--pri);border-color:var(--pri);color:#fff}.trpf-live.trpf-live-in button.bad{color:var(--bad);background:var(--card)}
+.trpf-live.trpf-live-in .trpf-log{background:var(--bg);border:1px solid var(--bd)}.trpf-live.trpf-live-in .trpf-lrow{background:var(--card)}
+.trpf-live.trpf-live-in .trpf-ls,.trpf-live.trpf-live-in .trpf-lt,.trpf-live.trpf-live-in .trpf-ll.trpf-sys{color:var(--mut)}.trpf-live.trpf-live-in .trpf-ll.trpf-in{color:var(--fg)}.trpf-live.trpf-live-in .trpf-ll.trpf-out{color:var(--pri)}.trpf-live.trpf-live-in .trpf-ll.trpf-ok{color:var(--ok)}.trpf-live.trpf-live-in .trpf-ll.trpf-err{color:var(--bad)}
+.trpf-live.trpf-live-in .trpf-meter{background:var(--bd)}.trpf-live .trpf-note{color:var(--mut);font-size:13px}
+.trpf-live .trpf-warn{background:rgba(240,178,50,.15);border-left:3px solid #f0b232;padding:6px 8px;border-radius:4px;margin:4px 0}
+.trpf-hilfe-text{background:var(--bg);border:1px solid var(--bd)}.trpf-hl.part{color:var(--pri)}

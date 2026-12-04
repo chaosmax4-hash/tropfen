@@ -27,8 +27,8 @@ Kabel oder Sprach-Chat – jetzt auch als 🎙 Sprachnachricht.
 | 📡 **Live-Funk** | Ton-Verbindung über Funkgerät, Kabel oder Discord-Voice: Chat, Dateien, Schlüsseltausch (X25519 + ML-KEM-1024, quantensicher) |
 | 🎙 **Sprechtaste** | halten, sprechen, loslassen – die Sprachnachricht kommt verschlüsselt an und wird sofort abgespielt |
 | 🔊 **Ton-Dateien** | OFDM-Funkmodem bis 29,7 kbit/s mit Kanaltest, Fehlerschutz 1/3 … 5/6, oder einfaches BFSK |
-| 💬 **Discord** | Plugin für BetterDiscord/Vencord: Nachrichten automatisch ver- und entschlüsseln, Live-Link |
-| 🌐 **Web & Browser** | Web-App (offline, installierbar) und Erweiterung für Chrome, Edge, Firefox |
+| 💬 **Discord** | Plugin für BetterDiscord/Vencord: Nachrichten automatisch ver- und entschlüsseln, Live-Link, Hilfe |
+| 🌐 **Web & Browser** | Web-App (offline, installierbar) und Erweiterung für Chrome, Edge, Firefox – mit allem: Text, Dateien, Bild-Versteck, Live-Link, 🎙 Sprechtaste, Hilfe |
 | 🌍 **Sprachen** | Deutsch und Englisch, weitere per Sprachdatei; 🧩 Erweiterungen ohne Programmcode |
 
 Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen Handy, Plugin und Web-App.
@@ -117,6 +117,15 @@ links Klartext, in der Mitte das, was ein Mitleser sieht, rechts wieder Klartext
 
 **Browser-Erweiterung** (Chrome, Edge, Firefox): Auf jeder Web-Seite erscheint beim Überfahren eines Geheimtexts
 der Knopf „🔓 Tropfen“ – ein Klick, und die Nachricht steht im Klartext daneben. Die Seite selbst bekommt den Klartext nie.
+Im Symbol-Fenster gibt es alles wie in der Web-App.
+
+**📡 Live und ❓ Hilfe auch im Browser:** Web-App und Erweiterung haben dieselbe Ton-Verbindung wie App und Plugin
+(Chat, Dateien, 🎙 Sprechtaste, Schlüsseltausch X25519 + ML-KEM-1024) – über Lautsprecher und Mikrofon oder ein
+virtuelles Kabel – und dieselbe Hilfe mit allen Kapiteln. Im Discord-Plugin steht die Hilfe im Panel.
+
+| 📡 Live in der Web-App (Nachricht der Tropfen-App empfangen) | ❓ Hilfe in der Web-App (Suche, Kapitel) |
+|---|---|
+| ![Web-App – Live-Link](docs/bilder/web-live.png) | ![Web-App – Hilfe](docs/bilder/web-hilfe.png) |
 
 ![Browser-Erweiterung entschlüsselt in einem Forum](docs/bilder/browser-erweiterung.png)
 

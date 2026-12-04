@@ -647,17 +647,22 @@ TEIL B – SO GEHT'S
    • 🔒 neben dem Chat-Feld: Nachrichten in diesem Kanal verschlüsseln. Empfangene Tropfen-Nachrichten werden unter der
      Nachricht automatisch entschlüsselt (nur bei dir – Discord sieht nur Geheimtext).
    • Panel (Rechtsklick/Knopf): Schlüsselbund je Kanal, Datei verschlüsseln & senden, Datei im Bild verstecken & senden,
-     Text ver-/entschlüsseln, Suche in entschlüsselten Nachrichten, Geräte-Sync, Erweiterungen, Sprache.
+     Text ver-/entschlüsseln, Suche in entschlüsselten Nachrichten, Geräte-Sync, Erweiterungen, Sprache und
+     „❓ Hilfe & Dokumentation“ (diese Hilfe, mit Kapiteln und Suche).
    • 📡 Live-Link: Ton-Verbindung über ein virtuelles Kabel – wie die Live-Leiste der App (Chat, Dateien, Sprechtaste,
-     Fehlerschutz, Qualitätstest, Einrichtungshilfe). Gegenstelle: Tropfen-App oder ein anderes Plugin.
+     Fehlerschutz, Qualitätstest, Einrichtungshilfe). Gegenstelle: Tropfen-App, Web-App oder ein anderes Plugin.
    • Schlüsselbunde: gleiches Format wie die App („Importieren (Tropfen-.json)“). Schlüssel nie über Discord schicken.
    • Hinweis: Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Nutzungsbedingungen von Discord.
    Web-App (https://chaosmax4-hash.github.io/tropfen/ oder index.html aus dem Paket):
    • Läuft komplett im Browser, auch offline, und lässt sich aufs Handy „installieren“ (Zum Startbildschirm).
-   • Text, Dateien, Ordner, Bild-Versteck, Schlüsselbunde, Einmal-QR, Geräte-Sync, Erweiterungen. Kein Live-Funk.
+   • Text, Dateien, Ordner, Bild-Versteck, Schlüsselbunde, Einmal-QR, Geräte-Sync, Erweiterungen und diese Hilfe (❓).
+   • 📡 Live: dieselbe Ton-Verbindung wie Live-Leiste und Plugin – Chat, Dateien, 🎙 Sprechtaste, Fehlerschutz,
+     quantensicherer Schlüsseltausch. Über Lautsprecher und Mikrofon (Handy daneben) oder ein virtuelles Kabel.
    • demo.html: Vorführung mit Anna und Bert.
    Browser-Erweiterung (Chrome, Edge, Firefox):
    • Markierten Text auf jeder Webseite verschlüsseln; Geheimtext beim Überfahren mit „🔓 Tropfen“ entschlüsseln.
+   • Im Symbol-Fenster alles wie die Web-App: Text, Dateien, Schlüsselbunde, Sync, ❓ Hilfe und 📡 Live (Live öffnet
+     sich in einem eigenen Tab, weil Browser das Mikrofon nur dort erlauben).
    • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“; Firefox → about:debugging.
 
 17. Erweiterungen und Sprachen
@@ -987,6 +992,9 @@ TEIL E – WAS IST NEU
      unten, Begriffe, Spiele & Discord, Android, Plugin/Web-App/Erweiterung, Erweiterungen & Sprachen und „Häufige Fragen
      und Probleme lösen“. Die englische Hilfe ist gleich aufgebaut und deutlich ausführlicher.
    • Android: „Kapitel“ springt jetzt wirklich an die Stelle (auch sonst scrollen Textfelder genau dorthin).
+   • Web-App und Browser-Erweiterung haben jetzt auch 📡 Live (Ton-Verbindung mit Chat, Dateien und 🎙 Sprechtaste –
+     versteht sich mit App und Plugin) und ❓ Hilfe; das Discord-Plugin hat „❓ Hilfe & Dokumentation“ im Panel.
+     Alle Plattformen zeigen dieselbe Hilfe.
    • Discord-Plugin 1.4.2: im Live-Link-Fenster bleibt die Eingabezeile (Senden, 📎, 🎙) immer sichtbar.
    • GitHub: Seite mit Bildern aller Plattformen; Prüfsummen der Pakete werden einmal am Ende berechnet.
    3.9.1:

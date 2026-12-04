@@ -31,7 +31,27 @@ await p.screenshot({ path: `${DST}/web_demo.png` });
 const ph = await b.newContext({ locale: "de-DE", viewport: { width: 412, height: 860 }, deviceScaleFactor: 3, isMobile: true });
 const q = await ph.newPage(); await q.goto(base + "#bunde"); await q.waitForTimeout(1500);
 await q.screenshot({ path: `${DST}/web_phone.png` });
-await b.close(); ws.close();
+await b.close();
+// (3.9.2) Live-Link und Hilfe in der Web-App: Fake-Mikrofon = Live-Funk-Sendung der Tropfen-App
+const ANNA = { id: "kA", name: "Anna", s1_master: "Anna-S1 ÄÖÜ", s2_master: "Kätzchen 2", s3_master: "drei×Drei", s3_zusatzschluessel: "Wolke 7", kalender: null, fingerabdruck: "B7E2-19C4-77A0-5D31" };
+const WAV = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "shot")), "funk.wav");
+execFileSync("python3", [path.join(D, "py_funkwav.py"), JSON.stringify(ANNA), "Bin in 10 Minuten am Bahnhof 🚉", WAV]);
+const bl = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required"] });
+const lc = await bl.newContext({ locale: "de-DE", viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2 }); await lc.grantPermissions(["microphone"]);
+const lp = await lc.newPage();
+await lp.addInitScript(kr => { try { localStorage.setItem("tropfen.keyrings", JSON.stringify([kr])); } catch {} }, ANNA);
+await lp.goto(base + "#live"); await lp.waitForSelector(".trpf-live select", { timeout: 20000 }); await lp.waitForTimeout(600);
+await lp.locator(".trpf-live select").first().selectOption("kA");
+await lp.getByText("▶ Live starten").click();
+await lp.waitForFunction(() => document.querySelector(".trpf-live .trpf-log").innerText.includes("Bahnhof"), null, { timeout: 90000 }).catch(() => {});
+await lp.waitForTimeout(500);
+await lp.screenshot({ path: `${DST}/web_live.png`, fullPage: true });
+await lp.locator(".trpf-live").getByText("■ Stop").click(); await lp.waitForTimeout(800);
+await lp.getByText("❓ Hilfe", { exact: true }).click(); await lp.waitForSelector(".trpf-hl.h2");
+await lp.locator(".trpf-hilfe input").fill("Quantenrechner und neue Angriffe"); await lp.locator(".trpf-hilfe-bar button", { hasText: "Suchen" }).click();
+await lp.waitForTimeout(400);
+await lp.screenshot({ path: `${DST}/web_hilfe.png` });
+await bl.close(); ws.close();
 
 // Browser-Erweiterung auf einer Web-Seite (Chat-Attrappe): 🔓 beim Überfahren → entschlüsselt
 const kr = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };

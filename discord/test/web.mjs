@@ -21,7 +21,7 @@ const errs = []; page.on("pageerror", e => errs.push(e.message));
 page.on("dialog", d => d.accept());
 await page.goto(base);
 await page.waitForSelector("nav button");
-ok(await page.locator("nav button").count() === 5, "Web-App lädt: Text, Dateien, Schlüsselbunde, Sync, Info");
+ok(await page.locator("nav button").count() === 7, "Web-App lädt: Text, Dateien, Live, Schlüsselbunde, Sync, Hilfe, Info");
 // Schlüsselbund „Anna“ anlegen
 await page.getByText("🔑 Schlüsselbunde").click(); await page.getByText("+ Neu").click();
 const f = page.locator("section input");
@@ -98,8 +98,8 @@ const swInfo = await page.evaluate(async () => ({ c: !!navigator.serviceWorker.c
 await ctx.setOffline(true);
 await page.reload().catch(e => console.log("reload:", e.message.slice(0, 120)));
 await page.waitForTimeout(1500);
-if (await page.locator("nav button").count().catch(() => 0) !== 5) console.log("offline debug", JSON.stringify(swInfo), (await page.content().catch(() => "")).slice(0, 300));
-ok(await page.locator("nav button").count().catch(() => 0) === 5, "offline: Web-App startet aus dem Zwischenspeicher");
+if (await page.locator("nav button").count().catch(() => 0) !== 7) console.log("offline debug", JSON.stringify(swInfo), (await page.content().catch(() => "")).slice(0, 300));
+ok(await page.locator("nav button").count().catch(() => 0) === 7, "offline: Web-App startet aus dem Zwischenspeicher");
 await ctx.setOffline(false);
 // Demo
 await page.goto(base + "demo.html"); await page.waitForFunction(() => /Fingerabdruck/.test(document.getElementById("fp").textContent), null, { timeout: 20000 });
@@ -141,7 +141,15 @@ for (let i = 0; i < 60 && (await fr2.locator("section textarea").nth(1).inputVal
 ok((await fr2.locator("section textarea").nth(1).inputValue()) === "Nachricht im Web-Chat", "Geheimtext auf der Seite: „🔓 Tropfen“ beim Überfahren → entschlüsselt");
 const pop = await bc.newPage(); await pop.goto(`chrome-extension://${extId}/panel.html`);
 await pop.locator("nav button").first().waitFor({ timeout: 20000 }).catch(() => {});
-ok(await pop.locator("nav button").count() === 5, "Erweiterungs-Popup (panel.html) lädt");
+ok(await pop.locator("nav button").count() === 7, "Erweiterungs-Popup (panel.html) lädt");
+// (3.9.2) Live-Link und Hilfe auch in der Erweiterung
+await pop.getByText("📡 Live", { exact: true }).click();
+ok(await pop.getByText("📡 Live in eigenem Tab öffnen").count() === 1, "Erweiterung: Live-Tab bietet den eigenen Tab an (Mikrofon)");
+const lt = await bc.newPage(); lt.on("pageerror", e => perr.push(e.message)); await lt.goto(`chrome-extension://${extId}/panel.html#live`);
+await lt.waitForSelector(".trpf-live", { timeout: 20000 }).catch(() => {});
+ok(await lt.getByText("▶ Live starten").count() === 1 && /ML-KEM-1024/.test(await lt.locator(".trpf-live .trpf-log").innerText().catch(() => "")), "Erweiterung: Live-Link im eigenen Tab (wie Plugin/App)");
+await pop.getByText("❓ Hilfe", { exact: true }).click();
+ok(await pop.locator(".trpf-hl.h2").count() >= 40, "Erweiterung: Hilfe mit allen Kapiteln");
 ok(!perr.length, "keine Fehler (Erweiterung) " + perr.join(" | "));
 await bc.close(); site.close(); srv.close();
 console.log(fails ? `\n${fails} FEHLER` : "\nalle Web-/Erweiterungs-Prüfungen bestanden"); process.exit(fails ? 1 : 0);
