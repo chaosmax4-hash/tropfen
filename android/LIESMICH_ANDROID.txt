@@ -1,4 +1,4 @@
-TROPFEN 3.9 FÜR ANDROID
+TROPFEN 3.9.2 FÜR ANDROID
 =======================
 
 Dieselbe Tropfen-Oberfläche wie am PC – Hauptfenster mit Live-Leiste, Live-Funk mit Direktverbindung,
@@ -11,22 +11,17 @@ unveränderten Tropfen-Oberfläche. Statt Tk zeichnet „tkweb“ die Fenster al
 auf schmalen Bildschirmen um, Fenster füllen den Bildschirm, Dialoge erscheinen als Karten.
 
 
-1. APK BEKOMMEN (über GitHub, ohne eigene Entwicklungsumgebung)
-  Erstes Mal:
-    1. Auf github.com anmelden → „New repository“ → Name z. B. „tropfen“ → „Private“ (empfohlen) → Haken bei
-       „Add a README file“ → „Create repository“.
-    2. Im neuen Repository: „Add file“ → „Upload files“ → aus dem entpackten Paket den Ordner „.github“ UND die Datei
-       „Tropfen-Repo.zip“ in das Feld ziehen → unten „Commit changes“.
-       (Falls der Ordner „.github“ nicht mit hochgeladen wird: „Add file“ → „Create new file“, als Namen
-       .github/workflows/android.yml eintippen und den Inhalt der gleichnamigen Datei hineinkopieren.)
-    3. Oben auf „Actions“: der Lauf „Android-APK“ startet von selbst. Er entpackt das Projekt, prüft es, baut die APK,
-       testet sie im Android-Emulator und legt sie unter „Releases“ ab (rechts auf der Startseite des Repositorys).
-       Dauer etwa 30–45 Minuten.
-    4. Auf dem Handy: Repository → „Releases“ → „Tropfen-3.9-android.apk“ antippen. (Bei einem privaten Repository
-       vorher im Handy-Browser bei GitHub anmelden – oder die APK am PC laden und per USB/Cloud aufs Handy kopieren.)
-  Spätere Änderungen am Programm (Ordner tropfen/ oder android/) bauen bei jedem Hochladen automatisch eine neue APK.
-  Selbst bauen ginge auch: Android Studio → Ordner „android“ öffnen → Build → Generate APKs. Der Ordner „tropfen“
-  muss dabei wie im Repository neben „android“ liegen (er wird beim Bauen automatisch übernommen).
+1. APK BEKOMMEN (auf dem eigenen PC gebaut – GitHub baut keine APKs)
+  Fertig: im Release auf GitHub (Tropfen-<Version>-android.apk) bzw. im Ordner „5 Android“ des Versions-Pakets.
+  Diese APK wird auf dem eigenen Windows-PC gebaut und mit dem eigenen Tropfen-Schlüssel signiert.
+
+  Selbst bauen (Windows): Paket „APK selbst bauen“ → APK_BAUEN.bat doppelklicken. Beim ersten Mal lädt es Java,
+  Android-SDK und Gradle (≈ 6 GB) in einen Ordner daneben; am Ende liegt dort die APK.
+  Oder: Android Studio → Ordner „android“ öffnen → Build → Generate APKs. Der Ordner „tropfen“ muss dabei wie im
+  Repository neben „android“ liegen (er wird beim Bauen automatisch übernommen).
+
+  Hochladen ins Release: Zweig „apk-upload“ = main + apk/Tropfen-<Version>-android.apk pushen – der Ablauf
+  .github/workflows/android.yml hängt die Datei unverändert ans Release und löscht den Zweig wieder.
 
 2. INSTALLIEREN
   APK öffnen → Android fragt „Aus dieser Quelle installieren?“ → erlauben → „Installieren“. Spätere Versionen

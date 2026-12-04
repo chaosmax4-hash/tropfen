@@ -638,7 +638,8 @@ TEIL B – SO GEHT'S
    • Zurück-Taste schließt Fenster wie das „X“; die Hilfe ist für schmale Bildschirme umbrochen.
    • Ein Mikrofon für andere Apps (Spiel-Mikrofon) gibt es auf Android nicht.
    Selbst bauen: Ordner android (LIESMICH_ANDROID.txt) oder auf Windows „APK_BAUEN.bat“ aus dem Paket „APK selbst
-   bauen“. GitHub baut die APK bei jeder Version automatisch und prüft sie im Android-Emulator.
+   bauen“. Die APK im Release wird auf dem eigenen PC gebaut und mit dem eigenen Tropfen-Schlüssel signiert –
+   sie installiert sich deshalb einfach über die alte App (GitHub baut keine APKs).
 
 16. Discord-Plugin, Web-App und Browser-Erweiterung
    Discord-Plugin (BetterDiscord oder Vencord):

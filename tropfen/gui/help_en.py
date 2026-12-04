@@ -215,7 +215,8 @@ PART B – HOW TO
    • Live radio and direct link through microphone and speaker, a headset or a USB audio interface.
    • Received files are in the folder “Tropfen-Empfang”. The back key closes windows.
    Build it yourself: folder android (LIESMICH_ANDROID.txt) or on Windows “APK_BAUEN.bat” from the package “APK selbst
-   bauen”. GitHub builds the APK for every version and tests it in the Android emulator.
+   bauen”. The APK in the release is built on the own PC and signed with the own Tropfen key – so it installs
+   over the old app (GitHub does not build APKs).
 
 15. Discord plugin, web app and browser extension
    Discord plugin (BetterDiscord or Vencord): install with BD_INSTALLIEREN.bat or VENCORD_INSTALLIEREN.bat. 🔒 next to

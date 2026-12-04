@@ -2,7 +2,7 @@
 
 [![Neueste Version](https://img.shields.io/github/v/release/chaosmax4-hash/tropfen?label=Version)](../../releases/latest)
 [![Prüfungen](https://github.com/chaosmax4-hash/tropfen/actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
-[![Android-APK](https://github.com/chaosmax4-hash/tropfen/actions/workflows/android.yml/badge.svg)](../../actions/workflows/android.yml)
+
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green.svg)](LICENSE)
 
 **Verschlüsselung für Text, Dateien, Bilder und Ton – auf PC, Handy, in Discord und im Browser.**
@@ -44,7 +44,7 @@ Alles liegt unter **[Releases](../../releases/latest)** – mit `SHA256SUMS.txt`
 | **Windows** 10/11 | `Tropfen-…-windows-x64.msi` (Installer) oder `…-windows-x64-portable.zip` | 32-Bit-Windows: `…-windows-x86…`. SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“ |
 | **macOS** | `Tropfen-…-macos-x64.dmg` | öffnen, Tropfen nach „Programme“ ziehen (läuft auch auf Apple Silicon) |
 | **Linux** | `Tropfen-…-linux-x64.AppImage` oder `.tar.gz` | ausführbar machen und starten |
-| **Android** 7–17 | `Tropfen-…-android.apk` (64 Bit) bzw. `…-android-32bit.apk` | aufs Handy kopieren und antippen; Updates z. B. mit [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) |
+| **Android** 7–17 | `Tropfen-…-android.apk` (auf dem PC gebaut, eigener Schlüssel) | aufs Handy kopieren und antippen; Updates z. B. mit [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) |
 | **Discord** (BetterDiscord) | `Tropfen.plugin.js` | oder `BD_INSTALLIEREN.bat` aus [`discord/`](discord/) |
 | **Discord** (Vencord) | `TropfenDiscord_1_4.zip` | `VENCORD_INSTALLIEREN.bat` baut Vencord mit dem Plugin |
 | **Web-App** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo mit Anna & Bert](https://chaosmax4-hash.github.io/tropfen/demo.html) |
@@ -199,7 +199,8 @@ cd discord && npm install && npm test  # Plugin, Web-App, Erweiterung bauen und 
 
 `tropfen/` Kern und PC-App · `android/` Android (Chaquopy + tkweb) · `discord/` Plugin, Web-App, Erweiterung (Quellen) ·
 `web/`, `browser-extension/` gebaute Fassungen · `tests/`, `discord/test/` Prüfungen · `packaging/` Installer · `docs/` Dokumentation.
-Jede Version baut GitHub automatisch für alle Plattformen (Actions); die Android-APK wird im Emulator geprüft.
+Jede Version baut GitHub automatisch für PC, Web und Discord (Actions). Die Android-APK wird nur auf dem PC gebaut
+(Paket „APK selbst bauen“) und unverändert ans Release gehängt.
 
 ## Rechtliches / Hinweise
 

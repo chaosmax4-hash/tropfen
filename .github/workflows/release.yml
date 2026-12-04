@@ -55,9 +55,8 @@ jobs:
         with:
           subject-path: out/*
 
-      - name: Ans Release hängen, dann die Android-APK bauen lassen
+      - name: Ans Release hängen (die Android-APK wird auf dem PC gebaut und von dort hochgeladen)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$T" out/* --clobber --repo "$GITHUB_REPOSITORY"
-          gh workflow run android.yml --ref main --repo "$GITHUB_REPOSITORY" || echo "Android-Ablauf bitte von Hand starten."

@@ -29,7 +29,7 @@ INHALT DIESES ORDNERS
   tests/           Testsuite (siehe tests/LIESMICH.txt)
   pyproject.toml   für „pip install .“
   android/         die Android-App (gleicher Kern, gleiche Oberfläche) – siehe android/LIESMICH_ANDROID.txt
-  .github/         GitHub Actions: baut die Android-APK, prüft sie im Emulator, legt sie unter „Releases“ ab
+  .github/         GitHub Actions: Prüfungen, PC-Pakete, Web-App; hängt die auf dem PC gebaute APK ans Release
 
 INSTALLATION (Windows, macOS, Linux)
   1. Python 3.9 oder neuer (Windows: python.org, beim Installieren „Add Python to PATH“ ankreuzen).
