@@ -1,4 +1,4 @@
-TROPFEN 3.9.5 FÜR ANDROID
+TROPFEN 3.9.6 FÜR ANDROID
 =======================
 
 Dieselbe Tropfen-Oberfläche wie am PC – Hauptfenster mit Live-Leiste, Live-Funk mit Direktverbindung,

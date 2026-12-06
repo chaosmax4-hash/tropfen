@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Tropfen",
-  "version": "1.0.6",
-  "description": "Tropfen-Verschlüsselung in jedem Textfeld: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde, Geräte-Sync – kompatibel zur Tropfen-App.",
+  "version": "1.0.7",
+  "description": "Tropfen-Verschlüsselung in jedem Textfeld und automatisch in Discord im Browser: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde, Geräte-Sync – kompatibel zur Tropfen-App.",
   "icons": {
     "16": "icon16.png",
     "32": "icon32.png",
@@ -19,6 +19,7 @@
   "permissions": [
     "contextMenus",
     "storage",
+    "unlimitedStorage",
     "activeTab",
     "scripting"
   ],
@@ -27,11 +28,41 @@
       "matches": [
         "<all_urls>"
       ],
+      "exclude_matches": [
+        "https://discord.com/*",
+        "https://ptb.discord.com/*",
+        "https://canary.discord.com/*"
+      ],
       "js": [
         "content.js"
       ],
       "run_at": "document_idle",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "https://discord.com/*",
+        "https://ptb.discord.com/*",
+        "https://canary.discord.com/*"
+      ],
+      "js": [
+        "discord-bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://discord.com/*",
+        "https://ptb.discord.com/*",
+        "https://canary.discord.com/*"
+      ],
+      "js": [
+        "discord-main.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false,
+      "world": "MAIN"
     }
   ],
   "web_accessible_resources": [
@@ -45,9 +76,23 @@
       "matches": [
         "<all_urls>"
       ]
+    },
+    {
+      "resources": [
+        "engine.html"
+      ],
+      "matches": [
+        "https://discord.com/*",
+        "https://ptb.discord.com/*",
+        "https://canary.discord.com/*"
+      ]
     }
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
-  }
+  },
+  "host_permissions": [
+    "https://cdn.discordapp.com/*",
+    "https://media.discordapp.net/*"
+  ]
 }

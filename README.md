@@ -37,7 +37,7 @@ Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen
 
 ### Was gibt es wo?
 
-| | PC | Android | Discord-Plugin | Web-App | Browser-Erweiterung |
+| | PC | Android | Discord (Plugin oder im Browser*) | Web-App | Browser-Erweiterung |
 |---|:-:|:-:|:-:|:-:|:-:|
 | Text S1 / S2 / S3 | ✅ | ✅ | ✅ automatisch im Chat | ✅ | ✅ in jedem Textfeld |
 | Dateien und Ordner (.trpf) | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -49,7 +49,10 @@ Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen
 | 🔊 Ton-Dateien (WAV, BFSK/OFDM), Kanaltest | ✅ | ✅ | – | – | – |
 | ❓ Hilfe mit Kapiteln und Suche | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Deutsch / Englisch, 🧩 Erweiterungen | ✅ | ✅ | ✅ | ✅ | ✅ |
-| ⟳ Updates automatisch von GitHub (mit Prüfsumme) | ✅ (macOS: Hinweis) | ✅ | ✅ BetterDiscord (Vencord: Hinweis) | ✅ | Hinweis mit Download |
+| ⟳ Updates automatisch von GitHub (mit Prüfsumme) | ✅ (macOS: Hinweis) | ✅ | ✅ BetterDiscord, im Browser (Vencord: Hinweis) | ✅ | ✅ fester Ordner, von der App aktuell gehalten |
+
+\* **Discord im Browser** (discord.com): Die Browser-Erweiterung startet Tropfen dort von selbst – alles wie im
+Discord-Plugin, ohne BetterDiscord oder Vencord. Schlüsselbunde teilt sie mit dem Symbol-Fenster der Erweiterung.
 
 ---
 
@@ -66,7 +69,7 @@ Alles liegt unter **[Releases](../../releases/latest)** – mit `SHA256SUMS.txt`
 | **Discord** (BetterDiscord) | `Tropfen.plugin.js` | oder `BD_INSTALLIEREN.bat` aus [`discord/`](discord/) |
 | **Discord** (Vencord) | `TropfenDiscord_1_4.zip` | `VENCORD_INSTALLIEREN.bat` baut Vencord mit dem Plugin |
 | **Web-App** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo mit Anna & Bert](https://chaosmax4-hash.github.io/tropfen/demo.html) |
-| **Browser-Erweiterung** | `Tropfen-Browser-Erweiterung-…-chrome-edge.zip` / `…-firefox.zip` | Entwicklermodus → „Entpackte Erweiterung laden“ |
+| **Browser-Erweiterung** (auch für Discord im Browser) | `Tropfen-Browser-Erweiterung-…-chrome-edge.zip` / `…-firefox.zip` | Entwicklermodus → „Entpackte Erweiterung laden“ → am besten den Ordner `Browser-Erweiterung`, den die Tropfen-App aktuell hält (neben `Tropfen.pyw` bzw. `%LOCALAPPDATA%\Tropfen\Browser-Erweiterung`) |
 | **Python** (alle Systeme) | `Tropfen_…zip` (Quelltext mit `Tropfen.pyw`) | `pip install "git+https://github.com/chaosmax4-hash/tropfen"` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
 
 ---
@@ -136,6 +139,11 @@ links Klartext, in der Mitte das, was ein Mitleser sieht, rechts wieder Klartext
 **Browser-Erweiterung** (Chrome, Edge, Firefox): Auf jeder Web-Seite erscheint beim Überfahren eines Geheimtexts
 der Knopf „🔓 Tropfen“ – ein Klick, und die Nachricht steht im Klartext daneben. Die Seite selbst bekommt den Klartext nie.
 Im Symbol-Fenster gibt es alles wie in der Web-App.
+
+**Discord im Browser:** Auf discord.com startet Tropfen mit der Erweiterung automatisch – 🔒 neben dem Chat-Feld,
+empfangene Nachrichten und `.trpf`-Anhänge werden von selbst entschlüsselt, Rechtsklick auf 🔒 öffnet das Panel,
+genau wie im Discord-Plugin. Das Rechenwerk läuft in der Erweiterung (Discords Sicherheitsregeln bremsen es nicht);
+Schlüsselbunde, die im Symbol-Fenster angelegt werden, sind sofort auch in Discord da.
 
 **📡 Live und ❓ Hilfe auch im Browser:** Web-App und Erweiterung haben dieselbe Ton-Verbindung wie App und Plugin
 (Chat, Dateien, 🎙 Sprechtaste, Schlüsseltausch X25519 + ML-KEM-1024) – über Lautsprecher und Mikrofon oder ein
@@ -216,7 +224,9 @@ steht im Discord-Plugin („❓ Hilfe & Dokumentation“) und in Web-App und Erw
   Discord: Plugin-Daten) – **unverschlüsselt**. Gerät mit Passwort/Bildschirmsperre schützen.
 * **Wie bleibt Tropfen aktuell?** Von selbst: beim Start und alle 6 Stunden schaut Tropfen nach dem neuesten Release,
   lädt es im Hintergrund, prüft die Prüfsumme und spielt es still ein (Windows, Linux, Android, Python-Fassung,
-  BetterDiscord-Plugin, Web-App). macOS, Vencord und die Browser-Erweiterung melden neue Versionen mit Download-Link.
+  BetterDiscord-Plugin, Web-App). Die Browser-Erweiterung (auch für Discord im Browser) liegt in einem festen Ordner,
+  den die Tropfen-App aktuell hält – Chrome/Edge übernimmt ihn beim nächsten Start. macOS und Vencord melden neue
+  Versionen mit Download-Link.
 * **Ich habe den Schlüsselbund verloren.** Dann lässt sich nichts mehr entschlüsseln – es gibt keine Hintertür.
   Darum: Schlüsselbund als Datei sichern (z. B. USB-Stick) oder Geräte-Sync nutzen.
 * Mehr: Hilfe im Programm, Kapitel 19 „Häufige Fragen und Probleme lösen“.
@@ -274,13 +284,14 @@ as a sound file or live through a radio, a cable or a voice chat – now also as
 * **Live radio / direct link** over a radio, an audio cable or Discord voice: chat, files, key exchange (X25519 +
   ML-KEM-1024), **talk key** for voice messages, adaptive speed and error protection (1/3 … 5/6).
 * **Platforms:** PC (Windows, macOS, Linux), Android, Discord plugin (BetterDiscord / Vencord), web app
-  ([Tropfen Web](https://chaosmax4-hash.github.io/tropfen/)) and browser extension – all byte-compatible. Live link,
+  ([Tropfen Web](https://chaosmax4-hash.github.io/tropfen/)) and browser extension, which also brings the full plugin to
+  **Discord in the browser** (discord.com) automatically – all byte-compatible. Live link,
   talk key and the full help are on every platform (sound files/WAV: PC and Android).
 * **Quantum computers:** text, files and sync are purely symmetric (256-bit keys) and not affected; the direct-link key
   exchange is hybrid X25519 + ML-KEM-1024 (NIST level 5).
 * **Always up to date:** at start and every 6 hours Tropfen fetches the newest release in the background, checks the
-  checksum and installs it silently (Windows, Linux, Android, Python version, BetterDiscord plugin, web app); macOS,
-  Vencord and the browser extension show a download note.
+  checksum and installs it silently (Windows, Linux, Android, Python version, BetterDiscord plugin, web app, and the
+  browser extension in a fixed folder kept current by the app); macOS and Vencord show a download note.
 * **Offline:** everything runs on your device; only device sync uses the internet (and only sends encrypted data).
 * **Language:** German and English (automatic, like the system); more languages via language files.
 * **Help:** button “Help / documentation” (F1) – organised in parts with chapter selection and search; the same help is in

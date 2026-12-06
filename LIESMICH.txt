@@ -1,4 +1,4 @@
-TROPFEN 3.9.5
+TROPFEN 3.9.6
 =============
 
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Datei, unsichtbar
@@ -56,6 +56,15 @@ ANDROID
   Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
   Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbunde und Ton-Formate). Gebaut wird die APK
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+
+NEU IN 3.9.6
+  • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – alles wie im Discord-Plugin
+    (🔒 im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord oder Vencord. Schlüsselbunde
+    gemeinsam mit dem Symbol-Fenster der Erweiterung.
+  • Die Erweiterung liegt in einem festen Ordner „Browser-Erweiterung“ (Python-Fassung: neben Tropfen.pyw, sonst
+    %LOCALAPPDATA%\Tropfen\Browser-Erweiterung), den Tropfen bei jeder Update-Prüfung aktuell hält. Einmal in
+    Chrome/Edge laden (Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“), danach immer aktuell.
+  • Discord-Plugin 1.4.7, Web-App und Erweiterung 1.0.7.
 
 NEU IN 3.9.5
   • Fenster „Live-Funk“: Bei bestehender Direktverbindung funktionieren „Nachricht senden“, „Datei senden“,

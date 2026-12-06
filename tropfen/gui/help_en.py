@@ -43,7 +43,7 @@ Contents (choose a “Chapter” at the top or use “Search”):
       21. The three stages in detail
       22. Installation and default values
    PART E – WHAT IS NEW
-      23. New in 3.9.5 to 3.9.1
+      23. New in 3.9.6 to 3.9.1
       24. New in 3.9
 
 PART A – GETTING STARTED
@@ -57,7 +57,8 @@ PART A – GETTING STARTED
     |  Android                      the same interface on the phone (APK)
     |  Discord plugin               BetterDiscord/Vencord: encrypts and decrypts chat messages automatically
     |  Web app                      in the browser, also offline: https://chaosmax4-hash.github.io/tropfen/
-    |  Browser extension            Chrome, Edge, Firefox: encrypt and decrypt text on any web page
+    |  Browser extension            Chrome, Edge, Firefox: encrypt and decrypt text on any web page – and
+    |                               Discord in the browser (discord.com) automatically, like the plugin
    All versions understand each other: what the PC encrypts, the phone, the plugin and the web app can open.
    The most important thing in one sentence: both sides need the same keyring – then “Encode” on one side and “Decode”
    on the other.
@@ -239,8 +240,14 @@ PART B – HOW TO
    offline, installable on phones; text, files, folders, hide in image, keyrings, one-time QR, sync, extensions, ❓ help
    and 📡 Live – the same sound link as the live bar and the plugin (chat, files, 🎙 talk key, quantum-safe key exchange),
    over speaker and microphone or a virtual cable.
+   Discord in the browser (since 3.9.6): with the browser extension, Tropfen starts by itself on discord.com (also ptb./
+   canary.) – exactly like the Discord plugin, without BetterDiscord or Vencord: 🔒 next to the chat box, received
+   messages and .trpf attachments are decrypted automatically, right-click on 🔒 opens the panel. Keyrings are shared
+   with the extension's toolbar window – create once, available everywhere.
    Browser extension (Chrome, Edge, Firefox): lock button on text fields, “🔓 Tropfen” on ciphertext in any page; the
    toolbar window has everything of the web app (📡 Live opens in its own tab – browsers allow the microphone only there).
+   Load it once: Chrome/Edge → Extensions → Developer mode → “Load unpacked” → the folder “Browser-Erweiterung” that the
+   Tropfen app keeps up to date (chapter 22); Firefox (128 or newer) → about:debugging.
    Everything is on every platform except sound files (WAV, BFSK/OFDM) and the channel test: those are in the PC and
    Android app only.
 
@@ -340,14 +347,21 @@ PART D – SECURITY AND TECHNOLOGY
    downloads it in the background and checks it against SHA256SUMS.txt; only then it is installed silently – MSI and
    portable Windows and the Python version when you quit, the Linux AppImage at once (from the next start), Android at
    the next start (the first time Android asks once), the BetterDiscord plugin replaces itself and reloads, the web app
-   always loads the newest version. macOS, Vencord and the browser extension show a note with a download link.
+   always loads the newest version. The browser extension lives in a fixed folder “Browser-Erweiterung” (Python version:
+   next to Tropfen.pyw; otherwise %LOCALAPPDATA%\Tropfen\Browser-Erweiterung or ~/.local/share/tropfen/…) which the app
+   replaces with the newest version – Chrome/Edge picks it up at the next start; Discord in the browser comes with it.
+   macOS and Vencord show a note with a download link.
    Turn it off: “updates”: “aus” in the settings file (plugin: settings). Git working copies are never overwritten.
    Default values (public – replace them!): master S1 A1B2C3D4 · master S2 DULLUNGEN · master S3 DACHADUS · additional
    key ÖLLERS55. Up to stage: 3. Live bar: devices “Standard”, speed “Auto”, error protection 1/2.
 
 PART E – WHAT IS NEW
 
-23. New in 3.9.5 to 3.9.1
+23. New in 3.9.6 to 3.9.1
+   3.9.6: Discord in the browser – the browser extension brings Tropfen to discord.com automatically, like the Discord
+   plugin (🔒 in the chat, automatic decryption, files, panel, live), without BetterDiscord/Vencord; keyrings shared with
+   the extension window. The extension now lives in a fixed folder “Browser-Erweiterung” that the Tropfen app keeps up to
+   date – load it once in Chrome/Edge, always current afterwards.
    3.9.5: in the “Live radio” window, “Send message”, “Send file”, “Quality test” and “Cancel sending” at the top now go
    over the direct link when one is connected (before, only a note appeared); messages of the live window are now in
    English too.

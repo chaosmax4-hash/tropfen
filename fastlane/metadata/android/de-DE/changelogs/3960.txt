@@ -1,0 +1,1 @@
+Neu in 3.9.6: Discord im Browser – die Tropfen-Browser-Erweiterung bringt Tropfen automatisch auf discord.com (wie das Discord-Plugin). Die App hält die Erweiterung in einem festen Ordner aktuell.

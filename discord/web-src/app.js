@@ -303,7 +303,7 @@ export async function startApp(root, opts = {}) {
     } else {
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
-        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.5 und das Discord-Plugin 1.4.6: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
+        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.6 und das Discord-Plugin 1.4.7: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
         h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „📡 Live“."),
         h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen" }, "Quelltext & Downloads auf GitHub")));
       const lg = h("select", { onchange: () => { settings.lang = lg.value; save(); location.reload(); } },
@@ -323,6 +323,8 @@ export async function startApp(root, opts = {}) {
       box.append(h("h3", {}, "🧩 Erweiterungen"), h("ul", { class: "list" }, exts.map(e => h("li", {}, h("b", {}, e.name + (e.version ? " " + e.version : "")), h("span", { class: "fp" }, e.beschreibung),
           h("button", { class: "bad", onclick: () => { extRaw = extRaw.filter(x => x.id !== e.id); store.set("erweiterungen", extRaw); loadExts(); draw(); } }, "Entfernen")))),
         h("div", { class: "row" }, h("button", { onclick: () => extFile.click() }, "🧩 Erweiterung laden …"), extFile));
+      if (isExt) box.append(h("h3", {}, "💬 Discord im Browser"),
+        h("p", {}, "Auf discord.com startet Tropfen mit dieser Erweiterung von selbst – wie das Discord-Plugin: 🔒 neben dem Chat-Feld, Nachrichten und Anhänge werden automatisch entschlüsselt, Rechtsklick auf 🔒 öffnet das Panel. Die Schlüsselbunde hier gelten auch dort."));
       if (isExt) box.append(h("h3", {}, "⟳ Updates"), updBox());
       box.append(h("h3", {}, "Sprache / Language"), h("div", { class: "row" }, lg, h("button", { onclick: () => lgFile.click() }, "Sprachdatei laden …"), lgFile));
     }
@@ -336,9 +338,11 @@ export async function startApp(root, opts = {}) {
   function updBox() {
     const mine = (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "?";
     if (!extUpd || UPD.vcmp(extUpd.ver, mine) <= 0)
-      return h("p", { class: "note" }, `Erweiterung ${mine} – aktuell. Tropfen schaut alle 6 Stunden bei GitHub nach neuen Versionen.`);
+      return h("div", {}, h("p", { class: "note" }, `Erweiterung ${mine} – aktuell. Tropfen schaut alle 6 Stunden bei GitHub nach neuen Versionen.`),
+        h("p", { class: "note" }, "Immer aktuell: Lade die Erweiterung aus dem Ordner „Browser-Erweiterung“, den die Tropfen-App pflegt (neben Tropfen.pyw bzw. %LOCALAPPDATA%\\Tropfen\\Browser-Erweiterung) – dann ist jede neue Version beim nächsten Browser-Start da."));
     return h("div", {}, h("p", {}, `Neue Version ${extUpd.ver} der Erweiterung ist da (installiert: ${mine}).`),
       h("div", { class: "row" }, extUpd.ce ? h("a", { href: extUpd.ce, target: "_blank" }, "⬇ Chrome/Edge") : null, " ", extUpd.ff ? h("a", { href: extUpd.ff, target: "_blank" }, "⬇ Firefox") : null),
+      h("p", { class: "note" }, "Aus dem Ordner „Browser-Erweiterung“ der Tropfen-App geladen? Dann ist sie schon da – Browser neu starten (oder chrome://extensions → ⟳)."),
       h("p", { class: "note" }, "Browser lassen eine selbst geladene Erweiterung nicht automatisch ersetzen: Zip entpacken, den alten Ordner damit überschreiben, dann unter chrome://extensions bei Tropfen „Neu laden“ (Firefox: neu laden). Schlüsselbunde bleiben erhalten."));
   }
   async function updCheck() {

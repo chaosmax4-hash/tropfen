@@ -75,7 +75,7 @@ Inhalt (oben „Kapitel“ wählen oder „Suchen“):
       29. Installation
       30. Standardwerte
    TEIL E – WAS IST NEU
-      31. Neu in 3.9.5 bis 3.9.1
+      31. Neu in 3.9.6 bis 3.9.1
       32. Neu in 3.9 – Geräte-Sync
       33. Neu in 3.9 – alles Weitere
       34. Neu in 3.8.6 – gespeicherte Schlüsselbunde
@@ -97,7 +97,8 @@ TEIL A – LOSLEGEN
     |  Android                      dieselbe Oberfläche auf dem Handy (APK)
     |  Discord-Plugin               BetterDiscord/Vencord: Nachrichten im Chat automatisch ver- und entschlüsseln
     |  Web-App                      im Browser, auch offline: https://chaosmax4-hash.github.io/tropfen/
-    |  Browser-Erweiterung          Chrome, Edge, Firefox: Text auf jeder Webseite ver- und entschlüsseln
+    |  Browser-Erweiterung          Chrome, Edge, Firefox: Text auf jeder Webseite ver- und entschlüsseln – und
+    |                               Discord im Browser (discord.com) automatisch wie das Plugin
    Alle Versionen verstehen sich gegenseitig: was am PC verschlüsselt wird, öffnet das Handy, das Plugin und die Web-App.
    Das Wichtigste in einem Satz: Beide Seiten brauchen denselben Schlüsselbund – dann „Encodieren“ auf der einen und
    „Decodieren“ auf der anderen Seite (Kapitel 2).
@@ -660,12 +661,17 @@ TEIL B – SO GEHT'S
      quantensicherer Schlüsseltausch. Über Lautsprecher und Mikrofon (Handy daneben) oder ein virtuelles Kabel.
    • demo.html: Vorführung mit Anna und Bert.
    Browser-Erweiterung (Chrome, Edge, Firefox):
+   • Discord im Browser (seit 3.9.6): Auf discord.com (auch ptb./canary.) startet Tropfen von selbst – genau wie das
+     Discord-Plugin, ohne BetterDiscord oder Vencord: 🔒 neben dem Chat-Feld, empfangene Nachrichten und .trpf-Anhänge
+     werden automatisch entschlüsselt, Rechtsklick auf 🔒 öffnet das Panel (Schlüsselbunde, Dateien, Sync, Hilfe …).
+     Die Schlüsselbunde teilt Discord mit dem Symbol-Fenster der Erweiterung – einmal anlegen, überall da.
    • Markierten Text auf jeder Webseite verschlüsseln; Geheimtext beim Überfahren mit „🔓 Tropfen“ entschlüsseln.
    • Im Symbol-Fenster alles wie die Web-App: Text, Dateien, Schlüsselbunde, Sync, ❓ Hilfe und 📡 Live (Live öffnet
      sich in einem eigenen Tab, weil Browser das Mikrofon nur dort erlauben).
-   • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“; Firefox → about:debugging.
+   • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“ → den Ordner
+     „Browser-Erweiterung“ wählen, den die Tropfen-App aktuell hält (Kapitel 29); Firefox (ab 128) → about:debugging.
    Was gibt es wo?
-    |  Funktion                                PC   Android   Discord   Web-App   Erweiterung
+    |  Funktion                                PC   Android   Discord*  Web-App   Erweiterung
     |  Text S1/S2/S3, Dateien, Ordner          ja   ja        ja        ja        ja
     |  Datei im Foto verstecken                ja   ja        ja        ja        ja
     |  Schlüsselbunde, Einmal-QR, Sync         ja   ja        ja        ja        ja
@@ -673,6 +679,7 @@ TEIL B – SO GEHT'S
     |  Sprechtaste (Sprachnachrichten)         ja   ja        ja        ja        ja
     |  Ton-Dateien (WAV), Kanaltest            ja   ja        –         –         –
     |  Hilfe, Deutsch/Englisch, Erweiterungen  ja   ja        ja        ja        ja
+    |  * Discord: Plugin (BetterDiscord/Vencord) oder Discord im Browser mit der Erweiterung – beide gleich.
 
 17. Erweiterungen und Sprachen
    🧩 Erweiterungen sind kleine JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“ öffnet ihn):
@@ -993,7 +1000,11 @@ S3 – Hochsicherheit
     |  Android                           beim nächsten Start installiert (das erste Mal fragt Android einmal nach)
     |  Discord-Plugin (BetterDiscord)    Datei wird ersetzt, BetterDiscord lädt das Plugin neu
     |  Web-App                           lädt immer die neueste Fassung; neue wird beim Wegschalten aktiv
-    |  macOS, Vencord, Erweiterung       Hinweis mit Download (diese lassen sich nicht selbst ersetzen)
+    |  Browser-Erweiterung               Ordner „Browser-Erweiterung“ wird ersetzt, Chrome/Edge übernimmt ihn beim
+    |                                    nächsten Start (Python-Fassung: neben Tropfen.pyw; sonst
+    |                                    %LOCALAPPDATA%\Tropfen\Browser-Erweiterung bzw. ~/.local/share/tropfen/…)
+    |  Discord im Browser                kommt mit der Browser-Erweiterung
+    |  macOS, Vencord                    Hinweis mit Download (diese lassen sich nicht selbst ersetzen)
    Ausschalten: in der Einstellungsdatei „updates“: „aus“ (nur Hinweis: „hinweis“); im Discord-Plugin unter
    Einstellungen. Git-Arbeitskopien (Ordner mit .git) werden nie überschrieben.
 
@@ -1012,7 +1023,13 @@ S3 – Hochsicherheit
 
 TEIL E – WAS IST NEU
 
-31. Neu in 3.9.5 bis 3.9.1
+31. Neu in 3.9.6 bis 3.9.1
+   3.9.6:
+   • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – wie das Discord-Plugin
+     (🔒 im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord/Vencord. Schlüsselbunde gemeinsam
+     mit dem Erweiterungs-Fenster. Das Rechenwerk läuft in der Erweiterung, Discords Sicherheitsregeln bremsen es nicht.
+   • Die Erweiterung liegt jetzt in einem festen Ordner „Browser-Erweiterung“, den die Tropfen-App bei jeder
+     Update-Prüfung auf den neuesten Stand bringt – einmal in Chrome/Edge laden, danach immer aktuell.
    3.9.5:
    • Fenster „Live-Funk“: Besteht eine Direktverbindung, gehen „Nachricht senden“, „Datei senden“, „Qualitätstest“ und
      „Senden abbrechen“ im oberen Teil jetzt über die Verbindung (verschlüsselt, mit Quittung) – vorher kam nur ein

@@ -1,4 +1,4 @@
-// Tropfen für Discord – gemeinsamer Teil für BetterDiscord und Vencord.
+// Tropfen für Discord – gemeinsamer Teil für BetterDiscord, Vencord und (3.9.6) Discord im Browser (über die Erweiterung).
 // host = {client, load(key), save(key, val), messageActions(), uploadActions(), messageStore(), channelStore(),
 //         selectedChannelId(), patch(obj, name, wrapper) -> unpatch, fetchBytes(url), upload(file, channelId)}
 import { Engine } from "./engine.js";
@@ -699,8 +699,8 @@ export function createTropfen(host) {
         cb("rim", "Farbigen Rand ums Eingabefeld zeigen, solange verschlüsselt wird (mit Stufe und Schlüsselbund)"),
         cb("badge", "Stufe und Schlüsselbund an jeder entschlüsselten Nachricht anzeigen"),
         cb("index", "Entschlüsselte Nachrichten für die Suche merken (nur verschlüsselt gespeichert)"),
-        cb("autoUpdate", host.writeSelf ? "Automatisch aktualisieren (neueste Version von GitHub, mit Prüfsumme – im Hintergrund)" : "Neue Versionen melden (Vencord: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen)"),
-        h("button", { onclick: () => autoUpdate(true) }, "⟳ Jetzt nach Updates suchen"),
+        host.noSelfUpdate ? h("div", { class: "trpf-note" }, "Aktualisiert sich mit der Tropfen-Browser-Erweiterung.") : cb("autoUpdate", host.writeSelf ? "Automatisch aktualisieren (neueste Version von GitHub, mit Prüfsumme – im Hintergrund)" : "Neue Versionen melden (Vencord: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen)"),
+        host.noSelfUpdate ? null : h("button", { onclick: () => autoUpdate(true) }, "⟳ Jetzt nach Updates suchen"),
         h("div", { class: "trpf-note" }, `Plugin-Version ${PLUGIN_VERSION}`));
       root.append(h("div", { class: "trpf-note" }, `Rechenwerk: ${T(engine.mode === "worker" ? "eigener Thread (Discord bleibt flüssig)" : "Hauptthread – S3 nur auf Klick")} · ${host.client}. `,
         "Erwähnungen, Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht. Client-Mods verstoßen gegen die Discord-Nutzungsbedingungen."));
@@ -985,6 +985,7 @@ export function createTropfen(host) {
   async function autoUpdate(manual) {
     clearTimeout(updTimer);
     if (alive) updTimer = setTimeout(() => autoUpdate(false), UPD.INTERVAL);
+    if (host.noSelfUpdate) { if (manual) toast("Tropfen auf discord.com aktualisiert sich mit der Browser-Erweiterung (Erweiterung → Info)."); return; }
     if ((!manual && settings.autoUpdate === false) || updBusy || !host.http) return;
     updBusy = true;
     try {
@@ -1009,8 +1010,13 @@ export function createTropfen(host) {
       alive = true;
       await loadAll();
       styleEl = h("style", { id: "tropfen-css" }, CSS + LIVE_CSS + HILFE_CSS); document.head.append(styleEl);
-      await engine.start();
+      await engine.start(host.makeWorker);
       sendOk = patchSending();
+      // (3.9.6) Discord im Browser: Schlüsselbunde teilt sich das Plugin mit dem Erweiterungs-Panel – Änderungen dort gleich übernehmen
+      if (host.watch) host.watch(async k => {
+        if (k !== "keyrings" || !alive) return;
+        keyrings = (await host.load("keyrings")) || []; cache.clear(); scanSoon();
+      });
       if (!sendOk) toast("Tropfen: Senden ließ sich nicht einbinden (Discord-Update?) – Entschlüsseln geht trotzdem.", true, 8000);
       observer = new MutationObserver(scanSoon);
       observer.observe(document.body, { childList: true, subtree: true });

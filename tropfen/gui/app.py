@@ -1006,6 +1006,11 @@ class App(_TkBase):
                 elif info and mode == "auto" and update.can_auto() and info.get("asset") and info.get("sha256"):
                     path = update.download(info, folder=self._update_dir() if k == "android" else None)
                     path = update.prepare(path, k)
+                ext = None
+                if mode == "auto" and k != "android":                  # (3.9.6) Browser-Erweiterung im festen Ordner aktuell halten
+                    try: ext = update.sync_extension(st.get("rel"))
+                    except Exception: ext = None
+                if ext: self._ext_updated = (ext, update.extension_dir())
                 res = (info, path, None)
             except Exception as e:
                 res = (None, None, e)
@@ -1015,6 +1020,10 @@ class App(_TkBase):
             self._config["update_geprueft"] = st.get("geprueft", 0)
             if err is not None:
                 if force: self._set_status(f"Update-Prüfung nicht möglich: {err}", "warn")
+                return
+            ext = self.__dict__.pop("_ext_updated", None)
+            if ext and not info:
+                self._set_status(f"Browser-Erweiterung {ext[0]} liegt in {ext[1]} – Chrome/Edge übernimmt sie beim nächsten Start.", "ok")
                 return
             if not info:
                 if force: self._set_status(f"Tropfen {VERSION} ist aktuell.", "ok")

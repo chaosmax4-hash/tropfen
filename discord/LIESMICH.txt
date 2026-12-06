@@ -1,5 +1,11 @@
-TROPFEN FÜR DISCORD 1.4.6  (BetterDiscord und Vencord)
-=====================================================
+TROPFEN FÜR DISCORD 1.4.7  (BetterDiscord, Vencord und Discord im Browser)
+=========================================================================
+
+NEU IN 1.4.7 (zur Tropfen-App 3.9.6)
+  • Discord im Browser (discord.com, auch ptb./canary.): Mit der Tropfen-Browser-Erweiterung (Chrome, Edge, Firefox ab
+    128) läuft genau dieses Plugin automatisch – ohne BetterDiscord oder Vencord, ohne Installieren. Schlüsselbunde
+    teilt es mit dem Symbol-Fenster der Erweiterung; das Rechenwerk läuft in der Erweiterung. Updates kommen mit der
+    Erweiterung (die Tropfen-App hält ihren Ordner „Browser-Erweiterung“ aktuell).
 
 NEU IN 1.4.6 (zur Tropfen-App 3.9.5)
   • Hilfe auf dem Stand der App 3.9.5 (Live-Funk-Fenster: Senden auch während der Direktverbindung).

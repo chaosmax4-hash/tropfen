@@ -1594,6 +1594,15 @@
   "{0} Segmente mit {1} + Probe ({2} s)": "{0} segments with {1} + probe ({2} s)",
   "{0} Segmente mit {1} ({2} s)": "{0} segments with {1} ({2} s)",
   "Qualitätstest-Proben ({0} s)": "quality test probes ({0} s)",
-  "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.5 und das Discord-Plugin 1.4.6: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton.": "Same formats as the Tropfen app (PC/Android) 3.9.5 and the Discord plugin 1.4.6: text S1/S2/S3, files .trpf, keyrings .json, sync vault .trps, live link over sound."
+  "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.6 und das Discord-Plugin 1.4.7: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton.": "Same formats as the Tropfen app (PC/Android) 3.9.6 and the Discord plugin 1.4.7: text S1/S2/S3, files .trpf, keyrings .json, sync vault .trps, live link over sound.",
+  "Browser-Erweiterung {0} liegt in {1} – Chrome/Edge übernimmt sie beim nächsten Start.": "Browser extension {0} is in {1} – Chrome/Edge picks it up at the next start.",
+  "Erweiterung: Prüfsumme stimmt nicht – nicht übernommen.": "Extension: checksum does not match – not applied.",
+  "Erweiterung: Paket hat nicht den erwarteten Inhalt.": "Extension: the package does not have the expected content.",
+  "Aktualisiert sich mit der Tropfen-Browser-Erweiterung.": "Updates together with the Tropfen browser extension.",
+  "Tropfen auf discord.com aktualisiert sich mit der Browser-Erweiterung (Erweiterung → Info).": "Tropfen on discord.com updates together with the browser extension (extension → Info).",
+  "💬 Discord im Browser": "💬 Discord in the browser",
+  "Auf discord.com startet Tropfen mit dieser Erweiterung von selbst – wie das Discord-Plugin: 🔒 neben dem Chat-Feld, Nachrichten und Anhänge werden automatisch entschlüsselt, Rechtsklick auf 🔒 öffnet das Panel. Die Schlüsselbunde hier gelten auch dort.": "On discord.com Tropfen starts by itself with this extension – like the Discord plugin: 🔒 next to the chat box, messages and attachments are decrypted automatically, right-click on 🔒 opens the panel. The keyrings here work there too.",
+  "Immer aktuell: Lade die Erweiterung aus dem Ordner „Browser-Erweiterung“, den die Tropfen-App pflegt (neben Tropfen.pyw bzw. %LOCALAPPDATA%\\Tropfen\\Browser-Erweiterung) – dann ist jede neue Version beim nächsten Browser-Start da.": "Always up to date: load the extension from the folder “Browser-Erweiterung” that the Tropfen app maintains (next to Tropfen.pyw or %LOCALAPPDATA%\\Tropfen\\Browser-Erweiterung) – then every new version is there at the next browser start.",
+  "Aus dem Ordner „Browser-Erweiterung“ der Tropfen-App geladen? Dann ist sie schon da – Browser neu starten (oder chrome://extensions → ⟳).": "Loaded from the Tropfen app's folder “Browser-Erweiterung”? Then it is already there – restart the browser (or chrome://extensions → ⟳)."
  }
 }

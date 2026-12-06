@@ -1,0 +1,1 @@
+New in 3.9.6: Discord in the browser – the Tropfen browser extension brings Tropfen to discord.com automatically (like the Discord plugin). The app keeps the extension up to date in a fixed folder.

@@ -5,7 +5,8 @@ const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
-const WEB_VERSION = "1.0.6";
+const WEB_VERSION = "1.0.7";
+const PLUGIN_VERSION = (fs.readFileSync(`${D}/build.mjs`, "utf8").match(/const VERSION = "([\d.]+)"/) || [])[1] || "0";
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
 const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], bundle: true, format: "iife", write: false, target: "es2020", legalComments: "none", minify: true });
 const virt = { name: "virt", setup(b) {
@@ -26,12 +27,17 @@ fs.writeFileSync(`${web}/sw.js`, fs.readFileSync(`${D}/web-src/sw.js`, "utf8").r
 const ext = `${OUT}/browser-extension`; fs.mkdirSync(ext, { recursive: true });
 await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],
   outfile: `${ext}/panel.js`, legalComments: "none", charset: "utf8", minify: true, banner });
-for (const f of ["panel.html", "content.js", "background.js"]) fs.copyFileSync(`${D}/ext-src/${f}`, `${ext}/${f}`);
+for (const f of ["panel.html", "content.js", "background.js", "discord-bridge.js", "engine.html", "engine-frame.js"]) fs.copyFileSync(`${D}/ext-src/${f}`, `${ext}/${f}`);
+// (3.9.6) Discord im Browser: Tropfen-Plugin als Seiten-Skript + Rechen-Thread als eigene Datei (Erweiterungs-Regeln erlauben kein blob:)
+await esbuild.build({ entryPoints: [`${D}/ext-src/discord-main.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],
+  outfile: `${ext}/discord-main.js`, legalComments: "none", charset: "utf8", minify: true, banner,
+  define: { __TROPFEN_PLUGIN_VERSION__: JSON.stringify(PLUGIN_VERSION) } });
+fs.writeFileSync(`${ext}/worker.js`, w.outputFiles[0].text);
 for (const f of ["style.css", "icon.svg"]) fs.copyFileSync(`${D}/web-src/${f}`, `${ext}/${f}`);
 for (const n of [16, 32, 48, 128]) if (fs.existsSync(`${D}/ext-src/icon${n}.png`)) fs.copyFileSync(`${D}/ext-src/icon${n}.png`, `${ext}/icon${n}.png`);
 const man = JSON.parse(fs.readFileSync(`${D}/ext-src/manifest.json`, "utf8")); man.version = WEB_VERSION;
 fs.writeFileSync(`${ext}/manifest.json`, JSON.stringify(man, null, 2) + "\n");
 // Firefox: eigenes Manifest (Hintergrund als Skript, Add-on-ID)
-const ff = { ...man, background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "tropfen@chaosmax4-hash.github.io", strict_min_version: "115.0" } } };
+const ff = { ...man, background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "tropfen@chaosmax4-hash.github.io", strict_min_version: "128.0" } } };
 fs.writeFileSync(`${ext}/manifest.firefox.json`, JSON.stringify(ff, null, 2) + "\n");
-for (const f of ["web/app.js", "browser-extension/panel.js"]) console.log(f, (fs.statSync(`${OUT}/${f}`).size / 1024).toFixed(0), "KiB");
+for (const f of ["web/app.js", "browser-extension/panel.js", "browser-extension/discord-main.js"]) console.log(f, (fs.statSync(`${OUT}/${f}`).size / 1024).toFixed(0), "KiB");

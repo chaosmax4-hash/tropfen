@@ -7,28 +7,37 @@ function b64(s) { const bin = atob(s), o = new Uint8Array(bin.length); for (let 
 
 export class Engine {
   constructor() { this.mode = null; this.worker = null; this.seq = 0; this.wait = new Map(); this.chain = Promise.resolve(); this.busy = 0; }
-  async start() {
+  /** makeWorker (optional): eigener Rechen-Thread vom Gastgeber – z. B. (3.9.6) die Browser-Erweiterung auf discord.com,
+   *  deren Thread nicht an die Sicherheitsregeln der Seite gebunden ist. Sonst Blob-Worker, sonst Hauptthread. */
+  async start(makeWorker) {
     const wasm = b64(WASM_B64);
-    try {
+    const tries = [];
+    if (makeWorker) tries.push(() => makeWorker());
+    tries.push(() => {
       const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
-      this.worker = new Worker(url);
-      URL.revokeObjectURL(url);
-      this.worker.onmessage = ev => {
-        if (ev.data.live) { this.onLive && this.onLive(ev.data.live); return; }
-        const w = this.wait.get(ev.data.id); if (!w) return;
-        this.wait.delete(ev.data.id);
-        if (ev.data.ok) w.res(ev.data.r);
-        else { const e = new Error(ev.data.err); e.kind = ev.data.kind; w.rej(e); }
-      };
-      this.worker.onerror = ev => { for (const w of this.wait.values()) w.rej(new Error(ev.message || "Worker-Fehler")); this.wait.clear(); };
-      await Promise.race([this._post("init", [wasm]), new Promise((_, rej) => setTimeout(() => rej(new Error("Worker antwortet nicht")), 10000))]);
-      this.mode = "worker";
-    } catch (e) {
-      try { this.worker && this.worker.terminate(); } catch {}
-      this.worker = null;
-      await runOp("init", [wasm]);
-      this.mode = "local";
+      try { return new Worker(url); } finally { URL.revokeObjectURL(url); }
+    });
+    for (const mk of tries) {
+      try {
+        this.worker = await mk();
+        this.worker.onmessage = ev => {
+          if (ev.data.live) { this.onLive && this.onLive(ev.data.live); return; }
+          const w = this.wait.get(ev.data.id); if (!w) return;
+          this.wait.delete(ev.data.id);
+          if (ev.data.ok) w.res(ev.data.r);
+          else { const e = new Error(ev.data.err); e.kind = ev.data.kind; w.rej(e); }
+        };
+        this.worker.onerror = ev => { for (const w of this.wait.values()) w.rej(new Error(ev.message || "Worker-Fehler")); this.wait.clear(); };
+        await Promise.race([this._post("init", [wasm]), new Promise((_, rej) => setTimeout(() => rej(new Error("Worker antwortet nicht")), 10000))]);
+        this.mode = "worker";
+        return this.mode;
+      } catch (e) {
+        try { this.worker && this.worker.terminate(); } catch {}
+        this.worker = null; this.wait.clear();
+      }
     }
+    await runOp("init", [wasm]);
+    this.mode = "local";
     return this.mode;
   }
   _post(op, args) {

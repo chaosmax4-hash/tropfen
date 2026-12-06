@@ -9,6 +9,9 @@
      quelle    Python-Fassung (Ordner mit Tropfen.pyw und tropfen/, ohne .git)    → beim Beenden Dateien ersetzen
      android   Android-App (APK auf dem PC gebaut, eigener Schlüssel)             → beim nächsten Start installieren
      None      macOS (.dmg) und Git-Arbeitskopien: nur Hinweis
+   (3.9.6) Dazu ein fester Ordner „Browser-Erweiterung“ (entpackt, für Chrome/Edge): wird bei jeder Prüfung auf die
+   neueste Erweiterung aus dem Release gebracht – Chrome lädt ihn beim nächsten Start neu (dort einmal „Entpackte
+   Erweiterung laden“ → diesen Ordner).
    Nur HTTPS zu GitHub; nichts wird ohne passende Prüfsumme eingespielt."""
 import hashlib, json, os, platform, re, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
 from typing import Optional
@@ -80,6 +83,7 @@ def check(state: dict, force: bool = False, get=_get, k: Optional[str] = "auto")
     if not force and now - state.get("geprueft", 0) < INTERVAL: return None
     state["geprueft"] = now
     rel = json.loads(get(API))
+    state["rel"] = rel                                    # (3.9.6) für sync_extension
     tag = str(rel.get("tag_name", "")); ver = tag.lstrip("vV")
     if not ver or vtuple(ver) <= vtuple(VERSION) or rel.get("draft") or rel.get("prerelease"): return None
     if k == "auto": k = kind()
@@ -194,3 +198,60 @@ def apk_pending(folder: str) -> Optional[str]:
     except OSError:
         pass
     return None
+
+
+# ------------------------------------------------------------------ (3.9.6) Browser-Erweiterung immer aktuell
+EXT_RX = re.compile(r"^Tropfen-Browser-Erweiterung-([\d.]+)-chrome-edge\.zip$")
+
+
+def extension_dir() -> str:
+    """Fester Ordner der entpackten Erweiterung (in Chrome/Edge einmal „Entpackte Erweiterung laden“)."""
+    if kind() == "quelle": return os.path.join(program_dir(), "Browser-Erweiterung")
+    if sys.platform.startswith("win"):
+        return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Tropfen", "Browser-Erweiterung")
+    if sys.platform == "darwin": return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Tropfen", "Browser-Erweiterung")
+    return os.path.join(os.path.expanduser("~"), ".local", "share", "tropfen", "Browser-Erweiterung")
+
+
+def extension_version(folder: str) -> Optional[str]:
+    try:
+        with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as f: return str(json.load(f).get("version") or "") or None
+    except (OSError, ValueError):
+        return None
+
+
+def sync_extension(rel: Optional[dict], folder: Optional[str] = None, get=_get) -> Optional[str]:
+    """Neuere Erweiterung aus dem Release (geprüft gegen SHA256SUMS) in den festen Ordner bringen. Rückgabe: neue Version."""
+    if not rel or is_android() or rel.get("draft") or rel.get("prerelease"): return None
+    folder = folder or extension_dir()
+    assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", []) if "name" in a}
+    name = next((n for n in sorted(assets) if EXT_RX.match(n)), None)
+    if not name or "SHA256SUMS.txt" not in assets: return None
+    ver = EXT_RX.match(name).group(1)
+    have = extension_version(folder)
+    if have and vtuple(ver) <= vtuple(have): return None
+    sha = None
+    for line in get(assets["SHA256SUMS.txt"], limit=1 << 20).decode("utf-8", "replace").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == name: sha = parts[0].lower()
+    if not sha: return None
+    data = get(assets[name], limit=64 << 20)
+    if hashlib.sha256(data).hexdigest() != sha: raise ValueError("Erweiterung: Prüfsumme stimmt nicht – nicht übernommen.")
+    parent = os.path.dirname(folder) or "."
+    os.makedirs(parent, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=".erweiterung-", dir=parent)
+    try:
+        zp = os.path.join(tmp, "e.zip")
+        with open(zp, "wb") as f: f.write(data)
+        new = os.path.join(tmp, "neu")
+        with zipfile.ZipFile(zp) as zf: _safe_extract(zf, new)
+        if extension_version(new) != ver: raise ValueError("Erweiterung: Paket hat nicht den erwarteten Inhalt.")
+        os.makedirs(folder, exist_ok=True)
+        for n in os.listdir(folder):                                   # alte Dateien weg (die Erweiterung gehört Tropfen)
+            p = os.path.join(folder, n)
+            try: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+            except OSError: pass
+        shutil.copytree(new, folder, dirs_exist_ok=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return ver

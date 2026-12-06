@@ -1,5 +1,5 @@
 // Tropfen Web: App-Hülle offline zwischenspeichern (Netz zuerst, sonst Zwischenspeicher)
-const C = "tropfen-web-1.0.6-fa2973b53c";
+const C = "tropfen-web-1.0.7-ce9c5027df";
 const FILES = ["./", "index.html", "demo.html", "app.js", "style.css", "icon.svg", "icon192.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

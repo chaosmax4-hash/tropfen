@@ -216,7 +216,7 @@ export function createLiveUI(ctx) {
     const kr = ctx.krById(sel.kr) || ctx.allKeyrings()[0];
     try {
       engine = new Engine();
-      if ((await engine.start()) !== "worker") throw new Error(WEB ? "Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt dieser Browser hier nicht." : "Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt diese Discord-Version nicht.");
+      if ((await engine.start(HOST.makeWorker)) !== "worker") throw new Error(WEB ? "Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt dieser Browser hier nicht." : "Live-Link braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt diese Discord-Version nicht.");
       engine.onLive = onLive;
       audio = new LiveAudio(blk => engine.post("live_audio", [blk], [blk.buffer]));
       const fs = await audio.start(sel.inId, sel.outId);
