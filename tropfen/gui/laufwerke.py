@@ -191,7 +191,7 @@ class Fenster:
             z = info.get("zustand", "?")
             txt = _t(ZUSTAND.get(z, z))
             if e.lw is not None and e.lw.offen and e.lw.wandelt:
-                txt += f" – {e.lw.fortschritt() * 100:.1f} %"
+                txt += f" – {self._erledigt(e) * 100:.1f} %"
             elif z == "fertig":
                 txt = _t("🔒 gesperrt") if not e.eingebunden else _t("🔓 offen")
             if e.fehler:
@@ -224,6 +224,17 @@ class Fenster:
         return any(p.get("Letter") == e.buchstabe and (p.get("BitLocker") or {}).get("an")
                    for d in self.inv["disks"] for p in d["Teile"])
 
+    @staticmethod
+    def _erledigt(e) -> float:
+        """Wie weit die laufende Umwandlung ist (0 … 1) – beim Entschlüsseln der entschlüsselte Anteil."""
+        f = e.lw.fortschritt()
+        return f if e.lw.kopf.get("zustand") == "verschluesseln" else 1.0 - f
+
+    @staticmethod
+    def _abschlussbereit(e) -> bool:
+        z = e.lw.kopf.get("zustand") if e.lw is not None else ""
+        return z == "klar" or (z == "entschluesseln" and e.lw.grenze <= e.lw.erster_schritt)
+
     def _tick(self):
         self._log_flush()
         try:
@@ -242,11 +253,11 @@ class Fenster:
             wand = [x for x in self.v.eintraege if x.lw is not None and x.lw.offen and x.lw.wandelt and x.eingebunden]
             if wand and not self.busy:
                 x = e if e in wand else wand[0]
-                f = x.lw.fortschritt()
+                f = self._erledigt(x)
                 enc = x.lw.kopf["zustand"] == "verschluesseln"
                 rest = ""
                 if x.tempo > 0:
-                    todo = (1 - f if enc else f) * x.lw.lay["daten"] * x.lw.bs
+                    todo = (1 - f) * x.lw.lay["daten"] * x.lw.bs
                     rest = _t(", noch ca. {0} min ({1}/s)").replace("{0}", str(max(1, int(todo / x.tempo / 60)))) \
                         .replace("{1}", groesse(x.tempo))
                 head = _t("Verschlüsseln „{0}“: {1} %" if enc else "Entschlüsseln „{0}“: {1} %")
@@ -263,7 +274,7 @@ class Fenster:
         for i, e in enumerate(self.v.eintraege):
             if self.tree.exists(str(i)) and e.lw is not None and e.lw.offen and e.lw.wandelt:
                 vals = list(self.tree.item(str(i), "values"))
-                vals[3] = _t(ZUSTAND.get(e.lw.kopf["zustand"], "")) + f" – {e.lw.fortschritt() * 100:.1f} %"
+                vals[3] = _t(ZUSTAND.get(e.lw.kopf["zustand"], "")) + f" – {self._erledigt(e) * 100:.1f} %"
                 self.tree.item(str(i), values=vals)
 
     # ------------------------------------------------------------------ Aktionen
@@ -448,7 +459,7 @@ class Fenster:
         if not e.eingebunden:
             messagebox.showinfo("Tropfen entfernen", "Bitte zuerst entsperren und einbinden.")
             return
-        if e.lw.kopf.get("zustand") == "klar":
+        if self._abschlussbereit(e):
             self._abschliessen(e)
             return
         if not messagebox.askyesno("Tropfen entfernen", f"„{e.name}“ wieder entschlüsseln?\n\nDas läuft im Hintergrund, "

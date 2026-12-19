@@ -180,6 +180,8 @@ if WIN:
             self.size = (total - base) if size is None else size
             self.size -= self.size % self.bs
             self._lock = threading.Lock()
+            self.notgriff = None          # gesperrtes Volume derselben Partition: Schreibweg, falls Windows den
+            self.notgriff_benutzt = False # Datenträger-Weg ablehnt (Schutz eingehängter Laufwerke)
 
         def _ov(self, pos: int) -> OVERLAPPED:
             ov = OVERLAPPED()
@@ -209,7 +211,14 @@ if WIN:
                 step = min(len(data) - done, 1 << 26)
                 ov = self._ov(pos + done)
                 if not k32.WriteFile(self.h, ctypes.c_void_p(base_addr + done), step, ctypes.byref(put), ctypes.byref(ov)):
-                    raise _err("Schreiben")
+                    err = _err("Schreiben")
+                    if err.errno != 5 or self.notgriff is None:
+                        raise err
+                    ov = self._ov(off + done)           # über das gesperrte Volume (Versatz ab Partitionsanfang)
+                    if not k32.WriteFile(self.notgriff, ctypes.c_void_p(base_addr + done), step, ctypes.byref(put),
+                                         ctypes.byref(ov)):
+                        raise _err("Schreiben (über das gesperrte Laufwerk)")
+                    self.notgriff_benutzt = True
                 done += put.value
 
         def flush(self):

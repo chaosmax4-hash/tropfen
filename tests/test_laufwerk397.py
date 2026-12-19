@@ -183,6 +183,42 @@ if have_ntfs:
     pimg = os.path.join(TMP, "part.img"); open(pimg, "wb").write(part_bytes(lwf))
     good = all(hashlib.sha256(subprocess.run(["ntfscat", "-f", pimg, n], capture_output=True).stdout).hexdigest() == h for n, h in files.items())
     ok(good, "NTFS über die virtuelle Partition: alle Dateien unverändert (ntfscat, SHA-256)")
+    # Rückwandlung mit gleichzeitigem Schreiben und Absturz an jeder Stelle (Entschlüsseln läuft von hinten nach vorn)
+    total_ok = True
+    for after in (1, 2, 3, 4, 5, 7, 9):
+        for half in (False, True):
+            b2 = T.SpeicherTraeger(S); b2.buf[:] = base.buf
+            l2 = V.Laufwerk(b2); l2.entsperren("pw123456"); l2.entschluesseln_starten()
+            lx = V.Laufwerk(CrashTraeger(b2, after, half)); lx.entsperren("pw123456")
+            try:
+                while lx.schritt(): pass
+            except Crash:
+                pass
+            ly = V.Laufwerk(b2); ly.entsperren("pw123456")
+            while ly.schritt(): pass
+            if ly.kopf["zustand"] != "klar" or bytes(b2.buf[:D * 512]) != orig[:D * 512]:
+                total_ok = False; print("  Rückwandlung: Absturz bei", after, half)
+    ok(total_ok, "Rückwandlung: Stromausfall an jeder Stelle – danach wieder original NTFS")
+    b3 = T.SpeicherTraeger(S); b3.buf[:] = base.buf
+    l3 = V.Laufwerk(b3); l3.entsperren("pw123456"); l3.entschluesseln_starten()
+    shadow = bytearray(part_bytes(l3)); stop = threading.Event(); errs = []
+    def writer2():
+        rnd = random.Random(9)
+        while not stop.is_set():
+            s = rnd.randrange(0, D - 64); n = rnd.randrange(1, 64); blob = os.urandom(n * 512)
+            try:
+                l3.schreiben(pad + s, blob); shadow[s * 512:(s + n) * 512] = blob
+            except Exception as ex:
+                errs.append(repr(ex))
+            time.sleep(0.001)
+    th = threading.Thread(target=writer2); th.start()
+    halt = l3.erster_schritt
+    while l3.schritt(untergrenze=halt): pass
+    boot_enc = bytes(b3.buf[:512])[3:11] != b"NTFS    "
+    stop.set(); th.join()
+    while l3.schritt(): pass
+    ok(boot_enc and not errs and l3.kopf["zustand"] == "klar" and bytes(b3.buf[:D * 512]) == bytes(shadow),
+       "Rückwandlung im Betrieb: Anfang bleibt bis zuletzt verschlüsselt, alle Änderungen landen im Klartext")
     # Rückwandlung (Tropfen entfernen)
     lwf.entschluesseln_starten()
     half_way = 0

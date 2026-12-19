@@ -2,9 +2,11 @@
 
 Zustände (im Kopf):
   fertig          alles verschlüsselt
-  verschluesseln  Umwandlung läuft: Sektoren < Grenze verschlüsselt, ab Grenze noch Klartext
-  entschluesseln  Rückwandlung läuft: Sektoren < Grenze schon Klartext, ab Grenze noch verschlüsselt
+  verschluesseln  Umwandlung läuft von vorn nach hinten: Sektoren < Grenze verschlüsselt, ab Grenze noch Klartext
+  entschluesseln  Rückwandlung läuft von hinten nach vorn: Sektoren < Grenze noch verschlüsselt, ab Grenze Klartext
   klar            alles Klartext (Tropfen kann entfernt werden)
+Beim Verschlüsseln kommt der Anfang (mit dem NTFS-Bootsektor) ZUERST dran, beim Entschlüsseln ZULETZT – so sieht
+Windows auf der Partition selbst nie ein halb verschlüsseltes NTFS (es könnte es sonst einhängen).
 
 Während der Umwandlung bleibt das Laufwerk benutzbar (wie bei BitLocker). Jeder Schritt (16 MiB) ist
 absturzsicher: erst wird der alte Inhalt verschlüsselt ins Journal geschrieben und gesichert, dann der Schritt
@@ -158,16 +160,18 @@ class Laufwerk:
     def _wiederholen(self, offen: dict):
         """Offenen Schritt aus dem Journal wiederholen (nach Absturz/Stromausfall)."""
         cs, n = int(offen["start"]), int(offen["anzahl"])
-        if cs != self.grenze or n <= 0 or n * self.bs > K.CHUNK or cs + n > self.lay["daten"]:
+        vor = self.kopf["zustand"] == "verschluesseln"
+        if (cs != self.grenze if vor else cs + n != self.grenze) or n <= 0 or n * self.bs > K.CHUNK \
+                or cs < 0 or cs + n > self.lay["daten"]:
             raise K.KopfFehler("Journal-Eintrag passt nicht")
         jd = self.t.read(self.meta_off + K.OFF_JDATA, n * self.bs)
         plain = self.xts.decrypt(jd, self.meta_sec + K.OFF_JDATA // self.bs)
         if K.daten_mac(self.master, plain) != offen.get("mac"):
             raise K.KopfFehler("Journal-Daten passen nicht – Umwandlung angehalten, damit nichts verloren geht")
-        ziel = self.xts.encrypt(plain, cs) if self.kopf["zustand"] == "verschluesseln" else plain
+        ziel = self.xts.encrypt(plain, cs) if vor else plain
         self.t.write(cs * self.bs, ziel)
         self.t.flush()
-        self.grenze = cs + n
+        self.grenze = cs + n if vor else cs
         self._journal_schreiben(None)
 
     # ------------------------------------------------------------------ Anlegen
@@ -251,17 +255,17 @@ class Laufwerk:
 
     @staticmethod
     def _teile(s: int, n: int, g: int, z: str):
-        """[(start, anzahl, verschlüsselt?)] für den Datenbereich [s, s+n) bei Grenze g im Zustand z."""
+        """[(start, anzahl, verschlüsselt?)] für den Datenbereich [s, s+n) bei Grenze g im Zustand z.
+           Während einer Umwandlung (beide Richtungen) gilt: vor der Grenze verschlüsselt, ab der Grenze Klartext."""
         if z == "fertig":
             return [(s, n, True)]
         if z == "klar":
             return [(s, n, False)]
-        vorne = z == "verschluesseln"           # vor der Grenze: verschlüsselt (verschlüsseln) / klar (entschl.)
         if s + n <= g:
-            return [(s, n, vorne)]
+            return [(s, n, True)]
         if s >= g:
-            return [(s, n, not vorne)]
-        return [(s, g - s, vorne), (g, s + n - g, not vorne)]
+            return [(s, n, False)]
+        return [(s, g - s, True), (g, s + n - g, False)]
 
     def _daten(self, s: int, n: int, data=None):
         bs = self.bs
@@ -320,13 +324,18 @@ class Laufwerk:
 
     # ------------------------------------------------------------------ Umwandlung
     def fortschritt(self) -> float:
+        """Anteil verschlüsselt (0 … 1)."""
         z, d = self.kopf.get("zustand"), self.lay["daten"]
         if z == "fertig":
             return 1.0
         if z == "klar":
             return 0.0
-        f = self.grenze / d
-        return f if z == "verschluesseln" else 1.0 - f
+        return self.grenze / d
+
+    @property
+    def erster_schritt(self) -> int:
+        """Sektoren des ersten Schritts (mit dem Bootsektor) – beim Entschlüsseln kommt er erst ganz am Ende dran."""
+        return min(self.lay["daten"], K.CHUNK // self.bs)
 
     @property
     def wandelt(self) -> bool:
@@ -349,7 +358,7 @@ class Laufwerk:
             while self._aktiv:
                 self._cv.wait()
             try:
-                self.grenze, self.jseq = 0, 0
+                self.grenze, self.jseq = (0 if z == "verschluesseln" else self.lay["daten"]), 0
                 self.kopf["zustand"] = z
                 self.t.write(self.meta_off + K.OFF_JHDR, bytes(2 * K.JSLOT))
                 self._journal_schreiben(None)
@@ -358,17 +367,29 @@ class Laufwerk:
                 self._busy = None
                 self._cv.notify_all()
 
-    def schritt(self) -> bool:
-        """Einen Umwandlungsschritt (bis 16 MiB). False = nichts mehr zu tun."""
+    def schritt(self, untergrenze: int = 0) -> bool:
+        """Einen Umwandlungsschritt (bis 16 MiB). False = nichts (mehr) zu tun.
+           Verschlüsseln geht von vorn nach hinten, Entschlüsseln von hinten nach vorn; untergrenze hält das
+           Entschlüsseln vor dem Anfang an (den Bootsektor macht Tropfen erst, wenn das Laufwerk getrennt ist)."""
         z = self.kopf.get("zustand")
         d, bs = self.lay["daten"], self.bs
         if z not in ("verschluesseln", "entschluesseln"):
             return False
-        if self.grenze >= d:
-            self._umwandlung_ende()
-            return False
-        cs = self.grenze
-        n = min(K.CHUNK // bs, d - cs)
+        g = self.grenze
+        if z == "verschluesseln":
+            if g >= d:
+                self._umwandlung_ende()
+                return False
+            cs, n = g, min(K.CHUNK // bs, d - g)
+            neu = cs + n
+        else:
+            if g <= 0:
+                self._umwandlung_ende()
+                return False
+            if g <= untergrenze:
+                return False
+            cs = max(untergrenze, g - K.CHUNK // bs)
+            n, neu = g - cs, cs
         with self._cv:
             self._busy = (cs, cs + n)
             while any(a < cs + n and cs < b for a, b in self._aktiv.values()):
@@ -383,13 +404,13 @@ class Laufwerk:
             self.t.write(cs * bs, self.xts.encrypt(plain, cs) if z == "verschluesseln" else plain)
             self.t.flush()
             with self._cv:
-                self.grenze = cs + n
+                self.grenze = neu
             self._journal_schreiben(None)
         finally:
             with self._cv:
                 self._busy = None
                 self._cv.notify_all()
-        if self.grenze >= d:
+        if (z == "verschluesseln" and self.grenze >= d) or (z == "entschluesseln" and self.grenze <= 0):
             self._umwandlung_ende()
         return True
 

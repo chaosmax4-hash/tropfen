@@ -67,20 +67,29 @@ class Fake:
     @staticmethod
     def partition_wachsen(disk, prt, n): STATE["calls"].append("wachsen"); STATE["size"] += n
     @staticmethod
-    def partition_typ_setzen(disk, prt, typ):
-        alt = {"stil": "GPT", "typ": STATE["typ"], "offset": POFF, "laenge": STATE["size"]}
-        STATE["typ"] = str(typ); STATE["calls"].append("typ:" + str(typ)[:8]); return alt
+    def partition_typ_setzen(disk, prt, typ, alt=None, attr=None):
+        alt = {"stil": "GPT", "typ": STATE["typ"], "offset": POFF, "laenge": STATE["size"], "attr": STATE.get("attr", 0)}
+        STATE["typ"] = str(typ); STATE["calls"].append("typ:" + str(typ)[:8])
+        if attr is not None: STATE["attr"] = attr
+        return alt
     @staticmethod
-    def typ_setzen_gesperrt(disk, prt, typ, volpfad, erzwingen=False):
-        if volpfad: Fake.Gesperrt(volpfad, erzwingen).close()
-        return Fake.partition_typ_setzen(disk, prt, typ)
+    def verstecken(disk, prt, typ, volpfad, letter="", erzwingen=False):
+        s = Fake.Gesperrt(volpfad, erzwingen) if volpfad else None
+        if letter: STATE["calls"].append("buchstabe-weg")
+        alt = Fake.partition_typ_setzen(disk, prt, typ, None, 0xC000000000000000)
+        return alt, s
+    @staticmethod
+    def wiederherstellen(disk, prt, alt):
+        Fake.partition_typ_setzen(disk, prt, alt["typ"], None, alt.get("attr", 0))
+    @staticmethod
+    def volume_pfad(disk, prt): return "\\\\?\\Volume{fake}\\" if STATE["typ"] == K.GPT_BASIC else ""
     class Gesperrt:
         def __init__(self, pfad, erzwingen=False): STATE["calls"].append("gesperrt")
         def close(self): pass
     @staticmethod
     def verbinden(port, iqn, user, chap, ser): STATE["calls"].append("verbinden"); STATE["vport"] = (port, chap, iqn); return 9
     @staticmethod
-    def trennen(port, iqn): STATE["calls"].append("trennen")
+    def trennen(port, iqn, ser=""): STATE["calls"].append("trennen")
     @staticmethod
     def platte_partition(disk): return {"Nr": 1, "Letter": "", "FS": "NTFS", "Pfad": "\\\\?\\Volume{virt}\\"}
     @staticmethod
@@ -98,8 +107,11 @@ v = D.Verwaltung(log=lambda m: None, kdf=KDF); v.anbinden = True
 inv = Fake.inventar()
 ok(inv["disks"][0]["Teile"][0]["FS"] == "NTFS", "Attrappe: NTFS-Partition E: mit Testdateien")
 e, wh = v.umwandeln(0, 2, "DATEN", "Geheim-123", inventar=inv)
-ok(STATE["calls"][:4] == ["verkleinern", "wachsen", "gesperrt", "typ:045826eb"] and STATE["size"] == PSIZE,
-   "Ablauf: NTFS verkleinern → Partition wachsen → sperren → Typ „Tropfen“ (Partition wieder volle Größe)")
+ok(STATE["calls"][:5] == ["verkleinern", "wachsen", "gesperrt", "buchstabe-weg", "typ:045826eb"] and STATE["size"] == PSIZE
+   and STATE["attr"] == 0xC000000000000000,
+   "Ablauf: NTFS verkleinern → Partition wachsen → sperren → Buchstabe weg → Typ „Tropfen“ + versteckt")
+with open(DISK, "rb") as f:
+    f.seek(POFF); ok(f.read(512)[3:11] != b"NTFS    ", "Bootsektor schon verschlüsselt, bevor Windows die Platte sieht")
 ok(e.eingebunden and e.buchstabe == "E" and e.lw.wandelt, "sofort wieder eingebunden als E:, Verschlüsselung läuft")
 lw = e.lw
 D_ = lw.lay["daten"]; pad = lw.lay["pad"]
@@ -129,11 +141,15 @@ e2 = found[0]
 ok(not v2.entsperren(e2, "falsch") and v2.einbinden(e2, wh) == "E", "mit Wiederherstellungsschlüssel eingebunden")
 v2.entfernen_starten(e2)
 for _ in range(600):
-    if e2.lw.kopf["zustand"] == "klar": break
+    if e2.meldung == "entschluesselt": break
     time.sleep(0.1)
-ok(e2.lw.kopf["zustand"] == "klar", "Tropfen entfernen: im Hintergrund entschlüsselt")
+with open(DISK, "rb") as f:
+    f.seek(POFF); boot = f.read(512)
+ok(e2.meldung == "entschluesselt" and e2.lw.kopf["zustand"] == "entschluesseln" and boot[3:11] != b"NTFS    ",
+   "Tropfen entfernen: im Betrieb entschlüsselt – der Anfang (Bootsektor) bleibt bis zum Trennen verschlüsselt")
 v2.entfernen_abschliessen(e2)
-ok(STATE["typ"] == K.GPT_BASIC and STATE["calls"][-1] == "erweitern", "alter Partitionstyp zurück, NTFS wird wieder vergrößert")
+ok(STATE["typ"] == K.GPT_BASIC and STATE["attr"] == 0 and STATE["calls"][-1] == "erweitern",
+   "alter Partitionstyp und alte Attribute zurück, NTFS wird wieder vergrößert")
 with open(DISK, "rb") as f:
     f.seek(POFF); raw = f.read(STATE["size"])
 open(part, "wb").write(raw)

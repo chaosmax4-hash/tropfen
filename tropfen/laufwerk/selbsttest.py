@@ -70,6 +70,12 @@ def _trennen(L: Lauf, v: Verwaltung, e):
     except W.WinFehler as ex:
         L.log(f"Hinweis: normales Trennen ging nicht ({ex}) – Testlaufwerk wird erzwungen getrennt")
         v.trennen(e, erzwingen=True)
+    try:
+        rest = W.ps("@(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like "
+                    "'iqn.2026-12.de.tropfen:*' }).Count").strip()
+        L.ok(rest == "0", "Windows hat die Tropfen-Platte sauber abgemeldet (keine iSCSI-Sitzung mehr)")
+    except W.WinFehler as ex:
+        L.log(f"Sitzungen prüfen: {ex}")
 
 
 def _warten(e, ziel: str, t: int = 900) -> bool:
@@ -224,6 +230,10 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         with T.oeffnen(W.disk_pfad(e.disk), bs=e.bs, base=e.offset, size=e.groesse, nur_lesen=True) as tr:
             roh = tr.read(0, 1 << 20)
         L.ok(b"NTFS    " not in roh[:512] and roh.count(0) < len(roh) // 2, "auf der Partition steht nur noch Geheimtext")
+        try:
+            L.log(f"Volume-Pfad der verschlüsselten Partition: {W.volume_pfad(e.disk, e.part) or 'keiner (versteckt)'}")
+        except W.WinFehler as ex:
+            L.log(f"Volume prüfen: {ex}")
         _trennen(L, v, e)
         part_ok = not any(p.get("Letter") == d["Letter"] for dk in W.inventar()["disks"] for p in dk["Teile"])
         L.ok(part_ok, "getrennt: Windows zeigt die verschlüsselte Partition nicht als Laufwerk")
@@ -231,7 +241,10 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         L.ok(_pruefen(os.path.join(l2 + ":\\", "daten"), soll), f"mit dem Wiederherstellungsschlüssel geöffnet ({l2}:)")
         v.entfernen_starten(e)
         t0 = time.time()
-        L.ok(_warten(e, "klar"), f"Tropfen entfernen: entschlüsselt ({time.time() - t0:.1f} s)")
+        while time.time() - t0 < 900 and not e.fehler and e.meldung != "entschluesselt":
+            time.sleep(1)
+        L.ok(e.meldung == "entschluesselt", f"Tropfen entfernen: im Betrieb entschlüsselt ({time.time() - t0:.1f} s)")
+        e.meldung = ""
         l3 = v.entfernen_abschliessen(e)
         time.sleep(2)
         root = (l3 or d["Letter"]) + ":\\"
@@ -269,6 +282,10 @@ def main(argv=None) -> int:
     except Exception as ex:
         L.ok(False, f"Bestandsaufnahme: {ex}")
     cfg_alt = cfg_laden()
+    try:
+        iscsi_vorher = W.ps("[string](Get-Service MSiSCSI).Status").strip()
+    except W.WinFehler:
+        iscsi_vorher = ""
     v = Verwaltung(log=L.log)
     for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln)):
         L.log(f"--- {name} ---")
@@ -290,6 +307,8 @@ def main(argv=None) -> int:
     try:
         cfg_speichern(cfg_alt)
         W.aufraeumen()
+        if iscsi_vorher == "Stopped":                      # Dienst wieder so wie vorher
+            W.ps("Stop-Service MSiSCSI -ErrorAction SilentlyContinue")
     except Exception:
         pass
     bad = [t for ok, t in L.ergebnisse if not ok]

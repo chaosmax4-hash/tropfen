@@ -56,7 +56,7 @@ def ps(script: str, env: dict = None, timeout: int = 180) -> str:
     """Führt ein PowerShell-Skript aus. Werte nur über env (als $env:NAME lesen). Fehler → WinFehler mit Text."""
     full = ("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "
             "[Console]::OutputEncoding=[Text.Encoding]::UTF8\ntry {\n" + script +
-            "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }")
+            "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\nexit 0")
     enc = base64.b64encode(full.encode("utf-16-le")).decode("ascii")
     e = dict(os.environ)
     for k, v in (env or {}).items():
@@ -226,8 +226,12 @@ def partition_info(disk: int, part: int) -> dict:
     return out
 
 
-def partition_typ_setzen(disk: int, part: int, typ, alt: dict = None) -> dict:
-    """Partitionstyp ändern (GPT: GUID-Text, MBR: Zahl). Alles andere (ID, Attribute, Name) bleibt gleich.
+GPT_ATTR_HIDDEN = 0x4000000000000000        # Bereitstellungs-Manager übersieht die Partition (keine Volume-GUID)
+GPT_ATTR_NO_LETTER = 0x8000000000000000     # kein Laufwerksbuchstabe von selbst
+
+
+def partition_typ_setzen(disk: int, part: int, typ, alt: dict = None, attr: int = None) -> dict:
+    """Partitionstyp ändern (GPT: GUID-Text, MBR: Zahl), bei GPT auf Wunsch auch die Attribute. ID und Name bleiben.
        Gibt die alten Werte zurück (alt: vorher gelesene Werte, wichtig bei Wiederholung). Danach wird geprüft."""
     from tropfen.laufwerk import traeger as T
     alt = alt or partition_info(disk, part)
@@ -236,7 +240,7 @@ def partition_typ_setzen(disk: int, part: int, typ, alt: dict = None) -> dict:
         struct.pack_into("<I", buf, 0, 1)
         buf[8:24] = _uuid.UUID(str(typ)).bytes_le
         buf[24:40] = _uuid.UUID(alt["id"]).bytes_le
-        struct.pack_into("<Q", buf, 40, alt["attr"])
+        struct.pack_into("<Q", buf, 40, alt["attr"] if attr is None else int(attr))
         buf[48:120] = alt["name"].encode("utf-16-le")[:72].ljust(72, b"\x00")
     elif alt["stil"] == "MBR":
         struct.pack_into("<I", buf, 0, 0)
@@ -257,25 +261,51 @@ def partition_typ_setzen(disk: int, part: int, typ, alt: dict = None) -> dict:
     return alt
 
 
-def typ_setzen_gesperrt(disk: int, part: int, typ, volpfad: str, erzwingen: bool = False) -> dict:
-    """Laufwerk sperren (Windows schreibt alles weg), dann Partitionstyp setzen. Klappt das unter Sperre nicht, wird
-       die Sperre gelöst und einmal ohne wiederholt (die Daten sind dann schon sicher weggeschrieben)."""
+def verstecken(disk: int, part: int, typ, volpfad: str, letter: str = "", erzwingen: bool = False):
+    """Partition für Tropfen übernehmen: Laufwerk sperren und abmelden (Windows schreibt alles weg), Buchstaben
+       entfernen, Typ „Tropfen“ setzen und (GPT) die Attribute „versteckt“ + „kein Buchstabe“. Gibt (alt, sperre)
+       zurück – die SPERRE BLEIBT, bis der Aufrufer sie schließt: so lange kann Windows das alte Dateisystem nicht
+       wieder einhängen, und Tropfen darf auf die Partition schreiben (Schutz für eingehängte Laufwerke)."""
     alt = partition_info(disk, part)
     sperre = Gesperrt(volpfad, erzwingen=erzwingen) if volpfad else None
     try:
+        if letter:
+            try:
+                buchstabe_entfernen(disk, part, letter)
+            except WinFehler:
+                pass
+        attr = (alt.get("attr", 0) | GPT_ATTR_HIDDEN | GPT_ATTR_NO_LETTER) if alt["stil"] == "GPT" else None
         try:
-            partition_typ_setzen(disk, part, typ, alt)
+            partition_typ_setzen(disk, part, typ, alt, attr)
         except (OSError, WinFehler):
             if sperre is None:
                 raise
-            sperre.close()
+            sperre.close()                         # manche Windows-Fassungen wollen das ohne Sperre
             sperre = None
             time.sleep(0.5)
-            partition_typ_setzen(disk, part, typ, alt)
-    finally:
+            partition_typ_setzen(disk, part, typ, alt, attr)
+            if volpfad:
+                try:
+                    sperre = Gesperrt(volpfad, erzwingen=True)
+                except (OSError, WinFehler):
+                    sperre = None                  # Volume ist schon weg – dann darf Tropfen ohnehin schreiben
+    except Exception:
         if sperre is not None:
             sperre.close()
-    return alt
+        raise
+    return alt, sperre
+
+
+def wiederherstellen(disk: int, part: int, alt: dict):
+    """Alten Partitionstyp und alte Attribute zurück (Tropfen entfernen oder Abbruch beim Einrichten)."""
+    partition_typ_setzen(disk, part, alt["typ"], None, alt.get("attr") if alt.get("stil") == "GPT" else None)
+
+
+def volume_pfad(disk: int, part: int) -> str:
+    out = ps("$p = Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)\n"
+             "@($p.AccessPaths) | Where-Object { $_ -like '\\\\?\\Volume*' } | Select-Object -First 1",
+             {"T_DISK": disk, "T_PART": part})
+    return out.strip().splitlines()[-1].strip() if out.strip() else ""
 
 
 def _update_disk(disk: int):
@@ -372,6 +402,8 @@ def verbinden(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr
     out = ps(r"""
 $s = Get-Service MSiSCSI
 if ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }
+Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object {
+  try { Disconnect-IscsiTarget -SessionIdentifier $_.SessionIdentifier -Confirm:$false } catch { } }
 try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
 catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
 Connect-IscsiTarget -NodeAddress $env:T_IQN -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) `
@@ -392,13 +424,27 @@ if ($d.IsReadOnly) { Set-Disk -Number $d.Number -IsReadOnly $false }
     return int(out.strip().splitlines()[-1])
 
 
-def trennen(port: int, iqn: str):
+def trennen(port: int, iqn: str, seriennr: str = ""):
+    """Tropfen-Platte sauber abmelden: Platte offline (Windows schreibt alles weg, nichts kann neu einhängen),
+       iSCSI-Sitzung beenden, prüfen, dass sie wirklich weg ist. Wirft WinFehler, wenn Windows sie behält."""
     ps(r"""
-Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object {
-  Disconnect-IscsiTarget -SessionIdentifier $_.SessionIdentifier -Confirm:$false -ErrorAction SilentlyContinue }
+if ($env:T_SER) {
+  $d = Get-Disk | Where-Object { ([string]$_.SerialNumber).Trim() -eq $env:T_SER } | Select-Object -First 1
+  if ($d -and -not $d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $true }
+}
+function Sitzungen { @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN }) }
+$fehler = ''
+for ($v = 0; $v -lt 3 -and (Sitzungen).Count; $v++) {
+  foreach ($s in Sitzungen) {
+    try { Disconnect-IscsiTarget -SessionIdentifier $s.SessionIdentifier -Confirm:$false } catch { $fehler = $_.Exception.Message }
+  }
+  for ($i = 0; $i -lt 10 -and (Sitzungen).Count; $i++) { Start-Sleep -Milliseconds 300 }
+}
+if ((Sitzungen).Count) { throw ("Windows hat die Tropfen-Platte nicht abgemeldet. " + $fehler) }
 Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
-  $_.TargetPortalPortNumber -eq [int]$env:T_PORT } | Remove-IscsiTargetPortal -Confirm:$false -ErrorAction SilentlyContinue
-""", {"T_IQN": iqn, "T_PORT": port}, timeout=120)
+  $_.TargetPortalPortNumber -eq [int]$env:T_PORT } | ForEach-Object {
+  try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) -Confirm:$false } catch { } }
+""", {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=180)
 
 
 def aufraeumen():
