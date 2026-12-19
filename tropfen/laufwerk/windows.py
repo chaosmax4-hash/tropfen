@@ -438,11 +438,19 @@ $v = $p | Get-Volume -ErrorAction SilentlyContinue
 def buchstabe_setzen(disk: int, part: int, wunsch: str = "") -> str:
     out = ps(r"""
 $p = Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)
+$belegt = @((Get-Volume | ForEach-Object { [string]$_.DriveLetter }) + (Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Name }))
 $w = $env:T_WUNSCH
-$frei = $w -and -not (Get-Volume -DriveLetter $w -ErrorAction SilentlyContinue) -and -not (Test-Path ($w + ':\'))
+$frei = $w -and ($belegt -notcontains $w) -and -not (Test-Path ($w + ':\'))
+if (-not $frei -and -not ([string]$p.DriveLetter -match '[A-Z]')) {
+  # freien Buchstaben selbst wählen (die GPT der Tropfen-Platte verbietet die automatische Vergabe)
+  $w = 'TUVWRSQPONMLKJIHGEFXYZ'.ToCharArray() | ForEach-Object { [string]$_ } |
+    Where-Object { ($belegt -notcontains $_) -and -not (Test-Path ($_ + ':\')) } | Select-Object -First 1
+  $frei = [bool]$w
+}
 if ($frei -and [string]$p.DriveLetter -ne $w) {
   if ([string]$p.DriveLetter -match '[A-Z]') { Remove-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AccessPath ([string]$p.DriveLetter + ':\') }
-  Set-Partition -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -NewDriveLetter $w
+  try { Set-Partition -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -NewDriveLetter $w }
+  catch { Add-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AccessPath ($w + ':\') }
 } elseif (-not ([string]$p.DriveLetter -match '[A-Z]')) {
   Add-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AssignDriveLetter
 }
