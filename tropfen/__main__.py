@@ -7,6 +7,13 @@ VIEWS = {"--einfach": "einfach", "--erweitert": "erweitert"}
 
 
 def main():
+    # (3.9.7) Fenster „Laufwerke verschlüsseln“ (läuft mit Administratorrechten als eigener Prozess)
+    if len(sys.argv) > 1 and sys.argv[1] == "laufwerke":
+        from tropfen.gui.laufwerke import run as laufwerke_run
+        laufwerke_run(auto="--auto" in sys.argv); return
+    if len(sys.argv) > 1 and sys.argv[1] == "laufwerk-selbsttest":
+        from tropfen.laufwerk.selbsttest import main as lw_test
+        sys.exit(lw_test(sys.argv[2:]))
     # (3.9) Explorer/„Senden an“/Drag & Drop aufs Programmsymbol: Pfad(e) → Oberfläche mit passender Aktion
     if len(sys.argv) > 1 and (sys.argv[1] in ("--oeffnen", "--verschluesseln") or
                               (not sys.argv[1].startswith("-") and __import__("os").path.exists(sys.argv[1]))):

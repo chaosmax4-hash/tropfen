@@ -1,0 +1,1 @@
+New in 3.9.7: encrypt drives like BitLocker – whole disks, USB sticks or containers with XTS-AES-256, also above or below BitLocker (on Windows PCs). The help in the app explains everything (chapter 6).

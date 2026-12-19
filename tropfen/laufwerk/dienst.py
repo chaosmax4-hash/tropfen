@@ -1,0 +1,496 @@
+"""Verwaltung der Tropfen-Laufwerke: finden, anlegen, umwandeln, einbinden, trennen, entfernen.
+
+Ein eingebundenes Laufwerk = Laufwerk (Schlüssel im Speicher) + iSCSI-Ziel (127.0.0.1) + Windows-Platte.
+Die Umwandlung läuft in einem Hintergrund-Thread (pausierbar) und macht Platz, wenn Windows gerade liest/schreibt.
+
+Schichten mit BitLocker:
+  • Tropfen ÜBER BitLocker: Container-Datei auf einem BitLocker-Laufwerk (oder auf C:). Daten: erst Tropfen,
+    dann BitLocker. Beide Schlüssel nötig.
+  • Tropfen UNTER BitLocker: auf dem eingebundenen Tropfen-Laufwerk BitLocker einschalten (Windows-Assistent).
+  • Beides gleichzeitig geht auch."""
+import base64, json, os, sys, threading, time
+
+from tropfen.laufwerk import kopf as K, traeger as T, iscsi as I
+from tropfen.laufwerk.volume import Laufwerk
+
+WIN = sys.platform.startswith("win")
+IQN_PREFIX = "iqn.2026-12.de.tropfen:"
+
+
+def _cfg_pfad() -> str:
+    from tropfen.data.config import config_dir
+    return os.path.join(config_dir(), "laufwerke.json")
+
+
+def cfg_laden() -> dict:
+    try:
+        with open(_cfg_pfad(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def cfg_speichern(d: dict):
+    p = _cfg_pfad()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".neu"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+
+
+class Eintrag:
+    """Ein bekanntes Tropfen-Laufwerk (Container oder Partition)."""
+
+    def __init__(self, quelle: str, pfad: str = "", disk: int = None, part: int = None, offset: int = 0,
+                 groesse: int = 0, bs: int = 512):
+        self.quelle, self.pfad, self.disk, self.part = quelle, pfad, disk, part
+        self.offset, self.groesse, self.bs = offset, groesse, bs
+        self.info = None
+        self.lw = None
+        self.t = None
+        self.ziel = None
+        self.vdisk = None
+        self.buchstabe = ""
+        self.thread = None
+        self.stop = threading.Event()
+        self.pause = threading.Event()
+        self.fehler = ""
+        self.meldung = ""
+        self.tempo = 0.0
+
+    @property
+    def uuid(self) -> str:
+        return (self.info or {}).get("uuid", "")
+
+    @property
+    def name(self) -> str:
+        return (self.info or {}).get("name", "") or os.path.basename(self.pfad) or "Tropfen"
+
+    @property
+    def ort(self) -> str:
+        if self.quelle == "container":
+            return self.pfad
+        return f"Datenträger {self.disk}, Partition {self.part}"
+
+    @property
+    def eingebunden(self) -> bool:
+        return self.ziel is not None
+
+    def traeger_oeffnen(self, nur_lesen: bool = False):
+        if self.t is None:
+            if self.quelle == "container":
+                self.t = T.oeffnen(self.pfad, nur_lesen=nur_lesen)
+            else:
+                from tropfen.laufwerk import windows as W
+                self.t = T.oeffnen(W.disk_pfad(self.disk), bs=self.bs, base=self.offset, size=self.groesse,
+                                   nur_lesen=nur_lesen)
+        return self.t
+
+    def schliessen(self):
+        if self.t is not None:
+            try:
+                self.t.close()
+            except OSError:
+                pass
+            self.t = None
+        self.lw = None
+
+
+class Verwaltung:
+    def __init__(self, log=None, kdf: dict = None, anbinden: bool = True):
+        self.log = log or (lambda *a: None)
+        self.kdf = kdf                      # nur Tests: schwächere Ableitung
+        self.anbinden = anbinden and WIN    # False: nur iSCSI-Ziel starten (Linux/Tests)
+        self.eintraege = []
+        self.lock = threading.RLock()
+
+    # ------------------------------------------------------------------ Finden
+    def suchen(self, inventar: dict = None) -> list:
+        with self.lock:
+            alt = {(e.quelle, e.pfad, e.disk, e.offset): e for e in self.eintraege}
+            neu = []
+            cfg = cfg_laden()
+            for p in cfg.get("container", []):
+                key = ("container", p, None, 0)
+                e = alt.get(key) or Eintrag("container", pfad=p)
+                if e.eingebunden or self._lesen(e):
+                    neu.append(e)
+            if inventar is not None:
+                for dk in inventar.get("disks", []):
+                    for pt in dk.get("Teile", []):
+                        if not pt.get("Tropfen"):
+                            continue
+                        key = ("partition", "", dk["Number"], pt["Offset"])
+                        e = alt.get(key) or Eintrag("partition", disk=dk["Number"], part=pt["Nr"], offset=pt["Offset"],
+                                                    groesse=pt["Size"], bs=dk.get("LBS") or 512)
+                        e.part = pt["Nr"]
+                        if e.eingebunden or self._lesen(e):
+                            neu.append(e)
+            for e in self.eintraege:                         # Eingebundene nie aus der Liste verlieren
+                if e.eingebunden and e not in neu:
+                    neu.append(e)
+            self.eintraege = neu
+            return list(neu)
+
+    def _lesen(self, e: Eintrag) -> bool:
+        try:
+            t = e.traeger_oeffnen()
+            e.lw = Laufwerk(t)
+            e.info = e.lw.info()
+            return True
+        except (OSError, K.KopfFehler, ValueError) as ex:
+            e.fehler = str(ex)
+            e.schliessen()
+            return False
+
+    def container_merken(self, pfad: str, merken: bool = True):
+        cfg = cfg_laden()
+        lst = [p for p in cfg.get("container", []) if os.path.normcase(p) != os.path.normcase(pfad)]
+        if merken:
+            lst.append(pfad)
+        cfg["container"] = lst
+        cfg_speichern(cfg)
+
+    def container_hinzufuegen(self, pfad: str) -> Eintrag:
+        e = Eintrag("container", pfad=os.path.abspath(pfad))
+        if not self._lesen(e):
+            raise K.KopfFehler(f"Keine Tropfen-Laufwerk-Datei: {pfad}")
+        self.container_merken(e.pfad)
+        with self.lock:
+            self.eintraege.append(e)
+        return e
+
+    # ------------------------------------------------------------------ Auto-Entsperren (DPAPI)
+    def auto_an(self, e: Eintrag):
+        from tropfen.laufwerk import windows as W
+        geheim = os.urandom(32)
+        sid = e.lw.slot_hinzufuegen("auto", geheim, "Dieser PC (automatisch)")
+        cfg = cfg_laden()
+        cfg.setdefault("auto", {})[e.uuid] = {"sid": sid, "blob": base64.b64encode(W.dpapi(geheim, True)).decode()}
+        cfg_speichern(cfg)
+
+    def auto_aus(self, e: Eintrag):
+        cfg = cfg_laden()
+        a = cfg.get("auto", {}).pop(e.uuid, None)
+        cfg_speichern(cfg)
+        if a and e.lw and e.lw.offen:
+            try:
+                e.lw.slot_entfernen(a["sid"])
+            except K.KopfFehler:
+                pass
+
+    def auto_hat(self, e: Eintrag) -> bool:
+        return e.uuid in cfg_laden().get("auto", {})
+
+    def auto_geheimnis(self, e: Eintrag):
+        a = cfg_laden().get("auto", {}).get(e.uuid)
+        if not a:
+            return None
+        from tropfen.laufwerk import windows as W
+        try:
+            return W.dpapi(base64.b64decode(a["blob"]), False)
+        except Exception:
+            return None
+
+    # ------------------------------------------------------------------ Einbinden / Trennen
+    def entsperren(self, e: Eintrag, geheimnis) -> bool:
+        if e.lw is None and not self._lesen(e):
+            raise K.KopfFehler(e.fehler or "Laufwerk nicht lesbar")
+        if not e.lw.entsperren(geheimnis):
+            return False
+        e.info = e.lw.info()
+        return True
+
+    def einbinden(self, e: Eintrag, geheimnis=None, wunsch: str = "", formatieren: str = "", label: str = "") -> str:
+        """Entsperren (falls nötig), iSCSI-Ziel starten, Windows verbinden, Buchstaben setzen. Gibt den Buchstaben zurück
+           (Linux/Tests: leer – das Ziel läuft dann nur)."""
+        with self.lock:
+            if e.eingebunden:
+                return e.buchstabe
+            if e.lw is None or not e.lw.offen:
+                if geheimnis is None or not self.entsperren(e, geheimnis):
+                    raise PermissionError("Passwort oder Schlüssel falsch")
+            uid = e.lw.kopf["uuid"]
+            e.ziel = I.Ziel(e.lw, IQN_PREFIX + uid[:16], "tropfen", I.zufalls_geheimnis(16), uid,
+                            name=e.lw.kopf.get("name", "Tropfen"), log=self.log).start()
+            self.log(f"Tropfen-Ziel läuft auf 127.0.0.1:{e.ziel.port}")
+            try:
+                if self.anbinden:
+                    from tropfen.laufwerk import windows as W
+                    e.vdisk = W.verbinden(e.ziel.port, e.ziel.iqn, "tropfen", e.ziel.chap_geheimnis, uid)
+                    self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}")
+                    pt = W.platte_partition(e.vdisk)
+                    if not pt.get("Nr"):
+                        raise RuntimeError("Auf der Tropfen-Platte ist keine Partition zu sehen")
+                    if formatieren:
+                        W.formatieren(e.vdisk, pt["Nr"], formatieren, label or e.lw.kopf.get("name", "Tropfen"))
+                    e.buchstabe = W.buchstabe_setzen(e.vdisk, pt["Nr"], wunsch or e.lw.kopf.get("buchstabe", ""))
+                    if e.buchstabe and e.buchstabe != e.lw.kopf.get("buchstabe"):
+                        e.lw.kopf_setzen(buchstabe=e.buchstabe)
+            except Exception:
+                self._abbauen(e)
+                raise
+            e.info = e.lw.info()
+            if e.lw.wandelt:
+                self.wandler_start(e)
+            return e.buchstabe
+
+    def _abbauen(self, e: Eintrag):
+        if e.ziel is not None:
+            if self.anbinden:
+                from tropfen.laufwerk import windows as W
+                try:
+                    W.trennen(e.ziel.port, e.ziel.iqn)
+                except Exception as ex:
+                    self.log(f"Trennen: {ex}")
+            e.ziel.stop()
+            e.ziel = None
+        e.vdisk = None
+        e.buchstabe = ""
+
+    def trennen(self, e: Eintrag, erzwingen: bool = False, schluessel_behalten: bool = False):
+        """Sicher trennen: Umwandlung anhalten (Schritt zu Ende), Windows schreibt alles weg, Platte abmelden."""
+        with self.lock:
+            self.wandler_stop(e)
+            if not e.eingebunden:
+                return
+            sperre = None
+            if self.anbinden and e.vdisk is not None:
+                from tropfen.laufwerk import windows as W
+                pt = W.platte_partition(e.vdisk)
+                if pt.get("Pfad"):
+                    sperre = W.Gesperrt(pt["Pfad"], erzwingen=erzwingen)      # leert Puffer, meldet ab
+            try:
+                self._abbauen(e)
+            finally:
+                if sperre is not None:
+                    sperre.close()
+            e.lw.flush()
+            if not schluessel_behalten:
+                e.lw.sperren()
+            e.info = e.lw.info()
+            self.log(f"{e.name}: getrennt" + ("" if schluessel_behalten else " und gesperrt"))
+
+    def alle_trennen(self, erzwingen: bool = True):
+        for e in list(self.eintraege):
+            try:
+                self.trennen(e, erzwingen=erzwingen)
+            except Exception as ex:
+                self.log(f"{e.name}: {ex}")
+
+    # ------------------------------------------------------------------ Umwandlung im Hintergrund
+    def wandler_start(self, e: Eintrag):
+        if e.thread and e.thread.is_alive():
+            return
+        e.stop.clear()
+        e.thread = threading.Thread(target=self._wandler, args=(e,), name="tropfen-umwandlung", daemon=True)
+        e.thread.start()
+
+    def wandler_stop(self, e: Eintrag):
+        e.stop.set()
+        if e.thread and e.thread is not threading.current_thread():
+            e.thread.join(120)
+        e.thread = None
+
+    def _wandler(self, e: Eintrag):
+        lw = e.lw
+        try:
+            t0, n0 = time.monotonic(), lw.grenze
+            while not e.stop.is_set():
+                if e.pause.is_set():
+                    time.sleep(0.3)
+                    continue
+                if time.monotonic() - lw.stat["letzte_io"] < 0.3:      # Windows arbeitet gerade: kurz Vortritt
+                    time.sleep(0.05)
+                if not lw.schritt():
+                    break
+                dt = time.monotonic() - t0
+                if dt > 1:
+                    e.tempo = (lw.grenze - n0) * lw.bs / dt
+            e.info = lw.info()
+            if lw.kopf.get("zustand") == "klar" and not e.stop.is_set():
+                e.meldung = "entschluesselt"
+                self.log(f"{e.name}: vollständig entschlüsselt")
+            elif lw.kopf.get("zustand") == "fertig":
+                self.log(f"{e.name}: vollständig verschlüsselt")
+        except Exception as ex:
+            e.fehler = f"Umwandlung angehalten: {ex}"
+            self.log(e.fehler)
+
+    # ------------------------------------------------------------------ Anlegen
+    def _schutz(self, passwort: str) -> list:
+        return [("passwort", passwort, "Passwort")]
+
+    def neu_container(self, pfad: str, groesse: int, name: str, passwort: str, gruendlich: bool = False,
+                      fs: str = "NTFS", wunsch: str = "") -> tuple:
+        pfad = os.path.abspath(pfad)
+        groesse -= groesse % (1 << 20)
+        T.container_anlegen(pfad, groesse)
+        try:
+            e = Eintrag("container", pfad=pfad)
+            t = e.traeger_oeffnen()
+            e.lw, wh = Laufwerk.anlegen(t, name, self._schutz(passwort), "verschluesseln" if gruendlich else "fertig",
+                                        {"art": "container", "fs": fs}, kdf=self.kdf)
+            e.info = e.lw.info()
+        except Exception:
+            try:
+                if e.t:
+                    e.t.close()
+                os.remove(pfad)
+            except OSError:
+                pass
+            raise
+        self.container_merken(pfad)
+        with self.lock:
+            self.eintraege.append(e)
+        if self.anbinden:
+            self.einbinden(e, wunsch=wunsch, formatieren=fs, label=name)
+        return e, wh
+
+    def neu_partition(self, disk: int, part: int, name: str, passwort: str, gruendlich: bool = True,
+                      fs: str = "NTFS", inventar: dict = None, ganzer_datentraeger: bool = False) -> tuple:
+        """Partition (oder ganzen Datenträger) NEU als Tropfen-Laufwerk – alles darauf wird gelöscht."""
+        from tropfen.laufwerk import windows as W
+        inv = inventar or W.inventar()
+        dk = next((d for d in inv["disks"] if d["Number"] == disk), None)
+        if dk is None or dk.get("IsBoot") or dk.get("IsSystem"):
+            raise W.WinFehler("Dieser Datenträger enthält Windows – das geht nicht.")
+        if ganzer_datentraeger:
+            if any(p.get("System") for p in dk["Teile"]):
+                raise W.WinFehler("Auf diesem Datenträger liegt eine System-Partition.")
+            for p in dk["Teile"]:
+                if p.get("VolPfad"):
+                    W.Gesperrt(p["VolPfad"], erzwingen=True).close()
+            part = W.datentraeger_leeren(disk, "GPT")
+            inv = W.inventar()
+            dk = next(d for d in inv["disks"] if d["Number"] == disk)
+        p = next((x for x in dk["Teile"] if x["Nr"] == part), None)
+        if p is None or p.get("System"):
+            raise W.WinFehler("Diese Partition geht nicht (System oder nicht gefunden).")
+        alt = W.typ_setzen_gesperrt(disk, part, K.GPT_TROPFEN if dk["Stil"] == "GPT" else K.MBR_TROPFEN,
+                                    p.get("VolPfad", ""), erzwingen=True)
+        e = Eintrag("partition", disk=disk, part=part, offset=p["Offset"], groesse=p["Size"], bs=dk.get("LBS") or 512)
+        try:
+            t = e.traeger_oeffnen()
+            e.lw, wh = Laufwerk.anlegen(t, name, self._schutz(passwort), "verschluesseln" if gruendlich else "fertig",
+                                        {"art": "partition", "fs": fs, "orig_typ": alt["typ"], "orig_stil": alt["stil"]},
+                                        kdf=self.kdf)
+            e.info = e.lw.info()
+        except Exception:
+            e.schliessen()
+            W.partition_typ_setzen(disk, part, alt["typ"])
+            raise
+        with self.lock:
+            self.eintraege.append(e)
+        self.einbinden(e, wunsch=p.get("Letter", ""), formatieren=fs, label=name)
+        return e, wh
+
+    def umwandeln(self, disk: int, part: int, name: str, passwort: str, inventar: dict = None, fortschritt=None) -> tuple:
+        """Vorhandenes NTFS-Laufwerk OHNE Datenverlust verschlüsseln (wie BitLocker). Das Laufwerk ist danach sofort
+           wieder benutzbar, die Verschlüsselung läuft im Hintergrund."""
+        from tropfen.laufwerk import windows as W
+        say = fortschritt or self.log
+        inv = inventar or W.inventar()
+        dk = next((d for d in inv["disks"] if d["Number"] == disk), None)
+        p = next((x for x in (dk or {}).get("Teile", []) if x["Nr"] == part), None)
+        if dk is None or p is None:
+            raise W.WinFehler("Partition nicht gefunden")
+        if p.get("System"):
+            raise W.WinFehler("Das Windows-Laufwerk (System) kann Tropfen nicht verschlüsseln – dafür BitLocker nehmen "
+                              "und Tropfen als Container obendrauf.")
+        if p.get("Tropfen"):
+            raise W.WinFehler("Ist schon ein Tropfen-Laufwerk")
+        if (p.get("BitLocker") or {}).get("an"):
+            raise W.WinFehler("Auf diesem Laufwerk ist BitLocker an. Ohne Datenverlust geht Tropfen nur auf Laufwerken "
+                              "ohne BitLocker. Für „Tropfen über BitLocker“ einen Container auf dem Laufwerk anlegen.")
+        if (p.get("FS") or "").upper() != "NTFS":
+            raise W.WinFehler(f"Ohne Datenverlust geht es nur mit NTFS (hier: {p.get('FS') or 'kein Dateisystem'}).")
+        if p.get("Letter") and os.path.exists(p["Letter"] + ":\\pagefile.sys"):
+            raise W.WinFehler("Auf dem Laufwerk liegt die Auslagerungsdatei von Windows.")
+        bs = dk.get("LBS") or 512
+        S = int(p["Size"])
+        if S < 2 * K.META + K.MIN_DATA:
+            raise W.WinFehler("Zu klein (mindestens 80 MiB)")
+        if int(p.get("Frei") or 0) < K.META + (64 << 20):
+            raise W.WinFehler("Zu wenig freier Platz (mindestens 96 MiB frei nötig)")
+        ziel = S - K.META
+        # 1) Platz für die Verwaltung schaffen: Dateisystem um 32 MiB verkleinern, Partition wieder auf alte Größe
+        with T.oeffnen(W.disk_pfad(disk), bs=bs, base=p["Offset"], size=S, nur_lesen=True) as tr:
+            belegt = W.ntfs_sektoren(tr) * bs
+        if belegt == 0:
+            raise W.WinFehler("Kein NTFS am Anfang der Partition gefunden")
+        if belegt > ziel:
+            say("Dateisystem wird um 32 MiB verkleinert …")
+            W.verkleinern(disk, part, ziel)
+            kurz = W.partition_info(disk, part)["laenge"]
+            if kurz > ziel or kurz < ziel - (16 << 20):
+                raise W.WinFehler(f"Verkleinern hat nicht wie erwartet geklappt ({kurz} statt {ziel} Byte)")
+            W.partition_wachsen(disk, part, S - kurz)                 # nur der Eintrag wächst, NTFS bleibt kleiner
+            neu = W.partition_info(disk, part)
+            with T.oeffnen(W.disk_pfad(disk), bs=bs, base=p["Offset"], size=S, nur_lesen=True) as tr:
+                belegt = W.ntfs_sektoren(tr) * bs
+            if neu["laenge"] != S or neu["offset"] != p["Offset"] or belegt > ziel:
+                raise W.WinFehler("Platz für die Verwaltung konnte nicht geschaffen werden (Partition unverändert lassen "
+                                  "und Datenträgerverwaltung prüfen).")
+        # 2) Laufwerk sperren (Windows schreibt alles weg), Partitionstyp „Tropfen“ setzen
+        say("Laufwerk wird gesperrt …")
+        alt = W.typ_setzen_gesperrt(disk, part, K.GPT_TROPFEN if dk["Stil"] == "GPT" else K.MBR_TROPFEN,
+                                    p.get("VolPfad", ""))
+        e = Eintrag("partition", disk=disk, part=part, offset=p["Offset"], groesse=S, bs=bs)
+        try:
+            t = e.traeger_oeffnen()
+            with T.oeffnen(W.disk_pfad(disk), bs=bs, base=p["Offset"], size=S, nur_lesen=True) as tr:
+                if W.ntfs_sektoren(tr) * bs > ziel:
+                    raise W.WinFehler("NTFS reicht in den Verwaltungsbereich – abgebrochen, nichts verändert")
+            e.lw, wh = Laufwerk.anlegen(t, name, self._schutz(passwort), "verschluesseln",
+                                        {"art": "partition", "fs": "NTFS", "orig_typ": alt["typ"], "orig_stil": alt["stil"],
+                                         "buchstabe": p.get("Letter", ""), "umgewandelt": True}, kdf=self.kdf)
+            e.info = e.lw.info()
+        except Exception:
+            e.schliessen()
+            try:
+                W.partition_typ_setzen(disk, part, alt["typ"])
+            except Exception as ex:
+                self.log(f"Partitionstyp zurücksetzen fehlgeschlagen: {ex}")
+            raise
+        with self.lock:
+            self.eintraege.append(e)
+        say("Laufwerk wird über Tropfen wieder eingebunden …")
+        self.einbinden(e, wunsch=p.get("Letter", ""))
+        return e, wh
+
+    # ------------------------------------------------------------------ Entfernen (Rückwandlung)
+    def entfernen_starten(self, e: Eintrag):
+        """Tropfen von einer Partition entfernen: im Hintergrund entschlüsseln (Laufwerk bleibt nutzbar)."""
+        if e.quelle != "partition":
+            raise K.KopfFehler("Container sind Dateien – einfach die Daten herauskopieren und die Datei löschen.")
+        e.lw.entschluesseln_starten()
+        e.info = e.lw.info()
+        if e.eingebunden:
+            self.wandler_start(e)
+
+    def entfernen_abschliessen(self, e: Eintrag):
+        """Nach vollständiger Entschlüsselung: trennen, Verwaltung löschen, alten Partitionstyp zurück, NTFS wieder
+           auf volle Größe. Danach ist es ein ganz normales Laufwerk."""
+        from tropfen.laufwerk import windows as W
+        if e.lw.kopf.get("zustand") != "klar":
+            raise K.KopfFehler("Noch nicht vollständig entschlüsselt")
+        kopf = dict(e.lw.kopf)
+        self.trennen(e, schluessel_behalten=True)
+        e.lw.verwaltung_loeschen()
+        e.schliessen()
+        W.partition_typ_setzen(e.disk, e.part, kopf.get("orig_typ", K.GPT_BASIC if kopf.get("orig_stil") == "GPT" else K.MBR_NTFS))
+        with self.lock:
+            if e in self.eintraege:
+                self.eintraege.remove(e)
+        time.sleep(2)
+        try:
+            letter = W.buchstabe_setzen(e.disk, e.part, kopf.get("buchstabe", ""))
+            if letter and kopf.get("umgewandelt"):
+                W.dateisystem_erweitern(letter)
+            return letter
+        except Exception as ex:
+            self.log(f"Hinweis: {ex}")
+            return ""

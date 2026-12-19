@@ -24,6 +24,7 @@ Kabel oder Sprach-Chat – jetzt auch als 🎙 Sprachnachricht.
 |---|---|
 | 🔒 **Drei Stufen** | S1 Verschleierung · S2 XChaCha20-Poly1305 · S3 Hochsicherheit (SHAKE256 → XChaCha20 → AES-256, Argon2id 320 MiB + scrypt) |
 | 📄 **Dateien & Ordner** | jede Größe (auch viele GB, Videos, Fotos, Archive); Name, Größe und Datum werden mitverschlüsselt |
+| 💽 **Laufwerke (wie BitLocker)** | ganze Festplatten, USB-Sticks oder Container mit XTS-AES-256 – vorhandene Daten bleiben, läuft im Hintergrund; auch über oder unter BitLocker (Windows) |
 | 🖼 **Im Bild verstecken** | Datei verschlüsseln und unsichtbar in ein Foto einbauen – im Chat sieht man nur ein Bild |
 | 🔑 **Schlüsselbunde** | je Person ein Bund, Fingerabdruck zum Vergleichen, ▦ Einmal-QR, ⟳ Geräte-Sync (verschlüsselt) |
 | 📡 **Live-Funk** | Ton-Verbindung über Funkgerät, Kabel oder Discord-Voice: Chat, Dateien, Schlüsseltausch (X25519 + ML-KEM-1024, quantensicher) |
@@ -47,12 +48,17 @@ Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen
 | 📡 Live-Funk / Direktverbindung, quantensicherer Schlüsseltausch | ✅ | ✅ | ✅ | ✅ | ✅ (eigener Tab) |
 | 🎙 Sprechtaste (Sprachnachrichten) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 🔊 Ton-Dateien (WAV, BFSK/OFDM), Kanaltest | ✅ | ✅ | – | – | – |
+| 💽 Laufwerke verschlüsseln (wie BitLocker, auch über/unter BitLocker) | ✅ Windows** | – | – | – | – |
 | ❓ Hilfe mit Kapiteln und Suche | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Deutsch / Englisch, 🧩 Erweiterungen | ✅ | ✅ | ✅ | ✅ | ✅ |
 | ⟳ Updates automatisch von GitHub (mit Prüfsumme) | ✅ (macOS: Hinweis) | ✅ | ✅ BetterDiscord, im Browser (Vencord: Hinweis) | ✅ | ✅ fester Ordner, von der App aktuell gehalten |
 
 \* **Discord im Browser** (discord.com): Die Browser-Erweiterung startet Tropfen dort von selbst – alles wie im
 Discord-Plugin, ohne BetterDiscord oder Vencord. Schlüsselbunde teilt sie mit dem Symbol-Fenster der Erweiterung.
+
+\*\* **Laufwerke** brauchen direkten Zugriff auf Datenträger und Administratorrechte – das erlauben Android, Browser
+und Discord grundsätzlich nicht. Unter Windows bindet Tropfen sie über den eingebauten iSCSI-Initiator ein (kein
+fremder Treiber). Das Windows-Laufwerk C: selbst geht nicht – dafür BitLocker und Tropfen als Container obendrauf.
 
 ---
 
@@ -279,6 +285,8 @@ as a sound file or live through a radio, a cable or a voice chat – now also as
 
 * **Three stages:** S1 obfuscation · S2 XChaCha20-Poly1305 · S3 high security (SHAKE256 → XChaCha20 → AES-256,
   Argon2id 320 MiB + scrypt, HMAC-SHA-512).
+* **Encrypt drives like BitLocker** (Windows): whole disks, USB sticks or containers with XTS-AES-256; existing NTFS
+  drives without losing data, in the background; also above or below BitLocker – no third-party driver.
 * **Files and folders** of any size, **hide a file in a picture**, **keyrings per person** with fingerprint, one-time QR
   and encrypted device sync.
 * **Live radio / direct link** over a radio, an audio cable or Discord voice: chat, files, key exchange (X25519 +

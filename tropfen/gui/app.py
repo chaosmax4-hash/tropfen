@@ -236,6 +236,15 @@ class App(_TkBase):
         _ws.enable_drag_out(self.result_btn, lambda: self.result_path)
         ttk.Label(dfo, textvariable=self.file_info, wraplength=1100, justify="left").pack(anchor="w", padx=8, pady=(0, 4))
 
+        # (3.9.7) ganze Laufwerke verschlüsseln – wie BitLocker, auch über oder unter BitLocker
+        lwf = ttk.LabelFrame(main, text="Laufwerke – ganze Festplatten, USB-Sticks oder Container verschlüsseln (wie BitLocker)")
+        lwf.pack(fill="x", pady=4)
+        b = ttk.Button(lwf, text="💽 Laufwerke verschlüsseln…", command=self.laufwerke_open)
+        b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
+        ttk.Label(lwf, wraplength=900, justify="left", text="XTS-AES-256, Daten bleiben erhalten, läuft im Hintergrund. "
+                  "Auch zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk) oder darunter "
+                  "(BitLocker auf dem Tropfen-Laufwerk).").pack(side="left", padx=8, pady=4)
+
         fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
         self.outFormat = tk.StringVar(value="text")
         for key, lab in [("text", "Text/Code"), ("bin", "Binär (0/1)"), ("wav", "Audio WAV")]:
@@ -964,6 +973,22 @@ class App(_TkBase):
                 if self._busy_flag: self.after(500, nxt)
                 else: self.open_paths(rest, verb)
             self.after(800, nxt)
+
+    def laufwerke_open(self):
+        """(3.9.7) Fenster „Laufwerke verschlüsseln“ – eigener Prozess mit Administratorrechten (wie BitLocker)."""
+        from tropfen.laufwerk import windows as lw_win
+        if sys.platform.startswith("win"):
+            if not lw_win.als_admin_starten(["laufwerke"]):
+                messagebox.showerror("Laufwerke", "Ohne Administratorrechte geht es nicht (Windows hat abgelehnt).")
+            return
+        if lw_win.ist_admin():
+            import subprocess
+            subprocess.Popen([sys.executable, "-m", "tropfen", "laufwerke"],
+                             cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        else:
+            messagebox.showinfo("Laufwerke", "Laufwerke brauchen Administratorrechte. Unter Linux im Terminal:\n\n"
+                                "sudo python3 -m tropfen laufwerke\n\nDas Einbinden geht dort über open-iscsi (iscsiadm); "
+                                "das volle Fenster mit Einbinden per Klick gibt es unter Windows.")
 
     def shell_toggle(self):
         """(3.9) Windows: Explorer-Einbindung ein-/ausschalten."""

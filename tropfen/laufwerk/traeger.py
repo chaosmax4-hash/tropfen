@@ -1,0 +1,249 @@
+"""Träger = wo die verschlüsselten Sektoren liegen: Container-Datei, Partition oder ganzer Datenträger.
+
+Alle Zugriffe sind „positionell“ (Lesen/Schreiben an Byte-Position X), damit mehrere Threads gleichzeitig
+arbeiten können: unter Linux/macOS mit os.pread/os.pwrite, unter Windows mit ReadFile/WriteFile + OVERLAPPED
+(ctypes, kein Zusatzpaket). Eine Partition ist ein Ausschnitt (base, size) aus \\\\.\\PhysicalDriveN."""
+import os, sys, threading
+
+WIN = sys.platform.startswith("win")
+
+
+class TraegerFehler(OSError):
+    pass
+
+
+class Traeger:
+    """Grundklasse. bs = Sektorgröße, size = Größe in Byte (Vielfaches von bs)."""
+    name = "?"
+    bs = 512
+    size = 0
+    nur_lesen = False
+
+    def _check(self, off: int, n: int):
+        if off < 0 or n < 0 or off + n > self.size or off % self.bs or n % self.bs:
+            raise TraegerFehler(f"Zugriff außerhalb des Trägers ({off}+{n} von {self.size})")
+
+    def read(self, off: int, n: int) -> bytes:
+        self._check(off, n)
+        return self._read(off, n)
+
+    def write(self, off: int, data) -> None:
+        if self.nur_lesen:
+            raise TraegerFehler("Träger ist schreibgeschützt")
+        self._check(off, len(data))
+        self._write(off, data)
+
+    def flush(self):
+        pass
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+class SpeicherTraeger(Traeger):
+    """Im Arbeitsspeicher – nur für Tests."""
+
+    def __init__(self, size: int, bs: int = 512, name: str = "Speicher"):
+        self.buf, self.bs, self.size, self.name = bytearray(size), bs, size, name
+        self.lock = threading.Lock()
+        self.writes = 0
+
+    def _read(self, off, n):
+        with self.lock:
+            return bytes(self.buf[off:off + n])
+
+    def _write(self, off, data):
+        with self.lock:
+            self.buf[off:off + len(data)] = data
+            self.writes += 1
+
+
+# ======================================================================================================
+# Linux / macOS
+# ======================================================================================================
+class PosixTraeger(Traeger):
+    def __init__(self, path: str, bs: int = 512, base: int = 0, size: int = None, nur_lesen: bool = False):
+        self.name, self.bs, self.base, self.nur_lesen = path, bs, base, nur_lesen
+        self.fd = os.open(path, (os.O_RDONLY if nur_lesen else os.O_RDWR) | getattr(os, "O_CLOEXEC", 0))
+        total = os.lseek(self.fd, 0, os.SEEK_END)
+        self.size = (total - base) if size is None else size
+        self.size -= self.size % bs
+
+    def _read(self, off, n):
+        out, pos = bytearray(), self.base + off
+        while len(out) < n:
+            b = os.pread(self.fd, n - len(out), pos + len(out))
+            if not b:
+                raise TraegerFehler("Unerwartetes Dateiende")
+            out += b
+        return bytes(out)
+
+    def _write(self, off, data):
+        mv, done = memoryview(data), 0
+        while done < len(data):
+            done += os.pwrite(self.fd, mv[done:], self.base + off + done)
+
+    def flush(self):
+        if not self.nur_lesen:
+            os.fsync(self.fd)
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+
+# ======================================================================================================
+# Windows (ctypes)
+# ======================================================================================================
+if WIN:
+    import ctypes
+    from ctypes import wintypes as wt
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class OVERLAPPED(ctypes.Structure):
+        _fields_ = [("Internal", ctypes.c_size_t), ("InternalHigh", ctypes.c_size_t),
+                    ("Offset", wt.DWORD), ("OffsetHigh", wt.DWORD), ("hEvent", wt.HANDLE)]
+
+    k32.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
+    k32.CreateFileW.restype = wt.HANDLE
+    k32.ReadFile.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.POINTER(OVERLAPPED)]
+    k32.ReadFile.restype = wt.BOOL
+    k32.WriteFile.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.POINTER(OVERLAPPED)]
+    k32.WriteFile.restype = wt.BOOL
+    k32.FlushFileBuffers.argtypes = [wt.HANDLE]
+    k32.FlushFileBuffers.restype = wt.BOOL
+    k32.CloseHandle.argtypes = [wt.HANDLE]
+    k32.CloseHandle.restype = wt.BOOL
+    k32.DeviceIoControl.argtypes = [wt.HANDLE, wt.DWORD, ctypes.c_void_p, wt.DWORD, ctypes.c_void_p, wt.DWORD,
+                                    ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+    k32.DeviceIoControl.restype = wt.BOOL
+    k32.GetFileSizeEx.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_longlong)]
+    k32.GetFileSizeEx.restype = wt.BOOL
+    INVALID = wt.HANDLE(-1).value
+
+    GENERIC_READ, GENERIC_WRITE = 0x80000000, 0x40000000
+    SHARE_RW = 0x1 | 0x2
+    OPEN_EXISTING, CREATE_NEW = 3, 1
+    FILE_FLAG_WRITE_THROUGH = 0x80000000
+    IOCTL_DISK_GET_DRIVE_GEOMETRY_EX = 0x000700A0
+    IOCTL_DISK_GET_LENGTH_INFO = 0x0007405C
+    FSCTL_SET_SPARSE = 0x000900C4
+
+    def _err(what: str):
+        e = ctypes.get_last_error()
+        return TraegerFehler(e, f"{what}: {ctypes.FormatError(e).strip()} (Fehler {e})")
+
+    def win_open(path: str, write: bool = True, create: bool = False):
+        acc = GENERIC_READ | (GENERIC_WRITE if write else 0)
+        h = k32.CreateFileW(path, acc, SHARE_RW, None, CREATE_NEW if create else OPEN_EXISTING, 0, None)
+        if h in (None, INVALID):
+            raise _err(f"Öffnen von {path}")
+        return h
+
+    def ioctl(h, code: int, inbuf: bytes = b"", outlen: int = 0) -> bytes:
+        ib = ctypes.create_string_buffer(inbuf, len(inbuf)) if inbuf else None
+        ob = ctypes.create_string_buffer(outlen) if outlen else None
+        ret = wt.DWORD(0)
+        if not k32.DeviceIoControl(h, code, ib, len(inbuf), ob, outlen, ctypes.byref(ret), None):
+            raise _err(f"DeviceIoControl 0x{code:08X}")
+        return ob.raw[:ret.value] if ob is not None else b""
+
+    class WinTraeger(Traeger):
+        """Datei oder Gerät (\\\\.\\PhysicalDriveN) unter Windows; base/size schneiden eine Partition aus."""
+
+        def __init__(self, path: str, bs: int = None, base: int = 0, size: int = None, nur_lesen: bool = False):
+            self.name, self.base, self.nur_lesen = path, base, nur_lesen
+            self.h = win_open(path, write=not nur_lesen)
+            dev = path.startswith("\\\\.\\") or path.startswith("\\\\?\\GLOBALROOT")
+            total = None
+            if dev:
+                try:
+                    g = ioctl(self.h, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, outlen=256)
+                    bs = bs or int.from_bytes(g[20:24], "little")
+                    total = int.from_bytes(g[24:32], "little")
+                except OSError:
+                    total = int.from_bytes(ioctl(self.h, IOCTL_DISK_GET_LENGTH_INFO, outlen=8), "little")
+            else:
+                v = ctypes.c_longlong(0)
+                if not k32.GetFileSizeEx(self.h, ctypes.byref(v)):
+                    raise _err("Dateigröße")
+                total = v.value
+            self.bs = bs or 512
+            self.size = (total - base) if size is None else size
+            self.size -= self.size % self.bs
+            self._lock = threading.Lock()
+
+        def _ov(self, pos: int) -> OVERLAPPED:
+            ov = OVERLAPPED()
+            ov.Offset, ov.OffsetHigh = pos & 0xFFFFFFFF, pos >> 32
+            return ov
+
+        def _read(self, off, n):
+            buf = ctypes.create_string_buffer(n)
+            got, pos = wt.DWORD(0), self.base + off
+            done, addr = 0, ctypes.addressof(buf)
+            while done < n:
+                step = min(n - done, 1 << 26)
+                ov = self._ov(pos + done)
+                if not k32.ReadFile(self.h, ctypes.c_void_p(addr + done), step, ctypes.byref(got), ctypes.byref(ov)):
+                    raise _err("Lesen")
+                if got.value == 0:
+                    raise TraegerFehler("Unerwartetes Ende beim Lesen")
+                done += got.value
+            return buf.raw
+
+        def _write(self, off, data):
+            data = bytes(data)
+            buf = ctypes.c_char_p(data)
+            put, pos, done = wt.DWORD(0), self.base + off, 0
+            base_addr = ctypes.cast(buf, ctypes.c_void_p).value
+            while done < len(data):
+                step = min(len(data) - done, 1 << 26)
+                ov = self._ov(pos + done)
+                if not k32.WriteFile(self.h, ctypes.c_void_p(base_addr + done), step, ctypes.byref(put), ctypes.byref(ov)):
+                    raise _err("Schreiben")
+                done += put.value
+
+        def flush(self):
+            if not self.nur_lesen and not k32.FlushFileBuffers(self.h):
+                raise _err("Leeren des Schreibpuffers")
+
+        def close(self):
+            if self.h is not None:
+                k32.CloseHandle(self.h)
+                self.h = None
+
+
+def oeffnen(path: str, bs: int = None, base: int = 0, size: int = None, nur_lesen: bool = False) -> Traeger:
+    if WIN:
+        return WinTraeger(path, bs=bs, base=base, size=size, nur_lesen=nur_lesen)
+    return PosixTraeger(path, bs=bs or 512, base=base, size=size, nur_lesen=nur_lesen)
+
+
+def container_anlegen(path: str, size: int) -> None:
+    """Neue Container-Datei (darf noch nicht existieren). Unter Windows „sparse“: sofort fertig, Platz wird beim
+       Schreiben belegt (bei „gründlich“ füllt Tropfen danach alles mit verschlüsselten Daten)."""
+    if os.path.exists(path):
+        raise TraegerFehler(f"Datei gibt es schon: {path}")
+    if WIN:
+        h = win_open(path, write=True, create=True)
+        try:
+            try:
+                ioctl(h, FSCTL_SET_SPARSE)
+            except OSError:
+                pass
+        finally:
+            k32.CloseHandle(h)
+        with open(path, "r+b") as f:
+            f.truncate(size)
+    else:
+        with open(path, "xb") as f:
+            f.truncate(size)

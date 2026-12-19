@@ -13,7 +13,7 @@ Contents (choose a “Chapter” at the top or use “Search”):
       4. Words explained
    PART B – HOW TO
       5. Encrypting and decrypting text
-      6. Files, folders and images
+      6. Files, folders, images and drives
       7. Keyrings, people and one-time QR
       8. Device sync
       9. Live radio in 1–3 clicks: the live bar
@@ -27,23 +27,13 @@ Contents (choose a “Chapter” at the top or use “Search”):
       17. Command line
    PART C – WHEN SOMETHING DOES NOT WORK
       18. Frequent questions and fixes
-      
-   Web app/extension: live hears nothing: the browser must allow the microphone (lock icon in the address bar). That is
-   why live opens in its own tab in the extension.
-   Do I need the internet? No – everything runs on your device, the web app too once it has been loaded. Only device
-   sync uses the network, and it only sends encrypted data.
-   Where are my keys? Only on your device (PC/Android: settings folder, browser: storage of the page, Discord: plugin
-   data) – unencrypted. Protect the device with a password or screen lock.
-   Lost your keyring: then nothing can be decrypted any more – there is no back door. Keep a copy of the keyring file
-   (e.g. on a USB stick) or use device sync.
-
-19. Messages and what they mean
+      19. Messages and what they mean
    PART D – SECURITY AND TECHNOLOGY
       20. Security – what Tropfen protects and what it does not
       21. The three stages in detail
       22. Installation and default values
    PART E – WHAT IS NEW
-      23. New in 3.9.6 to 3.9.1
+      23. New in 3.9.7 to 3.9.1
       24. New in 3.9
 
 PART A – GETTING STARTED
@@ -127,7 +117,7 @@ PART B – HOW TO
    Input format “Auto”: a pure 0/1 sequence (multiple of 8, valid UTF-8) counts as bits, otherwise text. Spaces and line
    breaks at the start/end are kept exactly. Messages of Tropfen 2.0/2.1 are still read.
 
-6. Files, folders and images
+6. Files, folders, images and drives
    “Encrypt file…” works for any size (videos, photos, PDF, archives …; constant memory, tested far beyond gigabytes);
    name, size and date are encrypted too; the result is “name.ext.trpf”. Stage 3 if “Up to stage” is 3, otherwise 2.
    “Decrypt file…” checks everything first and only then creates the file with its original name.
@@ -140,6 +130,37 @@ PART B – HOW TO
    • Pictures that are too small are enlarged automatically; very large photos are reduced to about 3 megapixels.
    • Open it with “Decrypt file…” – Tropfen finds the hidden file by itself.
    • Only use lossless ways: services that recompress pictures destroy the hidden data. Discord keeps the original.
+   💽 Encrypt drives (like BitLocker) – button “💽 Encrypt drives…” (Windows, administrator rights): whole hard disks,
+   partitions, USB sticks – or a container file that looks like a drive. XTS-AES-256 like BitLocker; the key comes from
+   the password via Argon2id + scrypt (like S1/S2).
+   • Without losing data (like BitLocker): choose an NTFS drive. Tropfen shrinks the file system by 32 MiB (header and
+     keys go there). The drive is back at once – same letter – and is encrypted in the background. You can pause;
+     a power cut in the middle does no harm (journal): it continues where it stopped the next time you unlock.
+   • Set up new: a partition or a whole disk (e.g. a USB stick) – everything on it is deleted. “Thorough” also encrypts
+     the free space so that old remains become unreadable.
+   • Container: a file (.tlw) of any size, e.g. on C:, another drive or a USB stick.
+   • Recovery key: 48 digits like BitLocker. It is shown once when you create the drive and must be kept safe – without
+     the password AND without this key the data is gone forever. Tropfen cannot help then either.
+   • Unlock and mount: password or recovery key – the drive appears with its letter in Explorer. “🔒 Disconnect” locks it
+     again. Optionally “unlock automatically on this PC” (Windows DPAPI, like BitLocker auto-unlock).
+   • “🔑 Manage keys…”: more passwords, change the password, new recovery key. “Back up header…” saves a copy of the
+     header (helps if it gets damaged; useless without a password).
+   • “Remove Tropfen”: decrypts again in the background; afterwards it is a normal NTFS drive.
+   Together with BitLocker:
+   • Tropfen ABOVE BitLocker: put the container on a BitLocker drive (e.g. on C:). On disk, BitLocker is outside and
+     Tropfen inside – anyone who wants the data needs both keys.
+   • Tropfen BELOW BitLocker: mount the Tropfen drive, then “Turn on BitLocker on it…” (Windows wizard). On disk,
+     Tropfen is outside and BitLocker inside.
+   • Both at the same time works too.
+   How it works: Windows has a built-in iSCSI initiator. Tropfen offers the decrypted view as a virtual disk – only on
+   this PC (127.0.0.1) and only with a CHAP password that is new for every mount. Windows mounts it like a real disk.
+   No third-party driver, nothing to install. So the “Drives” window must stay open (minimising is fine) while drives
+   are mounted; when it is closed or Windows shuts down, Tropfen disconnects them safely.
+   Limits (honestly): the Windows drive C: itself is not possible – that needs a boot loader before Windows. Use
+   BitLocker for it and a Tropfen container on top. Tropfen is somewhat slower than BitLocker (encryption runs in Python,
+   not in the Windows kernel). Windows with administrator rights only – Android, browsers and Discord cannot mount drives.
+   Self-test: tools\laufwerk_selbsttest.bat checks everything with test files only (container, BitLocker on it,
+   converting a test VHD, removing Tropfen again). Real drives are not touched.
 
 7. Keyrings, people and one-time QR
    A keyring holds master S1/S2/S3 and the additional key (optionally calendar and audio settings) in ONE file (.json
@@ -249,7 +270,7 @@ PART B – HOW TO
    Load it once: Chrome/Edge → Extensions → Developer mode → “Load unpacked” → the folder “Browser-Erweiterung” that the
    Tropfen app keeps up to date (chapter 22); Firefox (128 or newer) → about:debugging.
    Everything is on every platform except sound files (WAV, BFSK/OFDM) and the channel test: those are in the PC and
-   Android app only.
+   Android app only. Drive encryption (💽) is in the Windows app only – Android, browsers and Discord cannot mount drives.
 
 16. Extensions and languages
    Extensions are single JSON files (no program code): text snippets (“:greeting” is replaced before encrypting),
@@ -265,6 +286,8 @@ PART B – HOW TO
     |  tropfen datei-verschluesseln film.mkv --stufe 3 --bund keys.json
     |  tropfen ordner-verschluesseln photos --bund keys.json
     |  tropfen sync --ordner PATH       /     tropfen selbsttest
+    |  tropfen laufwerke                 the “Encrypt drives” window (Windows: as administrator)
+    |  tropfen laufwerk-selbsttest       drive self-test with test files only
    Return value 0 = OK, 1 = error, 2 = wrong call, 130 = cancelled.
 
 PART C – WHEN SOMETHING DOES NOT WORK
@@ -287,6 +310,24 @@ PART C – WHEN SOMETHING DOES NOT WORK
    Android “App not installed”: the new APK has a different signature – export keyrings, uninstall, install.
    Windows SmartScreen warns: “More info” → “Run anyway” (the package is not commercially signed). Check SHA256SUMS.txt.
    Discord plugin shows nothing: reload Discord (Ctrl+R) and switch the plugin on.
+   Web app/extension: live hears nothing: the browser must allow the microphone (lock icon in the address bar). That is
+   why live opens in its own tab in the extension.
+   Do I need the internet? No – everything runs on your device, the web app too once it has been loaded. Only device
+   sync uses the network, and it only sends encrypted data.
+   Where are my keys? Only on your device (PC/Android: settings folder, browser: storage of the page, Discord: plugin
+   data) – unencrypted. Protect the device with a password or screen lock.
+   Lost your keyring: then nothing can be decrypted any more – there is no back door. Keep a copy of the keyring file
+   (e.g. on a USB stick) or use device sync.
+   💽 Drives:
+   • “The drive is in use” (when disconnecting or converting): close Explorer windows and programs on that drive. If
+     necessary “Disconnect anyway” – unsaved changes in open programs on that drive are lost then.
+   • Forgot the password: unlock with the recovery key (48 digits), then set a new password under “🔑 Manage keys…”.
+   • After a crash or restart the drive is missing: Tropfen → “💽 Encrypt drives…” → unlock. An interrupted encryption
+     continues where it stopped.
+   • Windows asks “Format disk?”: click NO – that would be the encrypted partition. Tropfen marks its partitions so that
+     Windows normally does not show them at all.
+   • Header damaged: Tropfen keeps two copies. If both are broken, the header backup (“Back up header…”) together with
+     the password helps.
 
 19. Messages and what they mean
    • “S2: checksum (Poly1305) does not match” → wrong master S2, wrong stage or damaged text.
@@ -306,6 +347,10 @@ PART D – SECURITY AND TECHNOLOGY
      new…”). The default keys are public.
    • The keyring itself is NOT encrypted: keep it safe, never send it openly.
    • No encryption helps against malware on your own device.
+   • Drives (💽): XTS-AES-256 protects data on a switched-off or stolen PC or disk – like BitLocker. While a drive is
+     mounted, every program on the PC sees the data (as with BitLocker). XTS does not detect targeted changes to single
+     sectors (like BitLocker); header and journal are protected with HMAC-SHA-256. The virtual disk is reachable only
+     on this PC (127.0.0.1) and only with a random CHAP password that is new for every mount.
    • Radio/sound and Discord are only transport: listeners see ciphertext – and that something was sent.
    • The cryptography is checked against test vectors and between all implementations (Python, JavaScript/WebAssembly),
      but it has not been independently audited. Tropfen comes without warranty (MIT license).
@@ -357,7 +402,12 @@ PART D – SECURITY AND TECHNOLOGY
 
 PART E – WHAT IS NEW
 
-23. New in 3.9.6 to 3.9.1
+23. New in 3.9.7 to 3.9.1
+   3.9.7: 💽 encrypt drives like BitLocker – whole disks, partitions, USB sticks or container files with XTS-AES-256;
+   existing NTFS drives without losing data (in the background, drive stays usable, pause, safe against power cuts),
+   48-digit recovery key, several passwords, auto-unlock, remove Tropfen again. Together with BitLocker: Tropfen above
+   (container on a BitLocker drive), below (BitLocker on the Tropfen drive) or both. No third-party driver – it uses
+   the iSCSI initiator built into Windows. Details in chapter 6.
    3.9.6: Discord in the browser – the browser extension brings Tropfen to discord.com automatically, like the Discord
    plugin (🔒 in the chat, automatic decryption, files, panel, live), without BetterDiscord/Vencord; keyrings shared with
    the extension window. The extension now lives in a fixed folder “Browser-Erweiterung” that the Tropfen app keeps up to

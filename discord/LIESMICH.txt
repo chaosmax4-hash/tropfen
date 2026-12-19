@@ -1,5 +1,9 @@
-TROPFEN FÜR DISCORD 1.4.7  (BetterDiscord, Vencord und Discord im Browser)
+TROPFEN FÜR DISCORD 1.4.8  (BetterDiscord, Vencord und Discord im Browser)
 =========================================================================
+
+NEU IN 1.4.8 (zur Tropfen-App 3.9.7)
+  • Hilfe auf dem Stand von 3.9.7: neuer Teil „💽 Laufwerke verschlüsseln (wie BitLocker)“ in Kapitel 6. Laufwerke selbst
+    gibt es nur in der Windows-App – Discord und Browser dürfen keine Laufwerke einbinden.
 
 NEU IN 1.4.7 (zur Tropfen-App 3.9.6)
   • Discord im Browser (discord.com, auch ptb./canary.): Mit der Tropfen-Browser-Erweiterung (Chrome, Edge, Firefox ab

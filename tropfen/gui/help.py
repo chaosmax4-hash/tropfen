@@ -47,7 +47,7 @@ Inhalt (oben „Kapitel“ wählen oder „Suchen“):
       4. Begriffe kurz erklärt
    TEIL B – SO GEHT'S
       5. Texte verschlüsseln und entschlüsseln
-      6. Dateien, Ordner und Bilder
+      6. Dateien, Ordner, Bilder und Laufwerke
       7. Schlüsselbunde, Personen und Einmal-QR
       8. Geräte-Sync (Schlüsselbunde auf PC, Handy und im Plugin gleich halten)
       9. Live-Funk in 1–3 Klicks: die Live-Leiste
@@ -75,7 +75,7 @@ Inhalt (oben „Kapitel“ wählen oder „Suchen“):
       29. Installation
       30. Standardwerte
    TEIL E – WAS IST NEU
-      31. Neu in 3.9.6 bis 3.9.1
+      31. Neu in 3.9.7 bis 3.9.1
       32. Neu in 3.9 – Geräte-Sync
       33. Neu in 3.9 – alles Weitere
       34. Neu in 3.8.6 – gespeicherte Schlüsselbunde
@@ -224,7 +224,7 @@ TEIL B – SO GEHT'S
    • S1: neues Format zuerst, sonst Tropfen-2.x-„S1–S4“ (Master S1 = alter Master S1–S4).
    Die Statuszeile zeigt den erkannten Weg, z. B. „S3 v3 → S2 v3 → S1 v3“. Altformate werden nur gelesen.
 
-6. Dateien, Ordner und Bilder
+6. Dateien, Ordner, Bilder und Laufwerke
    „Datei verschlüsseln…“ verschlüsselt jede Datei (MKV/WebM mit AV1, VP9, H.264/H.265, MP4/MOV, Fotos, PDF, Office,
    Archive, Programme …) mit Stufe 3, wenn „Bis Stufe“ = 3, sonst mit Stufe 2. Ergebnis: „name.ext.trpf“.
    • Datenstrom in Blöcken zu 1 MiB: beliebig große Dateien (auch viele GB) bei wenig Arbeitsspeicher; Fortschritt und
@@ -257,6 +257,41 @@ TEIL B – SO GEHT'S
      das Versteck. Discord liefert die Originaldatei – dort klappt es; im Zweifel „als Datei“ senden.
    • Das Bild verbirgt nur, DASS es eine Datei gibt; geheim bleibt sie durch die Verschlüsselung.
    Vorschau: entschlüsselte Bilder (PNG/GIF) zeigt Tropfen gleich in einem kleinen Fenster.
+   💽 Laufwerke verschlüsseln (wie BitLocker) – Knopf „💽 Laufwerke verschlüsseln…“ (Windows, Administratorrechte):
+   Ganze Festplatten, Partitionen, USB-Sticks – oder eine Container-Datei, die wie ein Laufwerk aussieht. Verfahren
+   XTS-AES-256 wie bei BitLocker; der Schlüssel kommt aus dem Passwort über Argon2id + scrypt (wie bei S1/S2).
+   • Ohne Datenverlust (wie BitLocker): ein NTFS-Laufwerk wählen. Tropfen verkleinert das Dateisystem um 32 MiB (dort
+     liegen Kopf und Schlüssel). Das Laufwerk ist sofort wieder da – mit demselben Buchstaben – und wird im Hintergrund
+     verschlüsselt. Pausieren geht. Stromausfall mittendrin schadet nicht (Journal): beim nächsten Entsperren geht es
+     an derselben Stelle weiter.
+   • Neu einrichten: eine Partition oder ein ganzer Datenträger (z. B. USB-Stick) – alles darauf wird gelöscht.
+     „Gründlich“ verschlüsselt auch den freien Platz, damit alte Reste unlesbar werden.
+   • Container: eine Datei (.tlw) in beliebiger Größe, z. B. auf C:, einem anderen Laufwerk oder einem USB-Stick.
+   • Wiederherstellungsschlüssel: 48 Ziffern wie bei BitLocker. Er wird beim Anlegen gezeigt und muss gesichert werden –
+     ohne Passwort UND ohne diesen Schlüssel sind die Daten für immer weg. Auch Tropfen kann dann nicht helfen.
+   • Entsperren und einbinden: Passwort oder Wiederherstellungsschlüssel eingeben – das Laufwerk erscheint mit seinem
+     Buchstaben im Explorer. „🔒 Trennen“ sperrt es wieder. Auf Wunsch „auf diesem PC automatisch entsperren“
+     (Windows-DPAPI, wie „automatisch entsperren“ bei BitLocker).
+   • „🔑 Schlüssel verwalten…“: weitere Passwörter, Passwort ändern, neuer Wiederherstellungsschlüssel. „Kopf sichern…“
+     legt eine Sicherung des Kopfes an (hilft, wenn er beschädigt wird; ohne Passwort nutzlos).
+   • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk.
+   Zusammen mit BitLocker:
+   • Tropfen ÜBER BitLocker: den Container auf ein BitLocker-Laufwerk legen (z. B. auf C:). Auf der Platte liegt dann
+     BitLocker außen und Tropfen innen – wer an die Daten will, braucht beide Schlüssel.
+   • Tropfen UNTER BitLocker: Tropfen-Laufwerk einbinden, dann „BitLocker darauf einschalten…“ (Windows-Assistent).
+     Auf der Platte liegt dann Tropfen außen und BitLocker innen.
+   • Beides gleichzeitig geht auch (Container auf einem BitLocker-Laufwerk, darin wieder BitLocker).
+   So funktioniert es: Windows hat einen iSCSI-Initiator eingebaut. Tropfen stellt die entschlüsselte Sicht als
+   virtuelle Platte bereit – nur auf diesem PC (127.0.0.1) und nur mit einem CHAP-Passwort, das bei jedem Einbinden neu
+   ausgewürfelt wird. Windows bindet sie ein wie eine echte Festplatte. Kein fremder Treiber, nichts zu installieren.
+   Darum muss das Fenster „Laufwerke“ offen bleiben (verkleinern geht), solange Laufwerke eingebunden sind. Beim
+   Schließen und beim Herunterfahren trennt Tropfen sie sicher.
+   Grenzen (ehrlich): Das Windows-Laufwerk C: selbst geht nicht – dafür bräuchte es einen Start-Lader vor Windows.
+   Dafür BitLocker nehmen und Tropfen als Container obendrauf. Tropfen ist etwas langsamer als BitLocker (das
+   Ver- und Entschlüsseln läuft in Python statt im Windows-Kern). Nur unter Windows mit Administratorrechten – Android,
+   Browser und Discord dürfen keine Laufwerke einbinden.
+   Selbsttest: tools\laufwerk_selbsttest.bat prüft alles mit Testdateien (Container, BitLocker darauf, Umwandeln einer
+   Test-VHD, Tropfen wieder entfernen). Echte Laufwerke werden dabei nicht angefasst.
 
 7. Schlüsselbunde, Personen und Einmal-QR
    Enthält: Master S1, Master S2, Master S3, Zusatzschlüssel (genau wie im Feld), Fingerabdruck, Erstellungszeit und –
@@ -678,8 +713,10 @@ TEIL B – SO GEHT'S
     |  Live-Funk, Direktverbindung             ja   ja        ja        ja        ja (eigener Tab)
     |  Sprechtaste (Sprachnachrichten)         ja   ja        ja        ja        ja
     |  Ton-Dateien (WAV), Kanaltest            ja   ja        –         –         –
+    |  💽 Laufwerke verschlüsseln (BitLocker)  ja** –         –         –         –
     |  Hilfe, Deutsch/Englisch, Erweiterungen  ja   ja        ja        ja        ja
     |  * Discord: Plugin (BetterDiscord/Vencord) oder Discord im Browser mit der Erweiterung – beide gleich.
+    |  ** Windows mit Administratorrechten. Android, Browser und Discord dürfen keine Laufwerke einbinden.
 
 17. Erweiterungen und Sprachen
    🧩 Erweiterungen sind kleine JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“ öffnet ihn):
@@ -704,6 +741,8 @@ TEIL B – SO GEHT'S
     |  tropfen kanaltest-auswerten aufnahme.wav --antwort antwort.wav --gegentest
     |  tropfen bund-erzeugen --ausgabe schluessel.json
     |  tropfen selbsttest     /     tropfen benchmark
+    |  tropfen laufwerke                            Fenster „Laufwerke verschlüsseln“ (Windows: als Administrator)
+    |  tropfen laufwerk-selbsttest [Ordner]         Laufwerk-Selbsttest nur mit Testdateien
    „--fortschritt“ zeigt Fortschritt und Restzeit. Ohne --bund bzw. --master… gelten die Standardwerte (mit Warnung).
    Rückgabewert 0 = OK, 1 = Fehler, 2 = falscher Aufruf, 130 = abgebrochen.
 
@@ -748,6 +787,17 @@ TEIL C – WENN ETWAS NICHT KLAPPT
       Plugin-Daten) – unverschlüsselt. Gerät mit Passwort bzw. Bildschirmsperre schützen.
    Schlüsselbund verloren: dann lässt sich nichts mehr entschlüsseln – es gibt keine Hintertür. Darum den Schlüsselbund
       als Datei sichern (z. B. auf einem USB-Stick) oder den Geräte-Sync benutzen.
+   💽 Laufwerke:
+   • „Das Laufwerk wird gerade benutzt“ (beim Trennen oder Umwandeln): Explorer-Fenster und Programme auf dem Laufwerk
+     schließen. Notfalls „Trotzdem trennen“ – ungespeicherte Änderungen in offenen Programmen gehen dann verloren.
+   • Passwort vergessen: mit dem Wiederherstellungsschlüssel (48 Ziffern) entsperren, dann unter „🔑 Schlüssel
+     verwalten…“ ein neues Passwort setzen.
+   • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „💽 Laufwerke verschlüsseln…“ → entsperren. Eine
+     unterbrochene Verschlüsselung läuft dort weiter, wo sie war.
+   • Windows fragt „Datenträger formatieren?“: NEIN klicken – das wäre die verschlüsselte Partition. Tropfen markiert
+     seine Partitionen so, dass Windows sie normalerweise gar nicht anzeigt.
+   • Kopf beschädigt: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt, hilft die
+     Kopf-Sicherung („Kopf sichern…“) zusammen mit dem Passwort.
 
 20. Meldungen – was sie bedeuten
    • „S2: Prüfsumme (Poly1305) passt nicht“ → Master S2 falsch, falsche Stufe oder Text beschädigt.
@@ -813,6 +863,11 @@ TEIL D – SICHERHEIT UND TECHNIK
    • S2 ist moderne authentisierte Verschlüsselung. Die Stärke hängt vom Master S2 ab.
    • S3 ist für hohe Ansprüche. Die Stärke hängt von Master S3 und Zusatzschlüssel ab.
    • Dateien: Stufe 2 oder 3 wie Nachrichten (Kapitel 6).
+   • Laufwerke (💽): XTS-AES-256 schützt die Daten auf einem ausgeschalteten oder gestohlenen PC bzw. einer gestohlenen
+     Platte – wie BitLocker. Solange ein Laufwerk eingebunden ist, sieht jedes Programm auf dem PC die Daten (wie bei
+     BitLocker auch). XTS bemerkt keine gezielten Änderungen an einzelnen Sektoren (wie BitLocker); Kopf und Journal
+     sind dagegen mit HMAC-SHA-256 gesichert. Die virtuelle Platte ist nur auf diesem PC erreichbar (127.0.0.1) und
+     nur mit einem zufälligen CHAP-Passwort, das bei jedem Einbinden neu ist.
    • BFSK, OFDM, Sitzungen und Live-Funk sind nur Übertragungswege: wer mithört, bekommt den Geheimtext, mehr nicht.
      Sitzungs-, Steuer- und Berichtsrahmen (Paketnummern, „OK“, Kanaltest-Ergebnisse) sind UNVERSCHLÜSSELT – sie
      verraten, dass und wie viel gesendet wurde, nicht was. Die Sicherheit kommt allein aus S2/S3 – über Funk deshalb
@@ -1023,7 +1078,14 @@ S3 – Hochsicherheit
 
 TEIL E – WAS IST NEU
 
-31. Neu in 3.9.6 bis 3.9.1
+31. Neu in 3.9.7 bis 3.9.1
+   3.9.7:
+   • 💽 Laufwerke verschlüsseln wie BitLocker: ganze Festplatten, Partitionen, USB-Sticks oder Container-Dateien mit
+     XTS-AES-256. Vorhandene NTFS-Laufwerke ohne Datenverlust (im Hintergrund, Laufwerk bleibt benutzbar, Pause,
+     sicher bei Stromausfall), Wiederherstellungsschlüssel mit 48 Ziffern, mehrere Passwörter, automatisch entsperren,
+     Tropfen wieder entfernen. Zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk), darunter
+     (BitLocker auf dem Tropfen-Laufwerk) oder beides. Ohne fremden Treiber – über den iSCSI-Initiator von Windows.
+     Einzelheiten in Kapitel 6.
    3.9.6:
    • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – wie das Discord-Plugin
      (🔒 im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord/Vencord. Schlüsselbunde gemeinsam

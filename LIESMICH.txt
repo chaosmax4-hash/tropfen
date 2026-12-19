@@ -1,4 +1,4 @@
-TROPFEN 3.9.6
+TROPFEN 3.9.7
 =============
 
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Datei, unsichtbar
@@ -56,6 +56,17 @@ ANDROID
   Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
   Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbunde und Ton-Formate). Gebaut wird die APK
   automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+
+NEU IN 3.9.7
+  • 💽 Laufwerke verschlüsseln wie BitLocker: ganze Festplatten, Partitionen, USB-Sticks oder Container-Dateien mit
+    XTS-AES-256. Vorhandene NTFS-Laufwerke OHNE Datenverlust – im Hintergrund, das Laufwerk bleibt benutzbar, Pause
+    möglich, sicher bei Stromausfall. Wiederherstellungsschlüssel (48 Ziffern), mehrere Passwörter, automatisch
+    entsperren, Tropfen wieder entfernen.
+  • Zusammen mit BitLocker: Tropfen ÜBER BitLocker (Container auf einem BitLocker-Laufwerk), UNTER BitLocker
+    (BitLocker auf dem Tropfen-Laufwerk) oder beides. Kein fremder Treiber – Tropfen nutzt den iSCSI-Initiator, der in
+    Windows eingebaut ist. Knopf „💽 Laufwerke verschlüsseln…“ im Hauptfenster (Windows, Administratorrechte).
+  • Selbsttest nur mit Testdateien: tools\laufwerk_selbsttest.bat. Hilfe: Kapitel 6.
+  • Discord-Plugin 1.4.8, Web-App und Erweiterung 1.0.8 (Hilfe auf dem neuen Stand).
 
 NEU IN 3.9.6
   • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – alles wie im Discord-Plugin

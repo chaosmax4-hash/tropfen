@@ -303,7 +303,7 @@ export async function startApp(root, opts = {}) {
     } else {
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
-        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.6 und das Discord-Plugin 1.4.7: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
+        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.7 und das Discord-Plugin 1.4.8: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
         h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „📡 Live“."),
         h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen" }, "Quelltext & Downloads auf GitHub")));
       const lg = h("select", { onchange: () => { settings.lang = lg.value; save(); location.reload(); } },
@@ -325,6 +325,9 @@ export async function startApp(root, opts = {}) {
         h("div", { class: "row" }, h("button", { onclick: () => extFile.click() }, "🧩 Erweiterung laden …"), extFile));
       if (isExt) box.append(h("h3", {}, "💬 Discord im Browser"),
         h("p", {}, "Auf discord.com startet Tropfen mit dieser Erweiterung von selbst – wie das Discord-Plugin: 🔒 neben dem Chat-Feld, Nachrichten und Anhänge werden automatisch entschlüsselt, Rechtsklick auf 🔒 öffnet das Panel. Die Schlüsselbunde hier gelten auch dort."));
+      // (3.9.7) Laufwerke verschlüsseln gibt es nur in der Windows-App – hier erklären, wo und wie
+      box.append(h("h3", {}, "💽 Laufwerke verschlüsseln (wie BitLocker)"),
+        h("p", {}, "Ganze Festplatten, USB-Sticks oder Container-Dateien mit XTS-AES-256 verschlüsseln – vorhandene Daten bleiben erhalten, auch über oder unter BitLocker. Das geht nur in der Tropfen-App unter Windows (Knopf „💽 Laufwerke verschlüsseln…“): Browser und Discord dürfen keine Laufwerke einbinden. Alles Weitere: ❓ Hilfe, Kapitel 6."));
       if (isExt) box.append(h("h3", {}, "⟳ Updates"), updBox());
       box.append(h("h3", {}, "Sprache / Language"), h("div", { class: "row" }, lg, h("button", { onclick: () => lgFile.click() }, "Sprachdatei laden …"), lgFile));
     }
