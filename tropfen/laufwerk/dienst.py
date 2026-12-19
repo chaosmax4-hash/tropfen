@@ -265,7 +265,7 @@ class Verwaltung:
             if self.anbinden:
                 from tropfen.laufwerk import windows as W
                 try:
-                    W.trennen(e.ziel.port, e.ziel.iqn, e.ziel.seriennr)
+                    self.log("Windows: " + (W.trennen(e.ziel.port, e.ziel.iqn, e.ziel.seriennr) or "abgemeldet"))
                 except Exception as ex:
                     self.log(f"Trennen: {ex}")
                     if streng:

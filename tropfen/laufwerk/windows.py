@@ -381,17 +381,29 @@ def datentraeger_leeren(disk: int, stil: str = "GPT") -> int:
 # ======================================================================================================
 # iSCSI-Initiator
 # ======================================================================================================
+_ABMELDEN = r"""
+$script:fehler = @()
+function Abmelden($s) {
+  $id = [string]$s.SessionIdentifier
+  try { $s | Disconnect-IscsiTarget -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('A ' + $_.Exception.Message) }
+  try { Disconnect-IscsiTarget -SessionIdentifier $id -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('B ' + $_.Exception.Message) }
+  try { Disconnect-IscsiTarget -NodeAddress ([string]$s.TargetNodeAddress) -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('C ' + $_.Exception.Message) }
+  $o = (& iscsicli.exe LogoutTarget $id 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) { $script:fehler += ('D ' + ($o -split "`n")[-1]) }
+}
+"""
+
+
 def iscsi_bereit():
     ps("$s = Get-Service MSiSCSI\nif ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }")
 
 
 def verbinden(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, timeout: int = 60) -> int:
     """Windows verbindet sich mit unserem Ziel. Gibt die Datenträgernummer der neuen Platte zurück."""
-    out = ps(r"""
+    out = ps(_ABMELDEN + r"""
 $s = Get-Service MSiSCSI
 if ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }
-Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object {
-  try { Disconnect-IscsiTarget -SessionIdentifier $_.SessionIdentifier -Confirm:$false } catch { } }
+Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
 try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
 catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
 Connect-IscsiTarget -NodeAddress $env:T_IQN -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) `
@@ -412,42 +424,49 @@ if ($d.IsReadOnly) { Set-Disk -Number $d.Number -IsReadOnly $false }
     return int(out.strip().splitlines()[-1])
 
 
-def trennen(port: int, iqn: str, seriennr: str = ""):
-    """Tropfen-Platte sauber abmelden: Platte offline (Windows schreibt alles weg, nichts kann neu einhängen),
-       iSCSI-Sitzung beenden, prüfen, dass sie wirklich weg ist. Wirft WinFehler, wenn Windows sie behält."""
-    ps(r"""
+def trennen(port: int, iqn: str, seriennr: str = "") -> str:
+    """Tropfen-Platte sauber abmelden: Sitzung merken, Platte offline (Windows schreibt alles weg, nichts kann neu
+       einhängen), Sitzung auf mehreren Wegen abmelden und prüfen, dass sie DAUERHAFT weg ist (Windows zeigt eine
+       Sitzung beim Offline-Setzen kurz nicht an). Wirft WinFehler, wenn Windows sie behält. Gibt einen Bericht zurück."""
+    return ps(_ABMELDEN + r"""
+function Sitzungen { @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN }) }
+$vorher = @()
+for ($i = 0; $i -lt 10 -and -not $vorher.Count; $i++) { $vorher = Sitzungen; if (-not $vorher.Count) { Start-Sleep -Milliseconds 200 } }
 if ($env:T_SER) {
   $d = Get-Disk | Where-Object { ([string]$_.SerialNumber).Trim() -eq $env:T_SER } | Select-Object -First 1
   if ($d -and -not $d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $true }
 }
-function Sitzungen { @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN }) }
-$fehler = ''
-for ($v = 0; $v -lt 3 -and (Sitzungen).Count; $v++) {
-  foreach ($s in Sitzungen) {
-    try { Disconnect-IscsiTarget -SessionIdentifier $s.SessionIdentifier -Confirm:$false } catch { $fehler = $_.Exception.Message }
-  }
-  for ($i = 0; $i -lt 10 -and (Sitzungen).Count; $i++) { Start-Sleep -Milliseconds 300 }
+foreach ($s in $vorher) { Abmelden $s }
+$leer = 0
+for ($i = 0; $i -lt 50 -and $leer -lt 4; $i++) {
+  Start-Sleep -Milliseconds 400
+  $jetzt = Sitzungen
+  if ($jetzt.Count) { $leer = 0; if ($i % 8 -eq 7) { foreach ($s in $jetzt) { Abmelden $s } } } else { $leer++ }
 }
-if ((Sitzungen).Count) { throw ("Windows hat die Tropfen-Platte nicht abgemeldet. " + $fehler) }
+if ($leer -lt 4) { throw ("Windows hat die Tropfen-Platte nicht abgemeldet. " + ($script:fehler -join ' | ')) }
 Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
   $_.TargetPortalPortNumber -eq [int]$env:T_PORT } | ForEach-Object {
   try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) -Confirm:$false } catch { } }
-""", {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=180)
+"abgemeldet (Sitzungen vorher: $($vorher.Count))" + $(if ($script:fehler.Count) { '; Umwege: ' + ($script:fehler -join ' | ') } else { '' })
+""", {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=240).strip()
 
 
 def aufraeumen(ausser: tuple = ()) -> str:
     """Übrig gebliebene Tropfen-Sitzungen im iSCSI-Initiator abmelden (z. B. nach Absturz) und alte Portale auf
        127.0.0.1 entfernen. ausser: IQNs, die gerade eingebunden sind. Gibt eine kurze Meldung zurück."""
     try:
-        return ps(r"""
+        return ps(_ABMELDEN + r"""
 $ausser = @(($env:T_AUSSER -split ';') | Where-Object { $_ })
 $alt = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like 'iqn.2026-12.de.tropfen:*' -and
   $ausser -notcontains $_.TargetNodeAddress })
-$weg = 0; $fehler = ''
 foreach ($s in $alt) {
   try { $s | Get-Disk -ErrorAction SilentlyContinue | Where-Object { -not $_.IsOffline } | ForEach-Object { Set-Disk -Number $_.Number -IsOffline $true } } catch { }
-  try { Disconnect-IscsiTarget -SessionIdentifier $s.SessionIdentifier -Confirm:$false; $weg++ } catch { $fehler = $_.Exception.Message }
+  Abmelden $s
 }
+Start-Sleep -Milliseconds 800
+$rest = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like 'iqn.2026-12.de.tropfen:*' -and
+  $ausser -notcontains $_.TargetNodeAddress })
+$weg = $alt.Count - $rest.Count; $fehler = ($script:fehler -join ' | ')
 $ports = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $ausser -contains $_.TargetNodeAddress } |
   ForEach-Object { $_ | Get-IscsiConnection } | ForEach-Object { [int]$_.TargetPortNumber })
 Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and

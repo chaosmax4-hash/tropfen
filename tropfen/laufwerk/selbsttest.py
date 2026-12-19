@@ -72,8 +72,9 @@ def _trennen(L: Lauf, v: Verwaltung, e):
         L.log(f"Hinweis: normales Trennen ging nicht ({ex}) – Testlaufwerk wird erzwungen getrennt")
         v.trennen(e, erzwingen=True)
     try:
-        rest = W.ps("@(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq "
-                    "$env:T_IQN }).Count", {"T_IQN": iqn}).strip()
+        rest = W.ps("$n = 0; for ($i = 0; $i -lt 5; $i++) { $n = [Math]::Max($n, @(Get-IscsiSession -ErrorAction "
+                    "SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN }).Count); Start-Sleep "
+                    "-Milliseconds 300 }; $n", {"T_IQN": iqn}).strip()
         L.ok(rest == "0", "Windows hat die Tropfen-Platte sauber abgemeldet (keine iSCSI-Sitzung mehr)")
     except W.WinFehler as ex:
         L.log(f"Sitzungen prüfen: {ex}")
