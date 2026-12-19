@@ -63,6 +63,15 @@ def _pruefen(root: str, soll: dict) -> bool:
     return True
 
 
+def _trennen(L: Lauf, v: Verwaltung, e):
+    """Normal trennen; hält z. B. der Virenscanner noch eine Testdatei offen, erzwingen (nur Testlaufwerke)."""
+    try:
+        v.trennen(e)
+    except W.WinFehler as ex:
+        L.log(f"Hinweis: normales Trennen ging nicht ({ex}) – Testlaufwerk wird erzwungen getrennt")
+        v.trennen(e, erzwingen=True)
+
+
 def _warten(e, ziel: str, t: int = 900) -> bool:
     end = time.time() + t
     while time.time() < end:
@@ -92,7 +101,7 @@ def test_container(L: Lauf, v: Verwaltung):
             os.fsync(f.fileno())
         dt = time.time() - t0
         L.log(f"Schreiben 64 MiB: {64 / max(dt, 0.001):.0f} MiB/s")
-        v.trennen(e)
+        _trennen(L, v, e)
         L.ok(not e.eingebunden and not os.path.exists(root + "daten"), "getrennt – Laufwerk ist weg")
         L.ok(not v.entsperren(e, "falsches Passwort"), "falsches Passwort wird abgelehnt")
         l2 = v.einbinden(e, PW)
@@ -137,7 +146,7 @@ for ($i = 0; $i -lt 240; $i++) { $b = Get-BitLockerVolume -MountPoint ($env:T_L 
         L.ok(st and st.get("EncryptionPercentage", 0) >= 100, f"BitLocker auf dem Tropfen-Laufwerk eingeschaltet ({st})")
         rp = W.ps("((Get-BitLockerVolume -MountPoint ($env:T_L + ':')).KeyProtector | Where-Object { $_.KeyProtectorType "
                   "-eq 'RecoveryPassword' } | Select-Object -First 1).RecoveryPassword", {"T_L": l}).strip()   # nicht ins Protokoll
-        v.trennen(e)
+        _trennen(L, v, e)
         l2 = v.einbinden(e, PW)
         W.ps(r"""
 for ($i = 0; $i -lt 20; $i++) { $b = Get-BitLockerVolume -MountPoint ($env:T_L + ':') -ErrorAction SilentlyContinue; if ($b) { break }; Start-Sleep 1 }
@@ -196,6 +205,7 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         root = d["Letter"] + ":\\"
         soll = _dateien(os.path.join(root, "daten"), n=6, mib=48)
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Testdateien (48 MiB) auf die normale NTFS-Partition geschrieben")
+        time.sleep(3)                                   # Virenscanner die frischen Testdateien prüfen lassen
         inv = W.inventar()
         t0 = time.time()
         e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-U", PW, inventar=inv, fortschritt=L.log)
@@ -214,7 +224,7 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         with T.oeffnen(W.disk_pfad(e.disk), bs=e.bs, base=e.offset, size=e.groesse, nur_lesen=True) as tr:
             roh = tr.read(0, 1 << 20)
         L.ok(b"NTFS    " not in roh[:512] and roh.count(0) < len(roh) // 2, "auf der Partition steht nur noch Geheimtext")
-        v.trennen(e)
+        _trennen(L, v, e)
         part_ok = not any(p.get("Letter") == d["Letter"] for dk in W.inventar()["disks"] for p in dk["Teile"])
         L.ok(part_ok, "getrennt: Windows zeigt die verschlüsselte Partition nicht als Laufwerk")
         l2 = v.einbinden(e, wh)

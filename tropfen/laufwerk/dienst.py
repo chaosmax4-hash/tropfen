@@ -239,6 +239,11 @@ class Verwaltung:
 
     def _abbauen(self, e: Eintrag):
         if e.ziel is not None:
+            z = e.ziel.zaehler
+            self.log(f"iSCSI-Statistik: {z['anmeldungen']} Anmeldungen, {z['befehle']} Befehle, {z['lesen']} Lesen, "
+                     f"{z['schreiben']} Schreiben" + (f", unbekannte Befehle {sorted(hex(k) for k in z['unbekannt'])}"
+                                                    if z["unbekannt"] else "") +
+                     (f", Fehler: {e.ziel.fehler[-3:]}" if e.ziel.fehler else ""))
             if self.anbinden:
                 from tropfen.laufwerk import windows as W
                 try:

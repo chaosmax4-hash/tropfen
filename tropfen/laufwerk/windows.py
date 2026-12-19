@@ -182,7 +182,7 @@ class Gesperrt:
             p = "\\\\.\\" + p
         self.h = T.win_open(p, write=True)
         self.gesperrt = False
-        for _ in range(20):
+        for _ in range(48):                    # bis 12 s: Virenscanner/Indexer lassen Dateien meist bald los
             try:
                 T.ioctl(self.h, FSCTL_LOCK_VOLUME)
                 self.gesperrt = True
