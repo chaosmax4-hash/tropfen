@@ -122,6 +122,10 @@ class Laufwerk:
         self.xts = XTS(m, self.bs)
         self._journal_laden()
 
+    def mit_schluessel(self, master: bytes):
+        """Mit einem schon bekannten Hauptschlüssel öffnen (z. B. nach der Einrichtung über einen anderen Griff)."""
+        self._mit_master(master)
+
     def sperren(self):
         """Schlüssel vergessen (nach dem Trennen)."""
         self.master = None

@@ -161,6 +161,7 @@ FSCTL_LOCK_VOLUME = 0x00090018
 FSCTL_UNLOCK_VOLUME = 0x0009001C
 FSCTL_DISMOUNT_VOLUME = 0x00090020
 FSCTL_EXTEND_VOLUME = 0x000900F0
+FSCTL_ALLOW_EXTENDED_DASD_IO = 0x00090083
 
 
 def disk_pfad(nr: int) -> str:
@@ -182,7 +183,9 @@ class Gesperrt:
             p = "\\\\.\\" + p
         self.h = T.win_open(p, write=True)
         self.gesperrt = False
+        self.versuche = 0
         for _ in range(48):                    # bis 12 s: Virenscanner/Indexer lassen Dateien meist bald los
+            self.versuche += 1
             try:
                 T.ioctl(self.h, FSCTL_LOCK_VOLUME)
                 self.gesperrt = True
@@ -194,6 +197,14 @@ class Gesperrt:
             raise WinFehler("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster). Bitte Programme, "
                             "Explorer-Fenster usw. auf diesem Laufwerk schließen und nochmal versuchen.")
         T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)
+
+    def dasd(self) -> bool:
+        """Zugriff auf die GANZE Partition über diesen Griff erlauben (auch hinter dem Ende des Dateisystems)."""
+        try:
+            self.T.ioctl(self.h, FSCTL_ALLOW_EXTENDED_DASD_IO)
+            return True
+        except OSError:
+            return False
 
     def close(self):
         if self.h is not None:
@@ -261,39 +272,16 @@ def partition_typ_setzen(disk: int, part: int, typ, alt: dict = None, attr: int 
     return alt
 
 
-def verstecken(disk: int, part: int, typ, volpfad: str, letter: str = "", erzwingen: bool = False):
-    """Partition für Tropfen übernehmen: Laufwerk sperren und abmelden (Windows schreibt alles weg), Buchstaben
-       entfernen, Typ „Tropfen“ setzen und (GPT) die Attribute „versteckt“ + „kein Buchstabe“. Gibt (alt, sperre)
-       zurück – die SPERRE BLEIBT, bis der Aufrufer sie schließt: so lange kann Windows das alte Dateisystem nicht
-       wieder einhängen, und Tropfen darf auf die Partition schreiben (Schutz für eingehängte Laufwerke)."""
-    alt = partition_info(disk, part)
-    sperre = Gesperrt(volpfad, erzwingen=erzwingen) if volpfad else None
-    try:
-        if letter:
-            try:
-                buchstabe_entfernen(disk, part, letter)
-            except WinFehler:
-                pass
-        attr = (alt.get("attr", 0) | GPT_ATTR_HIDDEN | GPT_ATTR_NO_LETTER) if alt["stil"] == "GPT" else None
-        try:
-            partition_typ_setzen(disk, part, typ, alt, attr)
-        except (OSError, WinFehler):
-            if sperre is None:
-                raise
-            sperre.close()                         # manche Windows-Fassungen wollen das ohne Sperre
-            sperre = None
-            time.sleep(0.5)
-            partition_typ_setzen(disk, part, typ, alt, attr)
-            if volpfad:
-                try:
-                    sperre = Gesperrt(volpfad, erzwingen=True)
-                except (OSError, WinFehler):
-                    sperre = None                  # Volume ist schon weg – dann darf Tropfen ohnehin schreiben
-    except Exception:
-        if sperre is not None:
-            sperre.close()
-        raise
-    return alt, sperre
+def tropfen_typ(disk: int, part: int, alt: dict = None) -> dict:
+    """Partition als Tropfen-Laufwerk kennzeichnen: Typ „Tropfen“ und (GPT) die Attribute „versteckt“ + „kein
+       Buchstabe“ – Windows bindet sie dann nicht mehr ein. Erst aufrufen, wenn der Anfang (Bootsektor) schon
+       verschlüsselt ist und die Sperre wieder frei ist (unter Sperre lehnt Windows die Änderung ab)."""
+    alt = alt or partition_info(disk, part)
+    if alt["stil"] == "GPT":
+        partition_typ_setzen(disk, part, K.GPT_TROPFEN, alt, alt.get("attr", 0) | GPT_ATTR_HIDDEN | GPT_ATTR_NO_LETTER)
+    else:
+        partition_typ_setzen(disk, part, K.MBR_TROPFEN, alt)
+    return alt
 
 
 def wiederherstellen(disk: int, part: int, alt: dict):
@@ -447,19 +435,28 @@ Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPo
 """, {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=180)
 
 
-def aufraeumen():
-    """Übrig gebliebene Tropfen-Einträge im iSCSI-Initiator entfernen (z. B. nach Absturz)."""
+def aufraeumen(ausser: tuple = ()) -> str:
+    """Übrig gebliebene Tropfen-Sitzungen im iSCSI-Initiator abmelden (z. B. nach Absturz) und alte Portale auf
+       127.0.0.1 entfernen. ausser: IQNs, die gerade eingebunden sind. Gibt eine kurze Meldung zurück."""
     try:
-        ps(r"""
-Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like 'iqn.2026-12.de.tropfen:*' } |
-  ForEach-Object { Disconnect-IscsiTarget -SessionIdentifier $_.SessionIdentifier -Confirm:$false -ErrorAction SilentlyContinue }
-Get-IscsiTarget -ErrorAction SilentlyContinue | Where-Object { $_.NodeAddress -like 'iqn.2026-12.de.tropfen:*' -and -not $_.IsConnected } |
-  ForEach-Object { }
-Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' } |
-  Remove-IscsiTargetPortal -Confirm:$false -ErrorAction SilentlyContinue
-""", timeout=120)
-    except WinFehler:
-        pass
+        return ps(r"""
+$ausser = @(($env:T_AUSSER -split ';') | Where-Object { $_ })
+$alt = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like 'iqn.2026-12.de.tropfen:*' -and
+  $ausser -notcontains $_.TargetNodeAddress })
+$weg = 0; $fehler = ''
+foreach ($s in $alt) {
+  try { $s | Get-Disk -ErrorAction SilentlyContinue | Where-Object { -not $_.IsOffline } | ForEach-Object { Set-Disk -Number $_.Number -IsOffline $true } } catch { }
+  try { Disconnect-IscsiTarget -SessionIdentifier $s.SessionIdentifier -Confirm:$false; $weg++ } catch { $fehler = $_.Exception.Message }
+}
+$ports = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $ausser -contains $_.TargetNodeAddress } |
+  ForEach-Object { $_ | Get-IscsiConnection } | ForEach-Object { [int]$_.TargetPortNumber })
+Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
+  $ports -notcontains [int]$_.TargetPortalPortNumber } | ForEach-Object {
+  try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$_.TargetPortalPortNumber) -Confirm:$false } catch { } }
+"alte Tropfen-Sitzungen: $($alt.Count), abgemeldet: $weg $fehler"
+""", {"T_AUSSER": ";".join(ausser)}, timeout=180).strip()
+    except WinFehler as ex:
+        return f"Aufräumen: {ex}"
 
 
 def platte_partition(disk: int) -> dict:

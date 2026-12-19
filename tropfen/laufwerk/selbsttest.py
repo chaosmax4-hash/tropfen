@@ -12,7 +12,7 @@ Danach wird alles wieder entfernt (nur was der Test selbst angelegt hat). Protok
 import hashlib, os, platform, sys, time, traceback
 
 from tropfen.laufwerk import kopf as K, windows as W
-from tropfen.laufwerk.dienst import Verwaltung, cfg_laden, cfg_speichern
+from tropfen.laufwerk.dienst import IQN_PREFIX, Verwaltung, cfg_laden, cfg_speichern
 from tropfen.version import VERSION
 
 PW = "Selbsttest-Passwort-397"
@@ -65,14 +65,15 @@ def _pruefen(root: str, soll: dict) -> bool:
 
 def _trennen(L: Lauf, v: Verwaltung, e):
     """Normal trennen; hält z. B. der Virenscanner noch eine Testdatei offen, erzwingen (nur Testlaufwerke)."""
+    iqn = IQN_PREFIX + e.uuid[:16]
     try:
         v.trennen(e)
     except W.WinFehler as ex:
         L.log(f"Hinweis: normales Trennen ging nicht ({ex}) – Testlaufwerk wird erzwungen getrennt")
         v.trennen(e, erzwingen=True)
     try:
-        rest = W.ps("@(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like "
-                    "'iqn.2026-12.de.tropfen:*' }).Count").strip()
+        rest = W.ps("@(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq "
+                    "$env:T_IQN }).Count", {"T_IQN": iqn}).strip()
         L.ok(rest == "0", "Windows hat die Tropfen-Platte sauber abgemeldet (keine iSCSI-Sitzung mehr)")
     except W.WinFehler as ex:
         L.log(f"Sitzungen prüfen: {ex}")
@@ -279,6 +280,7 @@ def main(argv=None) -> int:
         L.log(f"numpy: {'ja' if xts.np is not None else 'nein (langsamer)'}")
         inv = W.inventar()
         L.log(f"iSCSI-Dienst: {inv.get('iscsi')}, BitLocker: {inv.get('bitlocker')}, Datenträger: {len(inv['disks'])}")
+        L.log("Aufräumen vorher: " + W.aufraeumen())
     except Exception as ex:
         L.ok(False, f"Bestandsaufnahme: {ex}")
     cfg_alt = cfg_laden()
@@ -306,7 +308,7 @@ def main(argv=None) -> int:
         L.ok(False, f"Autostart: {ex}")
     try:
         cfg_speichern(cfg_alt)
-        W.aufraeumen()
+        L.log("Aufräumen am Ende: " + W.aufraeumen())
         if iscsi_vorher == "Stopped":                      # Dienst wieder so wie vorher
             W.ps("Stop-Service MSiSCSI -ErrorAction SilentlyContinue")
     except Exception:

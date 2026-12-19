@@ -46,6 +46,8 @@ class Fake:
     @staticmethod
     def disk_pfad(n): return DISK
     @staticmethod
+    def part_pfad(d, p): return os.path.join(TMP, "gibt-es-nicht")
+    @staticmethod
     def inventar():
         fs = ""
         with open(DISK, "rb") as f:
@@ -73,18 +75,19 @@ class Fake:
         if attr is not None: STATE["attr"] = attr
         return alt
     @staticmethod
-    def verstecken(disk, prt, typ, volpfad, letter="", erzwingen=False):
-        s = Fake.Gesperrt(volpfad, erzwingen) if volpfad else None
-        if letter: STATE["calls"].append("buchstabe-weg")
-        alt = Fake.partition_typ_setzen(disk, prt, typ, None, 0xC000000000000000)
-        return alt, s
+    def buchstabe_entfernen(disk, prt, letter): STATE["calls"].append("buchstabe-weg")
+    @staticmethod
+    def tropfen_typ(disk, prt, alt=None):
+        return Fake.partition_typ_setzen(disk, prt, K.GPT_TROPFEN, alt, 0xC000000000000000)
     @staticmethod
     def wiederherstellen(disk, prt, alt):
         Fake.partition_typ_setzen(disk, prt, alt["typ"], None, alt.get("attr", 0))
     @staticmethod
     def volume_pfad(disk, prt): return "\\\\?\\Volume{fake}\\" if STATE["typ"] == K.GPT_BASIC else ""
     class Gesperrt:
+        versuche, gesperrt, h = 1, True, None
         def __init__(self, pfad, erzwingen=False): STATE["calls"].append("gesperrt")
+        def dasd(self): return True
         def close(self): pass
     @staticmethod
     def verbinden(port, iqn, user, chap, ser): STATE["calls"].append("verbinden"); STATE["vport"] = (port, chap, iqn); return 9
@@ -101,6 +104,8 @@ class Fake:
     @staticmethod
     def ist_admin(): return True
 sys.modules["tropfen.laufwerk.windows"] = Fake
+# Einrichtung schreibt unter Windows über den gesperrten Volume-Griff – hier: dieselbe Partition über die Abbild-Datei
+T.GriffTraeger = lambda h, bs, size: T.PosixTraeger(DISK, bs, base=POFF, size=size)
 import tropfen.laufwerk as pkg; pkg.windows = Fake
 
 v = D.Verwaltung(log=lambda m: None, kdf=KDF); v.anbinden = True

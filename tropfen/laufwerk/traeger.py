@@ -165,12 +165,17 @@ if WIN:
             dev = path.startswith("\\\\.\\") or path.startswith("\\\\?\\GLOBALROOT")
             total = None
             if dev:
+                try:                                   # Länge des Geräts (Datenträger ODER Partition)
+                    total = int.from_bytes(ioctl(self.h, IOCTL_DISK_GET_LENGTH_INFO, outlen=8), "little")
+                except OSError:
+                    total = None
                 try:
                     g = ioctl(self.h, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, outlen=256)
                     bs = bs or int.from_bytes(g[20:24], "little")
-                    total = int.from_bytes(g[24:32], "little")
+                    total = total or int.from_bytes(g[24:32], "little")
                 except OSError:
-                    total = int.from_bytes(ioctl(self.h, IOCTL_DISK_GET_LENGTH_INFO, outlen=8), "little")
+                    if total is None:
+                        raise
             else:
                 v = ctypes.c_longlong(0)
                 if not k32.GetFileSizeEx(self.h, ctypes.byref(v)):
@@ -229,6 +234,68 @@ if WIN:
             if self.h is not None:
                 k32.CloseHandle(self.h)
                 self.h = None
+
+
+if WIN:
+    class GriffTraeger(WinTraeger):
+        """Träger über einen schon offenen, GESPERRTEN Volume-Griff (Einrichtung einer Partition). Über diesen Griff
+           darf Tropfen schreiben, obwohl Windows das Laufwerk kennt; der Griff gehört der Sperre (close tut nichts)."""
+
+        def __init__(self, h, bs: int, size: int, name: str = "gesperrtes Laufwerk"):
+            self.name, self.base, self.nur_lesen, self.h = name, 0, False, h
+            self.bs, self.size = bs, size - size % bs
+            self._lock = threading.Lock()
+            self.notgriff = None
+            self.notgriff_benutzt = False
+
+        def close(self):
+            pass
+
+
+class Mehrweg(Traeger):
+    """Derselbe Speicher über mehrere Wege (z. B. gesperrtes Laufwerk, Datenträger, Partition). Windows erlaubt das
+       Schreiben je nach Lage nur auf einem davon – der erste, der klappt, wird gemerkt. log meldet den Wechsel."""
+
+    def __init__(self, wege: list, log=None):
+        self.wege = [w for w in wege if w is not None]
+        if not self.wege:
+            raise TraegerFehler("Kein Zugriffsweg")
+        self.bs, self.name = self.wege[0].bs, self.wege[0].name
+        self.size = min(w.size for w in self.wege)
+        self.nur_lesen = all(w.nur_lesen for w in self.wege)
+        self.aktiv = 0
+        self.log = log or (lambda *a: None)
+
+    def _probieren(self, fn):
+        reihenfolge = [self.aktiv] + [i for i in range(len(self.wege)) if i != self.aktiv]
+        erster = None
+        for i in reihenfolge:
+            try:
+                r = fn(self.wege[i])
+            except OSError as ex:
+                erster = erster or ex
+                continue
+            if i != self.aktiv:
+                self.log(f"Schreib-/Leseweg: {self.wege[i].name}")
+                self.aktiv = i
+            return r
+        raise erster
+
+    def _read(self, off, n):
+        return self._probieren(lambda w: w.read(off, n))
+
+    def _write(self, off, data):
+        self._probieren(lambda w: w.write(off, data))
+
+    def flush(self):
+        self._probieren(lambda w: w.flush())
+
+    def close(self):
+        for w in self.wege:
+            try:
+                w.close()
+            except OSError:
+                pass
 
 
 def oeffnen(path: str, bs: int = None, base: int = 0, size: int = None, nur_lesen: bool = False) -> Traeger:

@@ -78,14 +78,21 @@ class Eintrag:
     def eingebunden(self) -> bool:
         return self.ziel is not None
 
-    def traeger_oeffnen(self, nur_lesen: bool = False):
+    def traeger_oeffnen(self, nur_lesen: bool = False, log=None):
         if self.t is None:
             if self.quelle == "container":
                 self.t = T.oeffnen(self.pfad, nur_lesen=nur_lesen)
             else:
                 from tropfen.laufwerk import windows as W
-                self.t = T.oeffnen(W.disk_pfad(self.disk), bs=self.bs, base=self.offset, size=self.groesse,
-                                   nur_lesen=nur_lesen)
+                wege = [T.oeffnen(W.disk_pfad(self.disk), bs=self.bs, base=self.offset, size=self.groesse,
+                                  nur_lesen=nur_lesen)]
+                if W.WIN and self.part:                 # Ausweichweg: die Partition selbst
+                    try:
+                        wege.append(T.oeffnen(W.part_pfad(self.disk, self.part), bs=self.bs, base=0,
+                                              size=self.groesse, nur_lesen=nur_lesen))
+                    except OSError:
+                        pass
+                self.t = wege[0] if len(wege) == 1 else T.Mehrweg(wege, log)
         return self.t
 
     def schliessen(self):
@@ -120,7 +127,11 @@ class Verwaltung:
             if inventar is not None:
                 for dk in inventar.get("disks", []):
                     for pt in dk.get("Teile", []):
-                        if not pt.get("Tropfen"):
+                        # Tropfen-Partitionen am Typ erkennen – und vorsichtshalber auch Partitionen ohne Dateisystem
+                        # (falls Windows den Typ nicht setzen ließ): dort steht der Tropfen-Kopf am Ende
+                        roh = not pt.get("FS") and not pt.get("System") and \
+                            pt.get("Typ") not in ("Reserved", "Recovery", "System", "Unknown") and pt.get("Size", 0) > K.META
+                        if not (pt.get("Tropfen") or roh):
                             continue
                         key = ("partition", "", dk["Number"], pt["Offset"])
                         e = alt.get(key) or Eintrag("partition", disk=dk["Number"], part=pt["Nr"], offset=pt["Offset"],
@@ -128,6 +139,8 @@ class Verwaltung:
                         e.part = pt["Nr"]
                         if e.eingebunden or self._lesen(e):
                             neu.append(e)
+                        elif roh and not pt.get("Tropfen"):
+                            e.fehler = ""                  # ganz normale leere Partition – kein Fehler
             for e in self.eintraege:                         # Eingebundene nie aus der Liste verlieren
                 if e.eingebunden and e not in neu:
                     neu.append(e)
@@ -136,7 +149,7 @@ class Verwaltung:
 
     def _lesen(self, e: Eintrag) -> bool:
         try:
-            t = e.traeger_oeffnen()
+            t = e.traeger_oeffnen(log=self.log)
             e.lw = Laufwerk(t)
             e.info = e.lw.info()
             return True
@@ -359,6 +372,90 @@ class Verwaltung:
             self.einbinden(e, wunsch=wunsch, formatieren=fs, label=name)
         return e, wh
 
+    def _einrichten(self, disk: int, part: int, p: dict, dk: dict, name: str, passwort: str, zustand: str, extra: dict,
+                    sperre, groesse: int, bs: int, say) -> tuple:
+        """Tropfen-Kopf auf eine Partition schreiben – ALLES über den gesperrten Volume-Griff (Windows erlaubt das
+           Schreiben nur dort, solange es die Partition kennt). Der Anfang wird noch unter der Sperre unlesbar gemacht:
+           beim Umwandeln verschlüsselt, bei „neu“ mit verschlüsselten Nullen überschrieben. Danach kann Windows die
+           Partition nach dem Lösen der Sperre nicht mehr als NTFS einhängen. Gibt (Hauptschlüssel, Wiederherstellungs-
+           schlüssel) zurück."""
+        from tropfen.laufwerk import traeger as T
+        from tropfen.laufwerk import windows as W
+        wege = [T.GriffTraeger(sperre.h, bs, groesse)]
+        for pfad, base in ((W.disk_pfad(disk), p["Offset"]), (W.part_pfad(disk, part), 0)):
+            try:
+                wege.append(T.oeffnen(pfad, bs=bs, base=base, size=groesse))
+            except OSError as ex:
+                self.log(f"Hinweis: {pfad} nicht offen ({ex})")
+        tv = T.Mehrweg(wege, self.log)
+        try:
+            # Weg vorher prüfen: 4 KiB aus dem (freien) Verwaltungsbereich lesen und unverändert zurückschreiben
+            probe = groesse - K.HDR
+            tv.write(probe, tv.read(probe, 4096))
+            self.log(f"Einrichtung schreibt über: {tv.wege[tv.aktiv].name}")
+            lw, wh = Laufwerk.anlegen(tv, name, self._schutz(passwort), zustand, extra, kdf=self.kdf)
+            if zustand == "verschluesseln":
+                say("Anfang (mit dem Bootsektor) wird verschlüsselt …")
+                lw.schritt()
+            else:                                 # neu & schnell: alten Bootsektor unlesbar machen (verschl. Nullen)
+                n = lw.erster_schritt
+                lw.schreiben(lw.lay["pad"], bytes(n * bs))
+            lw.flush()
+            return lw.master, wh
+        finally:
+            for w in tv.wege[1:]:
+                w.close()
+
+    def _uebernehmen(self, disk: int, part: int, p: dict, dk: dict, name: str, passwort: str, zustand: str,
+                     extra: dict, erzwingen: bool, say, pruefen=None) -> tuple:
+        """Gemeinsamer Ablauf für „umwandeln“ und „neu“: sperren → Buchstabe weg → Kopf + Anfang über den Griff →
+           Sperre lösen → Typ „Tropfen“ + versteckt → über Tropfen einbinden."""
+        from tropfen.laufwerk import traeger as T
+        from tropfen.laufwerk import windows as W
+        bs = dk.get("LBS") or 512
+        S = int(p["Size"])
+        if not p.get("VolPfad"):
+            raise W.WinFehler("Windows meldet für diese Partition kein Laufwerk – sie lässt sich nicht sperren.")
+        alt = W.partition_info(disk, part)
+        say("Laufwerk wird gesperrt …")
+        sperre = W.Gesperrt(p["VolPfad"], erzwingen=erzwingen)
+        self.log(f"Gesperrt nach {sperre.versuche} Versuch(en)" + ("" if sperre.gesperrt else " – erzwungen abgemeldet"))
+        master = None
+        try:
+            if not sperre.dasd():
+                self.log("Hinweis: erweiterter Zugriff (DASD) nicht bestätigt")
+            if p.get("Letter"):
+                try:
+                    W.buchstabe_entfernen(disk, part, p["Letter"])
+                except W.WinFehler as ex:
+                    self.log(f"Hinweis: Buchstabe {p['Letter']}: nicht entfernt ({ex})")
+            if pruefen:
+                pruefen(T.GriffTraeger(sperre.h, bs, S))
+            extra = dict(extra, orig_typ=alt["typ"], orig_stil=alt["stil"], orig_attr=alt.get("attr", 0))
+            master, wh = self._einrichten(disk, part, p, dk, name, passwort, zustand, extra, sperre, S, bs, say)
+        except Exception:
+            sperre.close()
+            if master is None and p.get("Letter"):
+                try:
+                    W.buchstabe_setzen(disk, part, p["Letter"])
+                except Exception:
+                    pass
+            raise
+        sperre.close()
+        try:
+            W.tropfen_typ(disk, part, alt)
+            self.log("Partition als Tropfen-Laufwerk gekennzeichnet (versteckt)")
+        except Exception as ex:                    # Laufwerk geht trotzdem; Tropfen findet es auch ohne den Typ
+            self.log(f"Hinweis: Partitionstyp nicht gesetzt ({ex})")
+        e = Eintrag("partition", disk=disk, part=part, offset=p["Offset"], groesse=S, bs=bs)
+        t = e.traeger_oeffnen(log=self.log)
+        e.lw = Laufwerk(t)
+        e.lw.mit_schluessel(master)
+        e.info = e.lw.info()
+        with self.lock:
+            self.eintraege.append(e)
+        return e, wh
+
     def neu_partition(self, disk: int, part: int, name: str, passwort: str, gruendlich: bool = True,
                       fs: str = "NTFS", inventar: dict = None, ganzer_datentraeger: bool = False) -> tuple:
         """Partition (oder ganzen Datenträger) NEU als Tropfen-Laufwerk – alles darauf wird gelöscht."""
@@ -374,44 +471,21 @@ class Verwaltung:
                 if p.get("VolPfad"):
                     W.Gesperrt(p["VolPfad"], erzwingen=True).close()
             part = W.datentraeger_leeren(disk, "GPT")
+            time.sleep(1)
             inv = W.inventar()
             dk = next(d for d in inv["disks"] if d["Number"] == disk)
         p = next((x for x in dk["Teile"] if x["Nr"] == part), None)
         if p is None or p.get("System"):
             raise W.WinFehler("Diese Partition geht nicht (System oder nicht gefunden).")
-        alt, sperre = W.verstecken(disk, part, K.GPT_TROPFEN if dk["Stil"] == "GPT" else K.MBR_TROPFEN,
-                                   p.get("VolPfad", ""), p.get("Letter", ""), erzwingen=True)
-        e = Eintrag("partition", disk=disk, part=part, offset=p["Offset"], groesse=p["Size"], bs=dk.get("LBS") or 512)
-        try:
-            t = e.traeger_oeffnen()
-            if sperre is not None and hasattr(t, "notgriff"):
-                t.notgriff = sperre.h
-            e.lw, wh = Laufwerk.anlegen(t, name, self._schutz(passwort), "verschluesseln" if gruendlich else "fertig",
-                                        {"art": "partition", "fs": fs, "orig_typ": alt["typ"], "orig_stil": alt["stil"],
-                                         "orig_attr": alt.get("attr", 0)}, kdf=self.kdf)
-            if gruendlich:
-                e.lw.schritt()                       # Anfang sofort verschlüsseln (alter Bootsektor unlesbar)
-            e.info = e.lw.info()
-            if hasattr(t, "notgriff"):
-                t.notgriff = None
-        except Exception:
-            e.schliessen()
-            if sperre:
-                sperre.close()
-                sperre = None
-            W.wiederherstellen(disk, part, alt)
-            raise
-        finally:
-            if sperre:
-                sperre.close()
-        with self.lock:
-            self.eintraege.append(e)
+        e, wh = self._uebernehmen(disk, part, p, dk, name, passwort, "verschluesseln" if gruendlich else "fertig",
+                                  {"art": "partition", "fs": fs}, True, self.log)
         self.einbinden(e, wunsch=p.get("Letter", ""), formatieren=fs, label=name)
         return e, wh
 
     def umwandeln(self, disk: int, part: int, name: str, passwort: str, inventar: dict = None, fortschritt=None) -> tuple:
         """Vorhandenes NTFS-Laufwerk OHNE Datenverlust verschlüsseln (wie BitLocker). Das Laufwerk ist danach sofort
            wieder benutzbar, die Verschlüsselung läuft im Hintergrund."""
+        from tropfen.laufwerk import traeger as T
         from tropfen.laufwerk import windows as W
         say = fortschritt or self.log
         inv = inventar or W.inventar()
@@ -456,46 +530,15 @@ class Verwaltung:
             if neu["laenge"] != S or neu["offset"] != p["Offset"] or belegt > ziel:
                 raise W.WinFehler("Platz für die Verwaltung konnte nicht geschaffen werden (Partition unverändert lassen "
                                   "und Datenträgerverwaltung prüfen).")
-        # 2) Laufwerk sperren (Windows schreibt alles weg), Partitionstyp „Tropfen“ setzen
-        say("Laufwerk wird gesperrt …")
-        alt, sperre = W.verstecken(disk, part, K.GPT_TROPFEN if dk["Stil"] == "GPT" else K.MBR_TROPFEN,
-                                   p.get("VolPfad", ""), p.get("Letter", ""))
-        e = Eintrag("partition", disk=disk, part=part, offset=p["Offset"], groesse=S, bs=bs)
-        try:
-            t = e.traeger_oeffnen()
-            if sperre is not None and hasattr(t, "notgriff"):
-                t.notgriff = sperre.h
-            with T.oeffnen(W.disk_pfad(disk), bs=bs, base=p["Offset"], size=S, nur_lesen=True) as tr:
-                if W.ntfs_sektoren(tr) * bs > ziel:
-                    raise W.WinFehler("NTFS reicht in den Verwaltungsbereich – abgebrochen, nichts verändert")
-            e.lw, wh = Laufwerk.anlegen(t, name, self._schutz(passwort), "verschluesseln",
-                                        {"art": "partition", "fs": "NTFS", "orig_typ": alt["typ"], "orig_stil": alt["stil"],
-                                         "orig_attr": alt.get("attr", 0), "buchstabe": p.get("Letter", ""),
-                                         "umgewandelt": True}, kdf=self.kdf)
-            say("Anfang (mit dem NTFS-Bootsektor) wird verschlüsselt …")
-            e.lw.schritt()                       # danach kann Windows die Partition selbst nicht mehr einhängen
-            e.info = e.lw.info()
-            if getattr(t, "notgriff_benutzt", False):
-                self.log("Hinweis: Einrichtung über das gesperrte Laufwerk geschrieben")
-            if hasattr(t, "notgriff"):
-                t.notgriff = None
-        except Exception:
-            e.schliessen()
-            if sperre:
-                sperre.close()
-                sperre = None
-            try:
-                W.wiederherstellen(disk, part, alt)
-                if p.get("Letter"):
-                    W.buchstabe_setzen(disk, part, p["Letter"])
-            except Exception as ex:
-                self.log(f"Partitionstyp zurücksetzen fehlgeschlagen: {ex}")
-            raise
-        finally:
-            if sperre:
-                sperre.close()
-        with self.lock:
-            self.eintraege.append(e)
+
+        def pruefen(tv):
+            if W.ntfs_sektoren(tv) * bs > ziel:
+                raise W.WinFehler("NTFS reicht in den Verwaltungsbereich – abgebrochen, nichts verändert")
+
+        # 2) sperren, Kopf + Anfang über den gesperrten Griff, dann Typ „Tropfen“ (versteckt) und über Tropfen einbinden
+        e, wh = self._uebernehmen(disk, part, p, dk, name, passwort, "verschluesseln",
+                                  {"art": "partition", "fs": "NTFS", "buchstabe": p.get("Letter", ""), "umgewandelt": True},
+                                  False, say, pruefen)
         say("Laufwerk wird über Tropfen wieder eingebunden …")
         self.einbinden(e, wunsch=p.get("Letter", ""))
         return e, wh

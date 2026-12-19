@@ -23,6 +23,17 @@ k = os.urandom(64); d = os.urandom(4096 * 3)
 ok(all(XTS(k, bs).encrypt(d, 2 ** 40 + 3) == XTS(k, bs, use_numpy=False).encrypt(d, 2 ** 40 + 3) for bs in (512, 4096)),
    "XTS schnell (numpy) == XTS über cryptography, 512 und 4096 Byte")
 
+# ---------------------------------------------------------------- Mehrweg (Windows erlaubt Schreiben nur auf einem Weg)
+class _Gesperrt(T.Traeger):
+    def __init__(self, inner): self.i, self.bs, self.size, self.name = inner, inner.bs, inner.size, "gesperrt"
+    def _read(self, off, n): return self.i._read(off, n)
+    def _write(self, off, data): raise T.TraegerFehler(5, "Zugriff verweigert")
+mem = T.SpeicherTraeger(1 << 20); wechsel = []
+mw = T.Mehrweg([_Gesperrt(mem), mem], log=wechsel.append)
+mw.write(4096, b"x" * 512)
+ok(mw.aktiv == 1 and bytes(mem.buf[4096:4608]) == b"x" * 512 and mw.read(4096, 512) == b"x" * 512 and wechsel,
+   "Mehrweg: abgelehntes Schreiben geht über den nächsten Weg (und merkt ihn sich)")
+
 # ---------------------------------------------------------------- Wiederherstellungsschlüssel
 raw, txt = K.wh_neu()
 ok(len(txt) == 55 and K.wh_lesen(txt) == raw and K.wh_lesen(txt.replace("-", " ")) == raw, "Wiederherstellungsschlüssel 48 Ziffern, lesbar")
