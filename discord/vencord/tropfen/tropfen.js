@@ -12223,7 +12223,7 @@ TEIL B – SO GEHT'S
    So funktioniert es: Windows hat einen iSCSI-Initiator eingebaut. Tropfen stellt die entschlüsselte Sicht als virtuelle Platte bereit – nur auf diesem PC (127.0.0.1) und nur mit einem CHAP-Passwort, das bei jedem Einbinden neu ausgewürfelt wird. Windows bindet sie ein wie eine echte Festplatte. Kein fremder Treiber, nichts zu installieren.
    Darum muss das Fenster „Laufwerke“ offen bleiben (verkleinern geht), solange Laufwerke eingebunden sind. Beim Schließen und beim Herunterfahren trennt Tropfen sie sicher.
    Grenzen (ehrlich): Das Windows-Laufwerk C: selbst geht nicht – dafür bräuchte es einen Start-Lader vor Windows.
-   Dafür BitLocker nehmen und Tropfen als Container obendrauf. Tropfen ist etwas langsamer als BitLocker (das Ver- und Entschlüsseln läuft in Python statt im Windows-Kern). Nur unter Windows mit Administratorrechten – Android, Browser und Discord dürfen keine Laufwerke einbinden.
+   Dafür BitLocker nehmen und Tropfen als Container obendrauf. Tropfen ist langsamer als BitLocker (das Ver- und Entschlüsseln läuft in Python statt im Windows-Kern). Gemessen auf einem Test-PC: Schreiben auf ein Tropfen-Laufwerk etwa 115–120 MB/s, Verschlüsseln im Hintergrund etwa 100–150 MB/s – für USB-Sticks und Festplatten reicht das, auf schnellen NVMe-SSDs ist BitLocker deutlich schneller. Einbinden per Klick nur unter Windows (Administratorrechte); unter Linux (als root) gehen Container: Tropfen stellt die Platte bereit und zeigt die Befehle für open-iscsi (iscsiadm) zum Kopieren. Android, Browser und Discord dürfen keine Laufwerke einbinden.
    Selbsttest: tools\\laufwerk_selbsttest.bat prüft alles mit Testdateien (Container, BitLocker darauf, Umwandeln einer Test-VHD, Tropfen wieder entfernen). Echte Laufwerke werden dabei nicht angefasst.
 
 7. Schlüsselbunde, Personen und Einmal-QR
@@ -12548,6 +12548,7 @@ TEIL C – WENN ETWAS NICHT KLAPPT
       als Datei sichern (z. B. auf einem USB-Stick) oder den Geräte-Sync benutzen.
    💽 Laufwerke:
    • „Das Laufwerk wird gerade benutzt“ (beim Trennen oder Umwandeln): Explorer-Fenster und Programme auf dem Laufwerk schließen. Notfalls „Trotzdem trennen“ – ungespeicherte Änderungen in offenen Programmen gehen dann verloren.
+   • „Windows hält die Tropfen-Platte noch fest“ (beim Trennen): Tropfen lässt das Laufwerk dann eingebunden, damit nichts verloren geht. Programme und Explorer-Fenster darauf schließen und nochmal „Trennen“ drücken – hilft das nicht, Windows neu starten (beim Herunterfahren trennt Tropfen sicher).
    • Passwort vergessen: mit dem Wiederherstellungsschlüssel (48 Ziffern) entsperren, dann unter „🔑 Schlüssel verwalten…“ ein neues Passwort setzen.
    • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „💽 Laufwerke verschlüsseln…“ → entsperren. Eine unterbrochene Verschlüsselung läuft dort weiter, wo sie war.
    • Windows fragt „Datenträger formatieren?“: NEIN klicken – das wäre die verschlüsselte Partition. Tropfen markiert seine Partitionen so, dass Windows sie normalerweise gar nicht anzeigt.
@@ -12956,7 +12957,7 @@ PART B – HOW TO
    • Both at the same time works too.
    How it works: Windows has a built-in iSCSI initiator. Tropfen offers the decrypted view as a virtual disk – only on this PC (127.0.0.1) and only with a CHAP password that is new for every mount. Windows mounts it like a real disk.
    No third-party driver, nothing to install. So the “Drives” window must stay open (minimising is fine) while drives are mounted; when it is closed or Windows shuts down, Tropfen disconnects them safely.
-   Limits (honestly): the Windows drive C: itself is not possible – that needs a boot loader before Windows. Use BitLocker for it and a Tropfen container on top. Tropfen is somewhat slower than BitLocker (encryption runs in Python, not in the Windows kernel). Windows with administrator rights only – Android, browsers and Discord cannot mount drives.
+   Limits (honestly): the Windows drive C: itself is not possible – that needs a boot loader before Windows. Use BitLocker for it and a Tropfen container on top. Tropfen is slower than BitLocker (encryption runs in Python, not in the Windows kernel). Measured on a test PC: writing to a Tropfen drive about 115–120 MB/s, background encryption about 100–150 MB/s – fine for USB sticks and hard disks; on fast NVMe SSDs BitLocker is much faster. One-click mounting on Windows only (administrator rights); on Linux (as root) containers work: Tropfen provides the disk and shows the open-iscsi (iscsiadm) commands to copy. Android, browsers and Discord cannot mount drives.
    Self-test: tools\\laufwerk_selbsttest.bat checks everything with test files only (container, BitLocker on it, converting a test VHD, removing Tropfen again). Real drives are not touched.
 
 7. Keyrings, people and one-time QR
@@ -13061,6 +13062,7 @@ PART C – WHEN SOMETHING DOES NOT WORK
    Where are my keys? Only on your device (PC/Android: settings folder, browser: storage of the page, Discord: plugin data) – unencrypted. Protect the device with a password or screen lock.
    Lost your keyring: then nothing can be decrypted any more – there is no back door. Keep a copy of the keyring file (e.g. on a USB stick) or use device sync. 💽 Drives:
    • “The drive is in use” (when disconnecting or converting): close Explorer windows and programs on that drive. If necessary “Disconnect anyway” – unsaved changes in open programs on that drive are lost then.
+   • “Windows is still holding on to the Tropfen disk” (when disconnecting): Tropfen then keeps the drive mounted so nothing gets lost. Close programs and Explorer windows on it and press “Disconnect” again – if that does not help, restart Windows (Tropfen disconnects safely when Windows shuts down).
    • Forgot the password: unlock with the recovery key (48 digits), then set a new password under “🔑 Manage keys…”.
    • After a crash or restart the drive is missing: Tropfen → “💽 Encrypt drives…” → unlock. An interrupted encryption continues where it stopped.
    • Windows asks “Format disk?”: click NO – that would be the encrypted partition. Tropfen marks its partitions so that Windows normally does not show them at all.
@@ -15288,13 +15290,65 @@ var en_default = {
     "2. Wo?": "2. Where?",
     "ohne Dateisystem": "no file system",
     "💽 Laufwerke verschlüsseln (wie BitLocker)": "💽 Encrypt drives (like BitLocker)",
-    "Ganze Festplatten, USB-Sticks oder Container-Dateien mit XTS-AES-256 verschlüsseln – vorhandene Daten bleiben erhalten, auch über oder unter BitLocker. Das geht nur in der Tropfen-App unter Windows (Knopf „💽 Laufwerke verschlüsseln…“): Browser und Discord dürfen keine Laufwerke einbinden. Alles Weitere: ❓ Hilfe, Kapitel 6.": "Encrypt whole hard disks, USB sticks or container files with XTS-AES-256 – existing data stays, also above or below BitLocker. This works only in the Tropfen app on Windows (button “💽 Encrypt drives…”): browsers and Discord are not allowed to mount drives. Everything else: ❓ Help, chapter 6.",
+    "Ganze Festplatten, USB-Sticks oder Container-Dateien mit XTS-AES-256 verschlüsseln – vorhandene Daten bleiben erhalten, auch über oder unter BitLocker. Das geht in der Tropfen-App (Knopf „💽 Laufwerke verschlüsseln…“): unter Windows per Klick, unter Linux mit open-iscsi. Browser und Discord dürfen keine Laufwerke einbinden. Alles Weitere: ❓ Hilfe, Kapitel 6.": "Encrypt whole hard disks, USB sticks or container files with XTS-AES-256 – existing data is kept, also above or below BitLocker. This works in the Tropfen app (button “💽 Encrypt drives…”): on Windows with one click, on Linux with open-iscsi. Browsers and Discord cannot mount drives. Everything else: ❓ Help, chapter 6.",
     "Beim Anmelden starten (automatisch entsperrte Laufwerke einbinden)": "Start at sign-in (mount auto-unlocked drives)",
     "Autostart beim Anmelden: an": "Start at sign-in: on",
     "Autostart beim Anmelden: aus": "Start at sign-in: off",
     "Aufgabenplanung …": "Task Scheduler …",
     "Aufgabenplanung: ": "Task Scheduler: ",
-    "Datenträger {0} ({1})": "Disk {0} ({1})"
+    "Datenträger {0} ({1})": "Disk {0} ({1})",
+    "Container-Datei wird angelegt …": "Creating the container file …",
+    "Windows meldet für diese Partition kein Laufwerk – sie lässt sich nicht sperren.": "Windows reports no volume for this partition – it cannot be locked.",
+    "Laufwerk wird gesperrt …": "Locking the drive …",
+    "Gesperrt nach {0} Versuch(en)": "Locked after {0} attempt(s)",
+    "Nicht sperrbar nach {0} Versuchen – Laufwerk erzwungen abgemeldet": "Could not lock after {0} attempts – drive was force-dismounted",
+    "Windows bindet das Laufwerk ein und formatiert es …": "Windows is mounting and formatting the drive …",
+    "Laufwerk wird über Tropfen wieder eingebunden …": "Mounting the drive again through Tropfen …",
+    "Entschlüsseln wurde nicht fertig": "Decryption did not finish",
+    "Tropfen-Ziel läuft auf 127.0.0.1:{0}": "Tropfen target running on 127.0.0.1:{0}",
+    "{0}: getrennt und gesperrt": "{0}: disconnected and locked",
+    "{0}: getrennt (Schlüssel bleiben für den Abschluss im Speicher)": "{0}: disconnected (keys stay in memory for finishing)",
+    "Einrichtung schreibt über: {0}": "Setup writes via: {0}",
+    "Partition als Tropfen-Laufwerk gekennzeichnet (versteckt)": "Partition marked as a Tropfen drive (hidden)",
+    "Datenträger wird geleert …": "Wiping the disk …",
+    "Dateisystem wird um 32 MiB verkleinert …": "Shrinking the file system by 32 MiB …",
+    "{0}: entschlüsselt – zum Abschluss wird nur noch der Anfang zurückgewandelt": "{0}: decrypted – to finish, only the beginning is converted back",
+    "Anfang (mit dem Bootsektor) wird verschlüsselt …": "Encrypting the beginning (with the boot sector) …",
+    "Hinweis: erweiterter Zugriff (DASD) nicht bestätigt": "Note: extended access (DASD) not confirmed",
+    "Hinweis: Partitionstyp nicht gesetzt ({0})": "Note: partition type not set ({0})",
+    "kein Volume-Pfad bekannt": "no volume path known",
+    "{0}: vollständig verschlüsselt": "{0}: fully encrypted",
+    "Hinweis: {0} nicht offen ({1})": "Note: {0} not open ({1})",
+    "Windows: Tropfen-Platte ist Datenträger {0}, Laufwerk {1}: ({2} s)": "Windows: the Tropfen disk is disk {0}, drive {1}: ({2} s)",
+    "Windows: Tropfen-Platte ist Datenträger {0}, ohne Laufwerksbuchstaben ({1} s)": "Windows: the Tropfen disk is disk {0}, without a drive letter ({1} s)",
+    "Hinweis: Buchstabe {0}: nicht entfernt ({1})": "Note: letter {0}: not removed ({1})",
+    ", Fehler: {0}": ", errors: {0}",
+    "🔒 gesperrt – Verschlüsseln ruht": "🔒 locked – encryption paused",
+    "🔒 gesperrt – Entschlüsseln ruht": "🔒 locked – decryption paused",
+    "🔒 gesperrt – Abschluss offen": "🔒 locked – finishing pending",
+    läuft: "running",
+    "aus (startet bei Bedarf)": "off (starts when needed)",
+    "hält an …": "stopping …",
+    "nur Tropfen": "Tropfen only",
+    "BitLocker über Tropfen über BitLocker": "BitLocker above Tropfen above BitLocker",
+    "Tropfen über BitLocker": "Tropfen above BitLocker",
+    "BitLocker über Tropfen": "BitLocker above Tropfen",
+    "Alle Laufwerke werden sicher getrennt …": "Safely disconnecting all drives …",
+    "Automatisch entsperren hat nicht geklappt – bitte von Hand entsperren.": "Automatic unlock did not work – please unlock by hand.",
+    "❌ Das war nicht richtig – bitte nochmal.": "❌ That was not right – please try again.",
+    "Bitte Programme und Explorer-Fenster auf dem Laufwerk schließen und nochmal „Trennen“ drücken. Hilft das nicht: Windows neu starten.": "Please close programs and Explorer windows on the drive and press “Disconnect” again. If that does not help: restart Windows.",
+    "Das Fenster bleibt offen, damit Windows nicht an einer verschwundenen Platte hängt. Bitte Programme auf dem Laufwerk schließen und nochmal versuchen – notfalls Windows neu starten.": "The window stays open so that Windows does not hang on a vanished disk. Please close programs on the drive and try again – if necessary, restart Windows.",
+    "Windows hält die Tropfen-Platte noch fest. Sie bleibt deshalb eingebunden – so geht nichts verloren.": "Windows is still holding on to the Tropfen disk. So it stays mounted – nothing gets lost that way.",
+    ", noch ca. {0} ({1}/s)": ", about {0} left ({1}/s)",
+    "Nicht getrennt: {0}": "Not disconnected: {0}",
+    "Kein Zugriffsweg": "No access path",
+    "Schreiben (über das gesperrte Laufwerk)": "Writing (via the locked drive)",
+    "# Einbinden (als root, Paket open-iscsi):": "# Mount (as root, package open-iscsi):",
+    "# Nur beim ersten Mal – es gibt noch kein Dateisystem:": "# Only the first time – there is no file system yet:",
+    "# Dateisystem einhängen:": "# Mount the file system:",
+    "# Trennen – zuerst hier, danach in Tropfen auf „Trennen“ klicken:": "# Disconnect – first here, then click “Disconnect” in Tropfen:",
+    "„{0}“ unter Linux einbinden": "Mount “{0}” on Linux",
+    "Unter Linux stellt Tropfen die entschlüsselte Platte nur bereit (iSCSI, nur auf diesem PC). Einbinden geht mit open-iscsi – diese Befehle als root ausführen. Das Passwort darin gilt nur, solange die Platte läuft.": "On Linux, Tropfen only provides the decrypted disk (iSCSI, on this PC only). Mount it with open-iscsi – run these commands as root. The password in them is only valid while the disk is running."
   }
 };
 

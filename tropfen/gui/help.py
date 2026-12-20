@@ -287,9 +287,12 @@ TEIL B – SO GEHT'S
    Darum muss das Fenster „Laufwerke“ offen bleiben (verkleinern geht), solange Laufwerke eingebunden sind. Beim
    Schließen und beim Herunterfahren trennt Tropfen sie sicher.
    Grenzen (ehrlich): Das Windows-Laufwerk C: selbst geht nicht – dafür bräuchte es einen Start-Lader vor Windows.
-   Dafür BitLocker nehmen und Tropfen als Container obendrauf. Tropfen ist etwas langsamer als BitLocker (das
-   Ver- und Entschlüsseln läuft in Python statt im Windows-Kern). Nur unter Windows mit Administratorrechten – Android,
-   Browser und Discord dürfen keine Laufwerke einbinden.
+   Dafür BitLocker nehmen und Tropfen als Container obendrauf. Tropfen ist langsamer als BitLocker (das Ver- und
+   Entschlüsseln läuft in Python statt im Windows-Kern). Gemessen auf einem Test-PC: Schreiben auf ein Tropfen-Laufwerk
+   etwa 115–120 MB/s, Verschlüsseln im Hintergrund etwa 100–150 MB/s – für USB-Sticks und Festplatten reicht das, auf
+   schnellen NVMe-SSDs ist BitLocker deutlich schneller. Einbinden per Klick nur unter Windows (Administratorrechte);
+   unter Linux (als root) gehen Container: Tropfen stellt die Platte bereit und zeigt die Befehle für open-iscsi
+   (iscsiadm) zum Kopieren. Android, Browser und Discord dürfen keine Laufwerke einbinden.
    Selbsttest: tools\laufwerk_selbsttest.bat prüft alles mit Testdateien (Container, BitLocker darauf, Umwandeln einer
    Test-VHD, Tropfen wieder entfernen). Echte Laufwerke werden dabei nicht angefasst.
 
@@ -790,6 +793,9 @@ TEIL C – WENN ETWAS NICHT KLAPPT
    💽 Laufwerke:
    • „Das Laufwerk wird gerade benutzt“ (beim Trennen oder Umwandeln): Explorer-Fenster und Programme auf dem Laufwerk
      schließen. Notfalls „Trotzdem trennen“ – ungespeicherte Änderungen in offenen Programmen gehen dann verloren.
+   • „Windows hält die Tropfen-Platte noch fest“ (beim Trennen): Tropfen lässt das Laufwerk dann eingebunden, damit
+     nichts verloren geht. Programme und Explorer-Fenster darauf schließen und nochmal „Trennen“ drücken – hilft das
+     nicht, Windows neu starten (beim Herunterfahren trennt Tropfen sicher).
    • Passwort vergessen: mit dem Wiederherstellungsschlüssel (48 Ziffern) entsperren, dann unter „🔑 Schlüssel
      verwalten…“ ein neues Passwort setzen.
    • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „💽 Laufwerke verschlüsseln…“ → entsperren. Eine

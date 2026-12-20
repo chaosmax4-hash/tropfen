@@ -196,7 +196,11 @@ class Gesperrt:
             T.k32.CloseHandle(self.h)
             raise WinFehler("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster). Bitte Programme, "
                             "Explorer-Fenster usw. auf diesem Laufwerk schließen und nochmal versuchen.")
-        T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)
+        try:
+            T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)
+        except OSError:
+            self.close()                       # Sperre nie offen liegen lassen
+            raise
 
     def dasd(self) -> bool:
         """Zugriff auf die GANZE Partition über diesen Griff erlauben (auch hinter dem Ende des Dateisystems)."""
@@ -388,8 +392,11 @@ function Abmelden($s) {
   try { $s | Disconnect-IscsiTarget -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('A ' + $_.Exception.Message) }
   try { Disconnect-IscsiTarget -SessionIdentifier $id -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('B ' + $_.Exception.Message) }
   try { Disconnect-IscsiTarget -NodeAddress ([string]$s.TargetNodeAddress) -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('C ' + $_.Exception.Message) }
-  $o = (& iscsicli.exe LogoutTarget $id 2>&1 | Out-String).Trim()
-  if ($LASTEXITCODE -ne 0) { $script:fehler += ('D ' + ($o -split "`n")[-1]) }
+  try {
+    $ErrorActionPreference = 'Continue'          # nur in dieser Funktion: Text auf stderr ist hier kein Abbruch
+    $o = (& iscsicli.exe LogoutTarget $id 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { $script:fehler += ('D ' + ($o -split "`n")[-1].Trim()) }
+  } catch { $script:fehler += ('D ' + $_.Exception.Message) }
 }
 """
 
@@ -497,9 +504,7 @@ $v = $p | Get-Volume -ErrorAction SilentlyContinue
     return d or {}
 
 
-def buchstabe_setzen(disk: int, part: int, wunsch: str = "") -> str:
-    out = ps(r"""
-$p = Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)
+_BUCHSTABE = r"""
 $belegt = @((Get-Volume | ForEach-Object { [string]$_.DriveLetter }) + (Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Name }))
 $w = $env:T_WUNSCH
 $frei = $w -and ($belegt -notcontains $w) -and -not (Test-Path ($w + ':\'))
@@ -516,9 +521,60 @@ if ($frei -and [string]$p.DriveLetter -ne $w) {
 } elseif (-not ([string]$p.DriveLetter -match '[A-Z]')) {
   Add-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AssignDriveLetter
 }
-[string](Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)).DriveLetter
-""", {"T_DISK": disk, "T_PART": part, "T_WUNSCH": (wunsch or "")[:1].upper()})
+"""
+
+
+def buchstabe_setzen(disk: int, part: int, wunsch: str = "") -> str:
+    out = ps("$p = Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)\n" + _BUCHSTABE +
+             "[string](Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)).DriveLetter",
+             {"T_DISK": disk, "T_PART": part, "T_WUNSCH": (wunsch or "")[:1].upper()})
     return _l(out.strip().splitlines()[-1] if out.strip() else "")
+
+
+def einbinden_windows(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, wunsch: str = "",
+                      fs: str = "", label: str = "", timeout: int = 60) -> dict:
+    """Alles in EINEM PowerShell-Lauf (schneller): Dienst starten, alte Sitzung weg, verbinden, Platte über die
+       Sitzung finden, online schalten, Partition abwarten, auf Wunsch formatieren, Buchstaben setzen.
+       Gibt {"Disk", "Part", "Letter", "FS", "Pfad"} zurück (Pfad = \\\\?\\Volume{…}\\ zum Sperren beim Trennen)."""
+    d = ps_json(_ABMELDEN + r"""
+$s = Get-Service MSiSCSI
+if ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }
+Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
+try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
+catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
+$sess = Connect-IscsiTarget -NodeAddress $env:T_IQN -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) `
+  -AuthenticationType ONEWAYCHAP -ChapUsername $env:T_USER -ChapSecret $env:T_CHAP -IsPersistent $false
+$d = $null
+for ($i = 0; $i -lt [int]$env:T_WAIT * 4 -and -not $d; $i++) {
+  try { $d = Get-Disk -iSCSISession $sess -ErrorAction Stop | Select-Object -First 1 } catch { $d = $null }
+  if (-not $d) { $d = Get-Disk | Where-Object { ([string]$_.SerialNumber).Trim() -eq $env:T_SER } | Select-Object -First 1 }
+  if (-not $d) { Start-Sleep -Milliseconds 250; if ($i % 8 -eq 7) { Update-HostStorageCache } }
+}
+if (-not $d) { throw "Die Tropfen-Platte ist in Windows nicht erschienen." }
+if ($d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $false }
+if ($d.IsReadOnly) { Set-Disk -Number $d.Number -IsReadOnly $false }
+$p = $null
+for ($i = 0; $i -lt 80 -and -not $p; $i++) {
+  $p = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue |
+    Where-Object { $_.Type -ne 'Reserved' -and $_.Type -ne 'Unknown' } | Sort-Object Size -Descending | Select-Object -First 1
+  if (-not $p) { Start-Sleep -Milliseconds 250; if ($i % 8 -eq 7) { Update-HostStorageCache } }
+}
+if (-not $p) { throw "Auf der Tropfen-Platte ist keine Partition zu sehen" }
+if ($env:T_FS) {
+  Format-Volume -Partition $p -FileSystem $env:T_FS -NewFileSystemLabel $env:T_LABEL -Confirm:$false -Force | Out-Null
+  $p = Get-Partition -DiskNumber $d.Number -PartitionNumber $p.PartitionNumber
+}
+""" + _BUCHSTABE + r"""
+$p = Get-Partition -DiskNumber $d.Number -PartitionNumber $p.PartitionNumber
+$v = $p | Get-Volume -ErrorAction SilentlyContinue
+[pscustomobject]@{ Disk=$d.Number; Part=$p.PartitionNumber; Letter=[string]$p.DriveLetter; FS=[string]$v.FileSystem;
+  Pfad=[string]$v.Path } | ConvertTo-Json -Compress
+""", {"T_PORT": port, "T_IQN": iqn, "T_USER": chap_name, "T_CHAP": chap_geheimnis, "T_SER": seriennr,
+      "T_WAIT": timeout, "T_WUNSCH": (wunsch or "")[:1].upper(), "T_FS": fs, "T_LABEL": (label or "Tropfen")[:32]},
+        timeout=timeout + (1800 if fs else 120))
+    d = d or {}
+    d["Letter"] = _l(d.get("Letter"))
+    return d
 
 
 def formatieren(disk: int, part: int, fs: str = "NTFS", label: str = "Tropfen"):

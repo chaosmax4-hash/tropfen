@@ -157,8 +157,11 @@ PART B – HOW TO
    No third-party driver, nothing to install. So the “Drives” window must stay open (minimising is fine) while drives
    are mounted; when it is closed or Windows shuts down, Tropfen disconnects them safely.
    Limits (honestly): the Windows drive C: itself is not possible – that needs a boot loader before Windows. Use
-   BitLocker for it and a Tropfen container on top. Tropfen is somewhat slower than BitLocker (encryption runs in Python,
-   not in the Windows kernel). Windows with administrator rights only – Android, browsers and Discord cannot mount drives.
+   BitLocker for it and a Tropfen container on top. Tropfen is slower than BitLocker (encryption runs in Python, not in
+   the Windows kernel). Measured on a test PC: writing to a Tropfen drive about 115–120 MB/s, background encryption
+   about 100–150 MB/s – fine for USB sticks and hard disks; on fast NVMe SSDs BitLocker is much faster. One-click
+   mounting on Windows only (administrator rights); on Linux (as root) containers work: Tropfen provides the disk and
+   shows the open-iscsi (iscsiadm) commands to copy. Android, browsers and Discord cannot mount drives.
    Self-test: tools\laufwerk_selbsttest.bat checks everything with test files only (container, BitLocker on it,
    converting a test VHD, removing Tropfen again). Real drives are not touched.
 
@@ -321,6 +324,9 @@ PART C – WHEN SOMETHING DOES NOT WORK
    💽 Drives:
    • “The drive is in use” (when disconnecting or converting): close Explorer windows and programs on that drive. If
      necessary “Disconnect anyway” – unsaved changes in open programs on that drive are lost then.
+   • “Windows is still holding on to the Tropfen disk” (when disconnecting): Tropfen then keeps the drive mounted so
+     nothing gets lost. Close programs and Explorer windows on it and press “Disconnect” again – if that does not
+     help, restart Windows (Tropfen disconnects safely when Windows shuts down).
    • Forgot the password: unlock with the recovery key (48 digits), then set a new password under “🔑 Manage keys…”.
    • After a crash or restart the drive is missing: Tropfen → “💽 Encrypt drives…” → unlock. An interrupted encryption
      continues where it stopped.

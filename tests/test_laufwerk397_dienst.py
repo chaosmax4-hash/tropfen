@@ -100,6 +100,13 @@ class Fake:
     @staticmethod
     def formatieren(*a): STATE["calls"].append("formatieren")
     @staticmethod
+    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60):
+        # wie Windows: verbinden, Platte finden, ggf. formatieren, Buchstabe (Wunsch, sonst frei gewählt)
+        STATE["calls"].append("verbinden"); STATE["vport"] = (port, chap, iqn)
+        if fs: STATE["calls"].append("formatieren"); STATE["label"] = label
+        return {"Disk": 9, "Part": 1, "Letter": (wunsch or "T")[:1].upper(), "FS": fs or "NTFS",
+                "Pfad": "\\\\?\\Volume{virt}\\"}
+    @staticmethod
     def dateisystem_erweitern(letter): STATE["calls"].append("erweitern")
     @staticmethod
     def ist_admin(): return True
@@ -126,6 +133,7 @@ for _ in range(600):
     if lw.kopf["zustand"] == "fertig": break
     time.sleep(0.1)
 ok(lw.kopf["zustand"] == "fertig" and not e.fehler, "Hintergrund-Verschlüsselung (Thread) fertig")
+ok(D.Verwaltung.dateisystem_da(e), "umgewandeltes Laufwerk: NTFS wird durch die Verschlüsselung hindurch erkannt")
 pimg = os.path.join(TMP, "virt-part.img"); open(pimg, "wb").write(virt_part(lw))
 good = all(hashlib.sha256(subprocess.run(["ntfscat", "-f", pimg, n], capture_output=True).stdout).hexdigest() == h for n, h in files.items())
 ok(good, "alle Dateien über die virtuelle Platte unverändert (ntfscat)")
@@ -173,7 +181,11 @@ ok(e3.lw.kopf["zustand"] == "fertig", "gründlich: Container ganz verschlüsselt
 with open(cp, "rb") as f:
     blob = f.read(32 * MiB)
 ok(blob.count(0) < len(blob) // 100, "Container-Datei sieht nach Zufall aus (keine Null-Bereiche)")
+n0 = STATE["calls"].count("gesperrt")
+ok(e3.vpfad.startswith("\\\\?\\Volume{"), "Einbinden merkt sich den Volume-Pfad der Tropfen-Platte")
 v.trennen(e3)
+ok(STATE["calls"].count("gesperrt") == n0 + 1 and e3.vpfad == "" and not e3.eingebunden,
+   "Trennen sperrt über den gemerkten Volume-Pfad (kein eigener PowerShell-Lauf)")
 cfg = D.cfg_laden()
 ok(cp in cfg.get("container", []), "Container ist gemerkt")
 v4 = D.Verwaltung(log=lambda m: None, kdf=KDF); lst = v4.suchen(None)
@@ -226,6 +238,77 @@ if root is not None:
     ok(len(sd.tree.get_children()) == 2, "Schlüssel-Fenster: Passwort + Wiederherstellungsschlüssel")
     sd.destroy()
     w.v.trennen(e5)
-    root.destroy()
+    root.update()
+    # Kleinigkeiten der Oberfläche
+    ok(G.schichten(True, False) == "Tropfen über BitLocker" and G.schichten(False, True) == "BitLocker über Tropfen"
+       and G.schichten(False, False) == "nur Tropfen" and G.dauer(90) == "2 min" and G.dauer(3 * 3600 + 25 * 60) == "3 h 25 min"
+       and G.buchstabe_von("C:\\Users\\x.tlw") == "C" and G.buchstabe_von("/home/x.tlw") == "",
+       "Schichten in Worten, Restzeit lesbar, Laufwerksbuchstabe aus dem Pfad")
+    # falsches Passwort: Tropfen fragt gleich nochmal (mit roter Zeile), das richtige bindet ein
+    w._liste(); root.update()
+    iid = next(i for i in w.tree.get_children() if "GuiBox" in str(w.tree.item(i, "values")))
+    w.tree.selection_set(iid); root.update()
+    antworten = ["falsch-falsch", "Gui-Passwort1"]
+    gesehen = []
+    def tippen():
+        for t in root.winfo_children():
+            if isinstance(t, tk.Toplevel) and t.winfo_exists() and "entsperren" in t.title():
+                texte = [c.cget("text") for c in t.winfo_children() if c.winfo_class() == "TLabel"]
+                gesehen.append(any("nicht richtig" in x for x in texte))
+                t.var.set(antworten.pop(0)); t._ok()
+                break
+        if antworten:
+            root.after(100, tippen)
+    root.after(100, tippen)
+    w.einbinden()
+    for _ in range(600):
+        root.update(); time.sleep(0.02)
+        if e5.eingebunden and not w.busy: break
+    ok(gesehen == [False, True] and e5.eingebunden,
+       "falsches Passwort: gleich nochmal gefragt (rote Zeile), mit dem richtigen eingebunden")
+    ok("disabled" in w.btn["ein"].state() and "disabled" not in w.btn["aus"].state(), "Knöpfe passen zum Zustand (offen)")
+    # Linux: Tropfen stellt die Platte nur bereit – die Befehle für open-iscsi stimmen mit der laufenden Platte überein
+    import re
+    txt = w.v.linux_befehle(e5)
+    m = re.search(r"-T (\S+) -p 127\.0\.0\.1:(\d+) -o update -n node\.session\.auth\.password -v (\S+)", txt)
+    ok(m is not None and "mkfs.ntfs" in txt and "--login" in txt and "--logout" in txt and not D.Verwaltung.dateisystem_da(e5),
+       "Linux: Befehle für open-iscsi (neuer Container ohne Dateisystem: mit mkfs)")
+    ok(any(isinstance(t, tk.Toplevel) and "Linux" in t.title() for t in root.winfo_children()),
+       "Linux: nach dem Einbinden zeigt das Fenster die Befehle")
+    if m and shutil.which("qemu-img"):
+        iqn5, port5, chap5 = m.groups()
+        r5 = subprocess.run(["qemu-img", "info", f"iscsi://tropfen%{chap5}@127.0.0.1:{port5}/{iqn5}/0"],
+                            capture_output=True, text=True)
+        ok(r5.returncode == 0 and "virtual size" in r5.stdout,
+           "Linux: mit den Angaben aus den Befehlen lässt sich die Platte wirklich öffnen (iSCSI mit CHAP)")
+    # Schließen trennt im Hintergrund; was nicht getrennt werden kann, hält das Fenster offen
+    import tkinter.messagebox as mb
+    warnungen = []
+    alt_ja, alt_warn = mb.askyesnocancel, mb.showwarning
+    G.messagebox.askyesnocancel = lambda *a, **k: True
+    G.messagebox.showwarning = lambda *a, **k: warnungen.append(a)
+    echt = w.v.trennen
+    def klemmt(e, erzwingen=False, schluessel_behalten=False):
+        raise W.WinFehler("Windows hat die Tropfen-Platte nicht abgemeldet. B Falscher Parameter")
+    w.v.trennen = klemmt
+    w._schliessen()
+    for _ in range(300):
+        root.update(); time.sleep(0.02)
+        if not w.busy: break
+    ok(warnungen and "GuiBox" in str(warnungen[0]) and not w._zu and root.winfo_exists() and e5.eingebunden,
+       "Schließen: Laufwerk, das Windows festhält, bleibt eingebunden – Fenster bleibt offen, Warnung")
+    ok("Neustart" in G.festgehalten(W.WinFehler("Windows hat die Tropfen-Platte nicht abgemeldet. x")) or
+       "neu starten" in G.festgehalten(W.WinFehler("Windows hat die Tropfen-Platte nicht abgemeldet. x")),
+       "verständliche Meldung, wenn Windows die Platte festhält")
+    w.v.trennen = echt
+    w._schliessen()
+    for _ in range(300):
+        try:
+            root.update()
+        except tk.TclError:
+            break
+        time.sleep(0.02)
+    ok(w._zu and not e5.eingebunden, "Schließen: alles sicher getrennt, Fenster zu")
+    G.messagebox.askyesnocancel, G.messagebox.showwarning = alt_ja, alt_warn
 shutil.rmtree(TMP, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

@@ -58,9 +58,10 @@ await page.getByText("Übernehmen", { exact: true }).click();
 await page.waitForFunction(() => document.querySelector(".trpf-toast")?.innerText.includes("übernommen"), null, { timeout: 10000 });
 ok(await page.locator(".trpf-row .n", { hasText: "Anna" }).count() === 1, "Schlüsselbund „Anna“ (aus der Tropfen-App) übernommen, mit Fingerabdruck in der Liste");
 await page.keyboard.press("Escape");
-await page.locator(`.trpf-box[data-mid="${midA}"] button`, { hasText: "Nochmal" }).click();
+// Nach dem Import leert das Plugin den Zwischenspeicher und entschlüsselt von selbst neu – „Nochmal“ ist dafür nicht
+// nötig (ein Klick darauf ginge ins Leere: die Box zeigt sofort „entschlüssele …“ und hat den Knopf nicht mehr)
 await page.waitForFunction(m => document.querySelector(`.trpf-box[data-mid="${m}"]`)?.innerText.includes("Geheime Nachricht von Anna 🌧"), midA, { timeout: 40000 });
-ok(await page.locator(`.trpf-box[data-mid="${midA}"]`).innerText().then(t => t.includes("S3 · Anna")), "Nach dem Import: Annas S3-Nachricht entschlüsselt („S3 · Anna“)");
+ok(await page.locator(`.trpf-box[data-mid="${midA}"]`).innerText().then(t => t.includes("S3 · Anna")), "Nach dem Import: Annas S3-Nachricht von selbst entschlüsselt („S3 · Anna“)");
 ok(await page.locator(`#message-content-${midA}[data-trpf-hide]`).count() === 1, "Geheimtext darunter klein gemacht");
 ok(await page.evaluate(() => JSON.stringify(BdApi.Data.load("Tropfen", "channels"))).then(s => s.includes('"kr":"k')), "Kanal merkt sich den passenden Bund automatisch");
 const midB = await page.evaluate(t => addMsg("111", t), fx[1].r);

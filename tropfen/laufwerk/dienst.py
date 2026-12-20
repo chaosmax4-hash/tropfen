@@ -52,6 +52,7 @@ class Eintrag:
         self.t = None
         self.ziel = None
         self.vdisk = None
+        self.vpfad = ""                 # Volume-Pfad der eingebundenen Tropfen-Platte (zum Sperren beim Trennen)
         self.buchstabe = ""
         self.thread = None
         self.stop = threading.Event()
@@ -235,14 +236,16 @@ class Verwaltung:
             try:
                 if self.anbinden:
                     from tropfen.laufwerk import windows as W
-                    e.vdisk = W.verbinden(e.ziel.port, e.ziel.iqn, "tropfen", e.ziel.chap_geheimnis, uid)
-                    self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}")
-                    pt = W.platte_partition(e.vdisk)
-                    if not pt.get("Nr"):
-                        raise RuntimeError("Auf der Tropfen-Platte ist keine Partition zu sehen")
-                    if formatieren:
-                        W.formatieren(e.vdisk, pt["Nr"], formatieren, label or e.lw.kopf.get("name", "Tropfen"))
-                    e.buchstabe = W.buchstabe_setzen(e.vdisk, pt["Nr"], wunsch or e.lw.kopf.get("buchstabe", ""))
+                    t0 = time.monotonic()
+                    r = W.einbinden_windows(e.ziel.port, e.ziel.iqn, "tropfen", e.ziel.chap_geheimnis, uid,
+                                            wunsch or e.lw.kopf.get("buchstabe", ""), formatieren,
+                                            label or e.lw.kopf.get("name", "Tropfen"))
+                    e.vdisk, e.buchstabe, e.vpfad = r.get("Disk"), r.get("Letter", ""), r.get("Pfad") or ""
+                    dt = time.monotonic() - t0
+                    if e.buchstabe:
+                        self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}, Laufwerk {e.buchstabe}: ({dt:.1f} s)")
+                    else:
+                        self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}, ohne Laufwerksbuchstaben ({dt:.1f} s)")
                     if e.buchstabe and e.buchstabe != e.lw.kopf.get("buchstabe"):
                         e.lw.kopf_setzen(buchstabe=e.buchstabe)
             except Exception:
@@ -252,6 +255,39 @@ class Verwaltung:
             if e.lw.wandelt:
                 self.wandler_start(e)
             return e.buchstabe
+
+    @staticmethod
+    def dateisystem_da(e: Eintrag) -> bool:
+        """Hat die Partition auf der (entsperrten) Tropfen-Platte schon ein Dateisystem? (NTFS, exFAT, FAT, ext2/3/4)"""
+        lw = e.lw
+        if lw is None or not lw.offen:
+            return False
+        anfang = lw.lesen(lw.lay["pad"], max(1, 4096 // lw.bs))
+        return (anfang[3:11] in (b"NTFS    ", b"EXFAT   ") or anfang[82:87] == b"FAT32" or anfang[54:59] in (b"FAT12", b"FAT16")
+                or anfang[1080:1082] == b"\x53\xef")
+
+    def linux_befehle(self, e: Eintrag, t=lambda s: s) -> str:
+        """Linux: Befehle, mit denen open-iscsi (iscsiadm) die laufende Tropfen-Platte einbindet und wieder trennt.
+           Das Ziel lauscht nur auf 127.0.0.1; das CHAP-Passwort ist bei jedem Einbinden neu. t: Übersetzung der
+           Kommentarzeilen."""
+        z = e.ziel
+        if z is None:
+            return ""
+        n = f"iscsiadm -m node -T {z.iqn} -p 127.0.0.1:{z.port}"
+        teil = f"/dev/disk/by-path/ip-127.0.0.1:{z.port}-iscsi-{z.iqn}-lun-0-part1"
+        zeilen = [t("# Einbinden (als root, Paket open-iscsi):"),
+                  f"{n} -o new",
+                  f"{n} -o update -n node.session.auth.authmethod -v CHAP",
+                  f"{n} -o update -n node.session.auth.username -v tropfen",
+                  f"{n} -o update -n node.session.auth.password -v {z.chap_geheimnis}",
+                  f"{n} --login"]
+        if not self.dateisystem_da(e):
+            zeilen += [t("# Nur beim ersten Mal – es gibt noch kein Dateisystem:"), f"mkfs.ntfs -Q -L Tropfen {teil}"]
+        zeilen += [t("# Dateisystem einhängen:"), f"mkdir -p /mnt/tropfen && mount {teil} /mnt/tropfen", "",
+                   t("# Trennen – zuerst hier, danach in Tropfen auf „Trennen“ klicken:"),
+                   "umount /mnt/tropfen",
+                   f"{n} --logout && {n} -o delete"]
+        return "\n".join(zeilen)
 
     def _abbauen(self, e: Eintrag, streng: bool = False):
         """Windows trennen und iSCSI-Ziel beenden. streng=True: klappt das Abmelden in Windows nicht, bleibt das Ziel
@@ -273,6 +309,7 @@ class Verwaltung:
             e.ziel.stop()
             e.ziel = None
         e.vdisk = None
+        e.vpfad = ""
         e.buchstabe = ""
 
     def trennen(self, e: Eintrag, erzwingen: bool = False, schluessel_behalten: bool = False):
@@ -283,17 +320,25 @@ class Verwaltung:
                 return
             if self.anbinden and e.vdisk is not None:
                 from tropfen.laufwerk import windows as W
-                pt = W.platte_partition(e.vdisk)
-                if pt.get("Pfad"):
-                    # prüft „wird benutzt“, leert die Puffer, meldet das Dateisystem ab; der Griff muss VOR dem
-                    # Abmelden der Platte wieder zu sein, sonst lehnt Windows das Abmelden ab
-                    W.Gesperrt(pt["Pfad"], erzwingen=erzwingen).close()
+                # prüft „wird benutzt“, leert die Puffer, meldet das Dateisystem ab; der Griff muss VOR dem Abmelden
+                # der Platte wieder zu sein, sonst lehnt Windows das Abmelden ab
+                try:
+                    if not e.vpfad:
+                        raise FileNotFoundError("kein Volume-Pfad bekannt")
+                    W.Gesperrt(e.vpfad, erzwingen=erzwingen).close()
+                except OSError:                   # Pfad unbekannt oder veraltet (z. B. neu formatiert): nachsehen
+                    pt = W.platte_partition(e.vdisk)
+                    if pt.get("Pfad"):
+                        W.Gesperrt(pt["Pfad"], erzwingen=erzwingen).close()
             self._abbauen(e, streng=True)
             e.lw.flush()
             if not schluessel_behalten:
                 e.lw.sperren()
             e.info = e.lw.info()
-            self.log(f"{e.name}: getrennt" + ("" if schluessel_behalten else " und gesperrt"))
+            if schluessel_behalten:
+                self.log(f"{e.name}: getrennt (Schlüssel bleiben für den Abschluss im Speicher)")
+            else:
+                self.log(f"{e.name}: getrennt und gesperrt")
 
     def alle_trennen(self, erzwingen: bool = True):
         for e in list(self.eintraege):
@@ -347,9 +392,11 @@ class Verwaltung:
         return [("passwort", passwort, "Passwort")]
 
     def neu_container(self, pfad: str, groesse: int, name: str, passwort: str, gruendlich: bool = False,
-                      fs: str = "NTFS", wunsch: str = "") -> tuple:
+                      fs: str = "NTFS", wunsch: str = "", fortschritt=None) -> tuple:
+        say = fortschritt or self.log
         pfad = os.path.abspath(pfad)
         groesse -= groesse % (1 << 20)
+        say("Container-Datei wird angelegt …")
         T.container_anlegen(pfad, groesse)
         try:
             e = Eintrag("container", pfad=pfad)
@@ -369,6 +416,7 @@ class Verwaltung:
         with self.lock:
             self.eintraege.append(e)
         if self.anbinden:
+            say("Windows bindet das Laufwerk ein und formatiert es …")
             self.einbinden(e, wunsch=wunsch, formatieren=fs, label=name)
         return e, wh
 
@@ -419,7 +467,10 @@ class Verwaltung:
         alt = W.partition_info(disk, part)
         say("Laufwerk wird gesperrt …")
         sperre = W.Gesperrt(p["VolPfad"], erzwingen=erzwingen)
-        self.log(f"Gesperrt nach {sperre.versuche} Versuch(en)" + ("" if sperre.gesperrt else " – erzwungen abgemeldet"))
+        if sperre.gesperrt:
+            self.log(f"Gesperrt nach {sperre.versuche} Versuch(en)")
+        else:
+            self.log(f"Nicht sperrbar nach {sperre.versuche} Versuchen – Laufwerk erzwungen abgemeldet")
         master = None
         try:
             if not sperre.dasd():
@@ -457,9 +508,11 @@ class Verwaltung:
         return e, wh
 
     def neu_partition(self, disk: int, part: int, name: str, passwort: str, gruendlich: bool = True,
-                      fs: str = "NTFS", inventar: dict = None, ganzer_datentraeger: bool = False) -> tuple:
+                      fs: str = "NTFS", inventar: dict = None, ganzer_datentraeger: bool = False,
+                      fortschritt=None) -> tuple:
         """Partition (oder ganzen Datenträger) NEU als Tropfen-Laufwerk – alles darauf wird gelöscht."""
         from tropfen.laufwerk import windows as W
+        say = fortschritt or self.log
         inv = inventar or W.inventar()
         dk = next((d for d in inv["disks"] if d["Number"] == disk), None)
         if dk is None or dk.get("IsBoot") or dk.get("IsSystem"):
@@ -467,6 +520,7 @@ class Verwaltung:
         if ganzer_datentraeger:
             if any(p.get("System") for p in dk["Teile"]):
                 raise W.WinFehler("Auf diesem Datenträger liegt eine System-Partition.")
+            say("Datenträger wird geleert …")
             for p in dk["Teile"]:
                 if p.get("VolPfad"):
                     W.Gesperrt(p["VolPfad"], erzwingen=True).close()
@@ -478,7 +532,8 @@ class Verwaltung:
         if p is None or p.get("System"):
             raise W.WinFehler("Diese Partition geht nicht (System oder nicht gefunden).")
         e, wh = self._uebernehmen(disk, part, p, dk, name, passwort, "verschluesseln" if gruendlich else "fertig",
-                                  {"art": "partition", "fs": fs}, True, self.log)
+                                  {"art": "partition", "fs": fs}, True, say)
+        say("Windows bindet das Laufwerk ein und formatiert es …")
         self.einbinden(e, wunsch=p.get("Letter", ""), formatieren=fs, label=name)
         return e, wh
 
