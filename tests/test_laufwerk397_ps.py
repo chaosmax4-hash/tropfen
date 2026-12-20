@@ -26,8 +26,13 @@ class PsFehler(Exception):
     pass
 
 
+# PowerShell hält auch typografische Anführungszeichen für Zeichenketten-Grenzen: “ ” „ wie ", ‘ ’ ‚ ‛ wie '
+TYPO = {ord(c): '"' for c in "“”„"} | {ord(c): "'" for c in "‘’‚‛"}
+
+
 def pruefen(src: str):
     """Kleiner PowerShell-Lexer. Wirft PsFehler mit Zeilennummer, wenn etwas nicht zusammenpasst."""
+    src = src.translate(TYPO)
     n = len(src)
     paar = {")": "(", "}": "{", "]": "["}
 
@@ -111,6 +116,14 @@ def pruefen(src: str):
     code(0)
 
 
+def typografisch(src: str) -> str:
+    """Typografische Anführungszeichen im Skript (Kommentare ausgenommen)? PowerShell nimmt sie als Grenzen von
+       Zeichenketten – deutscher Text mit „…“ zerreißt das Skript. Kennungen werfen, Klartext macht Python."""
+    ohne = re.sub(r"(?m)(^|[ \t;({])#[^\n]*", r"\1", src)
+    m = re.search("[“”„‘’‚‛]", ohne)
+    return "" if not m else ohne[max(0, m.start() - 30):m.start() + 10].replace("\n", " ")
+
+
 def text(node, konst):
     """Zeichenketten-Ausdruck aus Konstanten, Modul-Konstanten und + zusammensetzen (sonst None)."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -141,6 +154,9 @@ for schlecht, was in (("if ($x) { $y ", "{"), ("$a = 'offen", "'"), ("$a = \"x $
         ok(False, f"Lexer: Fehler nicht erkannt ({schlecht!r})")
     except PsFehler as ex:
         ok(was in str(ex), f"Lexer: Fehler erkannt – {ex}")
+
+ok(typografisch('throw "Dienst „MSiSCSI“ ist aus"') and not typografisch("# Kommentar: „ok“\n$a = 1"),
+   "typografische Anführungszeichen im Skript werden erkannt (im Kommentar erlaubt)")
 
 # ---------------------------------------------------------------- 2. Alle Skripte der Laufwerk-Funktion
 skripte = 0
@@ -174,6 +190,8 @@ for rel in DATEIEN:
         except PsFehler as ex:
             fehler = str(ex)
         ok(not fehler, f"{wo}: {name}() – Klammern und Zeichenketten stimmen" + (f" – {fehler}" if fehler else ""))
+        typo = typografisch(skript)
+        ok(not typo, f"{wo}: keine typografischen Anführungszeichen im Skript" + (f" – bei: {typo!r}" if typo else ""))
         env = knoten.args[1] if len(knoten.args) > 1 else next((k.value for k in knoten.keywords if k.arg == "env"), None)
         gegeben = set()
         if isinstance(env, ast.Dict):

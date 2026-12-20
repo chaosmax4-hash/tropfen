@@ -231,6 +231,20 @@ def daten_mac(master: bytes, data: bytes) -> str:
 # ======================================================================================================
 # Virtuelle GPT-Platte: Schutz-MBR + GPT mit EINER Partition (Basisdaten) genau über dem Datenbereich
 # ======================================================================================================
+def dateisystem(anfang: bytes) -> str:
+    """Welches Dateisystem steht im Klartext am Anfang (mindestens 4 KiB übergeben)? "" = keins erkannt
+       (z. B. Geheimtext oder leer). Zufälliger Geheimtext trifft diese Muster praktisch nie (≥ 2⁻⁴⁰)."""
+    if anfang[3:11] == b"NTFS    ":
+        return "NTFS"
+    if anfang[3:11] == b"EXFAT   ":
+        return "exFAT"
+    if anfang[82:87] == b"FAT32" or anfang[54:59] in (b"FAT12", b"FAT16"):
+        return "FAT"
+    if len(anfang) >= 1082 and anfang[1080:1082] == b"\x53\xef" and anfang[1024 + 76:1024 + 80] in (b"\0\0\0\0", b"\1\0\0\0"):
+        return "ext"
+    return ""
+
+
 def _crc(b: bytes) -> int:
     return binascii.crc32(b) & 0xFFFFFFFF
 

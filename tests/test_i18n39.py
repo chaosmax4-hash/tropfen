@@ -41,6 +41,16 @@ ok(i18n.set_language("xx") == "de", "unbekannte Sprache -> Deutsch")
 os.environ["LANG"] = "en_GB.UTF-8"; os.environ.pop("LC_ALL", None); os.environ.pop("LC_MESSAGES", None)
 if not sys.platform.startswith("win"): ok(i18n.set_language("auto") == "en", "automatisch wie das System (LANG=en_GB)")
 
+# genaueres Muster gewinnt (mehr fester Text), egal in welcher Reihenfolge die Datei sie hat
+SPEZ = {"Partition {0} auf Datenträger {1}": "Partition {0} on disk {1}",
+        "Partition {0} auf Datenträger {1} ist wieder ein normales Laufwerk ({2}:)": "Partition {0} on disk {1} is normal again ({2}:)"}
+_tab, _pat, _pref = i18n._compile(SPEZ)
+_alt = (i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF)
+i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF = "xy", _tab, _pat, _pref; i18n._CACHE.clear()
+ok(i18n.t("Partition 2 auf Datenträger 5 ist wieder ein normales Laufwerk (G:)") == "Partition 2 on disk 5 is normal again (G:)"
+   and i18n.t("Partition 2 auf Datenträger 5") == "Partition 2 on disk 5", "genaueres Übersetzungsmuster gewinnt vor dem kürzeren")
+i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF = _alt; i18n._CACHE.clear()
+
 # gleiche Ergebnisse in JavaScript (discord/src/i18n.js) – nur im Gesamt-Repo
 js_dir = os.path.join(ROOT, "discord")
 if os.path.exists(os.path.join(js_dir, "src", "i18n.js")) and os.path.exists(os.path.join(js_dir, "node_modules")):
@@ -57,6 +67,13 @@ if os.path.exists(os.path.join(js_dir, "src", "i18n.js")) and os.path.exists(os.
         jsr = json.loads(r.stdout)
         diff = [(a, b, i18n.t(a)) for a, b in zip(sample, jsr) if b != i18n.t(a)]
         ok(not diff, f"JavaScript übersetzt {len(sample)} Proben genauso wie Python " + repr(diff[:2]))
+        src2 = ("import {createT} from './src/i18n.js';"
+                "const t=createT({format:'tropfen-sprache',v:1,sprache:'xy',name:'X',texte:%s});"
+                "process.stdout.write(JSON.stringify([t('Partition 2 auf Datenträger 5 ist wieder ein normales Laufwerk (G:)'),"
+                "t('Partition 2 auf Datenträger 5')]));" % json.dumps(SPEZ, ensure_ascii=False))
+        r2 = subprocess.run(["node", "--input-type=module", "-e", src2], cwd=js_dir, capture_output=True, text=True, timeout=60)
+        ok(json.loads(r2.stdout or "[]") == ["Partition 2 on disk 5 is normal again (G:)", "Partition 2 on disk 5"],
+           "JavaScript: genaueres Übersetzungsmuster gewinnt ebenso " + (r2.stderr[-200:] if r2.returncode else ""))
     except Exception as e:
         print("SKIP JS-Vergleich:", e)
 print("ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)

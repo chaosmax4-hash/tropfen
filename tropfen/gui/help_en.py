@@ -143,8 +143,11 @@ PART B – HOW TO
      the password AND without this key the data is gone forever. Tropfen cannot help then either.
    • Unlock and mount: password or recovery key – the drive appears with its letter in Explorer. “🔒 Disconnect” locks it
      again. Optionally “unlock automatically on this PC” (Windows DPAPI, like BitLocker auto-unlock).
-   • “🔑 Manage keys…”: more passwords, change the password, new recovery key. “Back up header…” saves a copy of the
-     header (helps if it gets damaged; useless without a password).
+   • “🔑 Manage keys…”: more passwords, change the password, new recovery key.
+   • Button “More” (or right-click a drive): “Rename…”, “Back up header…” (also works while locked; helps if the
+     header gets damaged – useless without a password; do not keep it on the drive itself), “Restore header backup…”
+     “Remove from list” (only the line – the container file stays) and “Open log file” (laufwerke-protokoll.txt in
+     the settings folder – helps when looking for errors, contains no passwords).
    • “Remove Tropfen”: decrypts again in the background; afterwards it is a normal NTFS drive.
    Together with BitLocker:
    • Tropfen ABOVE BitLocker: put the container on a BitLocker drive (e.g. on C:). On disk, BitLocker is outside and
@@ -327,13 +330,21 @@ PART C – WHEN SOMETHING DOES NOT WORK
    • “Windows is still holding on to the Tropfen disk” (when disconnecting): Tropfen then keeps the drive mounted so
      nothing gets lost. Close programs and Explorer windows on it and press “Disconnect” again – if that does not
      help, restart Windows (Tropfen disconnects safely when Windows shuts down).
-   • Forgot the password: unlock with the recovery key (48 digits), then set a new password under “🔑 Manage keys…”.
+   • Forgot the password: unlock with the recovery key (48 digits), then under “🔑 Manage keys…” use “Add password…”
+     and remove the old password.
    • After a crash or restart the drive is missing: Tropfen → “💽 Encrypt drives…” → unlock. An interrupted encryption
      continues where it stopped.
    • Windows asks “Format disk?”: click NO – that would be the encrypted partition. Tropfen marks its partitions so that
      Windows normally does not show them at all.
-   • Header damaged: Tropfen keeps two copies. If both are broken, the header backup (“Back up header…”) together with
-     the password helps.
+   • “⚠ header damaged”: Tropfen keeps two copies. If both are broken: “More → Restore header backup…” with the
+     .tlwkopf file and the password. Tropfen first checks that the backup fits exactly this drive and its state (a
+     backup from before “Remove Tropfen” is refused).
+   • “⚠ file not found”: the container is on a USB stick that is not plugged in, or it was moved. Plug in the stick
+     and “⟳ Refresh” – or open the file again and remove the old line via “More”.
+   • “iSCSI service: disabled”: Windows key → “Services” → “Microsoft iSCSI Initiator Service” → startup type
+     “Manual”.
+   • “⚠ already decrypted (hidden)”: “Remove Tropfen” is finished, only the partition type stayed “Tropfen”.
+     “More → Show as a normal drive again…” – the data is not changed.
 
 19. Messages and what they mean
    • “S2: checksum (Poly1305) does not match” → wrong master S2, wrong stage or damaged text.

@@ -255,6 +255,26 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
             ok = ok and f.read() == neu
         L.ok(ok, f"Tropfen entfernt: normales NTFS-Laufwerk {l3}: mit allen Daten")
         e = None
+        # Notfall-Weg: steht der Typ (wie nach einem gescheiterten Abschluss) noch auf „Tropfen“, zeigt Tropfen die
+        # Partition als „schon entschlüsselt“ und macht sie auf Wunsch wieder sichtbar – ohne die Daten anzufassen
+        try:
+            vp = W.volume_pfad(d["Disk"], d["Part"])
+            if vp:
+                W.Gesperrt(vp, erzwingen=True).close()
+            W.buchstabe_entfernen(d["Disk"], d["Part"], l3 or d["Letter"])
+            W.tropfen_typ(d["Disk"], d["Part"], W.partition_info(d["Disk"], d["Part"]))
+            time.sleep(2)
+            ek = next((x for x in v.suchen(W.inventar()) if x.quelle == "partition" and x.disk == d["Disk"]
+                       and x.part == d["Part"]), None)
+            L.ok(ek is not None and ek.fehler_art == "klartext",
+                 "Notfall: versteckte, schon entschlüsselte Partition wird erkannt")
+            if ek is not None and ek.fehler_art == "klartext":
+                l4 = v.sichtbar_machen(ek)
+                time.sleep(2)
+                L.ok(bool(l4) and _pruefen(os.path.join(l4 + ":\\", "daten"), soll),
+                     f"Notfall: „Wieder als normales Laufwerk zeigen“ – {l4}: mit allen Daten")
+        except Exception as ex:
+            L.ok(False, f"Notfall-Weg „wieder sichtbar“: {ex}")
     finally:
         if e is not None:
             try:
@@ -281,7 +301,7 @@ def main(argv=None) -> int:
         L.log(f"numpy: {'ja' if xts.np is not None else 'nein (langsamer)'}")
         inv = W.inventar()
         L.log(f"iSCSI-Dienst: {inv.get('iscsi')}, BitLocker: {inv.get('bitlocker')}, Datenträger: {len(inv['disks'])}")
-        L.log("Aufräumen vorher: " + W.aufraeumen())
+        L.log("Aufräumen vorher: " + W.aufraeumen(nur_tote=True))
     except Exception as ex:
         L.ok(False, f"Bestandsaufnahme: {ex}")
     cfg_alt = cfg_laden()
@@ -297,6 +317,22 @@ def main(argv=None) -> int:
         except Exception as ex:
             L.ok(False, f"{name}: {ex}")
             L.log(traceback.format_exc())
+    L.log("--- Nur ein Laufwerke-Fenster ---")
+    try:
+        from tropfen.gui import laufwerke as G
+        if G.einzig():
+            import subprocess
+            wurzel = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            r = subprocess.run([sys.executable, "-c", "from tropfen.gui import laufwerke as G; print(G.einzig())"],
+                               capture_output=True, text=True, timeout=120, cwd=wurzel,
+                               creationflags=W.CREATE_NO_WINDOW)
+            L.ok(r.stdout.strip() == "False", "nur ein Laufwerke-Fenster: ein zweiter Start wird erkannt"
+                 + ("" if r.stdout.strip() == "False" else f" ({(r.stdout + r.stderr).strip()[-200:]})"))
+            G.einzig_freigeben()                    # das echte Fenster darf danach wieder starten
+        else:
+            L.log("Ein Laufwerke-Fenster ist gerade offen – diese Prüfung wird übersprungen")
+    except Exception as ex:
+        L.ok(False, f"Nur ein Laufwerke-Fenster: {ex}")
     L.log("--- Autostart beim Anmelden ---")
     try:
         vorher = W.autostart_an()
@@ -309,7 +345,7 @@ def main(argv=None) -> int:
         L.ok(False, f"Autostart: {ex}")
     try:
         cfg_speichern(cfg_alt)
-        L.log("Aufräumen am Ende: " + W.aufraeumen())
+        L.log("Aufräumen am Ende: " + W.aufraeumen(nur_tote=True))
         if iscsi_vorher == "Stopped":                      # Dienst wieder so wie vorher
             W.ps("Stop-Service MSiSCSI -ErrorAction SilentlyContinue")
     except Exception:

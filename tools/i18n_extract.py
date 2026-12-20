@@ -18,7 +18,7 @@ PY_UI = ["tropfen/gui/app.py", "tropfen/gui/linkchat.py", "tropfen/gui/live_wind
          "tropfen/gui/syncdlg.py", "tropfen/gui/qrdlg.py", "tropfen/audio/link.py", "tropfen/audio/live.py", "tropfen/gui/setupwiz.py", "tropfen/audio/looptest.py", "tropfen/deps.py", "tropfen/gui/virtmic.py", "tropfen/gui/winshell.py", "tropfen/gui/theme.py", "tropfen/gui/laufwerke.py",
          "android/app/src/main/python/tropfen_android/main.py"]
 # Meldungen, die die Oberfläche zeigt (Schritt über dem Balken, Protokoll im Fenster): Texte in say(…) und log(…)
-PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t")}
+PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t"), "tropfen/laufwerk/windows.py": ("_m",)}
 PY_ERR = ["tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",

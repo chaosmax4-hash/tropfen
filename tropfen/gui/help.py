@@ -272,8 +272,11 @@ TEIL B – SO GEHT'S
    • Entsperren und einbinden: Passwort oder Wiederherstellungsschlüssel eingeben – das Laufwerk erscheint mit seinem
      Buchstaben im Explorer. „🔒 Trennen“ sperrt es wieder. Auf Wunsch „auf diesem PC automatisch entsperren“
      (Windows-DPAPI, wie „automatisch entsperren“ bei BitLocker).
-   • „🔑 Schlüssel verwalten…“: weitere Passwörter, Passwort ändern, neuer Wiederherstellungsschlüssel. „Kopf sichern…“
-     legt eine Sicherung des Kopfes an (hilft, wenn er beschädigt wird; ohne Passwort nutzlos).
+   • „🔑 Schlüssel verwalten…“: weitere Passwörter, Passwort ändern, neuer Wiederherstellungsschlüssel.
+   • Knopf „Mehr“ (oder Rechtsklick auf ein Laufwerk): „Umbenennen…“, „Kopf sichern…“ (geht auch gesperrt; hilft,
+     wenn der Kopf beschädigt wird – ohne Passwort nutzlos; nicht auf dem Laufwerk selbst ablegen), „Kopf-Sicherung
+     einspielen…“, „Aus der Liste nehmen“ (nur die Zeile – die Container-Datei bleibt) und „Protokoll-Datei
+     öffnen“ (laufwerke-protokoll.txt im Einstellungsordner – hilft bei der Fehlersuche, enthält keine Passwörter).
    • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk.
    Zusammen mit BitLocker:
    • Tropfen ÜBER BitLocker: den Container auf ein BitLocker-Laufwerk legen (z. B. auf C:). Auf der Platte liegt dann
@@ -797,13 +800,19 @@ TEIL C – WENN ETWAS NICHT KLAPPT
      nichts verloren geht. Programme und Explorer-Fenster darauf schließen und nochmal „Trennen“ drücken – hilft das
      nicht, Windows neu starten (beim Herunterfahren trennt Tropfen sicher).
    • Passwort vergessen: mit dem Wiederherstellungsschlüssel (48 Ziffern) entsperren, dann unter „🔑 Schlüssel
-     verwalten…“ ein neues Passwort setzen.
+     verwalten…“ „Passwort hinzufügen…“ und das alte Passwort entfernen.
+   • „⚠ Datei nicht gefunden“: Der Container liegt auf einem USB-Stick, der nicht steckt, oder wurde verschoben. Stick
+     einstecken und „⟳ Aktualisieren“ – oder die Datei neu öffnen und die alte Zeile über „Mehr“ aus der Liste nehmen.
+   • „iSCSI-Dienst: deaktiviert“: Windows-Taste → „Dienste“ → „Microsoft iSCSI-Initiator-Dienst“ → Starttyp „Manuell“.
+   • „⚠ schon entschlüsselt (versteckt)“: „Tropfen entfernen“ ist fertig, nur der Partitionstyp blieb auf „Tropfen“.
+     „Mehr → Wieder als normales Laufwerk zeigen…“ – die Daten werden dabei nicht verändert.
    • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „💽 Laufwerke verschlüsseln…“ → entsperren. Eine
      unterbrochene Verschlüsselung läuft dort weiter, wo sie war.
    • Windows fragt „Datenträger formatieren?“: NEIN klicken – das wäre die verschlüsselte Partition. Tropfen markiert
      seine Partitionen so, dass Windows sie normalerweise gar nicht anzeigt.
-   • Kopf beschädigt: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt, hilft die
-     Kopf-Sicherung („Kopf sichern…“) zusammen mit dem Passwort.
+   • „⚠ Kopf beschädigt“: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt: „Mehr →
+     Kopf-Sicherung einspielen…“ mit der .tlwkopf-Datei und dem Passwort. Tropfen prüft vorher, dass die Sicherung zu
+     genau diesem Laufwerk und seinem Stand passt (eine Sicherung von vor „Tropfen entfernen“ wird abgelehnt).
 
 20. Meldungen – was sie bedeuten
    • „S2: Prüfsumme (Poly1305) passt nicht“ → Master S2 falsch, falsche Stufe oder Text beschädigt.

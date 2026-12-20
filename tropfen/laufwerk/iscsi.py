@@ -257,7 +257,7 @@ class _Verbindung:
     # ---------------------------------------------------------------- Anmeldung
     def _login(self) -> bool:
         z = self.z
-        stage, auth_ok, chap = 0, False, None
+        auth_ok, chap = False, None
         offered = {}
         resp_keys_extra = []
         first = True

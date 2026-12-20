@@ -58,6 +58,7 @@ class Eintrag:
         self.stop = threading.Event()
         self.pause = threading.Event()
         self.fehler = ""
+        self.fehler_art = ""            # "fehlt" (Datei/Platte nicht da), "kopf" (Kopf kaputt), "lesen"
         self.meldung = ""
         self.tempo = 0.0
 
@@ -123,8 +124,9 @@ class Verwaltung:
             for p in cfg.get("container", []):
                 key = ("container", p, None, 0)
                 e = alt.get(key) or Eintrag("container", pfad=p)
-                if e.eingebunden or self._lesen(e):
-                    neu.append(e)
+                if not e.eingebunden:
+                    self._lesen(e)
+                neu.append(e)                          # gemerkt: auch zeigen, wenn die Datei fehlt oder kaputt ist
             if inventar is not None:
                 for dk in inventar.get("disks", []):
                     for pt in dk.get("Teile", []):
@@ -138,9 +140,9 @@ class Verwaltung:
                         e = alt.get(key) or Eintrag("partition", disk=dk["Number"], part=pt["Nr"], offset=pt["Offset"],
                                                     groesse=pt["Size"], bs=dk.get("LBS") or 512)
                         e.part = pt["Nr"]
-                        if e.eingebunden or self._lesen(e):
-                            neu.append(e)
-                        elif roh and not pt.get("Tropfen"):
+                        if e.eingebunden or self._lesen(e) or pt.get("Tropfen"):
+                            neu.append(e)                  # Tropfen-Partition mit kaputtem Kopf: zeigen (Sicherung!)
+                        elif roh:
                             e.fehler = ""                  # ganz normale leere Partition – kein Fehler
             for e in self.eintraege:                         # Eingebundene nie aus der Liste verlieren
                 if e.eingebunden and e not in neu:
@@ -149,15 +151,86 @@ class Verwaltung:
             return list(neu)
 
     def _lesen(self, e: Eintrag) -> bool:
+        if e.lw is not None and e.lw.offen:            # entsperrt (Schlüssel behalten): nicht neu einlesen
+            return True
+        e.schliessen()
         try:
             t = e.traeger_oeffnen(log=self.log)
             e.lw = Laufwerk(t)
             e.info = e.lw.info()
+            e.fehler, e.fehler_art = "", ""
             return True
         except (OSError, K.KopfFehler, ValueError) as ex:
             e.fehler = str(ex)
+            e.fehler_art = "fehlt" if isinstance(ex, FileNotFoundError) or getattr(ex, "errno", None) in (2, 3) \
+                else "kopf" if isinstance(ex, K.KopfFehler) else "lesen"
+            if e.fehler_art == "kopf" and e.t is not None:
+                try:                                   # kein Kopf, aber Klartext-Dateisystem am Anfang: schon entschlüsselt
+                    fs = K.dateisystem(e.t.read(0, 4096))
+                    if fs:
+                        e.fehler_art, e.fehler = "klartext", f"Kein Tropfen-Kopf, am Anfang steht unverschlüsselt {fs}"
+                except OSError:
+                    pass
             e.schliessen()
             return False
+
+    def container_vergessen(self, e: Eintrag):
+        """Container nur aus der Liste nehmen – die Datei selbst bleibt, wie sie ist."""
+        if e.quelle != "container" or e.eingebunden:
+            raise K.KopfFehler("Nur getrennte Container können aus der Liste genommen werden")
+        self.container_merken(e.pfad, merken=False)
+        e.schliessen()
+        with self.lock:
+            if e in self.eintraege:
+                self.eintraege.remove(e)
+
+    def sichtbar_machen(self, e: Eintrag) -> str:
+        """Partition, die schon entschlüsselt ist, deren Typ aber noch „Tropfen“ (versteckt) ist – z. B. wenn beim
+           Abschluss von „Tropfen entfernen“ das Zurücksetzen des Typs scheiterte: wieder als normales Laufwerk zeigen.
+           Nur, wenn am Anfang wirklich ein unverschlüsseltes Dateisystem steht. Gibt den Buchstaben zurück."""
+        from tropfen.laufwerk import windows as W
+        if e.quelle != "partition" or e.fehler_art != "klartext" or e.eingebunden:
+            raise K.KopfFehler("Nur für schon entschlüsselte Partitionen ohne Tropfen-Kopf")
+        info = W.partition_info(e.disk, e.part)
+        W.wiederherstellen(e.disk, e.part, {"typ": K.GPT_BASIC if info["stil"] == "GPT" else K.MBR_NTFS, "attr": 0,
+                                            "stil": info["stil"]})
+        with self.lock:
+            if e in self.eintraege:
+                self.eintraege.remove(e)
+        e.schliessen()
+        time.sleep(2)
+        try:                                      # war die Partition noch als „RAW“ eingehängt: neu einhängen lassen
+            vp = W.volume_pfad(e.disk, e.part)
+            if vp:
+                W.Gesperrt(vp, erzwingen=True).close()
+        except (OSError, W.WinFehler) as ex:
+            self.log(f"Hinweis: {ex}")
+        letter = W.buchstabe_setzen(e.disk, e.part, "")
+        if letter:
+            self.log(f"Partition {e.part} auf Datenträger {e.disk} ist wieder ein normales Laufwerk ({letter}:)")
+        else:
+            self.log(f"Partition {e.part} auf Datenträger {e.disk} ist wieder ein normales Laufwerk")
+        return letter
+
+    def kopf_wiederherstellen(self, e: Eintrag, blob: bytes, geheimnis) -> None:
+        """Kopf-Sicherung einspielen, wenn beide Kopf-Kopien auf dem Laufwerk kaputt sind. Prüft Laufwerk, Größe,
+           Geheimnis und ob die Sicherung noch zum Stand passt (siehe kopf_einspielen)."""
+        from tropfen.laufwerk.volume import kopf_einspielen
+        if e.eingebunden:
+            raise K.KopfFehler("Erst trennen")
+        e.schliessen()
+        t = e.traeger_oeffnen(log=self.log)
+        if Laufwerk.erkennen(t):
+            e.schliessen()
+            self._lesen(e)
+            raise K.KopfFehler("Der Kopf auf dem Laufwerk ist in Ordnung – nichts einzuspielen.")
+        try:
+            if not kopf_einspielen(t, blob, geheimnis):
+                raise PermissionError("Passwort oder Wiederherstellungsschlüssel passt nicht zu dieser Sicherung.")
+        finally:
+            e.schliessen()
+        self._lesen(e)
+        self.log(f"{e.name}: Kopf aus der Sicherung wiederhergestellt")
 
     def container_merken(self, pfad: str, merken: bool = True):
         cfg = cfg_laden()
@@ -262,9 +335,7 @@ class Verwaltung:
         lw = e.lw
         if lw is None or not lw.offen:
             return False
-        anfang = lw.lesen(lw.lay["pad"], max(1, 4096 // lw.bs))
-        return (anfang[3:11] in (b"NTFS    ", b"EXFAT   ") or anfang[82:87] == b"FAT32" or anfang[54:59] in (b"FAT12", b"FAT16")
-                or anfang[1080:1082] == b"\x53\xef")
+        return bool(K.dateisystem(lw.lesen(lw.lay["pad"], max(1, 4096 // lw.bs))))
 
     def linux_befehle(self, e: Eintrag, t=lambda s: s) -> str:
         """Linux: Befehle, mit denen open-iscsi (iscsiadm) die laufende Tropfen-Platte einbindet und wieder trennt.
@@ -415,9 +486,9 @@ class Verwaltung:
         self.container_merken(pfad)
         with self.lock:
             self.eintraege.append(e)
-        if self.anbinden:
-            say("Windows bindet das Laufwerk ein und formatiert es …")
-            self.einbinden(e, wunsch=wunsch, formatieren=fs, label=name)
+        # gleich einbinden: unter Windows mit Buchstabe und Dateisystem, unter Linux läuft die Platte (open-iscsi)
+        say("Windows bindet das Laufwerk ein und formatiert es …" if self.anbinden else "Platte wird bereitgestellt …")
+        self.einbinden(e, wunsch=wunsch, formatieren=fs, label=name)
         return e, wh
 
     def _einrichten(self, disk: int, part: int, p: dict, dk: dict, name: str, passwort: str, zustand: str, extra: dict,
@@ -434,7 +505,8 @@ class Verwaltung:
             try:
                 wege.append(T.oeffnen(pfad, bs=bs, base=base, size=groesse))
             except OSError as ex:
-                self.log(f"Hinweis: {pfad} nicht offen ({ex})")
+                if getattr(ex, "errno", None) != 21:      # 21 „Gerät nicht bereit“: normal, solange gesperrt ist
+                    self.log(f"Hinweis: {pfad} nicht offen ({ex})")
         tv = T.Mehrweg(wege, self.log)
         try:
             # Weg vorher prüfen: 4 KiB aus dem (freien) Verwaltungsbereich lesen und unverändert zurückschreiben

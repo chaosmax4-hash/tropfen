@@ -67,8 +67,31 @@ def ps(script: str, env: dict = None, timeout: int = 180) -> str:
     out = r.stdout.decode("utf-8", "replace")
     if r.returncode != 0:
         msg = r.stderr.decode("utf-8", "replace").strip() or out.strip() or f"PowerShell-Fehler {r.returncode}"
-        raise WinFehler(msg.splitlines()[-1] if len(msg) > 600 else msg)
+        msg = msg.splitlines()[-1] if len(msg) > 600 else msg
+        raise WinFehler(MELDUNGEN.get(msg.strip(), msg))
     return out
+
+
+def _m(text: str) -> str:
+    """Markiert Klartext-Meldungen für die Sprachdateien (tools/i18n_extract.py sammelt _m(…))."""
+    return text
+
+
+# Kennungen, die die PowerShell-Skripte werfen (nur ASCII: PowerShell hält „“ für Anführungszeichen) → Klartext
+MELDUNGEN = {
+    "MSISCSI_DEAKTIVIERT": _m("Der Windows-Dienst „Microsoft iSCSI-Initiator-Dienst“ ist ausgeschaltet (deaktiviert). Tropfen "
+                           "braucht ihn zum Einbinden: Windows-Taste → „Dienste“ → Doppelklick auf „Microsoft "
+                           "iSCSI-Initiator-Dienst“ → Starttyp „Manuell“ → OK. Danach nochmal versuchen."),
+    "MSISCSI_FEHLT": _m("Auf diesem PC fehlt der iSCSI-Initiator von Windows (Dienst MSiSCSI) – ohne ihn kann Tropfen "
+                        "keine Laufwerke einbinden."),
+}
+# startet den iSCSI-Dienst von Windows (wenn nötig) oder wirft eine Kennung aus MELDUNGEN
+_DIENST = r"""
+$s = Get-Service MSiSCSI -ErrorAction SilentlyContinue
+if (-not $s) { throw 'MSISCSI_FEHLT' }
+if ([string]$s.StartType -eq 'Disabled') { throw 'MSISCSI_DEAKTIVIERT' }
+if ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }
+"""
 
 
 def ps_json(script: str, env: dict = None, timeout: int = 180):
@@ -117,7 +140,8 @@ try {
         Umw=[int]$c.ConversionStatus; Prozent=[int]$c.EncryptionPercentage; Gesperrt=[int]$l.LockStatus } })
 } catch {}
 $bitlocker = [bool](Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue)
-$iscsi = [string](Get-Service MSiSCSI -ErrorAction SilentlyContinue).Status
+$svc = Get-Service MSiSCSI -ErrorAction SilentlyContinue
+$iscsi = if (-not $svc) { 'Missing' } elseif ([string]$svc.StartType -eq 'Disabled') { 'Disabled' } else { [string]$svc.Status }
 [pscustomobject]@{disks=$disks; parts=$parts; vols=$vols; bl=$bl; bitlocker=$bitlocker; iscsi=$iscsi; sysdrive=$env:SystemDrive} |
   ConvertTo-Json -Depth 5 -Compress
 """
@@ -402,14 +426,12 @@ function Abmelden($s) {
 
 
 def iscsi_bereit():
-    ps("$s = Get-Service MSiSCSI\nif ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }")
+    ps(_DIENST)
 
 
 def verbinden(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, timeout: int = 60) -> int:
     """Windows verbindet sich mit unserem Ziel. Gibt die Datenträgernummer der neuen Platte zurück."""
-    out = ps(_ABMELDEN + r"""
-$s = Get-Service MSiSCSI
-if ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }
+    out = ps(_ABMELDEN + _DIENST + r"""
 Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
 try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
 catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
@@ -458,14 +480,23 @@ Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPo
 """, {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=240).strip()
 
 
-def aufraeumen(ausser: tuple = ()) -> str:
-    """Übrig gebliebene Tropfen-Sitzungen im iSCSI-Initiator abmelden (z. B. nach Absturz) und alte Portale auf
-       127.0.0.1 entfernen. ausser: IQNs, die gerade eingebunden sind. Gibt eine kurze Meldung zurück."""
+def aufraeumen(ausser: tuple = (), nur_tote: bool = False) -> str:
+    """Übrig gebliebene Tropfen-Sitzungen im iSCSI-Initiator abmelden (z. B. nach einem Absturz – solche Sitzungen
+       zeigen auf ein Ziel, das es nicht mehr gibt, und lassen Windows-Datenträgerbefehle lange hängen) und alte
+       Portale auf 127.0.0.1 entfernen. ausser: IQNs, die gerade eingebunden sind. nur_tote: nur Sitzungen, hinter
+       denen kein Ziel mehr lauscht (ein anderes Tropfen-Programm, z. B. der Selbsttest, bleibt unberührt).
+       Portale werden nur entfernt, wenn dort niemand mehr lauscht. Gibt eine kurze Meldung zurück."""
     try:
         return ps(_ABMELDEN + r"""
+function Lebt($port) {
+  $c = New-Object System.Net.Sockets.TcpClient
+  try { return ($c.ConnectAsync('127.0.0.1', [int]$port).Wait(700) -and $c.Connected) } catch { return $false } finally { $c.Close() }
+}
+function Ports($s) { @($s | Get-IscsiConnection -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.TargetPortNumber }) }
 $ausser = @(($env:T_AUSSER -split ';') | Where-Object { $_ })
-$alt = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like 'iqn.2026-12.de.tropfen:*' -and
+$alle = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like 'iqn.2026-12.de.tropfen:*' -and
   $ausser -notcontains $_.TargetNodeAddress })
+if ($env:T_NURTOTE -eq '1') { $alt = @($alle | Where-Object { -not @(Ports $_ | Where-Object { Lebt $_ }).Count }) } else { $alt = $alle }
 foreach ($s in $alt) {
   try { $s | Get-Disk -ErrorAction SilentlyContinue | Where-Object { -not $_.IsOffline } | ForEach-Object { Set-Disk -Number $_.Number -IsOffline $true } } catch { }
   Abmelden $s
@@ -477,10 +508,10 @@ $weg = $alt.Count - $rest.Count; $fehler = ($script:fehler -join ' | ')
 $ports = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $ausser -contains $_.TargetNodeAddress } |
   ForEach-Object { $_ | Get-IscsiConnection } | ForEach-Object { [int]$_.TargetPortNumber })
 Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
-  $ports -notcontains [int]$_.TargetPortalPortNumber } | ForEach-Object {
+  $ports -notcontains [int]$_.TargetPortalPortNumber -and -not (Lebt $_.TargetPortalPortNumber) } | ForEach-Object {
   try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$_.TargetPortalPortNumber) -Confirm:$false } catch { } }
 "alte Tropfen-Sitzungen: $($alt.Count), abgemeldet: $weg $fehler"
-""", {"T_AUSSER": ";".join(ausser)}, timeout=180).strip()
+""", {"T_AUSSER": ";".join(ausser), "T_NURTOTE": "1" if nur_tote else "0"}, timeout=180).strip()
     except WinFehler as ex:
         return f"Aufräumen: {ex}"
 
@@ -536,9 +567,7 @@ def einbinden_windows(port: int, iqn: str, chap_name: str, chap_geheimnis: str, 
     """Alles in EINEM PowerShell-Lauf (schneller): Dienst starten, alte Sitzung weg, verbinden, Platte über die
        Sitzung finden, online schalten, Partition abwarten, auf Wunsch formatieren, Buchstaben setzen.
        Gibt {"Disk", "Part", "Letter", "FS", "Pfad"} zurück (Pfad = \\\\?\\Volume{…}\\ zum Sperren beim Trennen)."""
-    d = ps_json(_ABMELDEN + r"""
-$s = Get-Service MSiSCSI
-if ($s.Status -ne 'Running') { Start-Service MSiSCSI; Start-Sleep -Milliseconds 800 }
+    d = ps_json(_ABMELDEN + _DIENST + r"""
 Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
 try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
 catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }

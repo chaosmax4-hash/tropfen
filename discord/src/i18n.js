@@ -16,13 +16,15 @@ export function createT(data) {
   for (const [k, v] of Object.entries(data.texte)) {
     if (typeof v !== "string" || !v) continue;
     if (/\{\d+\}/.test(k)) {
-      try { pat.push([new RegExp("^" + esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => `(?<p${n}>[\\s\\S]+?)`) + "$"), v]); } catch {}
+      try { pat.push([new RegExp("^" + esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => `(?<p${n}>[\\s\\S]+?)`) + "$"), v, [...k.replace(/\{\d+\}/g, "")].length]); } catch {}
     } else {
       tab.set(k, v);
       if (k.length >= 4 && (/(: | | – )$/.test(k) || k.endsWith(":"))) pref.push([k, v]);
     }
   }
   pref.sort((a, b) => b[0].length - a[0].length);
+  // genauere Muster zuerst (mehr fester Text, in Zeichen wie Python) – wie in der App (tropfen/i18n); sort ist stabil
+  pat.sort((a, b) => b[2] - a[2]);
   function t(s) {
     if (typeof s !== "string" || !s) return s;
     let r = cache.get(s);

@@ -80,15 +80,18 @@ class Laufwerk:
         return bytes.fromhex(self.kopf["uuid"])
 
     def _kopf_schreiben(self):
-        self.kopf["seq"] = int(self.kopf.get("seq", 0)) + 1
-        blob = K.kopf_bytes(self.kopf, self.master)
-        self.t.write(self.meta_off, blob)
-        self.t.flush()
-        self.t.write(self.t.size - K.HDR, blob)
-        self.t.flush()
-        d = K.kopf_parsen(blob)
-        self.kopf = d
-        self.kopien = [(self.meta_off, d), (self.t.size - K.HDR, d)]
+        # unter der (wiedereintrittsfähigen) Sperre: Umwandlung, Schlüssel-Fenster und Einbinden schreiben den Kopf
+        # auch gleichzeitig – keine Änderung darf eine andere überschreiben
+        with self._cv:
+            self.kopf["seq"] = int(self.kopf.get("seq", 0)) + 1
+            blob = K.kopf_bytes(self.kopf, self.master)
+            self.t.write(self.meta_off, blob)
+            self.t.flush()
+            self.t.write(self.t.size - K.HDR, blob)
+            self.t.flush()
+            d = K.kopf_parsen(blob)
+            self.kopf = d
+            self.kopien = [(self.meta_off, d), (self.t.size - K.HDR, d)]
 
     # ------------------------------------------------------------------ Entsperren
     def entsperren(self, geheimnis) -> bool:
@@ -432,20 +435,22 @@ class Laufwerk:
 
     def slot_hinzufuegen(self, art: str, geheimnis, name: str = "", kdf: dict = None) -> str:
         self._offen_pruefen()
-        s = K.slot_neu(self.vid, self.master, art, geheimnis, name, kdf)
-        self.kopf["slots"].append(s)
-        self._kopf_schreiben()
+        s = K.slot_neu(self.vid, self.master, art, geheimnis, name, kdf)      # langsam (KDF) – vor der Sperre
+        with self._cv:
+            self.kopf["slots"].append(s)
+            self._kopf_schreiben()
         return s["id"]
 
     def slot_entfernen(self, sid: str):
         self._offen_pruefen()
-        rest = [s for s in self.kopf["slots"] if s["id"] != sid]
-        if len(rest) == len(self.kopf["slots"]):
-            raise K.KopfFehler("Schlüsselplatz nicht gefunden")
-        if not any(s["art"] in ("passwort", "wiederherstellung") for s in rest):
-            raise K.KopfFehler("Mindestens ein Passwort oder Wiederherstellungsschlüssel muss bleiben")
-        self.kopf["slots"] = rest
-        self._kopf_schreiben()
+        with self._cv:
+            rest = [s for s in self.kopf["slots"] if s["id"] != sid]
+            if len(rest) == len(self.kopf["slots"]):
+                raise K.KopfFehler("Schlüsselplatz nicht gefunden")
+            if not any(s["art"] in ("passwort", "wiederherstellung") for s in rest):
+                raise K.KopfFehler("Mindestens ein Passwort oder Wiederherstellungsschlüssel muss bleiben")
+            self.kopf["slots"] = rest
+            self._kopf_schreiben()
 
     def passwort_pruefen(self, pw: str) -> bool:
         self._offen_pruefen()
@@ -454,11 +459,12 @@ class Laufwerk:
     def passwort_aendern(self, alt: str, neu: str, kdf: dict = None):
         """Ersetzt den Passwort-Platz, der zum alten Passwort passt."""
         self._offen_pruefen()
-        for s in self.kopf["slots"]:
+        for s in list(self.kopf["slots"]):
             if s["art"] == "passwort" and K.slot_oeffnen(self.vid, s, alt) == self.master:
                 neu_s = K.slot_neu(self.vid, self.master, "passwort", neu, s.get("name", "Passwort"), kdf)
-                self.kopf["slots"] = [neu_s if x is s else x for x in self.kopf["slots"]]
-                self._kopf_schreiben()
+                with self._cv:
+                    self.kopf["slots"] = [neu_s if x["id"] == s["id"] else x for x in self.kopf["slots"]]
+                    self._kopf_schreiben()
                 return
         raise K.KopfFehler("Altes Passwort stimmt nicht")
 
@@ -467,25 +473,42 @@ class Laufwerk:
         self._offen_pruefen()
         raw, txt = K.wh_neu()
         s = K.slot_neu(self.vid, self.master, "wiederherstellung", raw, "Wiederherstellungsschlüssel")
-        self.kopf["slots"] = [x for x in self.kopf["slots"] if x["art"] != "wiederherstellung"] + [s]
-        self._kopf_schreiben()
+        with self._cv:
+            self.kopf["slots"] = [x for x in self.kopf["slots"] if x["art"] != "wiederherstellung"] + [s]
+            self._kopf_schreiben()
         return txt
 
     def umbenennen(self, name: str):
         self._offen_pruefen()
-        self.kopf["name"] = str(name)[:60] or "Tropfen"
-        self._kopf_schreiben()
+        with self._cv:
+            self.kopf["name"] = str(name).strip()[:60] or "Tropfen"
+            self._kopf_schreiben()
 
     def kopf_setzen(self, **kw):
         """Zusatzangaben im Kopf (z. B. Laufwerksbuchstabe) speichern."""
         self._offen_pruefen()
-        self.kopf.update(kw)
-        self._kopf_schreiben()
+        with self._cv:
+            self.kopf.update(kw)
+            self._kopf_schreiben()
 
     def kopf_sichern(self) -> bytes:
-        """64-KiB-Sicherung des Kopfes (enthält nur verpackte Schlüssel – ohne Passwort nutzlos)."""
-        self._offen_pruefen()
-        return K.kopf_bytes(self.kopf, self.master)
+        """64-KiB-Sicherung des Kopfes (enthält nur verpackte Schlüssel – ohne Passwort nutzlos). Geht auch gesperrt:
+           dann wird die neueste gültige Kopf-Kopie vom Träger genommen (sie trägt ihr HMAC schon; geprüft wird es
+           beim Einspielen mit dem Hauptschlüssel)."""
+        if self.offen:
+            return K.kopf_bytes(self.kopf, self.master)
+        neu = []
+        for pos in (self.meta_off, self.t.size - K.HDR):
+            try:
+                blob = self.t.read(pos, K.HDR)
+            except OSError:
+                continue
+            d = K.kopf_parsen(blob)
+            if d and d.get("uuid") == self.kopf["uuid"]:
+                neu.append((d.get("seq", 0), blob))
+        if not neu:
+            raise K.KopfFehler("Kein lesbarer Kopf zum Sichern")
+        return max(neu, key=lambda x: x[0])[1]
 
     def verwaltung_loeschen(self):
         """Nach vollständiger Rückwandlung: Verwaltungsbereich mit Nullen überschreiben (Schlüssel weg)."""
@@ -524,6 +547,28 @@ def kopf_einspielen(traeger, blob: bytes, geheimnis) -> bool:
     if not m or not K.kopf_echt(d, m):
         return False
     meta_off = lay["meta_start"] * traeger.bs
+    # Passt die Sicherung noch zum Laufwerk? Hat danach „Tropfen entfernen“ begonnen, steht im Journal (mit demselben
+    # Hauptschlüssel gesichert) ein Entschlüsseln-Eintrag. Eine ältere Sicherung („verschlüsselt“) würde den schon
+    # entschlüsselten Teil dann als Geheimtext lesen – das darf nie passieren.
+    if d.get("zustand") != "klar":
+        # Steht am Anfang unverschlüsselt ein Dateisystem, ist das Laufwerk schon (ganz) entschlüsselt – eine Sicherung
+        # mit „verschlüsselt“ würde den Klartext als Geheimtext lesen und beim Schreiben zerstören
+        try:
+            fs = K.dateisystem(traeger.read(0, 4096))
+        except OSError:
+            fs = ""
+        if fs:
+            raise K.KopfFehler(f"Am Anfang steht unverschlüsselt {fs} – das Laufwerk ist schon entschlüsselt, die "
+                               "Sicherung passt nicht mehr. Nichts verändert.")
+    if d.get("zustand") != "entschluesseln":
+        for i in (0, 1):
+            try:
+                j = K.journal_parsen(traeger.read(meta_off + K.OFF_JHDR + i * K.JSLOT, K.JSLOT), m)
+            except OSError:
+                j = None
+            if j and j.get("modus") == "entschluesseln":
+                raise K.KopfFehler("Die Sicherung ist älter als das Entschlüsseln („Tropfen entfernen“) auf diesem "
+                                   "Laufwerk und passt nicht mehr – nichts verändert.")
     traeger.write(meta_off, blob[:K.HDR])
     traeger.flush()
     traeger.write(traeger.size - K.HDR, blob[:K.HDR])

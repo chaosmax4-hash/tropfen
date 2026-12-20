@@ -88,13 +88,16 @@ def _compile(texte: dict):
         if not isinstance(k, str) or not isinstance(v, str) or not v: continue
         if re.search(r"\{\d+\}", k):
             rx = "^" + re.sub(r"\\\{(\d+)\\\}", lambda m: "(?P<p%s>.+?)" % m.group(1), re.escape(k)) + "$"
-            try: pat.append((re.compile(rx, re.S), v))
+            try: pat.append((re.compile(rx, re.S), v, len(re.sub(r"\{\d+\}", "", k))))
             except re.error: pass
         else:
             tab[k] = v
             if len(k) >= 4 and (k.endswith((": ", " ", " – ")) or k.endswith(":")): pref.append((k, v))
     pref.sort(key=lambda kv: -len(kv[0]))
-    return tab, pat, pref
+    # genauere Muster zuerst (mehr fester Text): „Partition {0} auf Datenträger {1} ist wieder …“ vor
+    # „Partition {0} auf Datenträger {1}“ – sonst schluckt das kurze Muster den Rest als Platzhalter
+    pat.sort(key=lambda x: -x[2])                       # stabil: bei gleicher Länge bleibt die Reihenfolge der Datei
+    return tab, [(rx, v) for rx, v, _n in pat], pref
 
 
 def set_language(code: str = "auto") -> str:

@@ -152,6 +152,7 @@ found = v2.suchen(Fake.inventar())
 ok(len(found) == 1 and found[0].quelle == "partition" and found[0].info["zustand"] == "fertig", "Tropfen-Partition wird gefunden (gesperrt)")
 e2 = found[0]
 ok(not v2.entsperren(e2, "falsch") and v2.einbinden(e2, wh) == "E", "mit Wiederherstellungsschlüssel eingebunden")
+alte_sicherung = e2.lw.kopf_sichern()                   # Stand „verschlüsselt“ – für die Prüfung weiter unten
 v2.entfernen_starten(e2)
 for _ in range(600):
     if e2.meldung == "entschluesselt": break
@@ -168,6 +169,20 @@ with open(DISK, "rb") as f:
 open(part, "wb").write(raw)
 good = all(hashlib.sha256(subprocess.run(["ntfscat", "-f", part, n], capture_output=True).stdout).hexdigest() == h for n, h in files.items())
 ok(good and raw[-K.META:] == bytes(K.META), "normales NTFS mit allen Dateien, Verwaltung (Schlüssel) gelöscht")
+# Falls beim Abschluss das Zurücksetzen des Typs scheitert: Partition ist entschlüsselt, aber noch „Tropfen“ (versteckt)
+STATE["typ"], STATE["attr"] = K.GPT_TROPFEN, 0xC000000000000000
+v3 = D.Verwaltung(log=lambda m: None, kdf=KDF); v3.anbinden = True
+e_kl = next((x for x in v3.suchen(Fake.inventar()) if x.quelle == "partition"), None)
+ok(e_kl is not None and e_kl.fehler_art == "klartext", "entschlüsselte, aber versteckte Partition wird erkannt (⚠ schon entschlüsselt)")
+try:
+    V_ = __import__("tropfen.laufwerk.volume", fromlist=["x"])
+    tt = T.PosixTraeger(DISK, 512, base=POFF, size=STATE["size"])
+    V_.kopf_einspielen(tt, alte_sicherung, "Geheim-123"); ok(False, "Einspielen auf Klartext")
+except K.KopfFehler as ex:
+    ok("unverschlüsselt" in str(ex), "alte Kopf-Sicherung auf schon entschlüsselte Partition: abgelehnt (Daten bleiben heil)")
+l_kl = v3.sichtbar_machen(e_kl)
+ok(STATE["typ"] == K.GPT_BASIC and STATE["attr"] == 0 and e_kl not in v3.eintraege,
+   "„Wieder als normales Laufwerk zeigen“: Typ normal, Attribute weg – Daten unverändert")
 
 # ---------------------------------------------------------------- Container über die Verwaltung
 STATE["calls"].clear()
@@ -190,6 +205,35 @@ cfg = D.cfg_laden()
 ok(cp in cfg.get("container", []), "Container ist gemerkt")
 v4 = D.Verwaltung(log=lambda m: None, kdf=KDF); lst = v4.suchen(None)
 ok(any(x.pfad == cp for x in lst), "Container wird beim nächsten Start gefunden")
+# gemerkter Container, dessen Datei fehlt (USB-Stick ab): bleibt sichtbar, lässt sich aus der Liste nehmen
+weg = os.path.join(TMP, "nicht-da.tlw")
+D.cfg_speichern(dict(D.cfg_laden(), container=D.cfg_laden().get("container", []) + [weg]))
+e_weg = next((x for x in v4.suchen(None) if x.pfad == weg), None)
+ok(e_weg is not None and e_weg.lw is None and e_weg.fehler_art == "fehlt",
+   "fehlende Container-Datei: bleibt in der Liste (⚠ nicht gefunden) statt still zu verschwinden")
+v4.container_vergessen(e_weg)
+ok(weg not in D.cfg_laden().get("container", []) and e_weg not in v4.eintraege and os.path.exists(cp),
+   "„Aus der Liste nehmen“: nur vergessen, keine Datei angefasst")
+# beide Kopf-Kopien kaputt: Container wird als „Kopf beschädigt“ gezeigt; Sicherung (gesperrt gemacht) einspielen
+e_box = next(x for x in v4.eintraege if x.pfad == cp)
+sicherung = e_box.lw.kopf_sichern()
+groesse_c = os.path.getsize(cp)
+with open(cp, "r+b") as f:
+    for pos in (groesse_c - K.META, groesse_c - K.HDR):
+        f.seek(pos + 200); f.write(b"kaputt" * 10)
+v4.suchen(None)
+ok(e_box in v4.eintraege and e_box.lw is None and e_box.fehler_art == "kopf", "kaputter Kopf: Container bleibt sichtbar (Kopf beschädigt)")
+try:
+    v4.kopf_wiederherstellen(e_box, sicherung, "falsches-pw"); ok(False, "falsches Passwort beim Einspielen")
+except PermissionError:
+    ok(e_box.lw is None, "Einspielen mit falschem Passwort: abgelehnt, nichts verändert")
+v4.kopf_wiederherstellen(e_box, sicherung, "Box-Passwort1")
+ok(e_box.lw is not None and not e_box.fehler and v4.entsperren(e_box, "Box-Passwort1"),
+   "Kopf-Sicherung eingespielt – Container lässt sich wieder entsperren")
+try:
+    e_box.lw.sperren(); v4.kopf_wiederherstellen(e_box, sicherung, "Box-Passwort1"); ok(False, "heiler Kopf")
+except K.KopfFehler as ex:
+    ok("in Ordnung" in str(ex), "Einspielen bei heilem Kopf: abgelehnt („nichts einzuspielen“)")
 
 # ---------------------------------------------------------------- Fenster (Xvfb)
 try:
@@ -239,6 +283,15 @@ if root is not None:
     sd.destroy()
     w.v.trennen(e5)
     root.update()
+    # nur ein Laufwerke-Fenster gleichzeitig (ein zweites würde dieselben Laufwerke doppelt einbinden)
+    ok(G.einzig() and subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); from tropfen.gui import "
+                                      "laufwerke as G; print(G.einzig())" % os.path.join(HERE, "..")],
+                                     capture_output=True, text=True).stdout.strip() == "False",
+       "nur ein Laufwerke-Fenster: ein zweiter Start merkt, dass schon eins läuft")
+    G.einzig_freigeben()
+    ok(subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); from tropfen.gui import laufwerke as G; "
+                       "print(G.einzig())" % os.path.join(HERE, "..")], capture_output=True, text=True).stdout.strip() == "True",
+       "nach dem Freigeben darf wieder ein Fenster starten")
     # Kleinigkeiten der Oberfläche
     ok(G.schichten(True, False) == "Tropfen über BitLocker" and G.schichten(False, True) == "BitLocker über Tropfen"
        and G.schichten(False, False) == "nur Tropfen" and G.dauer(90) == "2 min" and G.dauer(3 * 3600 + 25 * 60) == "3 h 25 min"
@@ -267,6 +320,29 @@ if root is not None:
     ok(gesehen == [False, True] and e5.eingebunden,
        "falsches Passwort: gleich nochmal gefragt (rote Zeile), mit dem richtigen eingebunden")
     ok("disabled" in w.btn["ein"].state() and "disabled" not in w.btn["aus"].state(), "Knöpfe passen zum Zustand (offen)")
+    # „Mehr ▾“ und Rechtsklick: nur, was gerade geht
+    w._knoepfe()
+    zust = {m[0]: w.mehr.entrycget(i, "state") for i, m in enumerate(w.MEHR) if m is not None}
+    ok(zust["umbenennen"] == "normal" and zust["sichern"] == "normal" and zust["einspielen"] == "disabled"
+       and zust["vergessen"] == "disabled", "„Mehr ▾“: eingebundener Container – Umbenennen/Kopf sichern ja, Einspielen/Vergessen nein")
+    # Schlüssel-Fenster: „Dieser PC“ entfernen löscht auch das in Windows gemerkte Geheimnis
+    G.WIN = True
+    Fake.dpapi = staticmethod(lambda b, schuetzen: b)
+    w.v.auto_an(e5)
+    sd = G.SchluesselDialog(w, e5); root.update()
+    auto_id = next(x["id"] for x in e5.lw.kopf["slots"] if x["art"] == "auto")
+    ok(w.v.auto_hat(e5) and sd.auto.get(), "automatisch entsperren eingeschaltet (Platz + gemerktes Geheimnis)")
+    sd.tree.selection_set(auto_id); root.update()
+    alt_jn = G.messagebox.askyesno
+    G.messagebox.askyesno = lambda *a, **k: True
+    sd.weg()
+    for _ in range(200):
+        root.update(); time.sleep(0.02)
+        if not w.busy: break
+    G.messagebox.askyesno = alt_jn
+    ok(not w.v.auto_hat(e5) and not any(x["art"] == "auto" for x in e5.lw.kopf["slots"]) and not sd.auto.get(),
+       "„Dieser PC“ im Schlüssel-Fenster entfernt: Platz UND gemerktes Geheimnis weg, Haken aus")
+    sd.destroy(); G.WIN = False
     # Linux: Tropfen stellt die Platte nur bereit – die Befehle für open-iscsi stimmen mit der laufenden Platte überein
     import re
     txt = w.v.linux_befehle(e5)
@@ -309,6 +385,9 @@ if root is not None:
             break
         time.sleep(0.02)
     ok(w._zu and not e5.eingebunden, "Schließen: alles sicher getrennt, Fenster zu")
+    prot = open(G.protokoll_pfad(), encoding="utf-8").read() if os.path.exists(G.protokoll_pfad()) else ""
+    ok("gestartet" in prot and "geschlossen" in prot and "Gui-Passwort1" not in prot and "Box-Passwort1" not in prot,
+       "Protokoll steht auch in einer Datei (Start, Schließen) – ohne Passwörter")
     G.messagebox.askyesnocancel, G.messagebox.showwarning = alt_ja, alt_warn
 shutil.rmtree(TMP, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

@@ -12213,7 +12213,8 @@ TEIL B – SO GEHT'S
    • Container: eine Datei (.tlw) in beliebiger Größe, z. B. auf C:, einem anderen Laufwerk oder einem USB-Stick.
    • Wiederherstellungsschlüssel: 48 Ziffern wie bei BitLocker. Er wird beim Anlegen gezeigt und muss gesichert werden – ohne Passwort UND ohne diesen Schlüssel sind die Daten für immer weg. Auch Tropfen kann dann nicht helfen.
    • Entsperren und einbinden: Passwort oder Wiederherstellungsschlüssel eingeben – das Laufwerk erscheint mit seinem Buchstaben im Explorer. „🔒 Trennen“ sperrt es wieder. Auf Wunsch „auf diesem PC automatisch entsperren“ (Windows-DPAPI, wie „automatisch entsperren“ bei BitLocker).
-   • „🔑 Schlüssel verwalten…“: weitere Passwörter, Passwort ändern, neuer Wiederherstellungsschlüssel. „Kopf sichern…“ legt eine Sicherung des Kopfes an (hilft, wenn er beschädigt wird; ohne Passwort nutzlos).
+   • „🔑 Schlüssel verwalten…“: weitere Passwörter, Passwort ändern, neuer Wiederherstellungsschlüssel.
+   • Knopf „Mehr“ (oder Rechtsklick auf ein Laufwerk): „Umbenennen…“, „Kopf sichern…“ (geht auch gesperrt; hilft, wenn der Kopf beschädigt wird – ohne Passwort nutzlos; nicht auf dem Laufwerk selbst ablegen), „Kopf-Sicherung einspielen…“, „Aus der Liste nehmen“ (nur die Zeile – die Container-Datei bleibt) und „Protokoll-Datei öffnen“ (laufwerke-protokoll.txt im Einstellungsordner – hilft bei der Fehlersuche, enthält keine Passwörter).
    • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk.
    Zusammen mit BitLocker:
    • Tropfen ÜBER BitLocker: den Container auf ein BitLocker-Laufwerk legen (z. B. auf C:). Auf der Platte liegt dann BitLocker außen und Tropfen innen – wer an die Daten will, braucht beide Schlüssel.
@@ -12549,10 +12550,13 @@ TEIL C – WENN ETWAS NICHT KLAPPT
    💽 Laufwerke:
    • „Das Laufwerk wird gerade benutzt“ (beim Trennen oder Umwandeln): Explorer-Fenster und Programme auf dem Laufwerk schließen. Notfalls „Trotzdem trennen“ – ungespeicherte Änderungen in offenen Programmen gehen dann verloren.
    • „Windows hält die Tropfen-Platte noch fest“ (beim Trennen): Tropfen lässt das Laufwerk dann eingebunden, damit nichts verloren geht. Programme und Explorer-Fenster darauf schließen und nochmal „Trennen“ drücken – hilft das nicht, Windows neu starten (beim Herunterfahren trennt Tropfen sicher).
-   • Passwort vergessen: mit dem Wiederherstellungsschlüssel (48 Ziffern) entsperren, dann unter „🔑 Schlüssel verwalten…“ ein neues Passwort setzen.
+   • Passwort vergessen: mit dem Wiederherstellungsschlüssel (48 Ziffern) entsperren, dann unter „🔑 Schlüssel verwalten…“ „Passwort hinzufügen…“ und das alte Passwort entfernen.
+   • „⚠ Datei nicht gefunden“: Der Container liegt auf einem USB-Stick, der nicht steckt, oder wurde verschoben. Stick einstecken und „⟳ Aktualisieren“ – oder die Datei neu öffnen und die alte Zeile über „Mehr“ aus der Liste nehmen.
+   • „iSCSI-Dienst: deaktiviert“: Windows-Taste → „Dienste“ → „Microsoft iSCSI-Initiator-Dienst“ → Starttyp „Manuell“.
+   • „⚠ schon entschlüsselt (versteckt)“: „Tropfen entfernen“ ist fertig, nur der Partitionstyp blieb auf „Tropfen“. „Mehr → Wieder als normales Laufwerk zeigen…“ – die Daten werden dabei nicht verändert.
    • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „💽 Laufwerke verschlüsseln…“ → entsperren. Eine unterbrochene Verschlüsselung läuft dort weiter, wo sie war.
    • Windows fragt „Datenträger formatieren?“: NEIN klicken – das wäre die verschlüsselte Partition. Tropfen markiert seine Partitionen so, dass Windows sie normalerweise gar nicht anzeigt.
-   • Kopf beschädigt: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt, hilft die Kopf-Sicherung („Kopf sichern…“) zusammen mit dem Passwort.
+   • „⚠ Kopf beschädigt“: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt: „Mehr → Kopf-Sicherung einspielen…“ mit der .tlwkopf-Datei und dem Passwort. Tropfen prüft vorher, dass die Sicherung zu genau diesem Laufwerk und seinem Stand passt (eine Sicherung von vor „Tropfen entfernen“ wird abgelehnt).
 
 20. Meldungen – was sie bedeuten
    • „S2: Prüfsumme (Poly1305) passt nicht“ → Master S2 falsch, falsche Stufe oder Text beschädigt.
@@ -12949,7 +12953,8 @@ PART B – HOW TO
    • Container: a file (.tlw) of any size, e.g. on C:, another drive or a USB stick.
    • Recovery key: 48 digits like BitLocker. It is shown once when you create the drive and must be kept safe – without the password AND without this key the data is gone forever. Tropfen cannot help then either.
    • Unlock and mount: password or recovery key – the drive appears with its letter in Explorer. “🔒 Disconnect” locks it again. Optionally “unlock automatically on this PC” (Windows DPAPI, like BitLocker auto-unlock).
-   • “🔑 Manage keys…”: more passwords, change the password, new recovery key. “Back up header…” saves a copy of the header (helps if it gets damaged; useless without a password).
+   • “🔑 Manage keys…”: more passwords, change the password, new recovery key.
+   • Button “More” (or right-click a drive): “Rename…”, “Back up header…” (also works while locked; helps if the header gets damaged – useless without a password; do not keep it on the drive itself), “Restore header backup…” “Remove from list” (only the line – the container file stays) and “Open log file” (laufwerke-protokoll.txt in the settings folder – helps when looking for errors, contains no passwords).
    • “Remove Tropfen”: decrypts again in the background; afterwards it is a normal NTFS drive.
    Together with BitLocker:
    • Tropfen ABOVE BitLocker: put the container on a BitLocker drive (e.g. on C:). On disk, BitLocker is outside and Tropfen inside – anyone who wants the data needs both keys.
@@ -13063,10 +13068,13 @@ PART C – WHEN SOMETHING DOES NOT WORK
    Lost your keyring: then nothing can be decrypted any more – there is no back door. Keep a copy of the keyring file (e.g. on a USB stick) or use device sync. 💽 Drives:
    • “The drive is in use” (when disconnecting or converting): close Explorer windows and programs on that drive. If necessary “Disconnect anyway” – unsaved changes in open programs on that drive are lost then.
    • “Windows is still holding on to the Tropfen disk” (when disconnecting): Tropfen then keeps the drive mounted so nothing gets lost. Close programs and Explorer windows on it and press “Disconnect” again – if that does not help, restart Windows (Tropfen disconnects safely when Windows shuts down).
-   • Forgot the password: unlock with the recovery key (48 digits), then set a new password under “🔑 Manage keys…”.
+   • Forgot the password: unlock with the recovery key (48 digits), then under “🔑 Manage keys…” use “Add password…” and remove the old password.
    • After a crash or restart the drive is missing: Tropfen → “💽 Encrypt drives…” → unlock. An interrupted encryption continues where it stopped.
    • Windows asks “Format disk?”: click NO – that would be the encrypted partition. Tropfen marks its partitions so that Windows normally does not show them at all.
-   • Header damaged: Tropfen keeps two copies. If both are broken, the header backup (“Back up header…”) together with the password helps.
+   • “⚠ header damaged”: Tropfen keeps two copies. If both are broken: “More → Restore header backup…” with the .tlwkopf file and the password. Tropfen first checks that the backup fits exactly this drive and its state (a backup from before “Remove Tropfen” is refused).
+   • “⚠ file not found”: the container is on a USB stick that is not plugged in, or it was moved. Plug in the stick and “⟳ Refresh” – or open the file again and remove the old line via “More”.
+   • “iSCSI service: disabled”: Windows key → “Services” → “Microsoft iSCSI Initiator Service” → startup type “Manual”.
+   • “⚠ already decrypted (hidden)”: “Remove Tropfen” is finished, only the partition type stayed “Tropfen”. “More → Show as a normal drive again…” – the data is not changed.
 
 19. Messages and what they mean
    • “S2: checksum (Poly1305) does not match” → wrong master S2, wrong stage or damaged text.
@@ -13390,7 +13398,7 @@ function createT(data) {
     if (typeof v !== "string" || !v) continue;
     if (/\{\d+\}/.test(k)) {
       try {
-        pat.push([new RegExp("^" + esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => `(?<p${n}>[\\s\\S]+?)`) + "$"), v]);
+        pat.push([new RegExp("^" + esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => `(?<p${n}>[\\s\\S]+?)`) + "$"), v, [...k.replace(/\{\d+\}/g, "")].length]);
       } catch {
       }
     } else {
@@ -13399,6 +13407,7 @@ function createT(data) {
     }
   }
   pref.sort((a, b) => b[0].length - a[0].length);
+  pat.sort((a, b) => b[2] - a[2]);
   function t(s) {
     if (typeof s !== "string" || !s) return s;
     let r = cache.get(s);
@@ -15348,7 +15357,73 @@ var en_default = {
     "# Dateisystem einhängen:": "# Mount the file system:",
     "# Trennen – zuerst hier, danach in Tropfen auf „Trennen“ klicken:": "# Disconnect – first here, then click “Disconnect” in Tropfen:",
     "„{0}“ unter Linux einbinden": "Mount “{0}” on Linux",
-    "Unter Linux stellt Tropfen die entschlüsselte Platte nur bereit (iSCSI, nur auf diesem PC). Einbinden geht mit open-iscsi – diese Befehle als root ausführen. Das Passwort darin gilt nur, solange die Platte läuft.": "On Linux, Tropfen only provides the decrypted disk (iSCSI, on this PC only). Mount it with open-iscsi – run these commands as root. The password in them is only valid while the disk is running."
+    "Unter Linux stellt Tropfen die entschlüsselte Platte nur bereit (iSCSI, nur auf diesem PC). Einbinden geht mit open-iscsi – diese Befehle als root ausführen. Das Passwort darin gilt nur, solange die Platte läuft.": "On Linux, Tropfen only provides the decrypted disk (iSCSI, on this PC only). Mount it with open-iscsi – run these commands as root. The password in them is only valid while the disk is running.",
+    "Aus der Liste nehmen (Datei bleibt)": "Remove from list (file stays)",
+    "Aus der Liste nehmen": "Remove from list",
+    "Beide Kopf-Kopien sind beschädigt. Hast du eine Kopf-Sicherung (.tlwkopf), spiele sie über „Mehr → Kopf-Sicherung einspielen…“ ein – zusammen mit dem Passwort oder dem Wiederherstellungsschlüssel.": "Both header copies are damaged. If you have a header backup (.tlwkopf), restore it via “More → Restore header backup…” – together with the password or the recovery key.",
+    "Das Fenster „Laufwerke verschlüsseln“ ist schon offen – unten in der Taskleiste (vielleicht verkleinert).": "The “Encrypt drives” window is already open – down in the taskbar (maybe minimised).",
+    "Der Kopf auf dem Laufwerk ist in Ordnung – nichts einzuspielen.": "The header on the drive is fine – nothing to restore.",
+    "Die Container-Datei ist nicht da. Steckt der USB-Stick bzw. ist das Laufwerk da? Wurde die Datei verschoben, mit „Container-Datei öffnen…“ neu hinzufügen und die alte Zeile über „Mehr → Aus der Liste nehmen“ entfernen.": "The container file is not there. Is the USB stick plugged in or the drive present? If the file was moved, add it again with “Open container file…” and remove the old line via “More → Remove from list”.",
+    "Die Partition ist nicht erreichbar.": "The partition cannot be reached.",
+    "Die Sicherung ist älter als das Entschlüsseln („Tropfen entfernen“) auf diesem Laufwerk und passt nicht mehr – nichts verändert.": "The backup is older than the decryption (“Remove Tropfen”) on this drive and no longer fits – nothing was changed.",
+    "Die Sicherung soll auf das Laufwerk selbst? Ist der Kopf kaputt, kommst du an sie dann nicht mehr heran.\n\nTrotzdem dort speichern?": "Save the backup on the drive itself? If the header breaks, you cannot reach it there.\n\nSave there anyway?",
+    "Die beiden Eingaben sind nicht gleich – nichts geändert.": "The two entries are not the same – nothing changed.",
+    "Diese Datei gibt es schon. Tropfen überschreibt keine Dateien – bitte einen neuen Namen wählen.": "This file already exists. Tropfen never overwrites files – please choose a new name.",
+    "Fehler anzeigen": "Show error",
+    "Genau:": "Details:",
+    "Gespeichert. Die Sicherung hilft, wenn der Kopf auf dem Laufwerk beschädigt wird („Mehr → Kopf-Sicherung einspielen…“). Sie enthält die Schlüssel nur verpackt – ohne Passwort oder Wiederherstellungsschlüssel nutzlos.": "Saved. The backup helps if the header on the drive gets damaged (“More → Restore header backup…”). It contains the keys only wrapped – useless without the password or recovery key.",
+    "Kein lesbarer Kopf zum Sichern": "No readable header to back up",
+    "Kein passender Datenträger gefunden (der Datenträger mit Windows ist ausgenommen).": "No suitable disk found (the disk with Windows is excluded).",
+    "Kein passendes Laufwerk gefunden. Ohne Datenverlust geht es mit NTFS-Laufwerken ohne BitLocker – nicht mit dem Windows-Laufwerk C:. Für BitLocker-Laufwerke: Container darauf anlegen.": "No suitable drive found. Without data loss it works with NTFS drives without BitLocker – not with the Windows drive C:. For BitLocker drives: create a container on them.",
+    "Keine passende Partition gefunden (das Windows-Laufwerk und System-Partitionen sind ausgenommen).": "No suitable partition found (the Windows drive and system partitions are excluded).",
+    "Kopf-Sicherung einspielen": "Restore header backup",
+    "Kopf-Sicherung einspielen…": "Restore header backup…",
+    "Kopf-Sicherung wird eingespielt …": "Restoring header backup …",
+    Mehr: "More",
+    "Neuer Name für das Tropfen-Laufwerk:": "New name for the Tropfen drive:",
+    "Noch keine Tropfen-Laufwerke.\n\nOben links auf „＋ Neues Tropfen-Laufwerk…“ klicken – oder eine vorhandene Container-Datei öffnen.": "No Tropfen drives yet.\n\nClick “＋ New Tropfen drive…” at the top left – or open an existing container file.",
+    "Nur getrennte Container können aus der Liste genommen werden": "Only disconnected containers can be removed from the list",
+    "Passwort oder Wiederherstellungsschlüssel passt nicht zu dieser Sicherung.": "Password or recovery key does not match this backup.",
+    "Passwort vergessen? Mit dem Wiederherstellungsschlüssel entsperren, hier „Passwort hinzufügen…“ und danach das alte Passwort auswählen und „Entfernen“.": "Forgot the password? Unlock with the recovery key, use “Add password…” here and then select the old password and “Remove”.",
+    "Passwort – oder den Wiederherstellungsschlüssel (48 Ziffern) – wie zur Zeit der Sicherung:": "Password – or the recovery key (48 digits) – as at the time of the backup:",
+    "Platte wird bereitgestellt …": "Providing the disk …",
+    "Umbenennen …": "Renaming …",
+    Umbenennen: "Rename",
+    "Umbenennen…": "Rename…",
+    "Weiter?": "Continue?",
+    "Zum Umbenennen erst entsperren – Passwort oder Wiederherstellungsschlüssel:": "To rename, unlock first – password or recovery key:",
+    "deaktiviert – in „Dienste“ auf „Manuell“ stellen": "disabled – set it to “Manual” in “Services”",
+    "wird jetzt verschlüsselt. Bitte vorher Programme und Fenster auf diesem Laufwerk schließen. Das Laufwerk ist danach sofort wieder da (über Tropfen), die Verschlüsselung läuft im Hintergrund.": "will be encrypted now. Please close programs and windows on this drive first. The drive is back right away (through Tropfen), the encryption runs in the background.",
+    "{0}: Kopf aus der Sicherung wiederhergestellt": "{0}: header restored from the backup",
+    "{0}: ist das verschlüsselte Laufwerk selbst – dort wäre der Schlüssel genau dann weg, wenn du ihn brauchst. Bitte woanders speichern (z. B. USB-Stick) oder ausdrucken.": "{0}: is the encrypted drive itself – there the key would be gone exactly when you need it. Please save it elsewhere (e.g. a USB stick) or print it.",
+    "„{0}“ aus der Liste nehmen?\n\nDie Datei selbst bleibt unverändert:\n{1}\n\nMit „Container-Datei öffnen…“ kommt sie jederzeit wieder dazu.": "Remove “{0}” from the list?\n\nThe file itself stays unchanged:\n{1}\n\nWith “Open container file…” you can add it back any time.",
+    "„{0}“: Kopf wiederhergestellt. Das Laufwerk lässt sich wieder entsperren.": "“{0}”: header restored. The drive can be unlocked again.",
+    "⚠ Datei nicht gefunden": "⚠ file not found",
+    "⚠ Kopf beschädigt": "⚠ header damaged",
+    "⚠ nicht gefunden": "⚠ not found",
+    "⚠ nicht lesbar": "⚠ not readable",
+    "Der Windows-Dienst „Microsoft iSCSI-Initiator-Dienst“ ist ausgeschaltet (deaktiviert). Tropfen braucht ihn zum Einbinden: Windows-Taste → „Dienste“ → Doppelklick auf „Microsoft iSCSI-Initiator-Dienst“ → Starttyp „Manuell“ → OK. Danach nochmal versuchen.": "The Windows service “Microsoft iSCSI Initiator Service” is turned off (disabled). Tropfen needs it for mounting: Windows key → “Services” → double-click “Microsoft iSCSI Initiator Service” → startup type “Manual” → OK. Then try again.",
+    "Auf diesem PC fehlt der iSCSI-Initiator von Windows (Dienst MSiSCSI) – ohne ihn kann Tropfen keine Laufwerke einbinden.": "The Windows iSCSI initiator (service MSiSCSI) is missing on this PC – without it Tropfen cannot mount drives.",
+    "Am Anfang steht unverschlüsselt {0} – das Laufwerk ist schon entschlüsselt, die Sicherung passt nicht mehr. Nichts verändert.": "Unencrypted {0} is at the beginning – the drive is already decrypted, the backup no longer fits. Nothing changed.",
+    "Die Partition ist schon entschlüsselt – nur ihr Typ steht noch auf „Tropfen“, darum zeigt Windows sie nicht an. „Mehr → Wieder als normales Laufwerk zeigen…“ macht sie wieder sichtbar (die Daten werden dabei nicht verändert).": "The partition is already decrypted – only its type is still “Tropfen”, so Windows does not show it. “More → Show as a normal drive again…” makes it visible again (the data is not changed).",
+    "Nur für schon entschlüsselte Partitionen ohne Tropfen-Kopf": "Only for already decrypted partitions without a Tropfen header",
+    "Partition wird wieder sichtbar gemacht …": "Making the partition visible again …",
+    "Partition {0} auf Datenträger {1} ist schon entschlüsselt. Ihren Typ wieder auf „normale Daten“ setzen, damit Windows sie als Laufwerk zeigt? Die Daten selbst bleiben unverändert.": "Partition {0} on disk {1} is already decrypted. Set its type back to “normal data” so that Windows shows it as a drive? The data itself stays unchanged.",
+    "Wieder als normales Laufwerk zeigen": "Show as a normal drive again",
+    "Wieder als normales Laufwerk zeigen…": "Show as a normal drive again…",
+    "⚠ schon entschlüsselt (versteckt)": "⚠ already decrypted (hidden)",
+    "Kein Tropfen-Kopf, am Anfang steht unverschlüsselt {0}": "No Tropfen header, unencrypted {0} at the beginning",
+    "Fenster „Laufwerke“ geschlossen": "“Drives” window closed",
+    "Noch kein Protokoll vorhanden.": "No log yet.",
+    Protokoll: "Log",
+    "Protokoll-Datei öffnen": "Open log file",
+    "Windows meldet sich ab oder fährt herunter – alle Laufwerke werden getrennt": "Windows is signing out or shutting down – disconnecting all drives",
+    "Aufräumen: ": "Cleanup: ",
+    "Partition {0} auf Datenträger {1} ist wieder ein normales Laufwerk ({2}:)": "Partition {0} on disk {1} is a normal drive again ({2}:)",
+    "Partition {0} auf Datenträger {1} ist wieder ein normales Laufwerk": "Partition {0} on disk {1} is a normal drive again",
+    "Tropfen {0}: Fenster „Laufwerke“ gestartet": "Tropfen {0}: “Drives” window started",
+    "Tropfen {0}: Fenster „Laufwerke“ beim Anmelden gestartet": "Tropfen {0}: “Drives” window started at sign-in",
+    "Aufräumen: {0}": "Cleanup: {0}"
   }
 };
 

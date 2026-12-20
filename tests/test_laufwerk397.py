@@ -77,6 +77,48 @@ ok(V.Laufwerk.erkennen(t) is None, "beide Kopien kaputt: kein Laufwerk erkennbar
 ok(not V.kopf_einspielen(t, backup, "falsch") and V.kopf_einspielen(t, backup, wh2), "Kopf-Sicherung einspielen (nur mit richtigem Schlüssel)")
 lwr = V.Laufwerk(t)
 ok(lwr.entsperren(wh2) and lwr.lesen(5000, 8) == b"A" * 4096, "nach Einspielen der Sicherung wieder lesbar")
+# Kopf-Sicherung geht auch gesperrt (neueste gültige Kopie vom Träger) – und lässt sich einspielen
+gesperrt_backup = V.Laufwerk(t).kopf_sichern()
+ok(K.kopf_parsen(gesperrt_backup) is not None and K.kopf_parsen(gesperrt_backup)["uuid"] == lwr.kopf["uuid"],
+   "Kopf sichern geht auch gesperrt (ohne Passwort)")
+t.buf[lw.meta_off + 100] ^= 0xFF; t.buf[t.size - K.HDR + 100] ^= 0xFF
+ok(V.kopf_einspielen(t, gesperrt_backup, wh2) and V.Laufwerk(t).entsperren(wh2), "gesperrt gemachte Sicherung lässt sich einspielen")
+# veraltete Sicherung: nach dem Beginn von „Tropfen entfernen“ passt eine „verschlüsselt“-Sicherung nicht mehr
+ta = T.SpeicherTraeger(96 * MiB)
+lwa, wha = V.Laufwerk.anlegen(ta, "Alt", [("passwort", "alt-123", "P")], kdf=KDF)
+lwa.schreiben(lwa.lay["pad"] + 100, b"Z" * 4096)
+alt_backup = lwa.kopf_sichern()                          # Zustand „fertig“
+lwa.entschluesseln_starten()
+lwa.schritt(); lwa.schritt()                             # hinterer Teil ist schon Klartext
+for pos in (lwa.meta_off, ta.size - K.HDR):
+    ta.buf[pos + 100] ^= 0xFF
+try:
+    V.kopf_einspielen(ta, alt_backup, "alt-123"); ok(False, "veraltete Sicherung abgelehnt")
+except K.KopfFehler as ex:
+    ok("älter" in str(ex), "veraltete Sicherung (vor „Tropfen entfernen“) wird abgelehnt – nichts verändert")
+ok(V.Laufwerk.erkennen(ta) is None, "nach der Ablehnung ist der Träger unverändert (Kopf weiterhin kaputt)")
+# gleichzeitige Kopf-Änderungen (Umbenennen, Buchstabe, Schlüssel) gehen nicht verloren – mit langsamem Schreiben
+# wie auf einer echten Platte (ohne Sperre gingen hier etwa 18 von 30 Änderungen verloren)
+class _Langsam(T.SpeicherTraeger):
+    def _write(self, off, data):
+        time.sleep(0.002)
+        return super()._write(off, data)
+tc = _Langsam(80 * MiB)
+lwc, _whc = V.Laufwerk.anlegen(tc, "C", [("passwort", "c-123456", "P")], kdf=KDF)
+fehler_c = []
+def _laeufer(i):
+    try:
+        for j in range(10):
+            lwc.kopf_setzen(**{f"feld{i}_{j}": j})
+    except Exception as ex:
+        fehler_c.append(ex)
+ths = [threading.Thread(target=_laeufer, args=(i,)) for i in range(3)]
+for th in ths: th.start()
+sid_c = lwc.slot_hinzufuegen("passwort", "zweit-123", "Zweit", kdf=KDF)
+for th in ths: th.join()
+lwc2 = V.Laufwerk(tc)
+ok(not fehler_c and lwc2.entsperren("zweit-123") and all(lwc2.kopf.get(f"feld{i}_{j}") == j for i in range(3) for j in range(10)),
+   "gleichzeitige Kopf-Änderungen aus mehreren Threads: keine geht verloren")
 # Manipulation am Kopf wird bemerkt
 t2 = T.SpeicherTraeger(80 * MiB)
 lwm, whm = V.Laufwerk.anlegen(t2, "M", [("passwort", "x1y2z3", "P")], kdf=KDF)
