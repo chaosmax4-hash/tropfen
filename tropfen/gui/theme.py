@@ -102,10 +102,23 @@ def apply(root, mode: str = "system", scale: float = 1.0, contrast: bool = False
         st.map("TCombobox", fieldbackground=[("readonly", p["field"])], foreground=[("readonly", p["fg"])])
         st.configure("TLabelframe.Label", foreground=p["fg"], background=p["bg"])
         st.configure("Treeview", background=p["field"], fieldbackground=p["field"], foreground=p["fg"])
+        # (3.9.7) Bildlaufleiste deutlich sichtbar (vorher fast so dunkel wie ihre Schiene – man sah nicht, dass das
+        # Fenster nach unten weitergeht)
+        schieber = "#ffffff" if contrast else "#6b7386"
+        for sb in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+            st.configure(sb, background=schieber, troughcolor=p["field"], bordercolor=p["bd"], arrowcolor=p["fg"],
+                         lightcolor=schieber, darkcolor=schieber)
+            st.map(sb, background=[("pressed", p["sel"]), ("active", p["sel"])])
         try:
             root.option_add("*TCombobox*Listbox.background", p["field"]); root.option_add("*TCombobox*Listbox.foreground", p["fg"])
         except Exception:
             pass
+    elif st.theme_use() in ("default", "clam", "alt"):
+        # (3.9.7) Hell unter Linux: der Schieber war hellgrau auf grauer Schiene (kaum zu sehen). Windows ("vista") und
+        # macOS ("aqua") zeichnen ihre eigene, gut sichtbare Leiste und bleiben unberührt.
+        for sb in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+            st.configure(sb, background="#9aa1ad", troughcolor="#e6e8ef", arrowcolor=p["fg"])
+            st.map(sb, background=[("pressed", p["sel"]), ("active", "#7d8594")])
     for w in _walk(root):
         cls = w.winfo_class() if hasattr(w, "winfo_class") else ""
         try:

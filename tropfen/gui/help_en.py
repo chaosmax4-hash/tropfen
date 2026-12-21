@@ -430,7 +430,12 @@ PART D – SECURITY AND TECHNOLOGY
 PART E – WHAT IS NEW
 
 23. New in 3.9.7 to 3.9.1
-   3.9.7: 💽 encrypt drives like BitLocker – whole disks, partitions, USB sticks or container files with XTS-AES-256;
+   3.9.7: a new row at the top keeps “Encrypt drives…” and “Explorer / right-click…” always visible (the window is
+   taller than the screen – scroll with the mouse wheel; the scroll bar is now easy to see in dark mode too). A− / A+
+   moved into this row. “Explorer / right-click…”: switch files and folders (“Encrypt with Tropfen”, .trpf) and
+   drives (“Tropfen”, .tlw) on and off separately; both are on by default. Windows 11: optionally show Tropfen
+   directly in the right-click menu (full menu like Windows 10 instead of “Show more options”; Explorer restarts).
+   💽 encrypt drives like BitLocker – whole disks, partitions, USB sticks or container files with XTS-AES-256;
    existing NTFS drives without losing data (in the background, drive stays usable, pause, safe against power cuts),
    48-digit recovery key, several passwords, auto-unlock, remove Tropfen again. Together with BitLocker: Tropfen above
    (container on a BitLocker drive), below (BitLocker on the Tropfen drive) or both. No third-party driver – it uses

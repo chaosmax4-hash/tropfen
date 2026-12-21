@@ -35,6 +35,17 @@ def _set(winreg, path, value, name=""):
 
 
 def install(cmd: str = None) -> list:
+    """Dateien/Ordner UND Laufwerke im Explorer (wie früher „Explorer-Einbindung…“)."""
+    out = install_files(cmd)
+    try:
+        out += install_drives(cmd)                       # (3.9.7) Laufwerke: Rechtsklick auf ein Laufwerk, .tlw
+    except OSError:
+        pass
+    return out
+
+
+def install_files(cmd: str = None) -> list:
+    """Dateien und Ordner: Doppelklick auf .trpf, Rechtsklick → Mit Tropfen verschlüsseln/entschlüsseln, Senden an."""
     if not sys.platform.startswith("win"): raise OSError("Nur unter Windows.")
     import winreg
     cmd = cmd or launch_command()
@@ -42,10 +53,12 @@ def install(cmd: str = None) -> list:
     _set(winreg, rf"{C}\.trpf", APP_ID)
     _set(winreg, rf"{C}\{APP_ID}", "Tropfen-Datei (verschlüsselt)")
     _set(winreg, rf"{C}\{APP_ID}\shell\open\command", f'{cmd} --oeffnen "%1"')
+    from tropfen.i18n import LANG, t
     for base, label, verb in ((rf"{C}\*\shell\{MENU_ENC}", "Mit Tropfen verschlüsseln", "--verschluesseln"),
                               (rf"{C}\Directory\shell\{MENU_ENC}", "Ordner mit Tropfen verschlüsseln", "--verschluesseln"),
                               (rf"{C}\{APP_ID}\shell\{MENU_DEC}", "Mit Tropfen entschlüsseln", "--oeffnen")):
-        _set(winreg, base, label); _set(winreg, base, cmd.split('"')[1] if '"' in cmd else cmd, "Icon")
+        _set(winreg, base, t(label)); _set(winreg, base, cmd.split('"')[1] if '"' in cmd else cmd, "Icon")
+        _set(winreg, base, LANG, "TropfenSprache")
         _set(winreg, base + r"\command", f'{cmd} {verb} "%1"')
     sendto = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "SendTo", "Tropfen.cmd")
     try:
@@ -54,12 +67,7 @@ def install(cmd: str = None) -> list:
     except OSError:
         sendto = None
     _notify()
-    out = ["Doppelklick auf .trpf", "Rechtsklick → Mit Tropfen verschlüsseln/entschlüsseln"] + (["Senden an → Tropfen"] if sendto else [])
-    try:
-        out += install_drives(cmd)                       # (3.9.7) Laufwerke: Rechtsklick auf ein Laufwerk, .tlw
-    except OSError:
-        pass
-    return out
+    return ["Doppelklick auf .trpf", "Rechtsklick → Mit Tropfen verschlüsseln/entschlüsseln"] + (["Senden an → Tropfen"] if sendto else [])
 
 
 def install_drives(cmd: str = None) -> list:
@@ -108,30 +116,91 @@ def drives_installed(lang: str = None, cmd: str = None) -> bool:
         return False
 
 
-def uninstall() -> None:
+def _rm(winreg, path):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_ALL_ACCESS) as k:
+            while True:
+                try: _rm(winreg, path + "\\" + winreg.EnumKey(k, 0))
+                except OSError: break
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+    except OSError:
+        pass
+
+
+def _rm_ext(winreg, ext, cls):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{ext}", 0, winreg.KEY_ALL_ACCESS) as k:
+            if winreg.QueryValueEx(k, "")[0] == cls: winreg.DeleteValue(k, "")
+    except OSError:
+        pass
+
+
+def uninstall_files() -> None:
     if not sys.platform.startswith("win"): return
     import winreg
     C = r"Software\Classes"
-    def rm(path):
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_ALL_ACCESS) as k:
-                while True:
-                    try: rm(path + "\\" + winreg.EnumKey(k, 0))
-                    except OSError: break
-            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
-        except OSError:
-            pass
-    for p in (rf"{C}\{APP_ID}", rf"{C}\*\shell\{MENU_ENC}", rf"{C}\Directory\shell\{MENU_ENC}",
-              rf"{C}\Drive\shell\{MENU_LW}", rf"{C}\Drive\ContextMenus\{MENU_LW}", rf"{C}\{LW_CLASS}"): rm(p)
-    for ext, cls in ((".trpf", APP_ID), (".tlw", LW_CLASS)):
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{C}\{ext}", 0, winreg.KEY_ALL_ACCESS) as k:
-                if winreg.QueryValueEx(k, "")[0] == cls: winreg.DeleteValue(k, "")
-        except OSError:
-            pass
+    for p in (rf"{C}\{APP_ID}", rf"{C}\*\shell\{MENU_ENC}", rf"{C}\Directory\shell\{MENU_ENC}"): _rm(winreg, p)
+    _rm_ext(winreg, ".trpf", APP_ID)
     try: os.remove(os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "SendTo", "Tropfen.cmd"))
     except OSError: pass
     _notify()
+
+
+def uninstall_drives() -> None:
+    if not sys.platform.startswith("win"): return
+    import winreg
+    C = r"Software\Classes"
+    for p in (rf"{C}\Drive\shell\{MENU_LW}", rf"{C}\Drive\ContextMenus\{MENU_LW}", rf"{C}\{LW_CLASS}"): _rm(winreg, p)
+    _rm_ext(winreg, ".tlw", LW_CLASS)
+    _notify()
+
+
+def uninstall() -> None:
+    """Alle Explorer-Einträge von Tropfen entfernen (auch beim Deinstallieren: Tropfen.exe --explorer-entfernen)."""
+    uninstall_files(); uninstall_drives()
+
+
+# (3.9.7) Windows 11 zeigt Einträge wie „Mit Tropfen verschlüsseln“ nur unter „Weitere Optionen anzeigen“. Mit diesem
+# (bekannten, nur für diesen Benutzer geltenden) Schalter zeigt Windows 11 gleich das ganze Menü wie Windows 10 –
+# dann steht Tropfen direkt im Rechtsklick. Wieder aus: Schlüssel entfernen. Wirkt nach einem Explorer-Neustart.
+CLASSIC_KEY = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
+
+
+def is_windows11() -> bool:
+    try:
+        return sys.platform.startswith("win") and sys.getwindowsversion().build >= 22000
+    except AttributeError:
+        return False
+
+
+def classic_menu_on() -> bool:
+    if not sys.platform.startswith("win"): return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLASSIC_KEY + r"\InprocServer32") as k:
+            return winreg.QueryValueEx(k, "")[0] == ""
+    except OSError:
+        return False
+
+
+def set_classic_menu(on: bool) -> None:
+    if not sys.platform.startswith("win"): return
+    import winreg
+    if on: _set(winreg, CLASSIC_KEY + r"\InprocServer32", "")
+    else: _rm(winreg, CLASSIC_KEY)
+
+
+def restart_explorer() -> bool:
+    """Explorer neu starten, damit das Rechtsklick-Menü gleich wirkt (Fenster des Explorers gehen dabei zu)."""
+    if not sys.platform.startswith("win"): return False
+    import subprocess
+    try:
+        subprocess.run(["taskkill", "/f", "/im", "explorer.exe"], capture_output=True, timeout=20,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        subprocess.Popen(["explorer.exe"])
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def installed() -> bool:
@@ -139,6 +208,21 @@ def installed() -> bool:
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{APP_ID}\shell\open\command"): return True
+    except OSError:
+        return False
+
+
+def files_installed(cmd: str = None, lang: str = None) -> bool:
+    """Datei-/Ordner-Einträge da – und, wenn angegeben, für dieses Programm (Pfad) und in dieser Sprache?"""
+    if not sys.platform.startswith("win"): return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\*\shell\{MENU_ENC}\command") as k:
+            if cmd is not None and not winreg.QueryValueEx(k, "")[0].startswith(cmd + " "): return False
+        if lang is not None:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\*\shell\{MENU_ENC}") as k:
+                if winreg.QueryValueEx(k, "TropfenSprache")[0] != lang: return False
+        return True
     except OSError:
         return False
 

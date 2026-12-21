@@ -121,8 +121,15 @@ class App(_TkBase):
         lcb.pack(side="right", padx=4); lcb.bind("<<ComboboxSelected>>", lambda e: self._lang_set())
         self.ui_contrast = tk.BooleanVar(value=self._ui["contrast"])
         ttk.Checkbutton(top, text="Kontrast", variable=self.ui_contrast, command=lambda: self._ui_set(contrast=bool(self.ui_contrast.get()))).pack(side="right", padx=4)
-        ttk.Button(top, text="A+", width=3, command=lambda: self._ui_set(scale=min(2.5, round(self._ui["scale"] + 0.1, 2)))).pack(side="right")
-        ttk.Button(top, text="A−", width=3, command=lambda: self._ui_set(scale=max(0.8, round(self._ui["scale"] - 0.1, 2)))).pack(side="right", padx=(8, 0))
+        # (3.9.7) Schnellzugriff – immer sichtbar (das Fenster ist länger als der Bildschirm; der Rest kommt beim Scrollen)
+        schnell = ttk.Frame(main); schnell.pack(fill="x", pady=(6, 0))
+        ttk.Button(schnell, text="Laufwerke verschlüsseln…", command=self.laufwerke_open).pack(side="left")
+        if sys.platform.startswith("win"):
+            ttk.Button(schnell, text="Explorer / Rechtsklick…", command=self.explorer_dialog).pack(side="left", padx=6)
+        ttk.Label(schnell, text="Dateien, Ordner, Bild-Versteck und mehr: weiter unten (Mausrad oder Leiste rechts)")\
+            .pack(side="left", padx=8)
+        ttk.Button(schnell, text="A+", width=3, command=lambda: self._ui_set(scale=min(2.5, round(self._ui["scale"] + 0.1, 2)))).pack(side="right")
+        ttk.Button(schnell, text="A−", width=3, command=lambda: self._ui_set(scale=max(0.8, round(self._ui["scale"] - 0.1, 2)))).pack(side="right", padx=(8, 0))
 
         inl = ttk.Frame(main); inl.pack(fill="x", pady=(6, 0))
         ttk.Label(inl, text="Eingabe (Text/Code ODER Binär 0/1; WAV über „Laden…“):").pack(side="left")
@@ -225,7 +232,7 @@ class App(_TkBase):
                          ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
             b = ttk.Button(df, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
         if sys.platform.startswith("win"):
-            b = ttk.Button(df, text="Explorer-Einbindung…", command=self.shell_toggle); b.pack(side="left", padx=6, pady=4)
+            b = ttk.Button(df, text="Explorer / Rechtsklick…", command=self.explorer_dialog); b.pack(side="left", padx=6, pady=4)
         self.file_info = tk.StringVar(value="Ergebnis: Datei „name.ext.trpf“ – Name, Größe und Datum sind mitverschlüsselt. "
                                             "Tipp: Dateien/Ordner einfach aufs Fenster ziehen.")
         # (3.9, Punkt 62c) Ergebnis herausziehen bzw. im Ordner zeigen
@@ -750,7 +757,7 @@ class App(_TkBase):
         if k is not None: v["wav_stufe"] = k
         if self._config.get("bund_name"): v["bund_name"] = self._config["bund_name"]
         if self._config.get("hinweis_gesehen"): v["hinweis_gesehen"] = True
-        for k in ("updates", "update_geprueft", "explorer_laufwerke"):
+        for k in ("updates", "update_geprueft", "explorer_laufwerke", "explorer_dateien"):
             if k in self._config: v[k] = self._config[k]
         for k in ("ui_modus", "ui_scale", "ui_kontrast", "sprache"):
             if k in self._config: v[k] = self._config[k]
@@ -1009,13 +1016,58 @@ class App(_TkBase):
         """(3.9.7) Windows: Laufwerke direkt im Explorer verschlüsseln/sperren (Rechtsklick auf ein Laufwerk →
            „Tropfen“) und .tlw-Container per Doppelklick – einmal eintragen (nur für diesen Benutzer, ohne
            Adminrechte), bei Sprachwechsel neu beschriftet. Aus: Einstellung „explorer_laufwerke“: false."""
-        if not sys.platform.startswith("win") or self._config.get("explorer_laufwerke", True) is False: return
+        if not sys.platform.startswith("win"): return
         try:
             from tropfen.gui import winshell
-            if not winshell.drives_installed(i18n.LANG, winshell.launch_command()):
-                winshell.install_drives()
+            cmd = winshell.launch_command()
+            if self._config.get("explorer_laufwerke", True) is not False and not winshell.drives_installed(i18n.LANG, cmd):
+                winshell.install_drives(cmd)
+            if self._config.get("explorer_dateien", True) is not False and not winshell.files_installed(cmd, i18n.LANG):
+                winshell.install_files(cmd)              # Dateien/Ordner: „Mit Tropfen verschlüsseln“ (wie Laufwerke)
         except Exception:
             pass                                                  # nie den Start stören
+
+    def explorer_dialog(self):
+        """(3.9.7) Explorer-Rechtsklick einstellen: Dateien/Ordner, Laufwerke und (Windows 11) das ganze Menü."""
+        from tropfen.gui import winshell
+        t = tk.Toplevel(self); t.title("Explorer / Rechtsklick"); t.transient(self)
+        f = ttk.Frame(t, padding=12); f.pack(fill="both", expand=True)
+        v_dat = tk.BooleanVar(value=winshell.files_installed())
+        v_lw = tk.BooleanVar(value=winshell.drives_installed())
+        v_ganz = tk.BooleanVar(value=winshell.classic_menu_on())
+        ttk.Checkbutton(f, variable=v_dat, text="Dateien und Ordner: „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf, "
+                        "„Senden an → Tropfen“").pack(anchor="w", pady=2)
+        ttk.Checkbutton(f, variable=v_lw, text="Laufwerke: Rechtsklick → „Tropfen“ (verschlüsseln, sperren, verwalten), "
+                        "Doppelklick auf .tlw").pack(anchor="w", pady=2)
+        if winshell.is_windows11():
+            ttk.Checkbutton(f, variable=v_ganz, text="Windows 11: Tropfen direkt im Rechtsklick zeigen (ganzes Menü wie "
+                            "Windows 10 statt „Weitere Optionen anzeigen“)").pack(anchor="w", pady=2)
+        ttk.Label(f, wraplength=620, justify="left", foreground="#888",
+                  text="Nur für diesen Benutzer, ohne Adminrechte, jederzeit wieder aus. Windows 11 zeigt Einträge anderer "
+                       "Programme sonst erst unter „Weitere Optionen anzeigen“.").pack(anchor="w", pady=(8, 0))
+
+        def uebernehmen():
+            try:
+                cmd = winshell.launch_command()
+                if v_dat.get(): winshell.install_files(cmd)
+                else: winshell.uninstall_files()
+                if v_lw.get(): winshell.install_drives(cmd)
+                else: winshell.uninstall_drives()
+                self._config["explorer_dateien"], self._config["explorer_laufwerke"] = bool(v_dat.get()), bool(v_lw.get())
+                self.save_settings()
+                neu = winshell.is_windows11() and bool(v_ganz.get()) != winshell.classic_menu_on()
+                if winshell.is_windows11(): winshell.set_classic_menu(bool(v_ganz.get()))
+                t.destroy()
+                if neu and messagebox.askyesno("Explorer", "Das Rechtsklick-Menü ändert sich erst nach einem Neustart des "
+                                               "Explorers. Jetzt neu starten? (Offene Explorer-Fenster gehen dabei zu.)", parent=self):
+                    winshell.restart_explorer()
+                self._set_status("Explorer / Rechtsklick: übernommen.", "ok")
+            except Exception as e:
+                self._fail("Explorer / Rechtsklick", e)
+        z = ttk.Frame(f); z.pack(fill="x", pady=(10, 0))
+        ttk.Button(z, text="Übernehmen", command=uebernehmen).pack(side="right")
+        ttk.Button(z, text="Abbrechen", command=t.destroy).pack(side="right", padx=6)
+        return t
 
     def update_check(self, force: bool = False):
         """(3.9.4) Immer aktuell: beim Start und dann alle 6 Stunden bei GitHub nachsehen; ein neueres Release im

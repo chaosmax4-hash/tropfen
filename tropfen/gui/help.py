@@ -1107,6 +1107,12 @@ TEIL E – WAS IST NEU
 
 31. Neu in 3.9.7 bis 3.9.1
    3.9.7:
+   • Neue Zeile ganz oben: „Laufwerke verschlüsseln…“ und „Explorer / Rechtsklick…“ sind immer sichtbar (das Fenster
+     ist länger als der Bildschirm – der Rest kommt mit dem Mausrad; die Bildlaufleiste ist jetzt auch im Dunkel-Modus
+     gut zu sehen). A− / A+ stehen jetzt in dieser Zeile.
+   • „Explorer / Rechtsklick…“: Dateien und Ordner („Mit Tropfen verschlüsseln“, .trpf) und Laufwerke („Tropfen“,
+     .tlw) einzeln an- und abschalten. Beides ist von selbst an. Windows 11: auf Wunsch Tropfen direkt im
+     Rechtsklick zeigen (ganzes Menü wie Windows 10 statt „Weitere Optionen anzeigen“), Explorer startet dafür neu.
    • 💽 Laufwerke verschlüsseln wie BitLocker: ganze Festplatten, Partitionen, USB-Sticks oder Container-Dateien mit
      XTS-AES-256. Vorhandene NTFS-Laufwerke ohne Datenverlust (im Hintergrund, Laufwerk bleibt benutzbar, Pause,
      sicher bei Stromausfall), Wiederherstellungsschlüssel mit 48 Ziffern, mehrere Passwörter, automatisch entsperren,

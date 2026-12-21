@@ -78,10 +78,26 @@ ok(winshell.drives_installed("en", CMD) and not winshell.drives_installed("de", 
 appmod = sys.modules[type(app).__module__]
 alt_sys, alt_lc = appmod.sys, winshell.launch_command
 appmod.sys = types.SimpleNamespace(platform="win32"); winshell.launch_command = lambda: CMD
-REG.clear(); app._config["explorer_laufwerke"] = False; app._explorer_laufwerke()
-ok(not REG, "Explorer-Einbindung abgeschaltet: der Start trägt die Laufwerke NICHT still wieder ein")
+REG.clear(); app._config["explorer_laufwerke"] = False; app._config["explorer_dateien"] = False; app._explorer_laufwerke()
+ok(not REG, "Explorer-Einbindung abgeschaltet: der Start trägt Dateien und Laufwerke NICHT still wieder ein")
 del app._config["explorer_laufwerke"]; app._explorer_laufwerke()
-ok(winshell.drives_installed("en", CMD), "sonst: beim Start eingetragen (in der Sprache der Oberfläche)")
+ok(winshell.drives_installed("en", CMD) and not winshell.files_installed(), "nur Laufwerke an: nur Laufwerke eingetragen")
+del app._config["explorer_dateien"]; app._explorer_laufwerke()
+ok(winshell.drives_installed("en", CMD) and winshell.files_installed(CMD, "en")
+   and REG[(r"Software\Classes\*\shell\TropfenVerschluesseln", "")] == "Encrypt with Tropfen",
+   "sonst: beim Start Dateien/Ordner UND Laufwerke eingetragen (in der Sprache der Oberfläche)")
+winshell.uninstall_files()
+ok(not winshell.files_installed() and winshell.drives_installed(), "Dateien/Ordner einzeln abschaltbar (Laufwerke bleiben)")
+winshell.install_files(CMD); winshell.uninstall_drives()
+ok(winshell.files_installed() and not winshell.drives_installed(), "Laufwerke einzeln abschaltbar (Dateien bleiben)")
+# Windows 11: ganzes Rechtsklick-Menü (Tropfen direkt sichtbar) – nur HKCU, wieder abschaltbar
+winshell.set_classic_menu(True)
+ok(winshell.classic_menu_on() and REG.get((winshell.CLASSIC_KEY + r"\InprocServer32", "")) == "", "Windows 11: ganzes Menü an")
+winshell.set_classic_menu(False)
+ok(not winshell.classic_menu_on() and not any(k.startswith(winshell.CLASSIC_KEY) for k, _n in REG), "…und wieder aus (Schlüssel weg)")
+# Einstellungen werden wirklich gespeichert (die Einstellungsdatei behält nur bekannte Schlüssel)
+from tropfen.data import config as CF
+ok(CF.SCHEMA["explorer_dateien"](False) and CF.SCHEMA["explorer_laufwerke"](True), "Explorer-Schalter stehen im Schema (werden gespeichert)")
 gespeichert = []
 app.save_settings = lambda: gespeichert.append(dict(app._config))
 winshell.install(CMD); app.shell_toggle()

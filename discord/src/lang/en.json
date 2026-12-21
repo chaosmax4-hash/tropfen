@@ -2183,6 +2183,16 @@
   "≈{0} Bit – schwach (erlaubt)": "≈{0} bits – weak (allowed)",
   "≈{0} Bit – mittel": "≈{0} bits – medium",
   "≈{0} Bit – stark": "≈{0} bits – strong",
-  "≈{0} Bit – sehr stark (auch nach Grover noch ≥128 Bit)": "≈{0} bits – very strong (still ≥128 bits after Grover)"
+  "≈{0} Bit – sehr stark (auch nach Grover noch ≥128 Bit)": "≈{0} bits – very strong (still ≥128 bits after Grover)",
+  "Laufwerke verschlüsseln…": "Encrypt drives…",
+  "Explorer / Rechtsklick…": "Explorer / right-click…",
+  "Explorer / Rechtsklick": "Explorer / right-click",
+  "Dateien, Ordner, Bild-Versteck und mehr: weiter unten (Mausrad oder Leiste rechts)": "Files, folders, hide in image and more: further down (mouse wheel or the bar on the right)",
+  "Dateien und Ordner: „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf, „Senden an → Tropfen“": "Files and folders: “Encrypt with Tropfen”, double-click on .trpf, “Send to → Tropfen”",
+  "Laufwerke: Rechtsklick → „Tropfen“ (verschlüsseln, sperren, verwalten), Doppelklick auf .tlw": "Drives: right-click → “Tropfen” (encrypt, lock, manage), double-click on .tlw",
+  "Windows 11: Tropfen direkt im Rechtsklick zeigen (ganzes Menü wie Windows 10 statt „Weitere Optionen anzeigen“)": "Windows 11: show Tropfen directly in the right-click menu (full menu like Windows 10 instead of “Show more options”)",
+  "Nur für diesen Benutzer, ohne Adminrechte, jederzeit wieder aus. Windows 11 zeigt Einträge anderer Programme sonst erst unter „Weitere Optionen anzeigen“.": "Only for this user, without admin rights, can be turned off any time. Otherwise Windows 11 shows entries of other programs only under “Show more options”.",
+  "Das Rechtsklick-Menü ändert sich erst nach einem Neustart des Explorers. Jetzt neu starten? (Offene Explorer-Fenster gehen dabei zu.)": "The right-click menu changes only after Explorer restarts. Restart it now? (Open Explorer windows will close.)",
+  "Explorer / Rechtsklick: übernommen.": "Explorer / right-click: applied."
  }
 }
