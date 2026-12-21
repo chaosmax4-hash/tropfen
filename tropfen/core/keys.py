@@ -21,23 +21,17 @@ def generated_bits(groups: int) -> float:
 
 
 def estimate_bits(pw: str, generated: bool = False) -> float:
-    """generated=True NUR, wenn Tropfen den Wert selbst gewürfelt hat: dann exakt. Sonst grobe, eher optimistische
-       Schätzung – sie kennt weder Wörterbücher noch Muster wie Geburtstage. Ein Text, der nur so AUSSIEHT wie ein
-       erzeugtes Geheimnis (z. B. „AAAAA-AAAAA“), wird ganz normal geschätzt."""
+    """generated=True NUR, wenn Tropfen den Wert selbst gewürfelt hat: dann exakt. Sonst (3.9.7) eine VORSICHTIGE
+       Schätzung, die häufige Passwörter, Wörter, Jahreszahlen, Tastatur-Reihen, Wiederholungen und Leetspeak kennt
+       (tropfen/core/staerke.py). Ein Text, der nur so AUSSIEHT wie ein erzeugtes Geheimnis (z. B. „AAAAA-AAAAA“),
+       wird ganz normal geschätzt."""
     pw = unicodedata.normalize("NFKC", pw or "")
     if not pw: return 0.0
     parts = pw.split("-")
     if generated and len(parts) >= 1 and all(len(p) == GEN_SIZE and all(c in GEN_ALPHABET for c in p) for p in parts):
         return generated_bits(len(parts))
-    pool = 0
-    if any(c.islower() for c in pw): pool += 26
-    if any(c.isupper() for c in pw): pool += 26
-    if any(c.isdigit() for c in pw): pool += 10
-    if any((not c.isalnum()) and ord(c) < 128 for c in pw): pool += 33
-    if any(ord(c) >= 128 for c in pw): pool += 30          # Umlaute/Akzente: kleine Zusatzmenge, nicht „200 Zeichen“
-    eff = len(set(pw)) + 0.5 * (len(pw) - len(set(pw)))
-    eff -= 0.5 * sum(1 for a, b in zip(pw, pw[1:]) if abs(ord(a) - ord(b)) <= 1)   # „abcd“, „1111“ zählen wenig
-    return max(0.0, eff) * math.log2(max(pool, 2))
+    from tropfen.core.staerke import schaetzen
+    return schaetzen(pw)
 
 
 def strength_text(b: float) -> Tuple[str, str]:

@@ -1,6 +1,7 @@
 // Tropfen für Discord – gemeinsamer Teil für BetterDiscord, Vencord und (3.9.6) Discord im Browser (über die Erweiterung).
 // host = {client, load(key), save(key, val), messageActions(), uploadActions(), messageStore(), channelStore(),
 //         selectedChannelId(), patch(obj, name, wrapper) -> unpatch, fetchBytes(url), upload(file, channelId)}
+import { estimateBits, strengthText } from "./staerke.js";
 import { Engine } from "./engine.js";
 import { guessStage, looksLikeQ32 } from "./core.js";
 import { createLiveUI, LIVE_CSS } from "./liveui.js";
@@ -711,14 +712,30 @@ export function createTropfen(host) {
 
     function viewEdit(k) {
       const f = {};
-      const field = (key, label, val, ph) => (f[key] = h("input", { type: "text", value: val || "", spellcheck: false, autocomplete: "off", placeholder: ph || "" }), h("label", {}, label, f[key]));
+      const gewuerfelt = new Set();                              // (3.9.7) Stärke wie in der App (vorsichtig geschätzt)
+      const field = (key, label, val, ph) => {
+        f[key] = h("input", { type: "text", value: val || "", spellcheck: false, autocomplete: "off", placeholder: ph || "" });
+        if (!/master|zusatz/.test(key)) return h("label", {}, label, f[key]);
+        const anz = h("small", { class: "trpf-note" });
+        f[key]._staerke = () => {
+          const v = f[key].value;
+          if (!v || /^(hex|datei):/i.test(v.trim())) { anz.textContent = ""; return; }
+          const [t, lvl] = strengthText(estimateBits(v, gewuerfelt.has(v)));
+          anz.textContent = T(t); anz.style.color = lvl === "err" ? "#e5484d" : lvl === "warn" ? "#d9a400" : "#3fb950";
+        };
+        f[key].addEventListener("input", f[key]._staerke); f[key]._staerke();
+        return h("label", {}, label, f[key], anz);
+      };
       const calOn = h("input", { type: "checkbox", checked: !!(k && k.kalender && k.kalender.aktiv) });
       root.append(h("h2", {}, k ? `„${k.name}“ bearbeiten` : "Neuer Schlüsselbund"),
         field("name", "Name (Person oder Gruppe)", k && k.name, "z. B. Anna"),
         field("s1_master", "Master S1", k && k.s1_master), field("s2_master", "Master S2", k && k.s2_master),
         field("s3_master", "Master S3", k && k.s3_master), field("s3_zusatzschluessel", "Zusatzschlüssel (Text, hex:… oder datei:…)", k && k.s3_zusatzschluessel),
         h("label", {}, calOn, " Kalender aktiv"), field("datum", "Kalender-Datum (YYYY-MM-DD oder TT.MM.JJJJ, nur wenn aktiv)", k && k.kalender && k.kalender.datum),
-        h("button", { onclick: () => { f.s1_master.value = genSecret(6); f.s2_master.value = genSecret(6); f.s3_master.value = genSecret(9); f.s3_zusatzschluessel.value = genSecret(9); } }, "🎲 Alles zufällig erzeugen"),
+        h("button", { onclick: () => {
+          f.s1_master.value = genSecret(6); f.s2_master.value = genSecret(6); f.s3_master.value = genSecret(9); f.s3_zusatzschluessel.value = genSecret(9);
+          for (const k of ["s1_master", "s2_master", "s3_master", "s3_zusatzschluessel"]) { gewuerfelt.add(f[k].value); f[k]._staerke(); }
+        } }, "🎲 Alles zufällig erzeugen"),
         status,
         h("div", { style: "text-align:right" }, back(),
           h("button", { class: "pri", onclick: async () => {

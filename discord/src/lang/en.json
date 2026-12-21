@@ -2178,6 +2178,11 @@
   "Abgelehnt: die Gegenstelle braucht eine neuere Verschlüsselung (S1 → S2 → S3) – bitte Tropfen aktualisieren.": "Rejected: the other side needs newer encryption (S1 → S2 → S3) – please update Tropfen.",
   "Verbindung abgelehnt (alte Version)": "Connection rejected (old version)",
   "Direktverbindung braucht AES-256 (S3): pip install cryptography": "The direct link needs AES-256 (S3): pip install cryptography",
-  "AES-256-CTR: Schlüssel 32 Byte, IV 16 Byte.": "AES-256-CTR: key 32 bytes, IV 16 bytes."
+  "AES-256-CTR: Schlüssel 32 Byte, IV 16 Byte.": "AES-256-CTR: key 32 bytes, IV 16 bytes.",
+  "≈{0} Bit – sehr schwach (erlaubt, aber leicht zu erraten)": "≈{0} bits – very weak (allowed, but easy to guess)",
+  "≈{0} Bit – schwach (erlaubt)": "≈{0} bits – weak (allowed)",
+  "≈{0} Bit – mittel": "≈{0} bits – medium",
+  "≈{0} Bit – stark": "≈{0} bits – strong",
+  "≈{0} Bit – sehr stark (auch nach Grover noch ≥128 Bit)": "≈{0} bits – very strong (still ≥128 bits after Grover)"
  }
 }

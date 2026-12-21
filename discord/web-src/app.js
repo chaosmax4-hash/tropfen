@@ -5,6 +5,7 @@ import { target as syncTarget, syncOnce } from "../src/syncnet.js";
 import { pick as pickLang, languages, validLang, translateDom, zahl } from "../src/i18n.js";
 import "../src/lang/index.js";
 import * as Stego from "../src/stego.js";
+import { estimateBits, strengthText } from "../src/staerke.js";
 import { qrShow, qrTake, looksLike as looksLikeQR } from "../src/qrui.js";
 import * as EXT from "../src/erweiterungen.js";
 import { createLiveUI, LIVE_CSS } from "../src/liveui.js";
@@ -242,11 +243,27 @@ export async function startApp(root, opts = {}) {
       }
       if (editK) {
         const k = editK === "neu" ? {} : editK, f = {};
-        const field = (key, label) => h("label", {}, label, f[key] = h("input", { type: key === "name" ? "text" : "password", value: k[key] || "", autocomplete: "off" }));
+        const gewuerfelt = new Set();                            // (3.9.7) Stärke wie in der App (vorsichtig geschätzt)
+        const field = (key, label) => {
+          f[key] = h("input", { type: key === "name" ? "text" : "password", value: k[key] || "", autocomplete: "off" });
+          if (key === "name") return h("label", {}, label, f[key]);
+          const anz = h("small", { class: "hint" });
+          f[key]._staerke = () => {
+            const v = f[key].value;
+            if (!v || /^(hex|datei):/i.test(v.trim())) { anz.textContent = ""; return; }
+            const [t, lvl] = strengthText(estimateBits(v, gewuerfelt.has(v)));
+            anz.textContent = T(t); anz.style.color = lvl === "err" ? "#e5484d" : lvl === "warn" ? "#d9a400" : "#3fb950";
+          };
+          f[key].addEventListener("input", f[key]._staerke); f[key]._staerke();
+          return h("label", {}, label, f[key], anz);
+        };
         box.append(h("h3", {}, editK === "neu" ? "Neuer Schlüsselbund" : `„${k.name}“ bearbeiten`), field("name", "Name (Person/Gruppe)"),
           field("s1_master", "Master S1"), field("s2_master", "Master S2"), field("s3_master", "Master S3"), field("s3_zusatzschluessel", "Zusatzschlüssel S3"),
           h("div", { class: "row" },
-            h("button", { onclick: () => { f.s1_master.value = genSecret(6); f.s2_master.value = genSecret(6); f.s3_master.value = genSecret(9); f.s3_zusatzschluessel.value = genSecret(9); } }, "🎲 Zufällig"),
+            h("button", { onclick: () => {
+              f.s1_master.value = genSecret(6); f.s2_master.value = genSecret(6); f.s3_master.value = genSecret(9); f.s3_zusatzschluessel.value = genSecret(9);
+              for (const x of ["s1_master", "s2_master", "s3_master", "s3_zusatzschluessel"]) { gewuerfelt.add(f[x].value); f[x]._staerke(); }
+            } }, "🎲 Zufällig"),
             h("button", { class: "pri", onclick: async () => {
               try { const n = await addKeyring(Object.fromEntries(Object.entries(f).map(([a, b]) => [a, b.value])), k.id); editK = null; say(`„${n.name}“ gespeichert (${n.fingerabdruck}).`); draw(); }
               catch (e) { say(e.message, true); }

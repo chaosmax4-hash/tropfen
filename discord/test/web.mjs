@@ -69,7 +69,7 @@ fs.writeFileSync(path.join(od, "o.trpf"), fs.readFileSync(await dl2.path()));
 const outd = path.join(od, "aus"); fs.mkdirSync(outd);
 execFileSync("python3", ["-c", `import sys; sys.path[:0]=['${ROOT}']; sys.path.append('${ROOT}/tests/stubs_full')
 from tropfen.core.filecrypt import decrypt_file; from tropfen.core.keys import parse_extra
-print(decrypt_file(sys.argv[1], sys.argv[2], ${JSON.stringify(ANNA.s2_master)}, ${JSON.stringify(ANNA.s3_master)}, parse_extra(${JSON.stringify(ANNA.s3_zusatzschluessel)}))["path"])`, path.join(od, "o.trpf"), outd]);
+print(decrypt_file(sys.argv[1], sys.argv[2], ${JSON.stringify(ANNA.s2_master)}, ${JSON.stringify(ANNA.s3_master)}, parse_extra(${JSON.stringify(ANNA.s3_zusatzschluessel)}), master1=${JSON.stringify(ANNA.s1_master)})["path"])`, path.join(od, "o.trpf"), outd]);
 ok(fs.readFileSync(path.join(outd, "Fotos", "a.txt"), "utf8") === "eins" && fs.readFileSync(path.join(outd, "Fotos", "sub", "x".repeat(110), "bild.bin")).length === 70000,
   "Ordner im Browser verschlüsselt (lange Pfade) → die App packt ihn wieder als Ordner aus");
 // Sync mit eigenem Server (CORS) – gleicher Tresor wie die App
