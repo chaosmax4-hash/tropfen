@@ -9,6 +9,6 @@
     "test": "node build.mjs && node build-web.mjs && node test/run_all.mjs"
   },
   "dependencies": { "pako": "2.1.0" },
-  "devDependencies": { "esbuild": "0.28.2" },
+  "devDependencies": { "esbuild": "0.28.2", "acorn": "8.19.2", "acorn-walk": "8.3.5" },
   "license": "MIT"
 }

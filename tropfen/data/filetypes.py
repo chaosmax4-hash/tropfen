@@ -95,6 +95,15 @@ def detect_file(path: str) -> dict:
 
 
 def human_size(n: int) -> str:
+    """Größe für die Anzeige (Dezimalzeichen und „Byte“ in der Sprache der Oberfläche)."""
+    from tropfen.i18n import t, zahl
     for unit, div in (("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)):
-        if n >= div: return f"{n / div:.1f} {unit}".replace(".", ",")
-    return f"{n} Byte"
+        if n >= div: return f"{zahl(n / div)} {unit}"
+    return t(f"{n} Byte")
+
+
+def typ_text(desc: str) -> str:
+    """Typ-Beschreibung aus detect_bytes (bleibt deutsch, auch in Metadaten, die zur Gegenstelle gehen) in der Sprache
+       der Oberfläche: „Bild: PNG“ → „Image: PNG“, „Video: Matroska (MKV), Codec AV1, Ton Opus“ → „…, codec AV1, audio Opus“."""
+    from tropfen.i18n import t
+    return t(desc) if isinstance(desc, str) else desc

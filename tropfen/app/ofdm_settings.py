@@ -7,6 +7,7 @@ from tropfen.audio.ofdm import (OFDM_LEVELS_DB, OFDM_MODS, OFDM_MOD_NAMES, OFDM_
 from tropfen.audio.wavio import to_wav_bytes
 from tropfen.core.codec import b32_qwertz_decode
 from tropfen import resources
+from tropfen.i18n import t as _t
 from tropfen.textutil import _de, fmt_level
 
 
@@ -65,16 +66,19 @@ def message_payload(code: str, until: int):
 
 
 def ofdm_wav_text(w: dict) -> str:
-    t = (f"OFDM {ofdm_profile_label(w['pid'])}, {OFDM_MOD_NAMES[w['b']]} {OFDM_RATE_NAMES[w['ri']]}, "
-         f"{_de(w['kbps'])} kbit/s netto, Pegel {fmt_level(w['level_db'])}: {w['bytes']} Byte in {_de(w['seconds'])} s "
-         f"(inkl. {_de(w['lead_s'])} s Vorlauf)")
+    """Beschreibung einer erzeugten OFDM-WAV – in der Sprache der Oberfläche (jeder Teil einzeln übersetzt)."""
+    t = _t(f"OFDM {_t(ofdm_profile_label(w['pid']))}, {OFDM_MOD_NAMES[w['b']]} {OFDM_RATE_NAMES[w['ri']]}, "
+           f"{_de(w['kbps'])} kbit/s netto, Pegel {fmt_level(w['level_db'])}: {w['bytes']} Byte in {_de(w['seconds'])} s "
+           f"(inkl. {_de(w['lead_s'])} s Vorlauf)")
     if w.get("session"):
-        t += (f" – als Sitzung: {w['K']} Paket{'e' if w['K'] != 1 else ''} + {w['packets'] - w['K']} "
-              f"Zusatzpaket{'e' if w['packets'] - w['K'] != 1 else ''}"
-              + (f", verteilt auf {w['parts']} WAV-Dateien (je ≤ {_de(max(w['part_seconds']))} s)" if w["parts"] > 1 else "")
-              + "; Empfang braucht Tropfen 3.4")
+        k, z = w["K"], w["packets"] - w["K"]
+        pk = _t("1 Paket") if k == 1 else _t(f"{k} Pakete")
+        zp = _t("1 Zusatzpaket") if z == 1 else _t(f"{z} Zusatzpakete")
+        t += " – " + _t(f"als Sitzung: {pk} + {zp}")
+        if w["parts"] > 1: t += ", " + _t(f"verteilt auf {w['parts']} WAV-Dateien (je ≤ {_de(max(w['part_seconds']))} s)")
+        t += "; " + _t("Empfang braucht Tropfen 3.4")
     longest = max(w.get("part_seconds") or [w["seconds"]])
     if longest > 60:
-        t += (" – ⚠ länger als 60 s am Stück: viele Funkgeräte beenden das Senden nach 60–180 s (Sendezeitbegrenzung/"
-              "TOT) – „WAV max.“ setzen, dann wird auf mehrere WAVs verteilt")
+        t += " – " + _t("⚠ länger als 60 s am Stück: viele Funkgeräte beenden das Senden nach 60–180 s (Sendezeitbegrenzung/"
+                        "TOT) – „WAV max.“ setzen, dann wird auf mehrere WAVs verteilt")
     return t

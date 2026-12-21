@@ -60,7 +60,8 @@ def preset_ofdm(art: str, tempo: str) -> dict:
 
 
 def stufe_text(pid: int, b: int, ri: int) -> str:
-    return f"{OFDM_MOD_NAMES[b]} {OFDM_RATE_NAMES[ri]} · P{pid} · {ofdm_net_bps(pid, b, ri) / 1000:.1f} kbit/s".replace(".", ",")
+    from tropfen.i18n import zahl
+    return f"{OFDM_MOD_NAMES[b]} {OFDM_RATE_NAMES[ri]} · P{pid} · {zahl(ofdm_net_bps(pid, b, ri) / 1000)} kbit/s"
 
 
 def preset_text(art: str, tempo: str) -> str:
@@ -97,10 +98,11 @@ CR_NAMEN = OFDM_RATE_NAMES                                  # 1/2, 2/3, 3/4, 5/6
 
 
 def hand_text(k: int, ri: int) -> str:
-    """„Stufe k: 16-QAM · breit · 7,1 kbit/s“ (Tempo bei Coderate ri)."""
+    """„Stufe k: 16-QAM · breit · 7,1 kbit/s“ (Tempo bei Coderate ri). Der Wert bleibt deutsch (das Programm liest die
+       Stufe daraus); die Oberfläche zeigt ihn übersetzt. Nur das Dezimalzeichen folgt der Sprache (Englisch: 7.1)."""
+    from tropfen.i18n import zahl
     p, b = HAND_STUFEN[k - 1]
-    return (f"Stufe {k}: {OFDM_MOD_NAMES[b]} · {BAND_NAMEN[p]} · "
-            f"{ofdm_net_bps(p, b, ri) / 1000:.1f} kbit/s".replace(".", ","))
+    return f"Stufe {k}: {OFDM_MOD_NAMES[b]} · {BAND_NAMEN[p]} · {zahl(ofdm_net_bps(p, b, ri) / 1000)} kbit/s"
 
 
 def hand_mode(k: int, ri: int):

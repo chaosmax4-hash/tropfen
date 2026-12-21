@@ -2,6 +2,7 @@
 // Hauptthread: Geräte (Eingang aufnehmen, Ausgang abspielen) und Fenster; das Modem läuft in einem eigenen Worker.
 import { Engine } from "./engine.js";
 import { VoiceRecorder, voiceName, isVoice, playVoice, MAX_VOICE_S, VOICE_FS } from "./voice.js";
+import { zahl, zitat } from "./i18n.js";
 
 const STUFEN = [["chat", "Discord / Sprach-Chat (Opus) – Standard"], ["fm", "Kabel ohne Codec (direkt, breit)"], ["walkie", "Walkie-Talkie"], ["frei", "frei (alle Stufen)"]];
 const LOOPBACK = /stereo ?mix|stereomix|what u hear|loopback|hi-?fi cable output|cable-[ab] output|voicemeeter out|aux output/i;
@@ -71,6 +72,10 @@ export function createLiveUI(ctx) {
   // ctx: {h, toast, download, keyrings(), allKeyrings(), krById, chanKr(cid), curCid(), addKeyring(k), settings, saveSettings(), host, stage()}
   // ctx.web: Web-App / Browser-Erweiterung (3.9.2) – ohne Discord-Knöpfe, Fenster im Tab statt schwebend
   const { h, toast } = ctx, WEB = !!ctx.web, HOST = ctx.host || {}, tt = s => (ctx.t ? ctx.t(s) : s);
+  // Zahlen und Namen in der gewählten Sprache (Englisch: 7.1 und “Name”); Meldungen aus Teilen: jeder Teil einzeln
+  // übersetzt – die Sprachdatei kennt die Teile, nicht jede Kombination (wie in der App)
+  const zz = (x, nd = 1) => zahl(ctx.tr || null, x, nd), zit = s => zitat(ctx.tr || ctx.t, s);
+  const fill = (tpl, ...v) => v.reduce((s, x, i) => s.split(`{${i}}`).join(String(x)), tt(tpl));
   let engine = null, audio = null, win = null, running = false, st = { zustand: "aus" }, level = -100, logEl = null, sasBox = null, kennung = "";
   const S = new Proxy({}, { get: (_, k) => ctx.getSettings()[k], set: (_, k, v) => { ctx.getSettings()[k] = v; return true; } });
 
@@ -105,11 +110,11 @@ export function createLiveUI(ctx) {
       }
       log(h("span", {}, "Datei empfangen: ", a), "trpf-in"); notify("📡 Datei " + d.name); return;
     }
-    if (kind === "link_gesendet") { log(`✓ angekommen: ${d.art === "text" ? "Nachricht" : d.name}`, "trpf-ok"); return; }
-    if (kind === "link_tempo") { log(`Tempo jetzt: ${d.kbps.toFixed(1).replace(".", ",")} kbit/s` + (d.stufe ? ` (Stufe ${d.stufe})` : ""), "trpf-sys"); return; }
-    if (kind === "link_test") { log(`Qualitätstest: ich sende jetzt mit ${d.kbps.toFixed(1).replace(".", ",")} kbit/s.`, "trpf-ok"); return; }
+    if (kind === "link_gesendet") { log(fill("✓ angekommen: {0}", d.art === "text" ? tt("Nachricht") : zit(d.name)), "trpf-ok"); return; }
+    if (kind === "link_tempo") { log(fill("Tempo jetzt: {0} kbit/s", zz(d.kbps)) + (d.stufe ? " " + fill("(Stufe {0})", d.stufe) : ""), "trpf-sys"); return; }
+    if (kind === "link_test") { log(fill("Qualitätstest: ich sende jetzt mit {0} kbit/s.", zz(d.kbps)), "trpf-ok"); return; }
     if (kind === "link_sas") { showSas(d); return; }
-    if (kind === "link_abgebrochen") { log(`Abgebrochen: ${d.name || "Nachricht"}`, "trpf-sys"); return; }
+    if (kind === "link_abgebrochen") { log(fill("Abgebrochen: {0}", d.name ? zit(d.name) : tt("Nachricht")), "trpf-sys"); return; }
   }
   function notify(text) { if (!win || win.style.display === "none") toast(text.slice(0, 160), false, 6000); }
   function showSas(d) {
@@ -126,7 +131,7 @@ export function createLiveUI(ctx) {
   let statusEl = null, ctrlEl = null, meterEl = null, sigEl = null, xferEl = null, detailsOpen = false, konst = null;
   const hist = [], xfers = new Map();
   // ---------- (1.4) Signal: Ampel + aufklappbar Kurven (SNR, Tempo) und Konstellation ----------
-  const light = snr => snr == null ? ["⚪", "noch kein Messwert"] : snr >= 15 ? ["🟢", "gut"] : snr >= 8 ? ["🟡", "mittel"] : ["🔴", "schwach"];
+  const light = snr => snr == null ? ["⚪", "Signal: noch kein Messwert"] : snr >= 15 ? ["🟢", "Signal gut"] : snr >= 8 ? ["🟡", "Signal mittel"] : ["🔴", "Signal schwach"];
   function spark(vals, w, hgt, col, lo, hi) {
     const v = vals.filter(x => x != null && Number.isFinite(x));
     if (v.length < 2) return h("span", { class: "trpf-note" }, "–");
@@ -152,7 +157,7 @@ export function createLiveUI(ctx) {
     sigEl.replaceChildren();
     if (!running || !st || st.zustand !== "verbunden") return;
     const [dot, word] = light(st.snr_db);
-    sigEl.append(h("span", { class: "trpf-sig", title: "Signalqualität" }, `${dot} Signal ${word}` + (st.reserve != null ? ` · Reserve ${Number(st.reserve).toFixed(1).replace(".", ",")} dB` : "")),
+    sigEl.append(h("span", { class: "trpf-sig", title: "Signalqualität" }, `${dot} ` + tt(word) + (st.reserve != null ? " · " + fill("Reserve {0} dB", zz(st.reserve)) : "")),
       h("button", { class: "trpf-mini", onclick: () => { detailsOpen = !detailsOpen; drawSignal(); } }, detailsOpen ? "▾ weniger" : "▸ Details"));
     if (detailsOpen) sigEl.append(h("div", { class: "trpf-sigd" },
       h("div", {}, h("div", { class: "trpf-note" }, "SNR (dB)"), spark(hist.map(x => x[1]), 150, 40, "#3ba55d")),
@@ -160,7 +165,7 @@ export function createLiveUI(ctx) {
       h("div", {}, h("div", { class: "trpf-note" }, "Konstellation"), constellation(konst))));
   }
   // ---------- (1.4) Übertragungen: Balken, Restzeit, Tempo-Kurve, Meldung bei Fertig ----------
-  const fmtB = n => n >= 1 << 20 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+  const fmtB = n => n >= 1 << 20 ? zz(n / 1048576) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
   const fmtT = s => !Number.isFinite(s) ? "…" : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.max(1, Math.round(s))} s`;
   function progress(d) {
     const key = d.richtung + ":" + d.tid, now = Date.now();
@@ -169,8 +174,8 @@ export function createLiveUI(ctx) {
     Object.assign(x, d); x.pts.push([now, d.fertig]); if (x.pts.length > 120) x.pts.splice(1, 1);
     if (d.gesamt && d.fertig >= d.gesamt && !x.done) {
       x.done = now;
-      const what = d.name || (d.art === "text" ? "Nachricht" : "Datei");
-      const msg = `📡 ${d.richtung === "ein" ? "Empfangen" : "Gesendet"}: ${what} (${fmtB(d.groesse || 0)}, ${fmtT((now - x.t0) / 1000)})`;
+      const what = d.name ? zit(d.name) : tt(d.art === "text" ? "Nachricht" : "Datei");
+      const msg = fill(d.richtung === "ein" ? "📡 Empfangen: {0} ({1}, {2})" : "📡 Gesendet: {0} ({1}, {2})", what, fmtB(d.groesse || 0), fmtT((now - x.t0) / 1000));
       notify(msg);
       try { if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) new Notification("Tropfen Live-Link", { body: msg }); } catch {}
       setTimeout(() => { xfers.delete(key); drawXfers(); }, 8000);
@@ -187,8 +192,8 @@ export function createLiveUI(ctx) {
       const bps = x.gesamt ? rate * size / x.gesamt : 0, eta = rate > 0 ? (x.gesamt - x.fertig) / rate : Infinity;
       const speeds = []; for (let i = 1; i < p.length; i++) speeds.push(p[i][0] > p[i - 1][0] ? (p[i][1] - p[i - 1][1]) / (p[i][0] - p[i - 1][0]) * 1000 * (x.gesamt ? size / x.gesamt : 0) : null);
       xferEl.append(h("div", { class: "trpf-xf" },
-        h("div", { class: "trpf-xfh" }, `${x.richtung === "ein" ? "⇣" : "⇡"} ${x.name || (x.art === "text" ? "Nachricht" : "Datei")}`,
-          h("span", {}, x.done ? "✓ fertig" : `${Math.floor(pct)} % · ${fmtB(Math.round(size * pct / 100))}/${fmtB(size)} · ${fmtB(Math.round(bps))}/s · noch ${fmtT(eta)}`)),
+        h("div", { class: "trpf-xfh" }, `${x.richtung === "ein" ? "⇣" : "⇡"} ` + (x.name || tt(x.art === "text" ? "Nachricht" : "Datei")),
+          h("span", {}, x.done ? "✓ fertig" : `${Math.floor(pct)} % · ${fmtB(Math.round(size * pct / 100))}/${fmtB(size)} · ${fmtB(Math.round(bps))}/s · ` + fill("noch {0}", fmtT(eta)))),
         h("div", { class: "trpf-bar" }, h("div", { style: `width:${pct}%` })), spark(speeds, 300, 18, "#7983f5", 0)));
     }
   }
@@ -196,9 +201,9 @@ export function createLiveUI(ctx) {
     if (!statusEl) return;
     const z = running ? (st.zustand || "frei") : "aus";
     const names = { aus: "aus", frei: "hört zu (nicht verbunden)", ruft: "ruft …", antwortet: "antwortet …", verbindet: "verbindet …", verbunden: "verbunden ✓", getrennt: "getrennt" };
-    let t = `● ${names[z] || z}`;
-    if (running && st.zustand === "verbunden") t += ` · ${String((st.kbps || 0).toFixed(1)).replace(".", ",")} kbit/s` + (st.snr_db != null ? ` · SNR ${Math.round(st.snr_db)} dB` : "") + (st.duplex ? " · Vollduplex" : "");
-    statusEl.textContent = ctx.t ? ctx.t(t) : t; statusEl.className = "trpf-ls " + (z === "verbunden" ? "ok" : running ? "on" : "");
+    let t = "● " + tt(names[z] || z);
+    if (running && st.zustand === "verbunden") t += ` · ${zz(st.kbps || 0)} kbit/s` + (st.snr_db != null ? ` · SNR ${Math.round(st.snr_db)} dB` : "") + (st.duplex ? " · " + tt("Vollduplex") : "");
+    statusEl.textContent = t; statusEl.className = "trpf-ls " + (z === "verbunden" ? "ok" : running ? "on" : "");
     drawSignal();
     if (meterEl) { const p = Math.max(0, Math.min(100, (level + 70) / 70 * 100)); meterEl.style.width = p + "%"; meterEl.title = ctx.t ? ctx.t(`Eingang ${Math.round(level)} dBFS`) : `Eingang ${Math.round(level)} dBFS`; }
   }
@@ -223,7 +228,7 @@ export function createLiveUI(ctx) {
       const r = await engine.direct("live_start", { fs, kr: strip(kr), krs: ctx.allKeyrings().map(strip), public: kr.id === "std", kex: sel.kex, stufen: sel.stufen, duplex: false, stage: ctx.stage(), txCr: sel.cr || "auto", rxCr: sel.cr || "auto" });
       kennung = r.kennung; running = true; st = { zustand: "frei" };
       if (!WEB && S.liveAutoDiscord !== false) setupDiscord(true);
-      log(`Live an – ${fs} Hz, Schlüsselbund „${kr.name}“ (Kennung ${kennung}). Andere Seite: auch Live an, dann „Verbinden“.`, "trpf-ok");
+      log(fill("Live an – {0} Hz, Schlüsselbund „{1}“ (Kennung {2}). Andere Seite: auch Live an, dann „Verbinden“.", fs, kr.name, kennung), "trpf-ok");
       if (!audio.sinkOk) log("⚠ Ausgang nicht gewählt – Ton geht an den Standard-Lautsprecher.", "trpf-err");
       if (kr.id === "std") log("⚠ Standard-Schlüsselbund ist öffentlich – für Geheimes eigenen Bund wählen oder Schlüsseltausch erlauben.", "trpf-err");
     } catch (e) { log("⚠ " + e.message, "trpf-err"); toast("Live-Link: " + e.message, true, 8000); await stop(); }
@@ -320,13 +325,13 @@ export function createLiveUI(ctx) {
       if (A && M) {
         const ins = Object.values(M.getInputDevices ? M.getInputDevices() : {});
         const cab = ins.find(d => /cable output/i.test(d.name || ""));
-        if (cab && A.setInputDevice) { A.setInputDevice(cab.id); done.push(`Eingabegerät = ${cab.name}`); }
+        if (cab && A.setInputDevice) { A.setInputDevice(cab.id); done.push(fill("Eingabegerät = {0}", cab.name)); }
         for (const [n, label] of FILTERS)
-          if (typeof A["set" + n] === "function") { try { A["set" + n](false); done.push(label); } catch {} }
+          if (typeof A["set" + n] === "function") { try { A["set" + n](false); done.push(tt(label)); } catch {} }
       }
     } catch {}
     const rest = "Prüfen in Discord → Einstellungen → Sprache & Video: Eingabegerät „CABLE Output“, Eingabemodus Sprachaktivierung mit niedriger, fester Empfindlichkeit, Rauschunterdrückung/Echo/automatische Verstärkung AUS.";
-    if (done.length) { log("Discord eingestellt: " + done.join(", ") + ". " + rest, "trpf-ok"); toast("Discord-Sprache eingestellt (" + done.length + " Punkte).", false, 6000); }
+    if (done.length) { log(fill("Discord eingestellt: {0}.", done.join(", ")) + " " + tt(rest), "trpf-ok"); toast(fill("Discord-Sprache eingestellt ({0} Punkte).", done.length), false, 6000); }
     else { log(rest, "trpf-sys"); toast("Bitte von Hand einstellen – siehe Live-Fenster.", false, 6000); }
   }
   async function send(text, inp) {
@@ -337,7 +342,7 @@ export function createLiveUI(ctx) {
       if (r) { log(h("span", {}, h("b", {}, "Ich: "), document.createTextNode(text)), "trpf-out"); inp.value = ""; return; }
       log(h("span", {}, h("b", {}, "Ich (Live-Funk an alle): "), document.createTextNode(text)), "trpf-out"); inp.value = "";
       const b = await engine.direct("live_broadcast", text, ctx.stage());
-      log(`Verschlüsselt (S${ctx.stage()}, ${b.bytes} Byte) – Probe, dann Daten; wer Live an hat, bestätigt.`, "trpf-sys");
+      log(fill("Verschlüsselt (S{0}, {1} Byte) – Probe, dann Daten; wer Live an hat, bestätigt.", ctx.stage(), b.bytes), "trpf-sys");
     } catch (e) { log("⚠ " + e.message, "trpf-err"); }
   }
   async function sendFile() {
@@ -347,8 +352,8 @@ export function createLiveUI(ctx) {
       const data = new Uint8Array(await f.arrayBuffer());
       try {
         const r = await engine.direct("live_file", f.name, data);
-        if (r) log(`Datei ${f.name} (${data.length} Byte) wird über die Verbindung gesendet …`, "trpf-out");
-        else { const b = await engine.direct("live_broadcast_file", f.name, data, ctx.stage()); log(`Datei ${f.name} verschlüsselt (${b.bytes} Byte) – Live-Funk an alle …`, "trpf-out"); }
+        if (r) log(fill("Datei {0} ({1} Byte) wird über die Verbindung gesendet …", zit(f.name), data.length), "trpf-out");
+        else { const b = await engine.direct("live_broadcast_file", f.name, data, ctx.stage()); log(fill("Datei {0} verschlüsselt ({1} Byte) – Live-Funk an alle …", zit(f.name), b.bytes), "trpf-out"); }
       } catch (e) { log("⚠ " + e.message, "trpf-err"); }
     } });
     document.body.append(i); i.click();
@@ -356,8 +361,8 @@ export function createLiveUI(ctx) {
   // (3.9.1) Sprechtaste: gedrückt halten = aufnehmen, loslassen = senden; kurz antippen = an, nochmal = senden
   async function sendBytes(name, data, what) {
     const r = await engine.direct("live_file", name, data);
-    if (r) log(`${what} (${data.length} Byte) wird über die Verbindung gesendet …`, "trpf-out");
-    else { const b = await engine.direct("live_broadcast_file", name, data, ctx.stage()); log(`${what} verschlüsselt (${b.bytes} Byte) – Live-Funk an alle …`, "trpf-out"); }
+    if (r) log(fill("{0} ({1} Byte) wird über die Verbindung gesendet …", what, data.length), "trpf-out");
+    else { const b = await engine.direct("live_broadcast_file", name, data, ctx.stage()); log(fill("{0} verschlüsselt ({1} Byte) – Live-Funk an alle …", what, b.bytes), "trpf-out"); }
   }
   function voiceKey() {
     const IDLE = "🎙 Sprechen (halten)";
@@ -369,7 +374,7 @@ export function createLiveUI(ctx) {
       let wav = null; try { wav = r.stop(); } catch (e) { log("⚠ Sprachnachricht: " + e.message, "trpf-err"); return; }
       if (!wav) { log("Sprachnachricht zu kurz (mindestens ½ Sekunde sprechen) – nichts gesendet.", "trpf-sys"); return; }
       const secs = Math.round((wav.length - 60) * 2 / VOICE_FS);
-      try { await sendBytes(voiceName(), wav, `🎙 Sprachnachricht (${secs} s)`); } catch (e) { log("⚠ " + e.message, "trpf-err"); }
+      try { await sendBytes(voiceName(), wav, fill("🎙 Sprachnachricht ({0} s)", secs)); } catch (e) { log("⚠ " + e.message, "trpf-err"); }
     };
     btn.addEventListener("pointerdown", async e => {
       e.preventDefault();

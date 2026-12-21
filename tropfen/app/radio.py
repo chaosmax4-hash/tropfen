@@ -199,16 +199,21 @@ def load_recordings(paths, collector: SessionCollector, decoder: str = "sp") -> 
 
 
 def load_summary(res: dict) -> str:
+    """Was in den geladenen Aufnahmen steckte – in der Sprache der Oberfläche (jeder Teil einzeln übersetzt)."""
+    from tropfen.i18n import t as _t
     parts = []
-    if res["messages"]: parts.append(f"{len(res['messages'])} Nachricht(en)")
-    if res["sessions"]: parts.append(", ".join(f"{ITYPE_NAMES.get(s['itype'], '?')} ({human_size(len(s['payload']))}, "
-                                               f"aus {s['have']} Paket{'en' if s['have'] != 1 else ''})"
-                                               for s in res["sessions"]))
-    if res["tests"]: parts.append("Kanaltest")
-    if res["reports"]: parts.append("Bericht der Gegenstelle")
-    txt = "Gefunden: " + (", ".join(parts) if parts else ("Teile einer Sitzung" if res["partial"] else "nichts Lesbares"))
+    n = len(res["messages"])
+    if n: parts.append(_t("1 Nachricht") if n == 1 else _t(f"{n} Nachrichten"))
+    for s in res["sessions"]:
+        name, size = _t(ITYPE_NAMES.get(s["itype"], "?")), human_size(len(s["payload"]))
+        parts.append(_t(f"{name} ({size}, aus 1 Paket)") if s["have"] == 1 else _t(f"{name} ({size}, aus {s['have']} Paketen)"))
+    if res["tests"]: parts.append(_t("Kanaltest"))
+    if res["reports"]: parts.append(_t("Bericht der Gegenstelle"))
+    if parts: was = ", ".join(parts)
+    else: was = _t("Teile einer Sitzung") if res["partial"] else _t("nichts Lesbares")
+    txt = _t(f"Gefunden: {was}")
     if res["partial"]: txt += ". " + " ".join(res["partial"])
-    if res["errors"]: txt += f". ⚠ {len(res['errors'])} Rahmen nicht lesbar ({res['errors'][0]})"
+    if res["errors"]: txt += ". " + _t(f"⚠ {len(res['errors'])} Rahmen nicht lesbar ({_t(str(res['errors'][0]))})")
     return txt
 
 

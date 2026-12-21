@@ -83,7 +83,7 @@ await page.evaluate(() => plug.t._live._onLive(["ev", "link_fortschritt", { rich
 const xf = await page.locator(".trpf-xf").innerText();
 ok(/foto\.jpg/.test(xf) && /40 %/.test(xf) && /noch /.test(xf) && /\/s/.test(xf) && await page.locator(".trpf-xf svg").count() === 1, "Übertragung: Balken 40 %, Tempo, Restzeit, Kurve – " + xf.replace(/\n/g, " "));
 await page.evaluate(() => { document.querySelector(".trpf-live").style.display = "none"; plug.t._live._onLive(["ev", "link_fortschritt", { richtung: "aus", tid: 7, fertig: 100, gesamt: 100, name: "foto.jpg", art: "datei", groesse: 500000 }]); });
-ok(/Gesendet: foto\.jpg/.test(await page.locator(".trpf-toast").innerText()), "fertig: Meldung „Gesendet: foto.jpg“ (Fenster zu)");
+ok(/Gesendet: „foto\.jpg“/.test(await page.locator(".trpf-toast").innerText()), "fertig: Meldung „Gesendet: „foto.jpg““ (Fenster zu, Name in Anführungszeichen)");
 await page.evaluate(() => { document.querySelector(".trpf-live").style.display = ""; });
 await page.getByText("■ Stop").click();
 await page.waitForFunction(() => !plug.t._live.running, null, { timeout: 10000 });

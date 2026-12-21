@@ -5,7 +5,7 @@
    Alles Rechnen läuft im Empfangs-Thread des LiveRunner (bzw. für Verschlüsselung im Hintergrund-Auftrag des
    Hauptfensters); dieses Fenster liest nur dessen Ereignis-Warteschlange (alle 150 ms). Der Inhalt ist scrollbar
    (kleine Bildschirme)."""
-from tropfen.i18n import t as _t
+from tropfen.i18n import anzeige, t as _t
 import os, queue, time
 
 from tropfen import deps
@@ -22,6 +22,10 @@ from tropfen.data.filetypes import human_size
 from tropfen.gui.linkchat import (LEGAL, MIN_TX_S, LinkChat, default_recv_dir, derive_link_keys, kex_note,
                                   graceful_close, link_available)
 from tropfen.textutil import _de
+
+# Steuerrahmen der Gegenstelle (Protokoll-Wörter bleiben im Rahmen deutsch) – Anzeige im Protokoll
+STEUER_NAMEN = {"ok": "vollständig angekommen (Bestätigung)", "nachschub": "Nachschub angefordert", "ruf": "Ruf (Probe)",
+                "daten": "Daten angekündigt"}
 
 try:
     import tkinter as tk
@@ -165,10 +169,10 @@ class LiveWindow:
         ttk.Label(body, text=LEGAL, foreground="#555555", wraplength=1000, justify="left").pack(anchor="w", padx=10, pady=(0, 6))
         self.refresh_devices()
         why = link_available()
-        self.log("Live-Funk: Geräte wählen, „Empfang starten“. Empfangene Nachrichten landen entschlüsselt in der Ausgabe "
-                 "des Hauptfensters. Direktverbindung (unten): eine Seite „Empfang starten“, die andere „Verbinden“ – Chat und "
-                 "Dateien in beide Richtungen. Verschlüsselte Funkübertragungen sind im Amateurfunk verboten – Hilfe, "
-                 "Kapitel 23." + (f"  ⚠ {why}" if why else "") + (f"  ({kex_note()})" if kex_note() else ""))
+        self.log(_t("Live-Funk: Geräte wählen, „Empfang starten“. Empfangene Nachrichten landen entschlüsselt in der Ausgabe "
+                    "des Hauptfensters. Direktverbindung (unten): eine Seite „Empfang starten“, die andere „Verbinden“ – Chat und "
+                    "Dateien in beide Richtungen. Verschlüsselte Funkübertragungen sind im Amateurfunk verboten – Hilfe, "
+                    "Kapitel 23.") + (f"  ⚠ {_t(why)}" if why else "") + (f"  ({_t(kex_note())})" if kex_note() else ""))
 
     # ---- Hilfen ----
     def alive(self) -> bool:
@@ -256,8 +260,8 @@ class LiveWindow:
             match = next((v for v in vals if v.split(": ", 1)[-1] == name), None)
             var.set(match or "(Standard)")
         if rescan:
-            self.dev_info.set(f"Neu eingelesen: {len(ins)} Eingänge, {len(outs)} Ausgänge."
-                              + (" (Während der Empfang läuft, werden neue Geräte erst nach „Stopp“ erkannt.)"
+            self.dev_info.set(_t(f"Neu eingelesen: {len(ins)} Eingänge, {len(outs)} Ausgänge.")
+                              + (_t(" (Während der Empfang läuft, werden neue Geräte erst nach „Stopp“ erkannt.)")
                                  if self.runner is not None else ""))
 
     def _dev_index(self, label: str, inp: bool = True):
@@ -465,11 +469,11 @@ class LiveWindow:
         if self.chat.event(kind, d): return
         a = self.app
         if kind == "pegel":
-            self.level.set(max(0.0, 60.0 + d)); self.level_txt.set(f"Pegel: {d:.0f} dBFS" + (" ⚠ zu laut" if d > -3 else ""))
+            self.level.set(max(0.0, 60.0 + d)); self.level_txt.set(_t(f"Pegel: {d:.0f} dBFS") + (_t(" ⚠ zu laut") if d > -3 else ""))
         elif kind == "log":
             self.log(d)
         elif kind == "senden":
-            self.log(f"▶ sende: {d}"); self.state_txt.set(f"SENDET: {d}")
+            self.log(f"▶ sende: {anzeige(d)}"); self.state_txt.set(f"SENDET: {anzeige(d)}")
         elif kind == "gesendet":
             self.state_txt.set("Empfang läuft")
         elif kind == "fehler":
@@ -480,7 +484,9 @@ class LiveWindow:
                 if d.get("sid") and d.get("sid") == getattr(self, "_test_sid", None) and not getattr(self, "quick", False):
                     self._test_sid = None; self.apply_report(d)
             else:
-                self.log(f"◀ Steuerrahmen: {d.get('typ')}" + (f" (fehlen {d.get('fehlen')})" if d.get("typ") == "nachschub" else ""))
+                typ = d.get("typ")
+                self.log(_t(f"◀ Steuerrahmen: {_t(STEUER_NAMEN.get(typ, str(typ)))}")
+                         + (_t(f" (fehlen {d.get('fehlen')})") if typ == "nachschub" else ""))
         elif kind == "test":
             for tidx, m in d["test"]["frames"].items():
                 if (self.runner is None or self.runner.eng.probe is None) and 0 <= tidx < len(TEST_PLAN):
@@ -597,8 +603,8 @@ class LiveWindow:
             if self.runner is None: return
             payload, itype = message_payload(res["code"], p["until"])
             payload = self._twist(payload)
-            self.log(f"Nachricht verschlüsselt (Stufe {p['until']}, {len(payload)} Byte) – sende "
-                     + ("mit Auto-Rate (erst Probe) …" if probe else "mit der eingestellten Einstellung …"))
+            self.log(_t(f"Nachricht verschlüsselt (Stufe {p['until']}, {len(payload)} Byte) – sende ")
+                     + (_t("mit Auto-Rate (erst Probe) …") if probe else _t("mit der eingestellten Einstellung …")))
             self._start_sender(payload, itype, probe, mode)
         a._run_bg("Verschlüssele für Live-Funk …", lambda: encode_job(p), done, plan=a._plan(p["until"]))
         return True

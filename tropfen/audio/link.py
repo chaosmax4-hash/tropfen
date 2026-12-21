@@ -28,7 +28,7 @@
 import bisect, collections, json, math, os, random, shutil, struct, zlib
 
 from tropfen import resources
-from tropfen.i18n import t as _t
+from tropfen.i18n import Text, t as _t
 from tropfen.deps import np
 from tropfen.errors import CryptoError
 from tropfen.audio.ofdm import (LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, PTYPE_LINK, OFDM_MOD_NAMES,
@@ -199,8 +199,8 @@ def mode_kbps(m: dict) -> float:
 
 
 def mode_text(m: dict) -> str:
-    return (f"{OFDM_MOD_NAMES[m['b']]} {OFDM_RATE_NAMES[m['ri']]} · P{m['pid']} · {mode_kbps(m):.1f} kbit/s"
-            .replace(".", ","))
+    from tropfen.i18n import zahl
+    return f"{OFDM_MOD_NAMES[m['b']]} {OFDM_RATE_NAMES[m['ri']]} · P{m['pid']} · {zahl(mode_kbps(m))} kbit/s"
 
 
 def ladder(pid: int):
@@ -353,7 +353,7 @@ def _resume_paths(recv_dir: str, fid: str):
 
 def resume_list(recv_dir: str) -> list:
     """Angefangene Empfänge: [{fid, name, groesse, fertig_bytes, zeit}] (alte Reste > 30 Tage werden entfernt)."""
-    import time as _t
+    import time as _zeit
     d = os.path.join(recv_dir or "", RESUME_DIR); out = []
     try: names = os.listdir(d)
     except OSError: return out
@@ -362,7 +362,7 @@ def resume_list(recv_dir: str) -> list:
         p = os.path.join(d, n)
         try:
             with open(p, encoding="utf-8") as f: r = json.load(f)
-            if _t.time() - float(r.get("zeit", 0)) > RESUME_DAYS * 86400:
+            if _zeit.time() - float(r.get("zeit", 0)) > RESUME_DAYS * 86400:
                 for q in (p, p[:-5] + ".part"):
                     try: os.remove(q)
                     except OSError: pass
@@ -498,7 +498,7 @@ class InTransfer:
         else:
             limit = resources.MAX_LINK_MEM if flags & F_FILE else resources.MAX_LINK_TEXT
             if self.lay.content > limit:
-                self.fail("zu groß" + (" ohne Empfangsordner" if flags & F_FILE else " für eine Nachricht")); return
+                self.fail("zu groß ohne Empfangsordner" if flags & F_FILE else "zu groß für eine Nachricht"); return
             self.mem = bytearray(self.lay.content)
 
     def fail(self, grund: str):
@@ -530,7 +530,7 @@ class InTransfer:
         k = self._done_prefix()
         if k <= 1: return False
         try:
-            import time as _t
+            import time as _zeit
             self.fh.flush(); os.fsync(self.fh.fileno()); self.fh.close(); self.fh = None
             d, part, rec = _resume_paths(self.recv_dir, m["fid"][:64])
             os.makedirs(d, exist_ok=True)
@@ -538,7 +538,7 @@ class InTransfer:
             with open(rec, "w", encoding="utf-8") as f:
                 json.dump({"fid": m["fid"][:64], "total": self.lay.total, "meta_len": self.lay.meta_len, "k": k,
                            "name": str(m.get("name", ""))[:200], "groesse": self.lay.content,
-                           "fertig_bytes": min(self.lay.content, (k - 1) * self.lay.ch), "zeit": _t.time()}, f)
+                           "fertig_bytes": min(self.lay.content, (k - 1) * self.lay.ch), "zeit": _zeit.time()}, f)
             return True
         except OSError:
             return False
@@ -784,7 +784,8 @@ class LinkEngine(LiveEngine):
         return FL_INIT if self.initiator else 0
 
     def _say(self, zustand: str, text: str):
-        self.events.append(("link", {"zustand": zustand, "text": _t(text)}))   # (38) in der gewählten Sprache
+        # (38) deutsch für die Programm-Logik (die Oberfläche erkennt z. B. „Abgelehnt“), .anzeige in der gewählten Sprache
+        self.events.append(("link", {"zustand": zustand, "text": Text(text, _t(text))}))
 
     def _set_state(self, st: str, text: str):
         self.state = st
@@ -1024,12 +1025,16 @@ class LinkEngine(LiveEngine):
                 self._drop("Die Gegenstelle hat die Verbindung getrennt.")
 
     def _connected_text(self) -> str:
+        """Ganze Sätze je Fall (übersetzbar als Ganzes – zusammengesetzte Teile fände die Sprachdatei nicht)."""
         if self.mode_kex:
-            return (f"Verbunden ✓ – Schlüssel getauscht ({f'X25519 + ML-KEM-{self.kem_level}' if self.kem_used else 'X25519, ohne Post-Quanten-Schutz'}"
-                    f"). Vergleichscode folgt – vorlesen und vergleichen!")
-        txt = f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint})"
-        if self.keys.public: txt += " – ⚠ Standard-Schlüssel: jeder mit Tropfen kann sich verbinden"
-        return txt + f". Ich sende mit {mode_text(self.tx_mode)}."
+            if self.kem_used:
+                return (f"Verbunden ✓ – Schlüssel getauscht (X25519 + ML-KEM-{self.kem_level}). Vergleichscode folgt – "
+                        "vorlesen und vergleichen!")
+            return "Verbunden ✓ – Schlüssel getauscht (X25519, ohne Post-Quanten-Schutz). Vergleichscode folgt – vorlesen und vergleichen!"
+        if self.keys.public:
+            return (f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint}) – ⚠ Standard-Schlüssel: jeder mit Tropfen "
+                    f"kann sich verbinden. Ich sende mit {mode_text(self.tx_mode)}.")
+        return f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint}). Ich sende mit {mode_text(self.tx_mode)}."
 
     def _on_reject(self, pk):
         body = pk["body"]
@@ -1061,10 +1066,14 @@ class LinkEngine(LiveEngine):
             sig = self._frames([pack(K_REJECT, 0, pk["link_id"], self._seq(), body, 0.0, None)], ROBUST, self.lead_s)
             self.later.append((it["t_end"] + pk["rest_s"] + self.guard_s, sig,           # erst nach seiner Probe
                                "Verbindung abgelehnt (anderer Schlüsselbund)"))
-            self._say(self.state, f"Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der "
-                                  f"Gegenstelle {fingerprint_text(kennung_a)}, meine {self.keys.kennung}; mein "
-                                  f"Fingerabdruck {self.keys.fingerprint})."
-                      + (" Hier ist „Schlüssel beim Verbinden tauschen“ aus." if peer_kex and not self.kex else ""))
+            if peer_kex and not self.kex:
+                self._say(self.state, f"Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der "
+                                      f"Gegenstelle {fingerprint_text(kennung_a)}, meine {self.keys.kennung}; mein "
+                                      f"Fingerabdruck {self.keys.fingerprint}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.")
+            else:
+                self._say(self.state, f"Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der "
+                                      f"Gegenstelle {fingerprint_text(kennung_a)}, meine {self.keys.kennung}; mein "
+                                      f"Fingerabdruck {self.keys.fingerprint}).")
             return
         try:
             x_priv, xpub_b = x25519_new()
@@ -1094,8 +1103,8 @@ class LinkEngine(LiveEngine):
                 and 0 <= t < len(TEST_PLAN)][:len(TEST_PLAN)]
         self.handshake = dict(art="annahme", tids=set(tids), t_end=it["t_end"],
                               deadline=it["t_end"] + probe_seconds(tids) + 3.0)
-        self._set_state("antwortet", "Verbindungsruf erkannt – " + ("Schlüsselbund passt ✓" if modus == "psk" else
-                                     "anderer Schlüsselbund: Schlüsseltausch") + ", messe die Strecke …")
+        self._set_state("antwortet", "Verbindungsruf erkannt – Schlüsselbund passt ✓, messe die Strecke …" if modus == "psk"
+                        else "Verbindungsruf erkannt – anderer Schlüsselbund: Schlüsseltausch, messe die Strecke …")
 
     def _send_accept(self, t: float):
         rep = self._report(initial=True)
@@ -1154,8 +1163,8 @@ class LinkEngine(LiveEngine):
         self.meas, self.hist = {}, {}
         self.handshake = dict(art="bestaetigung", tids=set(tids), t_end=it["t_end"],
                               deadline=it["t_end"] + probe_seconds(tids) + 3.0)
-        self._set_state("verbindet", "Gegenstelle hat angenommen ✓ – " + ("Schlüsseltausch, " if modus == "kex" else "")
-                        + "messe die Rückrichtung …")
+        self._set_state("verbindet", "Gegenstelle hat angenommen ✓ – Schlüsseltausch, messe die Rückrichtung …" if modus == "kex"
+                        else "Gegenstelle hat angenommen ✓ – messe die Rückrichtung …")
 
     def _final_from_confirm(self, pk) -> bool:
         """Antwortseite beim Tausch mit ML-KEM: erst die Kapsel in der Bestätigung ergibt die Sitzungsschlüssel."""
@@ -1237,8 +1246,12 @@ class LinkEngine(LiveEngine):
         self.done_in[tr.tid] = (st, tr.grund)
         while len(self.done_in) > 32: self.done_in.popitem(last=False)
         if st == ST_REJ:
-            name = (tr.meta or {}).get("name") or ("Datei" if tr.flags & F_FILE else "Nachricht")
-            self.events.append(("fehler", {"error": f"Empfang von „{str(name)[:80]}“ abgebrochen: {tr.grund}."}))
+            name = (tr.meta or {}).get("name")
+            if name:
+                self.events.append(("fehler", {"error": f"Empfang von „{str(name)[:80]}“ abgebrochen: {_t(str(tr.grund))}."}))
+            else:
+                self.events.append(("fehler", {"error": (f"Empfang der Datei abgebrochen: {_t(str(tr.grund))}." if tr.flags & F_FILE
+                                                         else f"Empfang der Nachricht abgebrochen: {_t(str(tr.grund))}.")}))
 
     def _deliver(self, tr: InTransfer):
         m = tr.meta
@@ -1298,10 +1311,12 @@ class LinkEngine(LiveEngine):
             if st == ST_DONE:
                 tr.done = True
             elif st == ST_REJ:
-                grund = str(entry[6])[:200] if len(entry) > 6 else "abgelehnt"
+                grund = str(entry[6])[:200] if len(entry) > 6 else "abgelehnt (ohne Grund)"
                 tr.failed = grund; tr.done = True
-                self.events.append(("fehler", {"error": f"Die Gegenstelle hat „{tr.name or 'die Nachricht'}“ nicht "
-                                                        f"angenommen: {grund}."}))
+                if tr.name:
+                    self.events.append(("fehler", {"error": f"Die Gegenstelle hat „{tr.name}“ nicht angenommen: {_t(grund)}."}))
+                else:
+                    self.events.append(("fehler", {"error": f"Die Gegenstelle hat die Nachricht nicht angenommen: {_t(grund)}."}))
             else:
                 tr.on_ack(upto, rr, have, hi, lim)
         for tr in self.out:
@@ -1502,8 +1517,12 @@ class LinkEngine(LiveEngine):
                 # robuster und misst beide Richtungen neu.
                 self._requeue(0 if self.retries == 1 else (1 if self.retries == 2 else 2))
                 self.test_req = True
-                self._say("verbunden", f"Keine Quittung – {'wiederhole' if self.retries == 1 else 'sende robuster'} "
-                                       f"({mode_text(self.tx_mode)}) mit Qualitätstest, Versuch {self.retries} von 5.")
+                if self.retries == 1:
+                    self._say("verbunden", f"Keine Quittung – wiederhole ({mode_text(self.tx_mode)}) mit Qualitätstest, "
+                                           f"Versuch {self.retries} von 5.")
+                else:
+                    self._say("verbunden", f"Keine Quittung – sende robuster ({mode_text(self.tx_mode)}) mit Qualitätstest, "
+                                           f"Versuch {self.retries} von 5.")
                 self._turn(t, prefix=[(K_ACK, None)])
             return
         if self.confirm_pending and self.t_confirm is not None and t > self.t_confirm:
@@ -1652,13 +1671,17 @@ class LinkEngine(LiveEngine):
         if data_sig is not None: parts.append(data_sig if parts else np.concatenate([self._lead_only(), data_sig]))
         if not parts: return
         sig = np.concatenate(parts)
-        what = []
-        if ctrl_pkts: what.append(" + ".join(KIND_NAMES[k] for k, _b in ctrl))
+        what, was = [], []                                   # deutsch (Programm, Protokoll) und für die Anzeige
+        if ctrl_pkts:
+            what.append(" + ".join(KIND_NAMES[k] for k, _b in ctrl))
+            was.append(" + ".join(_t(KIND_NAMES[k]) for k, _b in ctrl))
         if data_pkts:
-            n = sum(len(tk) for _t, tk, _b, _d in data_pkts)
+            n = sum(len(tk) for _tr, tk, _b, _d in data_pkts)
             what.append(f"{n} Segmente mit {mode_text(m)}" + (" + Probe" if probe_tids_ else ""))
-        if test_now and not data_pkts: what.append("Qualitätstest-Proben")
-        self.send(sig, "Direktverbindung: " + ", ".join(what))
+            was.append(_t(f"{n} Segmente mit {mode_text(m)}") + (" + " + _t("Probe") if probe_tids_ else ""))
+        if test_now and not data_pkts:
+            what.append("Qualitätstest-Proben"); was.append(_t("Qualitätstest-Proben"))
+        self.send(sig, Text("Direktverbindung: " + ", ".join(what), _t("Direktverbindung: ") + ", ".join(was)))
         end = self.tx_end
         if test_now:
             if self.test_req: self.test_sent = True

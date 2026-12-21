@@ -11,7 +11,7 @@ export function validLang(d) {
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function createT(data) {
-  if (!validLang(data)) return Object.assign(s => s, { lang: "de" });
+  if (!validLang(data)) return Object.assign(s => s, { lang: "de", dez: "," });
   const tab = new Map(), pat = [], pref = [], cache = new Map();
   for (const [k, v] of Object.entries(data.texte)) {
     if (typeof v !== "string" || !v) continue;
@@ -38,7 +38,7 @@ export function createT(data) {
       const m = rx.exec(s);
       if (m) { r = v.replace(/\{(\d+)\}/g, (_, n) => { const g = m.groups["p" + n] ?? ""; return g.includes(" ") ? t(g) : g; }); break; }   // Werte mit Leerzeichen (Meldungen) mitübersetzen, Namen nicht
     }
-    if (r === undefined) for (const [k, v] of pref) if (s.startsWith(k)) { r = v + s.slice(k.length); break; }
+    if (r === undefined) for (const [k, v] of pref) if (s.startsWith(k)) { const rest = s.slice(k.length); r = v + (rest.includes(" ") ? t(rest) : rest); break; }   // Rest wie ein Wert (wie in der App)
     if (r === undefined && s.includes("\n")) {
       const parts = s.split("\n");
       if (parts.length <= 40) { const tr = parts.map(t); if (tr.some((x, i) => x !== parts[i])) r = tr.join("\n"); }
@@ -48,7 +48,20 @@ export function createT(data) {
     return r;
   }
   t.lang = String(data.sprache || "xx");
+  t.dez = data.dezimal === "," || data.dezimal === "." ? data.dezimal : ".";   // Dezimalzeichen wie in der App (tropfen/i18n)
   return t;
+}
+
+/** Zahl mit nd Nachkommastellen und dem Dezimalzeichen der Sprache (Deutsch 7,1 – Englisch 7.1); t = gewählte Übersetzung */
+export function zahl(t, x, nd = 1) {
+  const s = Number(x).toFixed(nd);
+  return !t || t.dez !== "." ? s.replace(".", ",") : s;
+}
+
+/** Name in den Anführungszeichen der Sprache: Deutsch „…“, Englisch “…” (Sprachdatei-Schlüssel „“, wie in der App) */
+export function zitat(t, s) {
+  const q = t ? t("„“") : "„“";
+  return (q && q.length === 2 ? q[0] : "„") + String(s) + (q && q.length === 2 ? q[1] : "“");
 }
 
 /** Sprachcode aus einer Locale ("en-US" -> "en") */

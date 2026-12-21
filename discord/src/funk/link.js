@@ -204,7 +204,7 @@ class InTransfer {
     this.upto = 0; this.got = new Set(); this.count = 0; this.cbuf = new Map(); this.cdone = new Uint8Array(this.lay.nchunks); this.ndone = 0;
     this.meta = null; this.state = ST_RUN; this.grund = ""; this.mem = null; this.eng = eng; this.resumed = 0;
     const limit = flags & F_FILE ? MAX_LINK_MEM : MAX_LINK_TEXT;
-    if (this.lay.content > limit) { this.fail("zu groß" + (flags & F_FILE ? " ohne Empfangsordner" : " für eine Nachricht")); return; }
+    if (this.lay.content > limit) { this.fail(flags & F_FILE ? "zu groß ohne Empfangsordner" : "zu groß für eine Nachricht"); return; }
     this.mem = new Uint8Array(this.lay.content);
   }
   fail(g) { this.state = ST_REJ; this.grund = g; this.cleanup(); }
@@ -502,7 +502,9 @@ export class LinkEngine extends LiveEngine {
       const grund = peerKex ? "kex-aus" : this.kex ? "kex-gegenseite-aus" : "anderer";
       const sig = this._frames([pack(K_REJECT, 0, pk.link_id, this._seq(), cat(this.keys.fp, js({ grund })), 0, null)], ROBUST, this.leadS);
       this.later.push([it.t_end + pk.rest_s + this.guardS, sig, "Verbindung abgelehnt (anderer Schlüsselbund)"]);
-      this._say(this.state, `Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der Gegenstelle ${fingerprintText(kennungA)}, meine ${this.keys.kennung}).` + (peerKex && !this.kex ? " Hier ist „Schlüssel beim Verbinden tauschen“ aus." : ""));
+      this._say(this.state, peerKex && !this.kex
+        ? `Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der Gegenstelle ${fingerprintText(kennungA)}, meine ${this.keys.kennung}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.`
+        : `Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der Gegenstelle ${fingerprintText(kennungA)}, meine ${this.keys.kennung}).`);
       return;
     }
     let xPriv, xpubB, dh;
@@ -655,9 +657,11 @@ export class LinkEngine extends LiveEngine {
       seen.add(tid);
       if (st === ST_DONE) tr.done = true;
       else if (st === ST_REJ) {
-        const grund = entry.length > 6 ? String(entry[6]).slice(0, 200) : "abgelehnt";
+        const grund = entry.length > 6 ? String(entry[6]).slice(0, 200) : "abgelehnt (ohne Grund)";
         tr.failed = grund; tr.done = true;
-        this.events.push(["fehler", { error: `Die Gegenstelle hat „${tr.name || "die Nachricht"}“ nicht angenommen: ${grund}.` }]);
+        // ganze Sätze (die Oberfläche übersetzt beim Anzeigen; der Grund hat Leerzeichen und wird mitübersetzt)
+        this.events.push(["fehler", { error: tr.name ? `Die Gegenstelle hat „${tr.name}“ nicht angenommen: ${grund}.`
+                                                     : `Die Gegenstelle hat die Nachricht nicht angenommen: ${grund}.` }]);
       } else tr.onAck(upto, rr, have, hi, lim);
     }
     for (const tr of this.out) {

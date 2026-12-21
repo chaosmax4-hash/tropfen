@@ -6,12 +6,18 @@ Platzhalter {0}, {1} … stehen für eingesetzte Werte. Eigene Dateien: <Einstel
 (Windows %APPDATA%\\Tropfen\\sprachen). Vorlage: python tools/i18n_extract.py vorlage.
 
 Übersetzt wird beim Anzeigen: t(text) sucht 1) den ganzen Text, 2) ein Muster mit Platzhaltern, 3) einen bekannten
-Anfang („Senden: …“). install_tk() hängt das an Tk/ttk-Widgets, Menüs, Fenstertitel und Meldungsfenster – der
-Programmcode bleibt deutsch."""
+Anfang („Senden: …“). install_tk() hängt das an Tk/ttk-Widgets, Menüs, Fenstertitel, Meldungsfenster, Auswahllisten,
+Tabellenköpfe und Diagramm-Beschriftungen – der Programmcode bleibt deutsch.
+
+(Runde 42) Meldungen aus Teilen („A“ + optionaler Zusatz) findet die Sprachdatei nicht als Ganzes – solche Stellen
+übersetzen jeden Teil einzeln (t(…) je Teil; tests/test_i18n42.py prüft alle Anzeige-Stellen). Dazu: zahl() schreibt Zahlen
+mit dem Dezimalzeichen der Sprache, zitat() setzt Namen in ihre Anführungszeichen, Text trägt zu einem deutschen Text
+(für die Programm-Logik) die Anzeige-Fassung, roh() schreibt fremden Inhalt unübersetzt in eine Anzeige-Variable."""
 import json, locale, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LANG = "de"
+DEZ = ","                                              # Dezimalzeichen der gewählten Sprache (Sprachdatei: "dezimal")
 _TAB: dict = {}
 _PAT: list = []
 _PREF: list = []
@@ -102,18 +108,31 @@ def _compile(texte: dict):
 
 def set_language(code: str = "auto") -> str:
     """Sprache wählen ('auto' = wie das System). Unbekannt -> Deutsch. Rückgabe: tatsächlicher Code."""
-    global LANG, _TAB, _PAT, _PREF
+    global LANG, DEZ, _TAB, _PAT, _PREF
     code = (code or "auto").lower()
     if code == "auto": code = system_lang()
     _CACHE.clear(); _TAB, _PAT, _PREF = {}, [], []
     if code == "de":
-        LANG = "de"; return LANG
+        LANG, DEZ = "de", ","; return LANG
     d = _read(os.path.join(user_dir(), code + ".json")) or _ext_langs().get(code) or _read(os.path.join(HERE, code + ".json"))
     if not d:
-        LANG = "de"; return LANG
+        LANG, DEZ = "de", ","; return LANG
     LANG = code
+    DEZ = _dezimal(d)
     _TAB, _PAT, _PREF = _compile(d["texte"])
     return LANG
+
+
+def _dezimal(d: dict) -> str:
+    """Dezimalzeichen aus der Sprachdatei ("dezimal": "," oder "."); ohne Angabe ein Punkt (wie im Englischen)."""
+    v = d.get("dezimal")
+    return v if v in (",", ".") else "."
+
+
+def zahl(x, nd: int = 1) -> str:
+    """Zahl mit nd Nachkommastellen und dem Dezimalzeichen der Sprache: Deutsch 7,1 – Englisch 7.1."""
+    s = f"{x:.{nd}f}"
+    return s.replace(".", ",") if DEZ == "," else s
 
 
 def _sub(g):
@@ -137,8 +156,8 @@ def t(s):
                 g = m.groupdict()
                 r = re.sub(r"\{(\d+)\}", lambda x: _sub(g.get("p" + x.group(1)) or ""), v); break
     if r is None:
-        for k, v in _PREF:
-            if s.startswith(k): r = v + s[len(k):]; break
+        for k, v in _PREF:                                 # bekannter Anfang („⚠ “, „Fehler: “) – der Rest wie ein Wert
+            if s.startswith(k): r = v + _sub(s[len(k):]); break
     if r is None and "\n" in s:
         parts = s.split("\n")
         if len(parts) <= 40:
@@ -147,6 +166,31 @@ def t(s):
     if r is None: r = s
     if len(_CACHE) < 20000: _CACHE[s] = r
     return r
+
+
+class Text(str):
+    """Deutscher Text, wie ihn das Programm vergleicht und protokolliert („Verbindung trennen“), dazu die Anzeige-Fassung
+       in der gewählten Sprache (.anzeige) – für zusammengesetzte Beschreibungen, die sich als Ganzes nicht übersetzen
+       lassen („Direktverbindung: Ruf + Bestätigung, 12 Segmente mit …“). Verhält sich sonst wie der deutsche str."""
+    anzeige = None
+
+    def __new__(cls, de, anzeige=None):
+        o = str.__new__(cls, de)
+        o.anzeige = anzeige
+        return o
+
+
+def zitat(s) -> str:
+    """Name in den Anführungszeichen der gewählten Sprache: Deutsch „…“, Englisch “…” (Sprachdatei-Schlüssel „“)."""
+    q = t("„“")
+    if not (isinstance(q, str) and len(q) == 2): q = "„“"
+    return q[0] + str(s) + q[1]
+
+
+def anzeige(x):
+    """Anzeige-Fassung: bei Text die mitgegebene Übersetzung, sonst t(x)."""
+    a = getattr(x, "anzeige", None)
+    return a if isinstance(a, str) and a else t(x)
 
 
 # ---------- Tk anbinden ----------
@@ -165,11 +209,17 @@ def _tr_var(var):
     try:
         orig = var.set
         def set_(v, _o=orig): return _o(t(v) if isinstance(v, str) else v)
-        var.set = set_; var._tropfen_i18n = True
+        var.set = set_; var._tropfen_i18n = True; var._tropfen_roh = orig
         cur = var.get()
         if isinstance(cur, str) and cur: orig(t(cur))
     except Exception:
         pass
+
+
+def roh(var, text):
+    """Text UNübersetzt in eine Anzeige-Variable schreiben: für Zeilen mit fremdem Inhalt (Nachricht der Gegenstelle,
+       Dateiname) – die Übersetzung soll nur den eigenen Rahmen treffen, nie den Inhalt."""
+    getattr(var, "_tropfen_roh", var.set)(text)
 
 
 def _wrap_init(cls, display=False):
@@ -179,6 +229,86 @@ def _wrap_init(cls, display=False):
         if len(a) >= 2 and isinstance(a[1], dict): a = (a[0], _tr_kw(dict(a[1]))) + tuple(a[2:])
         if display and "textvariable" in kw: _tr_var(kw["textvariable"])
         orig(self, *a, **_tr_kw(kw))
+    init._tropfen_i18n = True
+    cls.__init__ = init
+
+
+def _combo_spiegel(cb, var, werte):
+    """Auswahlliste (readonly) übersetzt anzeigen, ohne dass sich für den Programmcode etwas ändert: die eigene
+       Variable behält die deutschen Werte (Vergleiche, Einstellungen, Zerlegen von „Stufe 3: …“ bleiben gleich),
+       angezeigt wird über eine Spiegel-Variable die Übersetzung. Auswahl in der Liste → deutscher Wert zurück."""
+    spiegel = var.__class__(master=cb)
+    zu, zurueck = {}, {}
+
+    def werte_setzen(liste):
+        zu.clear(); zurueck.clear()
+        anzeige = []
+        for w in liste or ():
+            s = w if isinstance(w, str) else str(w)
+            a = t(s) if isinstance(w, str) else s
+            if a in zurueck and zurueck[a] != s:            # zwei Werte gleich übersetzt: lieber das Original zeigen
+                a = s
+            zu[s], zurueck[a] = a, s
+            anzeige.append(a)
+        return anzeige
+
+    def von_var(*_a):
+        v = var.get()
+        v = v if isinstance(v, str) else str(v)
+        spiegel.set(zu.get(v, t(v)))
+
+    def gewaehlt(_e=None):
+        a = spiegel.get()
+        var.set(zurueck.get(a, a))
+
+    orig_conf = cb.configure
+    anzeige = werte_setzen(list(werte) if werte is not None else [])
+    orig_conf(textvariable=spiegel, values=anzeige)
+    von_var()
+    var.trace_add("write", von_var)
+    cb.bind("<<ComboboxSelected>>", gewaehlt, add="+")
+
+    def conf(cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw = dict(cnf, **kw)
+        elif isinstance(cnf, str) and not kw:
+            return orig_conf(cnf)
+        if "values" in kw:
+            kw["values"] = werte_setzen(list(kw["values"] or ()))
+            r = orig_conf(**kw)
+            von_var()
+            return r
+        if "textvariable" in kw:                              # neue Variable: Spiegel bleibt, Quelle wechselt nicht
+            kw.pop("textvariable")
+        return orig_conf(**kw) if kw else orig_conf()
+
+    orig_current = cb.current
+
+    def current(newindex=None):
+        if newindex is None:
+            return orig_current()
+        r = orig_current(newindex)
+        gewaehlt()
+        return r
+
+    cb.configure = cb.config = conf
+    cb.current = current
+    cb.get = lambda: zurueck.get(spiegel.get(), spiegel.get())
+    cb.set = lambda v: var.set(v)
+    cb._tropfen_spiegel = spiegel
+
+
+def _wrap_combobox(cls):
+    orig = cls.__init__
+    if getattr(orig, "_tropfen_i18n", False): return
+    def init(self, *a, **kw):
+        orig(self, *a, **kw)
+        var = kw.get("textvariable")
+        if kw.get("state") == "readonly" and var is not None and not isinstance(var, str) and hasattr(var, "trace_add"):
+            try:
+                _combo_spiegel(self, var, kw.get("values"))
+            except Exception:                                 # nie die Oberfläche kaputt machen – dann eben deutsch
+                pass
     init._tropfen_i18n = True
     cls.__init__ = init
 
@@ -218,6 +348,15 @@ def install_tk(tk=None, ttk=None, messagebox=None, filedialog=None, simpledialog
     nb = getattr(ttk, "Notebook", None) if ttk else None
     if isinstance(nb, type):
         _wrap_method(nb, "add"); _wrap_method(nb, "tab")
+    cbx = getattr(ttk, "Combobox", None) if ttk else None
+    if isinstance(cbx, type):                                 # Auswahllisten: Einträge übersetzt anzeigen
+        _wrap_combobox(cbx)
+    tv = getattr(ttk, "Treeview", None) if ttk else None
+    if isinstance(tv, type):                                  # Spaltenköpfe von Tabellen
+        _wrap_method(tv, "heading")
+    cv = getattr(tk, "Canvas", None)
+    if isinstance(cv, type):                                  # Beschriftungen in Diagrammen (Kanaltest, Pegel)
+        for m in ("create_text", "itemconfigure", "itemconfig"): _wrap_method(cv, m)
     if messagebox is None:
         try: from tkinter import messagebox
         except Exception: messagebox = None

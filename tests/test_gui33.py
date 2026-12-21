@@ -21,7 +21,9 @@ def inp(): return app.input.get("1.0", "end-1c")
 P = lambda n: os.path.join(HERE, n)
 
 check("Kanaltest-WAV erzeugen…" in btn and "Kanaltest auswerten…" in btn, "Kanaltest-Knöpfe vorhanden")
-check(app.audio_mode.get() == "bfsk" and "4,1 kbit/s" in app.ofdm_rate_lbl.kw["text"], f"Standard BFSK (3.8.5: OFDM-Standard Stufe 6, Fehlerschutz 1/2); OFDM-Anzeige: {app.ofdm_rate_lbl.kw['text']}")
+import re as _re
+check(app.audio_mode.get() == "bfsk" and _re.match(r"≈ \d+,\d kbit/s netto · braucht ≈ \d+ dB SNR je Träger", app.ofdm_rate_lbl.kw["text"]),
+      f"Standard BFSK, OFDM-Anzeige mit Netto-Rate und nötiger SNR (Dezimalkomma): {app.ofdm_rate_lbl.kw['text']}")
 app.ofdm_mod.set(N.OFDM_MOD_LABELS[4]); app.ofdm_rate.set("5/6")
 check("13,6 kbit/s" in app.ofdm_rate_lbl.kw["text"] and N.OFDM_MOD_LABELS[4] == "256-QAM (8 Bit/Symbol)", "256-QAM (8 Bit/Symbol) 5/6 -> 13,6 kbit/s")
 app.ofdm_mod.set(N.OFDM_MOD_LABELS[5]); app.ofdm_rate.set("3/4")
@@ -80,7 +82,8 @@ try:
     n = len(messagebox.LOG); btn["Kanaltest-WAV erzeugen…"].invoke(); check(len(messagebox.LOG) > n and "numpy" in messagebox.LOG[-1][2], "ohne numpy: Kanaltest meldet numpy")
 finally:
     N.deps.HAS_NP = True
-app.show_help(); check("9. Funkmodem OFDM" in N.HELP_TEXT and "256-QAM" in N.HELP_TEXT and "13,6" in N.HELP_TEXT, "Hilfe enthält OFDM-Abschnitt")
+app.show_help(); check("13. Ton-Dateien: BFSK, OFDM-Funkmodem und Kanaltest" in N.HELP_TEXT and "256-QAM" in N.HELP_TEXT and "13,6" in N.HELP_TEXT,
+                      "Hilfe enthält den OFDM-Abschnitt (Kapitel 13, Stand 3.9.7)")
 print("\nGUI 3.3:", "ALLE OK" if not fails else f"{fails} FEHLER")
 for f in ("_gui_ofdm3.wav", "_gui_ofdm1.wav", "_gui_test.wav", "_gui_bund_ofdm.wav"):
     try: os.remove(P(f))

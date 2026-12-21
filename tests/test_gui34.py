@@ -77,11 +77,12 @@ app.ofdm_rate.set("3/4"); app.max_wav_s.set("0"); app.frame_s.set("8")
 filedialog.NEXT.update(open=foto, save=P("foto_funk.wav")); btn["Datei per Funk (OFDM-WAV)…"].invoke()
 check(os.path.exists(P("foto_funk.wav")) and "Datei per Funk vorbereitet" in app.status.get() and app._last_session is not None,
       f"Datei per Funk: {app.status.get()[:100]}…")
-emp = P("empfang"); os.makedirs(emp)
+# (seit 3.9.1) empfangene Dateien werden still mit den eingestellten Schlüsseln in den Empfangsordner entschlüsselt
+emp = P("empfang"); os.makedirs(emp); app._config["link_dir"] = emp
 messagebox.ANSWER["yesno"] = True
 filedialog.NEXT.update(opens=[P("foto_funk.wav")], dir=emp); btn["Laden… (Text/WAV)"].invoke()
 check(os.path.exists(os.path.join(emp, "Foto.jpg")) and open(os.path.join(emp, "Foto.jpg"), "rb").read() == open(foto, "rb").read(),
-      f"Empfang: Nachfrage, entschlüsselt, als Foto.jpg gespeichert ({app.status.get()[:80]}…)")
+      f"Empfang: ohne Nachfrage entschlüsselt, als Foto.jpg im Empfangsordner ({app.status.get()[:80]}…)")
 filedialog.NEXT["opens"] = None
 
 # ---------------------------------------------------------------- 4. lange Nachricht: Sitzung, mehrere WAVs, Nachschub
@@ -145,8 +146,8 @@ check(app._live is None, "Live-Fenster schließt sauber")
 app._last_session = None
 n = len(messagebox.LOG); btn["Nachschub-WAV…"].invoke()
 check(len(messagebox.LOG) > n and messagebox.LOG[-1][0] == "info", "Nachschub ohne Sitzung: Erklärung")
-check("11. Live-Funk" in N.HELP_TEXT and "12. Dateien" in N.HELP_TEXT and "Zweiwege-Kanaltest" in N.HELP_TEXT
-      and "Amateurfunk" in N.HELP_TEXT, "Hilfe: neue Abschnitte und rechtlicher Hinweis")
+check("11. Live-Funk" in N.HELP_TEXT and "6. Dateien" in N.HELP_TEXT and "Zweiwege-Kanaltest" in N.HELP_TEXT
+      and "Amateurfunk" in N.HELP_TEXT, "Hilfe: Abschnitte (Stand 3.9.7) und rechtlicher Hinweis")
 
 shutil.rmtree(D, ignore_errors=True)
 print("\nGUI 3.4: " + ("ALLE OK" if not fails else f"{fails} FEHLER") + f"  ({time.time() - T0:.0f} s)")

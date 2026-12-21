@@ -283,9 +283,8 @@ def _free_name(path: str) -> str:
 
 
 def _size(n: int) -> str:
-    for unit, div in (("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)):
-        if n >= div: return f"{n / div:.1f} {unit}".replace(".", ",")
-    return f"{n} Byte"
+    from tropfen.data.filetypes import human_size
+    return human_size(n)
 
 
 def encrypt_bytes(data: bytes, name: str, stage: int, master2: str, master3: str = "", extra: Optional[bytes] = None,

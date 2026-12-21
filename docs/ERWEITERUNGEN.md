@@ -13,6 +13,11 @@ an Schlüssel oder Dateien kommen.
 | `nach_entschluesseln` | wie oben – auf den entschlüsselten Text, nur für die Anzeige |
 | `sprache` | eine ganze Sprachdatei (`tropfen-sprache`, siehe `tools/i18n_extract.py`) – erscheint in der Sprachauswahl |
 
+**Sprachdateien** (`sprache`, oder eine Datei im Ordner `sprachen`): `{"format": "tropfen-sprache", "v": 1, "sprache": "nl",
+"name": "Nederlands", "texte": {"Deutscher Text": "Übersetzung", …}}`. `{0}`, `{1}` … stehen für eingesetzte Werte. Optional:
+`"dezimal": ","` – Dezimalzeichen der Sprache (ohne Angabe ein Punkt wie im Englischen: „7.1 kbit/s“); der Text-Schlüssel
+`„“` legt die Anführungszeichen um Namen fest (Englisch: `“”`). Vorlage mit allen Texten: `python tools/i18n_extract.py vorlage`.
+
 Muster sind reguläre Ausdrücke; bitte einfach halten (keine benannten Gruppen, kein Lookbehind), dann verhalten sie sich in
 Python und JavaScript gleich. `\1` … `\9` im Ersatztext setzen Gruppen ein.
 

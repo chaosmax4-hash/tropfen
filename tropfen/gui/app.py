@@ -16,7 +16,7 @@ from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file, peek_fi
 from tropfen.data import kontakte
 from tropfen.gui import syncdlg
 from tropfen.data.config import load_config, save_config
-from tropfen.data.filetypes import detect_file, human_size
+from tropfen.data.filetypes import detect_file, human_size, typ_text
 from tropfen.errors import Cancelled
 from tropfen.audio.bfsk import check_audio_encodable, effective_bps, wav_load
 from tropfen.audio.bits import clean_bits, to_binary
@@ -561,13 +561,13 @@ class App(_TkBase):
         try:
             o = self._ofdm_settings()
             kb = ofdm_net_bps(o["pid"], o["b"], o["ri"]) / 1000
-            txt = f"≈ {_de(kb)} kbit/s netto · braucht ≈ {_de(req_snr(o['b'], o['ri'], o['spitze']) + 2, 0)} dB SNR je Träger"
-            if o["pid"] == 2: txt += " · nur mit ≥ 5 kHz NF-Bandbreite (Datenbuchse/Kabel)"
+            txt = _t(f"≈ {_de(kb)} kbit/s netto · braucht ≈ {_de(req_snr(o['b'], o['ri'], o['spitze']) + 2, 0)} dB SNR je Träger")
+            if o["pid"] == 2: txt += _t(" · nur mit ≥ 5 kHz NF-Bandbreite (Datenbuchse/Kabel)")
             lvl = ""
         except ValueError as e:
-            txt, lvl = str(e), "err"
+            txt, lvl = _t(str(e)), "err"
         if not deps.HAS_NP:
-            txt, lvl = txt + " · numpy fehlt", "err"
+            txt, lvl = txt + _t(" · numpy fehlt"), "err"
         self.ofdm_rate_lbl.configure(text=txt, foreground=_LEVEL_COLORS[lvl])
         if hasattr(self, "preset_lbl"): self._preset_show(txt, lvl)
 
@@ -681,7 +681,7 @@ class App(_TkBase):
         if p["until"] == 3 and s3_bits(p["master3"], self.extra3.get())[0] < 40: weak.append("S3")
         elif p["until"] == 3 and p["master3"] == DEFAULT_MASTER3 and self.extra3.get() in ("", DEFAULT_EXTRA3):
             weak.append("S3")
-        return f"  ⚠ Schwaches/Standard-Geheimnis bei {', '.join(weak)}." if weak else ""
+        return "  " + _t(f"⚠ Schwaches/Standard-Geheimnis bei {', '.join(weak)}.") if weak else ""
 
     def _run_bg(self, busy_msg: str, work, done, plan=None):
         """work() läuft im Hintergrund (rechnet nur, fasst Tk nie an), done(result, error) danach im GUI-Thread.
@@ -708,7 +708,7 @@ class App(_TkBase):
         def poll():
             f, text, eta, _el = job.snapshot()
             self.progress.set(f)
-            self.progress_txt.set(f"{_t(text)}  {resources.fmt_eta(eta)}".strip() if not job.cancelled else _t("Breche ab …"))
+            self.progress_txt.set(f"{_t(text)}  {_t(resources.fmt_eta(eta))}".strip() if not job.cancelled else _t("Breche ab …"))
             if th.is_alive():
                 self.after(100, poll); return
             self._busy_flag = False; self._job = None
@@ -1118,9 +1118,9 @@ class App(_TkBase):
                 var.set(str(d["audio"][k]))
             self.audio_mode.set(d["audio"].get("verfahren", "bfsk"))
             if d["audio"].get("ofdm"): self._set_ofdm_settings(d["audio"]["ofdm"])
-        msg = f"Schlüsselbund geladen ({how}) – Fingerabdruck {d['fingerprint']}."
+        msg = _t(f"Schlüsselbund geladen ({_t(how)}) – Fingerabdruck {d['fingerprint']}.")
         if warn:
-            self._set_status(msg + " ⚠ " + warn, "warn"); messagebox.showwarning("Schlüsselbund", warn)
+            self._set_status(msg + " ⚠ " + _t(warn), "warn"); messagebox.showwarning("Schlüsselbund", warn)
         else:
             self._set_status(msg, "ok")
 
@@ -1159,12 +1159,12 @@ class App(_TkBase):
             self._set_text(self.binbuf, res["bits"])
             fmt = p["out_fmt"]
             self._set_text(self.output, res["bits"] if fmt == "bin" else res["code"])
-            note = (f" ({res['note']})" if res["note"] else "") + self._weak_hint(p)
+            note = (f" ({_t(res['note'])})" if res["note"] else "") + self._weak_hint(p)
             lvl = "warn" if "⚠" in note else "ok"
             if fmt == "wav":
                 fp = filedialog.asksaveasfilename(defaultextension=".wav", filetypes=[("WAV", ".wav")], initialdir=self._dir())
                 if not fp:
-                    self._set_status("Encodiert – WAV nicht gespeichert (abgebrochen)." + note, "warn"); return
+                    self._set_status(_t("Encodiert – WAV nicht gespeichert (abgebrochen).") + note, "warn"); return
                 self._remember_dir(fp)
                 wavs = res.get("wavs") or [res["wav"]]
                 paths = wav_names(fp, len(wavs))
@@ -1177,18 +1177,23 @@ class App(_TkBase):
                 if res.get("wav_info"):
                     w = res["wav_info"]
                     if max(w.get("part_seconds") or [w["seconds"]]) > 60: lvl = "warn"
-                    where = (f"WAV gespeichert" if len(paths) == 1 else
-                             f"{len(paths)} WAVs gespeichert ({os.path.basename(paths[0])} … {os.path.basename(paths[-1])}) – "
-                             "nacheinander senden, die Sendetaste dazwischen kurz loslassen")
-                    self._set_status(f"Bis Stufe {p['until']} encodiert, Selbsttest OK (auch der OFDM-Rückweg), {where}: "
-                                     f"{ofdm_wav_text(w)}." + note, lvl)
+                    where = (_t("WAV gespeichert") if len(paths) == 1 else
+                             _t(f"{len(paths)} WAVs gespeichert ({os.path.basename(paths[0])} … {os.path.basename(paths[-1])}) – "
+                                "nacheinander senden, die Sendetaste dazwischen kurz loslassen"))
+                    self._set_status(_t(f"Bis Stufe {p['until']} encodiert, Selbsttest OK (auch der OFDM-Rückweg), {where}: "
+                                        f"{ofdm_wav_text(w)}.") + note, lvl)
                     return
                 eff = effective_bps(p["sr"], p["bps"])
-                rate = "" if abs(eff - p["bps"]) < 1e-9 else f" (tatsächliche Bitrate {eff:.2f} bps, da {int(p['sr'] / p['bps'])} Samples/Bit)"
-                self._set_status(f"Bis Stufe {p['until']} encodiert, Selbsttest OK, WAV gespeichert{rate}." + note, lvl)
+                if abs(eff - p["bps"]) < 1e-9:
+                    msg = _t(f"Bis Stufe {p['until']} encodiert, Selbsttest OK, WAV gespeichert.")
+                else:
+                    msg = _t(f"Bis Stufe {p['until']} encodiert, Selbsttest OK, WAV gespeichert (tatsächliche Bitrate "
+                             f"{_de(eff, 2)} bps, da {int(p['sr'] / p['bps'])} Samples/Bit).")
+                self._set_status(msg + note, lvl)
+            elif fmt == "bin":
+                self._set_status(_t(f"Bis Stufe {p['until']} encodiert (Binär), Selbsttest OK.") + note, lvl)
             else:
-                self._set_status(f"Bis Stufe {p['until']} encodiert ({'Binär' if fmt == 'bin' else 'Text'}), "
-                                 "Selbsttest OK." + note, lvl)
+                self._set_status(_t(f"Bis Stufe {p['until']} encodiert (Text), Selbsttest OK.") + note, lvl)
         self._run_bg("Rechne (Argon2id + scrypt" + (", S3 320 MiB" if p["until"] == 3 else "")
                      + (", OFDM-Modem + Selbsttest" if p["out_fmt"] == "wav" and p["audio_mode"] == "ofdm" else "") + ") …",
                      lambda: encode_job(p), done, plan=self._plan(p["until"]))
@@ -1212,8 +1217,8 @@ class App(_TkBase):
                 from tropfen.data import erweiterungen
                 plain = erweiterungen.after_decrypt(self._exts(), plain)
             self._set_text(self.output, plain)
-            self._set_status(f"Decodiert, alle Prüfungen OK. [{res['info']}]" +
-                             ("  (Altformat Tropfen 2.x erkannt – neu verschlüsseln empfohlen)" if res["legacy"] else ""),
+            self._set_status(_t(f"Decodiert, alle Prüfungen OK. [{res['info']}]") +
+                             (_t("  (Altformat Tropfen 2.x erkannt – neu verschlüsseln empfohlen)") if res["legacy"] else ""),
                              "ok")
         self._run_bg("Rechne (Argon2id + scrypt / Auto-Suche) …", lambda: decode_job(p), done, plan=self._plan(p["until"]))
 
@@ -1291,10 +1296,10 @@ class App(_TkBase):
                     if a["f0"] <= a["f1"]: self.f0.set(f"{lo_:.0f}"); self.f1.set(f"{hi_:.0f}")
                     else: self.f0.set(f"{hi_:.0f}"); self.f1.set(f"{lo_:.0f}")
                 if hi_ - lo_ < rep["bps"] or rep["quality"] < 0.6:
-                    warn = (f" ⚠ Audio kaum lesbar: Töne {lo_:.0f}/{hi_:.0f} Hz liegen zu nah für {rep['bps']:.0f} bps "
-                            f"(Qualität {rep['quality']:.2f}).")
+                    warn = " " + _t(f"⚠ Audio kaum lesbar: Töne {lo_:.0f}/{hi_:.0f} Hz liegen zu nah für {rep['bps']:.0f} bps "
+                                    f"(Qualität {_de(rep['quality'], 2)}).")
             self.audio_mode.set("bfsk")
-            self._set_status("WAV→Binär geladen (BFSK). " + info + " – jetzt „Decodieren“." + warn,
+            self._set_status(_t("WAV→Binär geladen (BFSK).") + " " + _t(info) + _t(" – jetzt „Decodieren“.") + warn,
                              "warn" if warn or "⚠" in info else "")
         what = "Analysiere Audio (OFDM, sonst BFSK) …" if len(wavs) == 1 else f"Analysiere {len(wavs)} Aufnahmen (OFDM) …"
         self._run_bg(what, work, done, plan=[(f"load{i}", 1.5, os.path.basename(w)) for i, w in enumerate(wavs)])
@@ -1312,16 +1317,16 @@ class App(_TkBase):
         if res["messages"]:
             self._apply_ofdm_message(res["messages"][0])
             if len(res["messages"]) > 1:
-                self._set_status(self.status.get() + f"  (Es waren {len(res['messages'])} Nachrichten – die erste steht im "
-                                 "Eingabefeld; die anderen einzeln laden.)", "warn")
+                self._set_status(self.status.get() + _t(f"  (Es waren {len(res['messages'])} Nachrichten – die erste steht im "
+                                                        "Eingabefeld; die anderen einzeln laden.)"), "warn")
             return
         if used:
             if res["partial"] or res["errors"]:
                 self._set_status(summary, "warn")
             return
         if res["partial"]:
-            self._set_status(summary + " – Weitere Aufnahmen laden oder beim Absender Nachschub anfordern "
-                             "(dort „Nachschub-WAV…“).", "warn"); return
+            self._set_status(summary + _t(" – Weitere Aufnahmen laden oder beim Absender Nachschub anfordern "
+                                          "(dort „Nachschub-WAV…“)."), "warn"); return
         if res["errors"]:
             self._fail("Laden fehlgeschlagen", ValueError(f"OFDM-Rahmen erkannt, aber nicht decodierbar: {res['errors'][0]}")); return
         many = len(res.get("none", [])) > 1
@@ -1362,7 +1367,7 @@ class App(_TkBase):
                     self._set_status(f"🔊 Sprachnachricht empfangen – wird abgespielt (gespeichert: {info['path']}).", "ok")
                 else:
                     self._set_status(f"Datei per Funk empfangen, entschlüsselt und geprüft: gespeichert als {info['path']} "
-                                     f"({info.get('typ') or 'Datei'}, {human_size(int(info.get('size', 0)))}).", "ok")
+                                     f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).", "ok")
             self._run_bg("Entschlüssle empfangene Datei …", lambda: save_received_file(data, out, m2, m3, extra), done)
             return
         if not messagebox.askyesno("Datei per Funk empfangen",
@@ -1389,7 +1394,7 @@ class App(_TkBase):
         def done(info, err):
             if err is not None: self._fail("Datei per Funk entschlüsseln", err); return
             self._set_status(f"Datei per Funk empfangen, entschlüsselt und geprüft: gespeichert als {info['path']} "
-                             f"({info.get('typ') or 'Datei'}, {human_size(int(info.get('size', 0)))}).", "ok")
+                             f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).", "ok")
         self._run_bg("Entschlüssle empfangene Datei …", lambda: save_received_file(data, out_dir, m2, m3, extra), done)
 
     def _show_report(self, name: str, rep: dict):
@@ -1424,14 +1429,14 @@ class App(_TkBase):
         if r["ptype"] == PTYPE_RAW:
             text = b32_qwertz_encode(r["payload"])
             if self._until_val() == 1:
-                self.until.set(2); note = " „Bis Stufe“ auf 2 gestellt – ob Stufe 2 oder 3, erkennt das Decodieren selbst."
+                self.until.set(2); note = " " + _t("„Bis Stufe“ auf 2 gestellt – ob Stufe 2 oder 3, erkennt das Decodieren selbst.")
         else:
             try:
                 text = r["payload"].decode("utf-8")
             except UnicodeDecodeError:
                 self._fail("Laden fehlgeschlagen", ValueError("OFDM-Text ist kein gültiges UTF-8.")); return
             if self._until_val() != 1:
-                self.until.set(1); note = " „Bis Stufe“ auf 1 gestellt (die WAV enthält einen Stufe-1-Text)."
+                self.until.set(1); note = " " + _t("„Bis Stufe“ auf 1 gestellt (die WAV enthält einen Stufe-1-Text).")
         self._set_text(self.input, text); self._set_text(self.binbuf, to_binary(text))
         self.inFormat.set("auto"); self._wav_state = None; self.audio_mode.set("ofdm")
         try:
@@ -1440,9 +1445,9 @@ class App(_TkBase):
             lvl = OFDM_DEFAULT["level_db"]
         self._set_ofdm_settings({"pid": r["pid"], "b": r["b"], "ri": r["ri"], "level_db": lvl, "lead_s": None})
         if session is not None:
-            note = (f" Sitzung aus {session['have']} Paketen zusammengesetzt (nötig {session['K']}, Fountain-Code)." + note)
-        self._set_status(f"OFDM-WAV fehlerfrei empfangen (LDPC + CRC-32): {ofdm_info_text(r)}.{note} Band/Modulation/"
-                         "Coderate für die Antwort übernommen. – Jetzt „Decodieren“.", "ok")
+            note = " " + _t(f"Sitzung aus {session['have']} Paketen zusammengesetzt (nötig {session['K']}, Fountain-Code).") + note
+        self._set_status(_t(f"OFDM-WAV fehlerfrei empfangen (LDPC + CRC-32): {ofdm_info_text(r)}.") + note + " "
+                         + _t("Band/Modulation/Coderate für die Antwort übernommen. – Jetzt „Decodieren“."), "ok")
 
     # ---- Kanaltest ----
     def ofdm_test_save(self):
@@ -1521,10 +1526,10 @@ class App(_TkBase):
             for iid in tv.get_children(): tv.delete(iid)
             for r in rec["rows"]:
                 eff = r["eff"][(r["b"], r["ri"])] if r["b"] else r["eff"][(1, 0)]
-                tv.insert("", "end", values=(ofdm_profile_label(r["pid"]), fmt_level(r["level_db"]), f"{_de(r['snr_db'])} dB",
-                                             f"{_de(eff)} dB", f"{OFDM_MOD_NAMES[r['b']]} {OFDM_RATE_NAMES[r['ri']]}" if r["b"] else "– keine –",
+                tv.insert("", "end", values=(_t(ofdm_profile_label(r["pid"])), fmt_level(r["level_db"]), f"{_de(r['snr_db'])} dB",
+                                             f"{_de(eff)} dB", f"{OFDM_MOD_NAMES[r['b']]} {OFDM_RATE_NAMES[r['ri']]}" if r["b"] else _t("– keine –"),
                                              _de(r["kbps"]) if r["b"] else "–", f"{_de(r['reserve'])} dB" if r["b"] else "–",
-                                             "ja" if r["decoded"] else "nein"))
+                                             _t("ja") if r["decoded"] else _t("nein")))
             self._plot_test(cv, meas, rec)
             notes.configure(state="normal"); notes.delete("1.0", "end")
             notes.insert("1.0", "\n".join("• " + n for n in ofdm_test_notes(meas, rec)))
@@ -1533,7 +1538,7 @@ class App(_TkBase):
         refresh()
         state.update(margin=margin, tree=tv)
         self._test_view = state                                    # (für Tests und spätere Abfragen)
-        self._set_status("Kanaltest ausgewertet: " + ofdm_rec_text(state["rec"]), "ok" if state["rec"]["best"] else "warn")
+        self._set_status(_t("Kanaltest ausgewertet: ") + ofdm_rec_text(state["rec"]), "ok" if state["rec"]["best"] else "warn")
 
     def _plot_test(self, cv, meas: dict, rec: dict):
         """SNR je Träger über der Frequenz – je Profil beim besten Pegel; rote Linie = nötig für die Empfehlung."""
@@ -1601,9 +1606,9 @@ class App(_TkBase):
         def done(res, err):
             if err is not None: self._fail("Kanaltest-Antwort", err); return
             rep, secs = res
-            self._set_status(f"Antwort-WAV gespeichert ({_de(secs)} s): {report_text(rep).replace('DEINE', 'IHRE')}"
-                             + (" – dahinter der Gegentest für die Rückrichtung." if with_test else ".")
-                             + " Über Funk zurücksenden; die Gegenstelle lädt sie mit „Laden…“.", "ok")
+            self._set_status(_t(f"Antwort-WAV gespeichert ({_de(secs)} s): {report_text(rep, ihre=True)}")
+                             + (_t(" – dahinter der Gegentest für die Rückrichtung.") if with_test else ".")
+                             + " " + _t("Über Funk zurücksenden; die Gegenstelle lädt sie mit „Laden…“."), "ok")
         self._run_bg("Erzeuge Antwort-WAV …", work, done)
 
     # ---- Dateien ----
@@ -1622,7 +1627,7 @@ class App(_TkBase):
         if stage == 3 and (s3_bits(m3, self.extra3.get())[0] < 40
                            or (m3 == DEFAULT_MASTER3 and self.extra3.get() in ("", DEFAULT_EXTRA3))):
             weak.append("S3")
-        return f"  ⚠ Schwaches/Standard-Geheimnis bei {', '.join(weak)} – die Datei ist damit NICHT geschützt." if weak else ""
+        return "  " + _t(f"⚠ Schwaches/Standard-Geheimnis bei {', '.join(weak)} – die Datei ist damit NICHT geschützt.") if weak else ""
 
     def file_encrypt(self, src: str = None):
         src = src or filedialog.askopenfilename(title="Datei zum Verschlüsseln wählen", initialdir=self._dir())
@@ -1646,11 +1651,15 @@ class App(_TkBase):
 
         def done(info, err):
             if err is not None: self._fail("Datei verschlüsseln", err); return
-            msg = (f"Datei verschlüsselt (Stufe {stage}): {info['name']} – {info['typ']}, {human_size(info['size'])} → "
-                   f"{os.path.basename(dst)} ({human_size(info['out_size'])}"
-                   + (", vorher komprimiert" if info["komprimiert"] else "") + f") in {_de(info['seconds'])} s."
-                   + self._weak_file_hint(stage, m2, m3))
-            self.file_info.set(msg.split(" in ")[0]); self._set_status(msg, "warn" if "⚠" in msg else "ok"); self._result(dst)
+            von, nach = human_size(info["size"]), human_size(info["out_size"])
+            if info["komprimiert"]:
+                kern = _t(f"Datei verschlüsselt (Stufe {stage}): {info['name']} – {typ_text(info['typ'])}, {von} → "
+                          f"{os.path.basename(dst)} ({nach}, vorher komprimiert)")
+            else:
+                kern = _t(f"Datei verschlüsselt (Stufe {stage}): {info['name']} – {typ_text(info['typ'])}, {von} → "
+                          f"{os.path.basename(dst)} ({nach})")
+            msg = kern + " " + _t(f"in {_de(info['seconds'])} s.") + self._weak_file_hint(stage, m2, m3)
+            self.file_info.set(kern); self._set_status(msg, "warn" if "⚠" in msg else "ok"); self._result(dst)
         self._run_bg(f"Verschlüssele {os.path.basename(src)} ({human_size(size)}) …", work, done,
                      plan=self._file_plan(stage, size, "enc"))
 
@@ -1683,8 +1692,9 @@ class App(_TkBase):
 
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
-                msg = (f"Ordner verschlüsselt (Stufe {stage}): {info['dateien']} Dateien, {human_size(info['size'])} → "
-                       f"{os.path.basename(dst)}" + (f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen" if info["uebersprungen"] else "") + ".")
+                msg = (_t(f"Ordner verschlüsselt (Stufe {stage}): {info['dateien']} Dateien, {human_size(info['size'])} → "
+                          f"{os.path.basename(dst)}")
+                       + (_t(f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen") if info["uebersprungen"] else "") + ".")
                 self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst)
             self._run_bg(f"Verschlüssele Ordner {os.path.basename(src)} ({human_size(total)}) …",
                          lambda: F.encrypt_folder(src, dst, stage, m2, m3, extra), done, plan=self._file_plan(stage, total, "enc"))
@@ -1727,7 +1737,7 @@ class App(_TkBase):
         def done(info, err):
             if err is not None: self._fail("Datei entschlüsseln", err); return
             msg = (f"Datei entschlüsselt und vollständig geprüft (Stufe {info['stage']}): gespeichert als {info['path']} "
-                   f"({info.get('typ') or 'Datei'}, {human_size(int(info.get('size', 0)))}).")
+                   f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).")
             self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["path"])
             self._preview(info["path"])
         self._run_bg(f"Entschlüssele {os.path.basename(src)} …", lambda: decrypt_file(src, out_dir, m2, m3, extra), done,
@@ -1818,7 +1828,7 @@ class App(_TkBase):
             if err is not None: self._fail("Datei per Funk", err); return
             info, w, sess, paths = res
             self._last_session = (sess, sr, o)
-            self._set_status(f"Datei per Funk vorbereitet: {info['name']} ({info['kind']['desc']}, {human_size(info['size'])}, "
+            self._set_status(f"Datei per Funk vorbereitet: {info['name']} ({typ_text(info['kind']['desc'])}, {human_size(info['size'])}, "
                              f"verschlüsselt Stufe {stage}) → {len(paths)} WAV-Datei(en) ab {os.path.basename(paths[0])}: "
                              f"{ofdm_wav_text(w)}. Fehlen beim Empfänger Pakete: „Nachschub-WAV…“.", "ok")
         self._run_bg(f"Bereite {os.path.basename(src)} für den Funk vor …", work, done,

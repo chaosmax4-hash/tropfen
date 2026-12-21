@@ -141,6 +141,8 @@ class SessionCollector:
                 for sid, st in self.sessions.items()]
 
     def missing_text(self, st) -> str:
+        """Stand einer unvollständigen Sitzung (in der Sprache der Oberfläche)."""
+        from tropfen.i18n import t as _t
         n = st["dec"].missing()
-        return (f"Sitzung {st['sid'].hex()[:8]} ({ITYPE_NAMES.get(st['itype'], '?')}): {st['dec'].have} von {st['K']} "
-                f"nötigen Paketen – es fehlen noch {n}. Weitere Aufnahmen laden oder beim Absender Nachschub anfordern.")
+        return _t(f"Sitzung {st['sid'].hex()[:8]} ({_t(ITYPE_NAMES.get(st['itype'], '?'))}): {st['dec'].have} von {st['K']} "
+                  f"nötigen Paketen – es fehlen noch {n}. Weitere Aufnahmen laden oder beim Absender Nachschub anfordern.")

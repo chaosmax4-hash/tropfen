@@ -20,6 +20,7 @@ except ImportError:                     # nur mit GUI benutzt (Kern und Tests la
 from tropfen import deps
 from tropfen.audio.live import list_devices
 from tropfen.gui.linkchat import tempo_fix, tempo_row, tempo_vars
+from tropfen.i18n import roh, t as _t
 
 STANDARD = "Standard"
 BUSY = ("ruft", "antwortet", "verbindet", "verbunden")
@@ -126,8 +127,8 @@ class QuickLive:
             self.out_name.set(self._guess_out(self.in_name.get(), outs))
         if err: self.dev_txt.set(f"⚠ {err}")
         elif rescan:
-            self.dev_txt.set(f"{len(ins)} Eingänge, {len(outs)} Ausgänge gefunden"
-                             + (" (während Live läuft nicht neu – erst „Trennen / aus“)" if running else ""))
+            self.dev_txt.set(_t(f"{len(ins)} Eingänge, {len(outs)} Ausgänge gefunden")
+                             + (_t(" (während Live läuft nicht neu – erst „Trennen / aus“)") if running else ""))
         else:
             self.dev_txt.set("")
         lw = self.lw
@@ -329,7 +330,8 @@ class QuickLive:
             messagebox.showinfo("Live-Funk", "Erst oben ins Eingabefeld schreiben, dann „Senden“.", parent=self.app); return
         if lw.chat.connected():
             if lw.chat.send_text(text):
-                self.app._set_status(f"Live: gesendet „{text[:60]}{'…' if len(text) > 60 else ''}“ – Bestätigung folgt.")
+                kurz = text[:60] + ("…" if len(text) > 60 else "")      # eigener Text: nie übersetzen, nur der Rahmen
+                self.app._set_status(_t("Live: gesendet „{0}“ – Bestätigung folgt.").replace("{0}", kurz))
             return
         if lw.chat.state in BUSY: return
         # ohne Verbindung: Live-Funk an alle, die zuhören (verschlüsselt mit dem Schlüsselbund und „Bis Stufe“)
@@ -382,10 +384,10 @@ class QuickLive:
     def _event(self, kind, d):
         a = self.app
         if kind == "link_text":
-            a.output.insert("end", ("\n" if a.output.get("1.0", "end-1c") else "") + f"Gegenstelle: {d['text']}")
+            a.output.insert("end", ("\n" if a.output.get("1.0", "end-1c") else "") + _t("Gegenstelle:") + " " + d["text"])
             a.output.see("end")
-            t = d["text"]
-            self.last_txt.set(f"Gegenstelle: {t[:300]}{'…' if len(t) > 300 else ''}   (alles in der Ausgabe)")
+            t = d["text"]                                        # Nachricht der Gegenstelle: nie übersetzen
+            roh(self.last_txt, _t("Gegenstelle: {0}   (alles in der Ausgabe)").replace("{0}", t[:300] + ("…" if len(t) > 300 else "")))
             a._set_status("Live: Nachricht der Gegenstelle empfangen (steht in der Ausgabe).", "ok")
         elif kind == "link_status":
             self.tempo_txt.set(self.lw.chat.tempo_txt.get() if self.lw is not None else "")
@@ -393,14 +395,14 @@ class QuickLive:
             from tropfen.audio.link import mode_text
             snr = d.get("empfangen_snr") or {}
             s_txt = ", ".join(f"Band P{p}: {v:.0f} dB" for p, v in sorted(snr.items()))
-            self.last_txt.set(f"✓ Qualitätstest fertig: ich sende jetzt mit {mode_text(d['senden'])}"
-                              + (" (von Hand festgelegt)" if d.get("hand") else "")
-                              + (f" · Signal der Gegenstelle hier: {s_txt}" if s_txt else "")
-                              + " · die Gegenstelle stellt ihr Tempo nach meiner Messung ein.")
+            msg = _t(f"✓ Qualitätstest fertig: ich sende jetzt mit {mode_text(d['senden'])}")
+            if d.get("hand"): msg += _t(" (von Hand festgelegt)")
+            if s_txt: msg += " · " + _t(f"Signal der Gegenstelle hier: {s_txt}")
+            self.last_txt.set(msg + " · " + _t("die Gegenstelle stellt ihr Tempo nach meiner Messung ein."))
         elif kind == "link_datei" and d.get("path"):
             from tropfen.audio.voice import is_voice
             if is_voice(d["path"]):
-                self.last_txt.set("🔊 Sprachnachricht der Gegenstelle – wird abgespielt (gespeichert: " + d["path"] + ")")
+                roh(self.last_txt, _t("🔊 Sprachnachricht der Gegenstelle – wird abgespielt (gespeichert: {0})").replace("{0}", d["path"]))
             else:
                 self.last_txt.set(f"Datei empfangen: {d['path']}")
             a._set_status(f"Live: Datei empfangen – {d['path']}", "ok")
@@ -435,9 +437,9 @@ class QuickLive:
             self.sas_btn.pack_forget()
             if st == "aus": self.state_txt.set("aus")
             elif st in ("frei", "getrennt"):
-                self.state_txt.set(("Nicht verbunden. " if st == "getrennt" else "")
-                                   + "Live an: „Senden“ funkt an alle, die zuhören (ohne feste Verbindung) – "
-                                     "„Live verbinden“ für eine feste Verbindung mit Bestätigung.")
+                self.state_txt.set((_t("Nicht verbunden.") + " " if st == "getrennt" else "")
+                                   + _t("Live an: „Senden“ funkt an alle, die zuhören (ohne feste Verbindung) – "
+                                        "„Live verbinden“ für eine feste Verbindung mit Bestätigung."))
             elif conn: self.state_txt.set("✓ verbunden – oben schreiben und „Senden“; Empfangenes erscheint in der Ausgabe.")
             else: self.state_txt.set(text or st)
         self.connect_btn.configure(state="disabled" if st in BUSY or st == "startet" else "normal")

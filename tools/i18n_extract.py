@@ -17,8 +17,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY_UI = ["tropfen/gui/app.py", "tropfen/gui/linkchat.py", "tropfen/gui/live_window.py", "tropfen/gui/quicklive.py",
          "tropfen/gui/syncdlg.py", "tropfen/gui/qrdlg.py", "tropfen/audio/link.py", "tropfen/audio/live.py", "tropfen/gui/setupwiz.py", "tropfen/audio/looptest.py", "tropfen/deps.py", "tropfen/gui/virtmic.py", "tropfen/gui/winshell.py", "tropfen/gui/theme.py", "tropfen/gui/laufwerke.py",
          "android/app/src/main/python/tropfen_android/main.py"]
-# Meldungen, die die Oberfläche zeigt (Schritt über dem Balken, Protokoll im Fenster): Texte in say(…) und log(…)
-PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t"), "tropfen/laufwerk/windows.py": ("_m",)}
+# Meldungen, die die Oberfläche zeigt (Schritt über dem Balken, Protokoll im Fenster): Texte in say(…) und log(…),
+# und Hilfsfunktionen außerhalb der Oberfläche, die Anzeige-Texte bauen und dabei jeden Teil mit _t(…) übersetzen
+PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t"), "tropfen/laufwerk/windows.py": ("_m",),
+           "tropfen/audio/channeltest.py": ("_t",), "tropfen/audio/ofdm.py": ("_t",), "tropfen/audio/session.py": ("_t",),
+           "tropfen/app/radio.py": ("_t",), "tropfen/app/ofdm_settings.py": ("_t",), "tropfen/data/filetypes.py": ("t",),
+           "tropfen/resources.py": ("_t",), "tropfen/audio/live.py": ("_t",), "tropfen/audio/link.py": ("_t",)}
 PY_ERR = ["tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
@@ -31,7 +35,7 @@ SKIP = re.compile(r"^(https?:|[\w.-]+\.(py|js|json|trpf|wav|png|svg|txt|md|ico|e
 def ui_text(s: str, loose: bool = False) -> bool:
     s2 = s.strip()
     if len(s2) < 2 or SKIP.search(s2) or not re.search(r"[A-Za-zÄÖÜäöüß]{2}", s2): return False
-    if "{" in s2 and ";" in s2 and ":" in s2 and "\n" in s: return False           # CSS
+    if re.search(r"\{(?!\d+\})", s2) and ";" in s2 and ":" in s2 and "\n" in s: return False   # CSS (nicht: Text mit {0})
     if re.fullmatch(r"[a-z_][a-z0-9_.-]*", s2): return False                       # Schlüssel/Bezeichner
     if re.fullmatch(r"[A-Za-z0-9_]+", s2) and not re.fullmatch(r"[A-ZÄÖÜ][a-zäöüß]+", s2): return False
     if re.fullmatch(r"[A-Z][a-z]+[A-Z]\w*", s2): return False                       # CamelCase
@@ -48,7 +52,7 @@ def _aufruf(f) -> str:
     return f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
 
 
-def _py_strings(path, only_raise=False, calls=()):
+def _py_strings(path, only_raise=False, calls=(), nur_aufrufe=False):
     src = open(path, encoding="utf-8").read()
     tree = ast.parse(src)
     docs = set()
@@ -56,7 +60,7 @@ def _py_strings(path, only_raise=False, calls=()):
         if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.body:
             b = n.body[0]
             if isinstance(b, ast.Expr) and isinstance(b.value, ast.Constant) and isinstance(b.value.value, str): docs.add(id(b.value))
-    roots = [n for n in ast.walk(tree) if isinstance(n, ast.Raise) or
+    roots = [n for n in ast.walk(tree) if (isinstance(n, ast.Raise) and not nur_aufrufe) or
              (isinstance(n, ast.Call) and _aufruf(n.func) in calls)] if only_raise else [tree]
     seen = set()
     for r in roots:
@@ -133,7 +137,9 @@ def collect(root=ROOT):
         for f in files:
             if os.path.exists(f):
                 rel = os.path.relpath(f, root).replace(os.sep, "/")
-                for s in _py_strings(f, only_raise=not f.endswith("errors.py"), calls=PY_MELD.get(rel, ())): add(s)
+                for s in _py_strings(f, only_raise=not f.endswith("errors.py")): add(s)
+                if rel in PY_MELD:                          # Anzeige-Texte (Hilfsfunktionen auch kurze: „1 Paket“)
+                    for s in _py_strings(f, only_raise=True, calls=PY_MELD[rel], nur_aufrufe=True): add(s, "_t" in PY_MELD[rel] or "t" in PY_MELD[rel] and rel != "tropfen/laufwerk/dienst.py")
     for f in JS:
         p = os.path.join(root, f)
         if os.path.exists(p):

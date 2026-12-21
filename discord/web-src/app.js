@@ -2,7 +2,7 @@
 // gleiche Formate wie Tropfen-App 3.9 und Discord-Plugin 1.4. Läuft komplett im Browser (offline-fähig).
 import { Engine } from "../src/engine.js";
 import { target as syncTarget, syncOnce } from "../src/syncnet.js";
-import { pick as pickLang, languages, validLang, translateDom } from "../src/i18n.js";
+import { pick as pickLang, languages, validLang, translateDom, zahl } from "../src/i18n.js";
 import "../src/lang/index.js";
 import * as Stego from "../src/stego.js";
 import { qrShow, qrTake, looksLike as looksLikeQR } from "../src/qrui.js";
@@ -14,6 +14,8 @@ import * as UPD from "../src/selfupdate.js";
 const $ = (s, r = document) => r.querySelector(s);
 // (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
 let T = s => s;
+// Meldung aus Vorlage + Werten: Vorlage übersetzt, Werte (Namen, Zahlen) nie – wie im Plugin
+const fill = (tpl, ...v) => v.reduce((s, x, i) => s.split(`{${i}}`).join(String(x)), T(tpl));
 const TRP = new Set(["title", "placeholder", "aria-label"]);
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -54,7 +56,7 @@ function download(bytes, name, type = "application/octet-stream") {
 }
 const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } }); document.body.append(i); i.click(); });
 let stegoBtn = null;                                                // (32) Knopf „im Bild verstecken“ (für die Bild-Auswahl darunter)
-const fmtSize = n => n >= 1 << 20 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+const fmtSize = n => n >= 1 << 20 ? zahl(T, n / 1048576) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
 
 export async function startApp(root, opts = {}) {
   const engine = new Engine(); await engine.start();
@@ -135,7 +137,7 @@ export async function startApp(root, opts = {}) {
   // (3.9.2) Live-Link (Ton) und Hilfe wie in App und Discord-Plugin – alle Plattformen haben alles
   if (!document.getElementById("trpf-css-live")) document.head.append(h("style", { id: "trpf-css-live" }, document.createTextNode(LIVE_CSS + HILFE_CSS)));
   const isExt = typeof chrome !== "undefined" && !!(chrome.runtime && chrome.runtime.id);
-  const live = createLiveUI({ h, web: true, t: s => T(s), toast: (t, bad) => say(t, bad), download: (d, n) => download(d, n),
+  const live = createLiveUI({ h, web: true, t: s => T(s), get tr() { return T; }, toast: (t, bad) => say(t, bad), download: (d, n) => download(d, n),
     allKeyrings: () => all(), krById: id => all().find(k => k.id === id), chanKr: () => null, curCid: () => "",
     addKeyring: k => addKeyring(k).then(r => { draw(); return r; }), getSettings: () => settings, saveSettings: () => save(), stage: () => settings.stage || 3 });
   function draw() {
@@ -156,7 +158,7 @@ export async function startApp(root, opts = {}) {
           h("button", { class: "pri", onclick: async () => {
             say("Verschlüssele …");
             try { const kr = sel.value ? byId(sel.value) : (keyrings[0] || STD); out.value = await engine.call("encode", EXT.beforeEncrypt(exts, inp.value), kr, +st.value);
-              say(`🔒 S${st.value} mit „${kr.name}“.` + (kr === STD ? " Achtung: Standard-Schlüssel sind öffentlich." : ""), kr === STD); opts.onResult && opts.onResult(out.value); }
+              say(fill("🔒 S{0} mit „{1}“.", st.value, kr.name) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD); opts.onResult && opts.onResult(out.value); }
             catch (e) { say(e.message, true); }
           } }, "🔒 Verschlüsseln"),
           h("button", { onclick: async () => {
@@ -180,7 +182,7 @@ export async function startApp(root, opts = {}) {
             if (Stego.isPng(bytes)) { const hid = Stego.extract(bytes); if (!hid) throw new Error("In diesem Bild ist keine Tropfen-Datei versteckt."); bytes = hid; }   // (32)
             const r = await decryptAny(bytes, sel.value);
             const url = URL.createObjectURL(new Blob([r.data], { type: r.typ || "application/octet-stream" }));
-            res.replaceChildren(h("p", {}, `🔓 ${r.name} (${fmtSize(r.data.length)}, S${r.stage}, „${r.kr}“) `, dragOut(h("a", { href: url, download: r.name }, "💾 speichern"), r.name, r.typ, r.data)),
+            res.replaceChildren(h("p", {}, fill("🔓 {0} ({1}, S{2}, „{3}“) ", r.name, fmtSize(r.data.length), r.stage, r.kr), dragOut(h("a", { href: url, download: r.name }, "💾 speichern"), r.name, r.typ, r.data)),
               /^image\//.test(r.typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(r.typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
               : /^audio\//.test(r.typ) ? h("audio", { src: url, controls: true }) : /^text\//.test(r.typ) && r.data.length < 200000 ? h("pre", {}, new TextDecoder().decode(r.data)) : null);
             say("Fertig.");
@@ -201,14 +203,14 @@ export async function startApp(root, opts = {}) {
           if (!files.length) return;
           const kr = sel.value ? byId(sel.value) : (keyrings[0] || STD), stg = Math.max(2, settings.stage || 3);
           const top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || "Ordner";
-          say(`📁 ${top}: ${files.length} Dateien packen …`);
+          say(fill("📁 {0}: {1} Dateien packen …", top, files.length));
           try {
             const dirs = new Set(); for (const f of files) { const p = (f.webkitRelativePath || f.name).split("/"); for (let i = 1; i < p.length; i++) dirs.add(p.slice(0, i).join("/")); }
             const list = []; for (const f of files) list.push({ path: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()), mtime: f.lastModified / 1000 });
             const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
-            say(`🔒 ${top} (${fmtSize(tar.length)}, S${stg}) …`);
+            say(fill("🔒 {0} ({1}, S{2}) …", top, fmtSize(tar.length), stg));
             const enc = await engine.call("encryptFile", tar, top + ".tar", stg, kr, { compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
-            download(enc, top + ".trpf"); say(`🔒 Ordner „${top}“ → ${top}.trpf (${files.length} Dateien, ${fmtSize(enc.length)}). Die Tropfen-App packt ihn beim Entschlüsseln wieder aus.`);
+            download(enc, top + ".trpf"); say(fill("🔒 Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Die Tropfen-App packt ihn beim Entschlüsseln wieder aus.", top, top, files.length, fmtSize(enc.length)));
           } catch (e) { say(e.message, true); }
         } }, "📁 Ordner wählen & verschlüsseln …"),
         h("h3", {}, "🖼 Im Bild verstecken"),

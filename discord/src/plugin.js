@@ -7,7 +7,7 @@ import { createLiveUI, LIVE_CSS } from "./liveui.js";
 import { hilfeView, HILFE_CSS } from "./hilfeui.js";
 import * as UPD from "./selfupdate.js";
 import { syncOnce } from "./syncnet.js";
-import { pick as pickLang, languages, validLang } from "./i18n.js";
+import { pick as pickLang, languages, validLang, zahl } from "./i18n.js";
 import "./lang/index.js";
 import * as Stego from "./stego.js";
 import { qrShow, qrTake, looksLike as looksLikeQR } from "./qrui.js";
@@ -66,6 +66,9 @@ const CSS = `
 
 // (38) Sprache: T übersetzt sichtbare Texte (Deutsch = unverändert). Nutzertexte als Textknoten übergeben, nicht als String.
 let T = s => s;
+// Meldung aus Vorlage + Werten: die Vorlage wird übersetzt, die Werte (Namen, Zahlen) nie – so bleibt auch ein Satz mit
+// Zusatzteil übersetzbar (die Sprachdatei kennt die Teile, nicht jede Kombination)
+const fill = (tpl, ...v) => v.reduce((s, x, i) => s.split(`{${i}}`).join(String(x)), T(tpl));
 const TR_PROPS = new Set(["title", "placeholder", "aria-label"]);
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -192,7 +195,7 @@ export function createTropfen(host) {
         return orig(...args);
       const text = msg.content, st = stageFor(), kr = needKr(cid);
       return (async () => {
-        toast(`🔒 Tropfen verschlüsselt (S${st}${st === 3 ? ", ein paar Sekunden" : ""}) …`, false, 15000);
+        toast(st === 3 ? T("🔒 Tropfen verschlüsselt (S3, ein paar Sekunden) …") : fill("🔒 Tropfen verschlüsselt (S{0}) …", st), false, 15000);
         let parts;
         try { parts = await engine.call("encodeParts", EXT.beforeEncrypt(exts, text), kr, st, limitNow()); }
         catch (e) { toastEl && toastEl.remove(); failSend(text, e); return undefined; }
@@ -593,7 +596,7 @@ export function createTropfen(host) {
     for (const c of Object.keys(channels)) if (channels[c].kr && !ids.has(channels[c].kr)) delete channels[c].kr;
     syncCfg.dev = dev; saveKeyrings(); saveChannels(); cache.clear(); scanSoon();
   }
-  const syncMsg = st => `${st.neu} neu, ${st.geaendert} geändert, ${st.geloescht} gelöscht – ${st.eintraege} Schlüsselbunde auf allen Geräten.`;
+  const syncMsg = st => fill("{0} neu, {1} geändert, {2} gelöscht – {3} Schlüsselbunde auf allen Geräten.", st.neu, st.geaendert, st.geloescht, st.eintraege);
   async function runSync(silent, pw = syncCfg.pw) {
     if (syncBusy) throw new Error("Abgleich läuft schon.");
     if (!host.http) throw new Error("Diese Plugin-Version kann nicht ins Netz – bitte neu installieren.");
@@ -604,7 +607,7 @@ export function createTropfen(host) {
       adoptKeyrings(r.keyrings, r.dev);
       if (r.gist_id) syncCfg.gist_id = r.gist_id;
       syncCfg.letzter = new Date().toLocaleString("de-DE"); saveSync();
-      if (!silent || r.stats.neu + r.stats.geaendert + r.stats.geloescht) toast("⟳ Geräte-Sync: " + syncMsg(r.stats));
+      if (!silent || r.stats.neu + r.stats.geaendert + r.stats.geloescht) toast(T("⟳ Geräte-Sync: ") + syncMsg(r.stats));
       return r;
     } catch (e) { if (silent) toast("Geräte-Sync: " + e.message, true, 6000); throw e; }
     finally { syncBusy = false; }
@@ -741,11 +744,11 @@ export function createTropfen(host) {
               try {
                 const r = await qrTake({ engine, used: qrUsed, saveUsed: l => host.save("qr_benutzt", l), addKeyring }, ta.value.trim(), code, name.value.trim());
                 if (r.needCode) return say("Dieser QR ist mit einem Code geschützt – bitte den Code eingeben.", true);
-                toast(`„${r.k.name}“ übernommen.`); go({ name: "main" });
+                toast(fill("„{0}“ übernommen.", r.k.name)); go({ name: "main" });
               } catch (e) { say(e.message, true); }
               return;
             }
-            try { const k = await engine.call("bundleParse", ta.value, name.value.trim()); if (!k.name) throw new Error("Bitte einen Namen angeben."); await addKeyring(k); toast(`„${k.name}“ übernommen.` + (k.warn ? " " + k.warn : ""), !!k.warn); go({ name: "main" }); }
+            try { const k = await engine.call("bundleParse", ta.value, name.value.trim()); if (!k.name) throw new Error("Bitte einen Namen angeben."); await addKeyring(k); toast(fill("„{0}“ übernommen.", k.name) + (k.warn ? " " + T(k.warn) : ""), !!k.warn); go({ name: "main" }); }
             catch (e) { say(e.message, true); }
           } }, "Übernehmen")));
     }
@@ -773,7 +776,7 @@ export function createTropfen(host) {
           const stage = guessStage(inp.value);
           let last = null;
           for (const k of [kr(), ...allKeyrings().filter(x => x !== kr())]) {
-            try { const r = await engine.call("decode", inp.value, k, !stage); out.value = r.plain; say(`🔓 S${r.stage} · „${k.name}“`); return; }
+            try { const r = await engine.call("decode", inp.value, k, !stage); out.value = r.plain; say(fill("🔓 S{0} · „{1}“", r.stage, k.name)); return; }
             catch (e) { last = e; if (e.kind !== "auth") break; }
           }
           out.value = ""; say(last && last.kind === "auth" ? "Kein Schlüsselbund passt." : (last ? last.message : "Fehler"), true);
@@ -803,7 +806,7 @@ export function createTropfen(host) {
           try {
             const enc = await engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, k);
             download(enc, file.name + ".trpf");
-            res.className = "trpf-box"; res.textContent = T(`🔒 ${file.name}.trpf gespeichert (S${st}, „${k.name}“, ${fmtSize(enc.length)}).`);
+            res.className = "trpf-box"; res.textContent = fill("🔒 {0}.trpf gespeichert (S{1}, „{2}“, {3}).", file.name, st, k.name, fmtSize(enc.length));
           } catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
         } }, "🔒 Datei wählen, verschlüsseln & speichern …"),
         h("button", { onclick: async () => {
@@ -817,7 +820,7 @@ export function createTropfen(host) {
             const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
             const enc = await engine.call("encryptFile", tar, top + ".tar", st, k, { compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
             download(enc, top + ".trpf");
-            res.className = "trpf-box"; res.textContent = T(`📁 ${top}.trpf gespeichert (${files.length} Dateien, S${st}, ${fmtSize(enc.length)}) – die Tropfen-App packt ihn wieder als Ordner aus.`);
+            res.className = "trpf-box"; res.textContent = fill("📁 {0}.trpf gespeichert ({1} Dateien, S{2}, {3}) – die Tropfen-App packt ihn wieder als Ordner aus.", top, files.length, st, fmtSize(enc.length));
           } catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
         } }, "📁 Ordner wählen, verschlüsseln & speichern …"),
         cid ? h("button", { onclick: () => sendFile(cid, krById(sel.value)) }, "📎 … und gleich in den Chat legen") : null,
@@ -851,7 +854,7 @@ export function createTropfen(host) {
         h("button", { class: "pri", onclick: async () => {
           store(); if (art.value === "datei") return say("Bei „Nur Datei“ die Knöpfe Exportieren/Importieren nehmen.", true);
           busy("Gleiche ab … (Schlüssel aus dem Passwort ableiten, Ablage lesen/schreiben)");
-          try { const r = await runSync(false, pw.value); say("✓ " + syncMsg(r.stats) + (r.gist_id && !gid.value ? ` Gist-ID für die anderen Geräte: ${r.gist_id}` : "")); gid.value = syncCfg.gist_id || ""; }
+          try { const r = await runSync(false, pw.value); say("✓ " + syncMsg(r.stats) + (r.gist_id && !gid.value ? " " + fill("Gist-ID für die anderen Geräte: {0}", r.gist_id) : "")); gid.value = syncCfg.gist_id || ""; }
           catch (e) { say("⚠ " + e.message, true); }
         } }, "⟳ Jetzt abgleichen"),
         h("button", { onclick: async () => {
@@ -921,7 +924,7 @@ export function createTropfen(host) {
     draw();
     return root;
   }
-  const live = createLiveUI({ h, t: s => T(s), toast, download, allKeyrings, krById, chanKr, curCid, addKeyring, getSettings: () => settings, host, stage: () => stageFor(),
+  const live = createLiveUI({ h, t: s => T(s), get tr() { return T; }, toast, download, allKeyrings, krById, chanKr, curCid, addKeyring, getSettings: () => settings, host, stage: () => stageFor(),
     saveSettings: () => saveSettings(), get keyrings() { return keyrings; } });
   async function importFiles() {
     const files = await pickFiles(".json,.txt,application/json", true);
@@ -929,10 +932,11 @@ export function createTropfen(host) {
     for (const file of files) {
       try {
         const k = await engine.call("bundleParse", await file.text(), file.name.replace(/\.(json|txt)$/i, "").replace(/_[0-9a-f]{8}$/, ""));
-        await addKeyring(k); n++; if (k.warn) msgs.push(`${k.name}: ${k.warn}`);
-      } catch (e) { msgs.push(`${file.name}: ${e.message}`); }
+        await addKeyring(k); n++; if (k.warn) msgs.push(`${k.name}: ${T(k.warn)}`);
+      } catch (e) { msgs.push(`${file.name}: ${T(e.message)}`); }
     }
-    if (files.length) toast(`${n} Schlüsselbund${n === 1 ? "" : "e"} übernommen.` + (msgs.length ? " " + msgs.join(" · ") : ""), msgs.length > 0, 7000);
+    if (files.length) toast((n === 1 ? T("1 Schlüsselbund übernommen.") : fill("{0} Schlüsselbunde übernommen.", n))
+                            + (msgs.length ? " " + msgs.join(" · ") : ""), msgs.length > 0, 7000);
     document.querySelectorAll(".trpf-bg").forEach(b => b.close && b.close());
     if (files.length) openPanel(curCid());
   }
@@ -1046,7 +1050,7 @@ const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "im
   mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska", mp3: "audio/mpeg", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4", flac: "audio/flac",
   txt: "text/plain", md: "text/plain", csv: "text/plain", log: "text/plain", json: "text/plain", pdf: "application/pdf" };
 function mimeOf(name) { return MIME[(name.split(".").pop() || "").toLowerCase()] || "application/octet-stream"; }
-function fmtSize(n) { for (const [u, d] of [["GiB", 2 ** 30], ["MiB", 2 ** 20], ["KiB", 1024]]) if (n >= d) return (n / d).toFixed(1).replace(".", ",") + " " + u; return n + " Byte"; }
+function fmtSize(n) { for (const [u, d] of [["GiB", 2 ** 30], ["MiB", 2 ** 20], ["KiB", 1024]]) if (n >= d) return zahl(T, n / d) + " " + u; return fill("{0} Byte", n); }
 
 /** Methode ersetzen (für Vencord / ohne Patcher). Rückgabe: Rückgängig-Funktion, oder Fehler wenn nicht möglich. */
 export function genericPatch(obj, name, wrapper) {

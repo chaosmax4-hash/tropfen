@@ -5,7 +5,7 @@
    Das Bedienteil rechnet nichts selbst: Befehle gehen über runner.call() an die Engine im Empfangs-Thread, Ereignisse
    kommen über das Fenster (host._poll -> chat.event). Die Schlüssel der Verbindung werden einmal je Schlüsselbund im
    Hintergrund abgeleitet (derive_link_keys)."""
-from tropfen.i18n import t as _t
+from tropfen.i18n import anzeige, t as _t, zitat
 import datetime, os, re, subprocess, sys, threading, time
 
 from tropfen import deps, resources
@@ -18,7 +18,7 @@ from tropfen.core.linkkeys import HAS_KEM, HAS_X25519, LinkKeys
 from tropfen.core.primitives import clear_secret_caches
 from tropfen.data.bundle import bundle_fingerprint
 from tropfen.data.fileio import write_private_file
-from tropfen.data.filetypes import detect_file, human_size
+from tropfen.data.filetypes import detect_file, human_size, typ_text
 from tropfen.textutil import _de
 
 try:
@@ -131,8 +131,8 @@ def link_available() -> str:
 def dur_text(secs: float) -> str:
     if secs < 90: return f"{secs:.0f} s"
     if secs < 5400: return f"{secs / 60:.0f} min"
-    if secs < 172800: return f"{secs / 3600:.0f} Stunden"
-    return f"{secs / 86400:.0f} Tage"
+    if secs < 172800: return _t(f"{secs / 3600:.0f} Stunden")
+    return _t(f"{secs / 86400:.0f} Tage")
 
 
 def is_public(app) -> bool:
@@ -210,7 +210,7 @@ class VoiceKey:
         from tropfen.audio.voice import MAX_VOICE_S
         if self.rec is None: return
         s = self.rec.seconds()
-        self.btn.configure(text=f"🔴 {s:.0f} s – " + ("loslassen = senden" if self.hold else "antippen = senden"))
+        self.btn.configure(text=f"🔴 {s:.0f} s – " + (_t("loslassen = senden") if self.hold else _t("antippen = senden")))
         if s >= MAX_VOICE_S: self._finish(); return
         self._tick = self.app.after(250, self._run)
 
@@ -463,7 +463,7 @@ class LinkChat:
         if r is None: return
         o = self.opts()
         r.call(lambda eng: (eng.set_options(**o), eng.connect()))
-        self.log("Verbinde …" + (" (Schlüsseltausch erlaubt)" if o["kex"] else ""), "sys")
+        self.log(_t("Verbinde …") + (_t(" (Schlüsseltausch erlaubt)") if o["kex"] else ""), "sys")
 
     def disconnect(self):
         r = self.host.runner
@@ -521,7 +521,7 @@ class LinkChat:
             except (ValueError, OSError) as e:
                 eng.events.append(("fehler", {"error": f"Datei „{name}“: {e}"}))
         self.host.runner.call(go)
-        self.log(f"sende {label} ({human_size(size)}, {kind['desc']}) – geschätzt {dur_text(secs)} …", "me", who="Ich")
+        self.log(_t(f"sende {label} ({human_size(size)}, {typ_text(kind['desc'])}) – geschätzt {dur_text(secs)} …"), "me", who="Ich")
         return True
 
     def send_voice(self, wav: bytes) -> bool:
@@ -619,12 +619,12 @@ class LinkChat:
             if d.get("art") == "datei":
                 self.out_tids.append(d["tid"]); self.cancel_btn.configure(state="normal")
         elif kind == "link_gesendet":
-            label = self.pending.pop(d["tid"], None) or (f"Datei „{d.get('name')}“" if d.get("art") == "datei" else "Nachricht")
+            label = self.pending.pop(d["tid"], None) or (f"Datei „{d.get('name')}“" if d.get("art") == "datei" else _t("Nachricht"))
             self.log(f"✓ angekommen: {label}", "ok")
             self._out_done(d["tid"])
             if d.get("art") == "datei": self.xfer.set(1.0); self.xfer_txt.set(f"gesendet: {label}")
         elif kind == "link_abgebrochen":
-            label = self.pending.pop(d["tid"], None) or f"„{d.get('name')}“"
+            label = self.pending.pop(d["tid"], None) or zitat(d.get("name"))
             self.log(f"Übertragung abgebrochen: {label}", "err")
             self._out_done(d["tid"]); self.xfer.set(0.0); self.xfer_txt.set("")
         elif kind == "link_fortschritt":
@@ -632,14 +632,16 @@ class LinkChat:
         elif kind == "link_test":
             snr = d.get("empfangen_snr") or {}
             s_txt = ", ".join(f"P{p} {_de(v, 0)} dB" for p, v in sorted(snr.items()))
-            self.log(f"Qualitätstest fertig: ich sende jetzt mit {mode_text(d['senden'])}"
-                     + (f" (Stufe {d['stufe']}/10)" if d.get("stufe") else "") + (" – von Hand festgelegt" if d.get("hand") else "")
-                     + (f"; Signal der Gegenstelle bei mir: {s_txt}" if s_txt else "") + ".", "ok")
+            msg = _t(f"Qualitätstest fertig: ich sende jetzt mit {mode_text(d['senden'])}")
+            if d.get("stufe"): msg += " " + _t(f"(Stufe {d['stufe']}/10)")
+            if d.get("hand"): msg += _t(" – von Hand festgelegt")
+            if s_txt: msg += "; " + _t(f"Signal der Gegenstelle bei mir: {s_txt}")
+            self.log(msg + ".", "ok")
         elif kind == "link_tempo" and d.get("hand"):
             self.log(f"Tempo von Hand: ich sende jetzt mit {mode_text(d['senden'])}.", "sys")
         elif kind == "link_tempo":
-            if v: self.log(f"Tempo: {mode_text(d['vorher'])} → {mode_text(d['senden'])}"
-                           + (f" (Stufe {d['stufe']} von 10)" if d.get("stufe") else ""), "sys")
+            if v: self.log(_t(f"Tempo: {mode_text(d['vorher'])} → {mode_text(d['senden'])}")
+                           + (" " + _t(f"(Stufe {d['stufe']} von 10)") if d.get("stufe") else ""), "sys")
         elif kind == "link_status":
             self._status(d)
         elif kind == "link_rahmen":
@@ -651,7 +653,7 @@ class LinkChat:
                 self.bye_n = getattr(self, "bye_n", 0) + 1
                 if self.bye_n >= 2: self.bye_state = "fertig"          # beide Trenn-Sendungen sind draußen
             if kind == "senden" and self.state in ("ruft", "antwortet", "verbindet", "verbunden"):
-                self.tx_txt.set("▶ sendet: " + str(d).replace("Direktverbindung: ", ""))
+                self.tx_txt.set(_t("▶ sendet: ") + anzeige(d).replace(_t("Direktverbindung: "), ""))
             elif kind == "gesendet":
                 self.tx_txt.set("")
             return False
@@ -665,42 +667,45 @@ class LinkChat:
         if d.get("zustand") != "verbunden":
             self.tempo_txt.set(""); return
         self.kbps = float(d.get("kbps") or 0) or None
-        parts = [f"Senden: {mode_text(d['senden'])}" + (f" (Stufe {d['stufe']}/10)" if d.get("stufe") else "")
-                 + (" – von Hand" if d.get("hand_senden") else "")]
-        if d.get("empfangen"): parts.append(f"Empfangen: {mode_text(d['empfangen'])}"
-                                            + (" – von Hand vorgegeben" if d.get("hand_empfangen") else ""))
-        elif d.get("hand_empfangen"): parts.append("Empfangen: von Hand vorgegeben")
-        if d.get("test"): parts.append("Qualitätstest läuft")
+        s = _t(f"Senden: {mode_text(d['senden'])}")             # jeder Teil einzeln übersetzt (Zusätze sind optional)
+        if d.get("stufe"): s += " " + _t(f"(Stufe {d['stufe']}/10)")
+        if d.get("hand_senden"): s += _t(" – von Hand")
+        parts = [s]
+        if d.get("empfangen"): parts.append(_t(f"Empfangen: {mode_text(d['empfangen'])}")
+                                            + (_t(" – von Hand vorgegeben") if d.get("hand_empfangen") else ""))
+        elif d.get("hand_empfangen"): parts.append(_t("Empfangen: von Hand vorgegeben"))
+        if d.get("test"): parts.append(_t("Qualitätstest läuft"))
         if d.get("snr_db") is not None:                       # (3.9) Ampel wie im Discord-Plugin
             snr = float(d["snr_db"])
-            parts.append(("🟢" if snr >= 15 else "🟡" if snr >= 8 else "🔴") + f" Signal {_de(d['snr_db'], 0)} dB")
-        parts.append(f"Reserve {_de(d.get('reserve', 0), 0)} dB")
-        parts.append("Vollduplex" if d.get("duplex") else "abwechselnd")
-        if d.get("modus") == "kex": parts.append("getauschte Schlüssel" + (" (PQ)" if d.get("pq") else ""))
-        self.tempo_txt.set("   ·   ".join(_t(p) for p in parts))
+            parts.append(("🟢" if snr >= 15 else "🟡" if snr >= 8 else "🔴") + _t(f" Signal {_de(d['snr_db'], 0)} dB"))
+        parts.append(_t(f"Reserve {_de(d.get('reserve', 0), 0)} dB"))
+        parts.append(_t("Vollduplex") if d.get("duplex") else _t("abwechselnd"))
+        if d.get("modus") == "kex": parts.append(_t("getauschte Schlüssel") + (" (PQ)" if d.get("pq") else ""))
+        self.tempo_txt.set("   ·   ".join(parts))
 
     def _progress(self, d: dict):
         tot = max(1, int(d.get("gesamt") or 1)); done = min(tot, int(d.get("fertig") or 0))
         self.xfer.set(done / tot)
         size = int(d.get("groesse") or 0)
-        amount = f"{human_size(int(size * done / tot))} von {human_size(size)}" if size > 4096 else f"{done}/{tot} Teile"
+        amount = (_t(f"{human_size(int(size * done / tot))} von {human_size(size)}") if size > 4096
+                  else _t(f"{done}/{tot} Teile"))
         # (3.9) Tempo und Restzeit aus den letzten Meldungen dieser Übertragung
-        import time as _t
         hist = self.__dict__.setdefault("_xhist", {}).setdefault((d.get("richtung"), d.get("tid")), [])
-        hist.append((_t.monotonic(), done)); del hist[:-8]
+        hist.append((time.monotonic(), done)); del hist[:-8]
         if len(hist) >= 2 and hist[-1][0] > hist[0][0] and hist[-1][1] > hist[0][1]:
             rate = (hist[-1][1] - hist[0][1]) / (hist[-1][0] - hist[0][0])
             eta = (tot - done) / rate
             eta_txt = f"{int(eta // 60)} min {int(eta % 60)} s" if eta >= 60 else f"{max(1, int(eta))} s"
-            amount += f", {human_size(int(rate * size / tot))}/s, noch {eta_txt}" if size > 4096 else f", noch {eta_txt}"
+            amount += (_t(f", {human_size(int(rate * size / tot))}/s, noch {eta_txt}") if size > 4096
+                       else _t(f", noch {eta_txt}"))
         if done >= tot: self.__dict__.get("_xhist", {}).pop((d.get("richtung"), d.get("tid")), None)
         if d.get("richtung") == "aus":
             if d.get("art") != "datei": return
-            self.xfer_txt.set(f"senden: „{d.get('name')}“ {amount} ({100 * done // tot} %)")
+            self.xfer_txt.set(_t(f"senden: „{d.get('name')}“ {amount} ({100 * done // tot} %)"))
         else:
-            what = f"„{d.get('name')}“" if d.get("name") else ("Datei" if d.get("datei") else "Nachricht")
+            what = zitat(d.get("name")) if d.get("name") else (_t("Datei") if d.get("datei") else _t("Nachricht"))
             if not d.get("datei"): return
-            self.xfer_txt.set(f"empfangen: {what} {amount} ({100 * done // tot} %)")
+            self.xfer_txt.set(_t(f"empfangen: {what} {amount} ({100 * done // tot} %)"))
 
     def _file_in(self, d: dict):
         name = d.get("name") or "datei.bin"
@@ -714,12 +719,16 @@ class LinkChat:
             except OSError as e:
                 self.log(f"⚠ Datei „{name}“ empfangen, aber nicht gespeichert: {e}", "err"); return
         self.received.append(path)
-        self.log(f"Datei „{name}“ empfangen ({human_size(int(d.get('groesse') or 0))}" + (f", {d['typ']}" if d.get("typ") else "")
-                 + f") → gespeichert: {path}", "peer", who="Gegenstelle")
-        self.xfer.set(1.0); self.xfer_txt.set(f"empfangen: {os.path.basename(path)} vollständig")
+        groesse = human_size(int(d.get("groesse") or 0))
+        if d.get("typ"):           # Typ kommt von der Gegenstelle (immer deutsch) – hier in der eigenen Sprache zeigen
+            msg = _t(f"Datei „{name}“ empfangen ({groesse}, {typ_text(str(d['typ']))}) → gespeichert: {path}")
+        else:
+            msg = _t(f"Datei „{name}“ empfangen ({groesse}) → gespeichert: {path}")
+        self.log(msg, "peer", who="Gegenstelle")                 # Systemtext: übersetzt; Chat-Nachrichten nie
+        self.xfer.set(1.0); self.xfer_txt.set(_t(f"empfangen: {os.path.basename(path)} vollständig"))
         from tropfen.audio.voice import is_voice
         if is_voice(name) or is_voice(path):                  # (3.9.1) Sprachnachricht: gleich abspielen
-            if play_voice(path, self.log): self.log("🔊 Sprachnachricht wird abgespielt.", "peer", who="Gegenstelle")
+            if play_voice(path, self.log): self.log(_t("🔊 Sprachnachricht wird abgespielt."), "peer", who="Gegenstelle")
         try: self.host.on_file_received(path)
         except Exception: pass
 

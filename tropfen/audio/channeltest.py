@@ -9,6 +9,7 @@ from tropfen.audio.ofdm import (LDPC_N, OFDM_MODS, OFDM_MOD_NAMES, OFDM_PEAK, OF
     _frame_demod, _frame_symbols, _lead_tone, _ofdm_streams, _parabolic, _qam_axis, _read_header, _sync,
     ofdm_net_bps, ofdm_profile, ofdm_profile_label, resample_fft)
 from tropfen.errors import OFDMError
+from tropfen.i18n import t as _t
 from tropfen.textutil import _de, fmt_level
 
 
@@ -39,7 +40,7 @@ def ofdm_test_tx(fs_out: int = 48000, lead_s: float = 0.5, report: Optional[dict
         if tids is not None and i not in tids: continue
         P = ofdm_profile(pid)
         _check_fs_out(P, fs_out)
-        X, _d, _t = _frame_symbols(P, _test_payload(pid), PTYPE_TEST, 2, 0, tidx=i)
+        X, _d, _tag = _frame_symbols(P, _test_payload(pid), PTYPE_TEST, 2, 0, tidx=i)
         y = resample_fft(_frame_body(P, X, TEST_CLIP), P.fs, fs_out)
         segs.append(y * (OFDM_PEAK * 10 ** (lvl / 20) / np.max(np.abs(y))))
     P0 = ofdm_profile(0)
@@ -107,14 +108,20 @@ def report_rec(rep: dict):
     return out
 
 
-def report_text(rep: dict) -> str:
+def report_text(rep: dict, ihre: bool = False) -> str:
+    """Bericht der Gegenstelle als Satz (in der Sprache der Oberfläche). ihre=True: der Bericht, den WIR für die
+       Senderichtung der Gegenstelle erstellt haben (Antwort-WAV)."""
     r = report_rec(rep)
     if r is None:
-        return "Die Gegenstelle meldet: auf deiner Senderichtung ist keine OFDM-Einstellung sicher möglich."
-    return (f"Die Gegenstelle empfiehlt für DEINE Senderichtung: {ofdm_profile_label(r['pid'])} · "
-            f"{OFDM_MOD_NAMES[r['b']]} {OFDM_RATE_NAMES[r['ri']]} · Pegel {fmt_level(r['level_db'])} → "
-            f"{_de(r['kbps'])} kbit/s netto (Reserve {_de(r['reserve'])} dB"
-            + (", Spitzenbegrenzung „sauber“)" if r["spitze"] == "sauber" else ")"))
+        if ihre: return _t("Auf der Senderichtung der Gegenstelle ist keine OFDM-Einstellung sicher möglich.")
+        return _t("Die Gegenstelle meldet: auf deiner Senderichtung ist keine OFDM-Einstellung sicher möglich.")
+    p, m, lvl = _t(ofdm_profile_label(r["pid"])), f"{OFDM_MOD_NAMES[r['b']]} {OFDM_RATE_NAMES[r['ri']]}", fmt_level(r["level_db"])
+    kb, res = _de(r["kbps"]), _de(r["reserve"])
+    if ihre:
+        s = _t(f"Empfehlung für die Senderichtung der Gegenstelle: {p} · {m} · Pegel {lvl} → {kb} kbit/s netto (Reserve {res} dB)")
+    else:
+        s = _t(f"Die Gegenstelle empfiehlt für DEINE Senderichtung: {p} · {m} · Pegel {lvl} → {kb} kbit/s netto (Reserve {res} dB)")
+    return s + (" · " + _t("Spitzenbegrenzung „sauber“") if r["spitze"] == "sauber" else "")
 
 
 def _measure_test_frame(y, P, t0: float, nc, hdr: dict) -> dict:
@@ -170,7 +177,7 @@ def _ofdm_test_rx(x, fs_in: int) -> dict:
     clipped = float(np.mean((np.abs(xa[1:]) >= 0.98) & (xa[1:] == xa[:-1]))) if xa.size > 1 else 0.0   # übersteuert?
     streams = _ofdm_streams(xa, fs_in)
     res = {}
-    for _t, _met, pid, i, nc in _candidates(streams, maxc=8, thr=0.3):
+    for _tt, _met, pid, i, nc in _candidates(streams, maxc=8, thr=0.3):
         P = ofdm_profile(pid); y = streams[P.fs]
         t0 = _parabolic(nc, i)
         hdr = _read_header(y, P, t0)
@@ -243,10 +250,10 @@ OFDM_CLIP_FLOOR_SAUBER = {1: (21.0,) * 4, 2: (23.9,) * 4, 4: (29.6,) * 4, 6: (35
 OFDM_PAPR_GAIN_SAUBER = {1: (1.6,) * 4, 2: (1.2,) * 4, 4: (0.6,) * 4, 6: (0.2,) * 4, 8: (0.0,) * 4, 10: (0.0,) * 4}
 # (3.9.1) Coderate 1/3 (Rate-Index 4): gemessen ≈ 2,2 dB weniger nötige SNR als 1/2 (LDPC 2304/768 gegen 2304/1152,
 # gleiche Rahmen); Begrenzung, Eigenverzerrung und Leistungsvorteil wie bei 1/2.
-for _t in (OFDM_REQ_SNR, OFDM_REQ_SNR_SAUBER):
-    for _b in list(_t): _t[_b] = tuple(_t[_b]) + (round(_t[_b][0] - 2.2, 1),)
-for _t in (OFDM_CLIP_FLOOR, OFDM_PAPR_GAIN, OFDM_CLIP_FLOOR_SAUBER, OFDM_PAPR_GAIN_SAUBER):
-    for _b in list(_t): _t[_b] = tuple(_t[_b])[:4] + (_t[_b][0],)
+for _tab in (OFDM_REQ_SNR, OFDM_REQ_SNR_SAUBER):          # (nicht „_t“ – das ist die Übersetzung)
+    for _b in list(_tab): _tab[_b] = tuple(_tab[_b]) + (round(_tab[_b][0] - 2.2, 1),)
+for _tab in (OFDM_CLIP_FLOOR, OFDM_PAPR_GAIN, OFDM_CLIP_FLOOR_SAUBER, OFDM_PAPR_GAIN_SAUBER):
+    for _b in list(_tab): _tab[_b] = tuple(_tab[_b])[:4] + (_tab[_b][0],)
 VARIANTS = {"leistung": (OFDM_REQ_SNR, OFDM_CLIP_FLOOR, OFDM_PAPR_GAIN),
             "sauber": (OFDM_REQ_SNR_SAUBER, OFDM_CLIP_FLOOR_SAUBER, OFDM_PAPR_GAIN_SAUBER)}
 GAIN_CAP_DB = 4.0
@@ -336,70 +343,75 @@ def ofdm_recommend(meas: dict, margin_db: float = 2.0, slopes=None, fluct=None, 
 
 
 def ofdm_rec_text(rec: dict) -> str:
+    """Empfehlung aus dem Kanaltest als Satz (in der Sprache der Oberfläche; jeder Teil einzeln übersetzt)."""
     b = rec["best"]
     if b is None:
-        return ("Keine OFDM-Einstellung ist auf dieser Strecke sicher möglich (auch BPSK 1/2 nicht): Signal zu schwach "
-                "oder zu gestört. Pegel, Antenne, Abstand und Rauschsperre prüfen – oder BFSK benutzen.")
-    need = f"{_de(rec['margin'], 0)} dB" + (f" + {_de(rec['fluct'])} dB Schwankung" if rec.get("fluct", 0) >= 0.05 else "")
-    return (f"Empfehlung: {ofdm_profile_label(b['pid'])} · {OFDM_MOD_NAMES[b['b']]} {OFDM_RATE_NAMES[b['ri']]} · "
-            f"Pegel {fmt_level(b['level_db'])}" + (" · Spitzen „sauber“" if b.get("spitze") == "sauber" else "")
-            + f"  →  {_de(b['kbps'])} kbit/s netto (Reserve {_de(b['reserve'])} dB, gefordert {need})")
+        return _t("Keine OFDM-Einstellung ist auf dieser Strecke sicher möglich (auch BPSK 1/2 nicht): Signal zu schwach "
+                  "oder zu gestört. Pegel, Antenne, Abstand und Rauschsperre prüfen – oder BFSK benutzen.")
+    need = f"{_de(rec['margin'], 0)} dB"
+    if rec.get("fluct", 0) >= 0.05: need += " + " + _t(f"{_de(rec['fluct'])} dB Schwankung")
+    kopf = _t(f"Empfehlung: {_t(ofdm_profile_label(b['pid']))} · {OFDM_MOD_NAMES[b['b']]} {OFDM_RATE_NAMES[b['ri']]} · "
+              f"Pegel {fmt_level(b['level_db'])}")
+    spitze = " · " + _t("Spitzen „sauber“") if b.get("spitze") == "sauber" else ""
+    return kopf + spitze + "  →  " + _t(f"{_de(b['kbps'])} kbit/s netto (Reserve {_de(b['reserve'])} dB, gefordert {need})")
 
 
 def ofdm_test_notes(meas: dict, rec: dict) -> List[str]:
     """Hinweise zur Messung in Klartext (Übersteuerung, fehlende Rahmen, Pegel, Takt, Knackser, 15-kbit/s-Ziel)."""
     fr, notes = meas["frames"], []
     if meas["clipped"] > 1e-4:
-        notes.append(f"⚠ Aufnahme übersteuert ({_de(meas['clipped'] * 100, 2)} % der Samples am Anschlag): "
-                     "Aufnahmepegel am Empfänger senken und den Test wiederholen.")
+        notes.append(_t(f"⚠ Aufnahme übersteuert ({_de(meas['clipped'] * 100, 2)} % der Samples am Anschlag): "
+                        "Aufnahmepegel am Empfänger senken und den Test wiederholen."))
     missing = list(dict.fromkeys(f"P{pid} {fmt_level(lvl)}" for i, (pid, lvl) in enumerate(TEST_PLAN) if i not in fr))
     if missing:
         p2_only = all(i in fr for i, (pid, _l) in enumerate(TEST_PLAN) if pid != 2)
+        liste = ", ".join(missing)
         if p2_only and meas["fs"] < 2 * (OFDM_PROFILE_DEFS[2][6] * OFDM_PROFILE_DEFS[2][2] / OFDM_PROFILE_DEFS[2][3] + 100):
-            why = f" – die Aufnahme hat nur {meas['fs']} Hz Abtastrate; für P2 (bis 4,75 kHz) mindestens 12000 Hz aufnehmen"
+            notes.append(_t(f"Nicht lesbar: {liste} – die Aufnahme hat nur {meas['fs']} Hz Abtastrate; für P2 (bis "
+                            f"{_de(4.75, 2)} kHz) mindestens 12000 Hz aufnehmen."))
         elif p2_only:
-            why = " – die Strecke überträgt offenbar nicht bis 4,75 kHz (typisch für Walkie-Talkies)"
+            notes.append(_t(f"Nicht lesbar: {liste} – die Strecke überträgt offenbar nicht bis {_de(4.75, 2)} kHz (typisch für "
+                            "Walkie-Talkies)."))
         else:
-            why = " – zu leise, zu gestört oder die Aufnahme ist abgeschnitten"
-        notes.append("Nicht lesbar: " + ", ".join(missing) + why + ".")
+            notes.append(_t(f"Nicht lesbar: {liste} – zu leise, zu gestört oder die Aufnahme ist abgeschnitten."))
     best = rec["best"]
     if best is not None:
         lv = {r["level_db"]: r["snr_db"] for r in rec["rows"] if r["pid"] == best["pid"]}
         if len(lv) == len(TEST_LEVELS_DB):
             top = max(lv, key=lv.get)
             if top == 0 and lv[0] > lv[-6] + 3:
-                notes.append("Pegel: 0 dB (am lautesten) war klar am besten – etwas mehr PC-Lautstärke bzw. Mikrofonpegel "
-                             "könnte noch mehr bringen (Test wiederholen).")
+                notes.append(_t("Pegel: 0 dB (am lautesten) war klar am besten – etwas mehr PC-Lautstärke bzw. Mikrofonpegel "
+                                "könnte noch mehr bringen (Test wiederholen)."))
             elif top == -12:
-                notes.append("Pegel: −12 dB war am besten – die Strecke wird bei voller Lautstärke übersteuert. "
-                             "PC-Lautstärke/Mikrofonpegel senken und den Test wiederholen.")
+                notes.append(_t("Pegel: −12 dB war am besten – die Strecke wird bei voller Lautstärke übersteuert. "
+                                "PC-Lautstärke/Mikrofonpegel senken und den Test wiederholen."))
     if best is not None and best.get("gain", 0) >= 0.3:
-        notes.append(f"Die Strecke ist rauschbegrenzt (die SNR fällt mit dem Pegel): die Datenrahmen sind schwächer "
-                     f"spitzenbegrenzt als die Testrahmen und kommen deshalb mit ≈ {_de(best['gain'])} dB mehr Leistung an "
-                     "– das ist in der Empfehlung eingerechnet.")
+        notes.append(_t(f"Die Strecke ist rauschbegrenzt (die SNR fällt mit dem Pegel): die Datenrahmen sind schwächer "
+                        f"spitzenbegrenzt als die Testrahmen und kommen deshalb mit ≈ {_de(best['gain'])} dB mehr Leistung an "
+                        "– das ist in der Empfehlung eingerechnet."))
     if rec.get("fluct", 0) >= 0.5:
-        notes.append(f"Der Empfang schwankte während des Tests um etwa {_de(rec['fluct'])} dB (Fading, Bewegung, wechselnde "
-                     "Störungen) – das ist in der Empfehlung zusätzlich als Reserve eingerechnet.")
+        notes.append(_t(f"Der Empfang schwankte während des Tests um etwa {_de(rec['fluct'])} dB (Fading, Bewegung, wechselnde "
+                        "Störungen) – das ist in der Empfehlung zusätzlich als Reserve eingerechnet."))
     ppm = [m["sco_ppm"] for m in fr.values()]
-    notes.append(f"Takt-Abweichung Sender ↔ Empfänger: {int(round(float(np.median(ppm)))):+d} ppm (wird beim Empfang exakt "
-                 "herausgerechnet).")
+    notes.append(_t(f"Takt-Abweichung Sender ↔ Empfänger: {int(round(float(np.median(ppm)))):+d} ppm (wird beim Empfang exakt "
+                    "herausgerechnet)."))
     noisy = [m for m in fr.values() if m["snr_db"] < 30]
     if noisy and max(m["clicks"] for m in noisy) > 0.05:
-        notes.append(f"Störimpulse/Knackser in bis zu {max(m['clicks'] for m in noisy) * 100:.0f} % der Symbole – werden beim "
-                     "Empfang abgeschwächt; Signalstärke und Rauschsperre prüfen.")
+        notes.append(_t(f"Störimpulse/Knackser in bis zu {max(m['clicks'] for m in noisy) * 100:.0f} % der Symbole – werden beim "
+                        "Empfang abgeschwächt; Signalstärke und Rauschsperre prüfen."))
     if any(not m["decoded"] for m in fr.values()):
-        notes.append("Einzelne Testrahmen ließen sich selbst mit QPSK 1/2 nicht fehlerfrei lesen (siehe Tabelle: dort ist "
-                     "die Strecke zu schlecht).")
+        notes.append(_t("Einzelne Testrahmen ließen sich selbst mit QPSK 1/2 nicht fehlerfrei lesen (siehe Tabelle: dort ist "
+                        "die Strecke zu schlecht)."))
     fast = [r for r in rec["rows"] if r["kbps"] >= 15]
     if fast:
         f = max(fast, key=lambda r: (r["kbps"], r["reserve"]))
-        notes.append(f"Ziel ≥ 15 kbit/s: auf dieser Strecke erreichbar ({ofdm_profile_label(f['pid'])}, "
-                     f"{OFDM_MOD_NAMES[f['b']]} {OFDM_RATE_NAMES[f['ri']]}, Pegel {fmt_level(f['level_db'])}).")
+        notes.append(_t(f"Ziel ≥ 15 kbit/s: auf dieser Strecke erreichbar ({_t(ofdm_profile_label(f['pid']))}, "
+                        f"{OFDM_MOD_NAMES[f['b']]} {OFDM_RATE_NAMES[f['ri']]}, Pegel {fmt_level(f['level_db'])})."))
     else:
         m = rec["margin"]
-        notes.append(f"Ziel ≥ 15 kbit/s: auf dieser Strecke NICHT sicher erreichbar. Möglich wäre es mit P2 (406–4750 Hz) "
-                     f"ab 64-QAM 3/4 – dafür braucht es etwa {_de(OFDM_REQ_SNR[6][2] + m, 0)} dB SNR über das ganze "
-                     f"5-kHz-Band (Datenbuchse/9600-Port, Kabel, AM mit 5 kHz NF) – oder im 3-kHz-Band (P0) nur mit 1024-QAM 3/4 "
-                     f"bei etwa {_de(OFDM_REQ_SNR[10][2] + m, 0)} dB SNR; das schaffen Handfunkgeräte über Mikrofon und "
-                     "Lautsprecher wegen Rauschen und Verzerrung nur selten.")
+        notes.append(_t(f"Ziel ≥ 15 kbit/s: auf dieser Strecke NICHT sicher erreichbar. Möglich wäre es mit P2 (406–4750 Hz) "
+                        f"ab 64-QAM 3/4 – dafür braucht es etwa {_de(OFDM_REQ_SNR[6][2] + m, 0)} dB SNR über das ganze "
+                        f"5-kHz-Band (Datenbuchse/9600-Port, Kabel, AM mit 5 kHz NF) – oder im 3-kHz-Band (P0) nur mit 1024-QAM 3/4 "
+                        f"bei etwa {_de(OFDM_REQ_SNR[10][2] + m, 0)} dB SNR; das schaffen Handfunkgeräte über Mikrofon und "
+                        "Lautsprecher wegen Rauschen und Verzerrung nur selten."))
     return notes

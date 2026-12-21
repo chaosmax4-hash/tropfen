@@ -759,11 +759,12 @@ def _ofdm_rx(x, fs_in: int, decoder: str, first_only: bool):
 
 
 def ofdm_info_text(r: dict) -> str:
-    de = lambda v: f"{v:.1f}".replace(".", ",")
-    return (f"OFDM {ofdm_profile_label(r['pid'])}, {OFDM_MOD_NAMES[r['b']]} {OFDM_RATE_NAMES[r['ri']]} "
-            f"({de(ofdm_net_bps(r['pid'], r['b'], r['ri']) / 1000)} kbit/s), SNR {de(r['snr_db'])} dB, "
-            f"Takt {int(round(r['sco_ppm'])):+d} ppm, {r['corrected']} Bitfehler korrigiert"
-            + (f", {r['passes']} Durchgänge" if r["passes"] > 1 else ""))
+    """Empfangsbericht eines OFDM-Rahmens – in der Sprache der Oberfläche (jeder Teil einzeln übersetzt)."""
+    from tropfen.i18n import t as _t, zahl
+    return (_t(f"OFDM {_t(ofdm_profile_label(r['pid']))}, {OFDM_MOD_NAMES[r['b']]} {OFDM_RATE_NAMES[r['ri']]} "
+               f"({zahl(ofdm_net_bps(r['pid'], r['b'], r['ri']) / 1000)} kbit/s), SNR {zahl(r['snr_db'])} dB, "
+               f"Takt {int(round(r['sco_ppm'])):+d} ppm, {r['corrected']} Bitfehler korrigiert")
+            + (_t(f", {r['passes']} Durchgänge") if r["passes"] > 1 else ""))
 
 
 def ofdm_scan(x, fs_in: int):

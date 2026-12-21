@@ -12,7 +12,7 @@
    mit simulierter Funkstrecke testbar), LiveSender (Ablauf beim Absender), LiveRunner (sounddevice + PTT, Thread).
    numpy, sounddevice und pyserial sind optional und werden erst bei Bedarf geladen."""
 import collections, math, os, queue, random, threading, time
-from tropfen.i18n import t as _t
+from tropfen.i18n import Text, anzeige, t as _t, zahl
 
 from tropfen import deps
 from tropfen.deps import np, SOUNDDEVICE_HINT, SERIAL_HINT
@@ -266,8 +266,8 @@ class LiveEngine:
                 rep = {"typ": "bericht", "v": 1, "empf": None, "zeilen": [], "margin": 2.0, "fluct": 0.0}
             rep["sid"] = p["sid"]
             r = report_rec(rep)
-            self.log("Bericht gesendet: " + (f"P{r['pid']}, {r['b']} Bit/Symbol, Rate-Index {r['ri']} "
-                                              f"({r['kbps']:.1f} kbit/s)" if r else "keine Einstellung sicher"))
+            if r: self.log(f"Bericht gesendet: P{r['pid']}, {r['b']} Bit/Symbol, Rate-Index {r['ri']} ({zahl(r['kbps'])} kbit/s)")
+            else: self.log("Bericht gesendet: keine Einstellung sicher")
             self._send_ctrl(rep, "Antwort: Bericht zur Probe")
         for sid, inc in self.incoming.items():
             if inc["replied"]: continue
@@ -279,7 +279,8 @@ class LiveEngine:
                 sess = next((s for s in self.collector.sessions.values() if s["sid"].hex() == sid), None)
                 fehlen = sess["dec"].missing() if sess else -1
                 inc["replied"] = True
-                self.log(f"Nachschub angefordert: es fehlen {fehlen if fehlen >= 0 else 'alle'} Pakete.")
+                if fehlen >= 0: self.log(f"Nachschub angefordert: es fehlen {fehlen} Pakete.")
+                else: self.log("Nachschub angefordert: es fehlen alle Pakete.")
                 self._send_ctrl({"typ": "nachschub", "sid": sid, "fehlen": fehlen, "von": self.station}, "Antwort: Nachschub anfordern")
 
 
@@ -349,8 +350,10 @@ class LiveSender:
         dauer = sum(len(s) for s in sigs) / e.fs + 1.0 * (len(sigs) - 1)       # + Pausen zwischen den Sendungen
         ann = self._announce(len(esis), dauer)
         for i, s in enumerate(sigs):
+            teil = f", Teil {i + 1} von {len(sigs)}" if len(sigs) > 1 else ""
             e.send(np.concatenate([ann, s]) if i == 0 else s,
-                   f"{label} ({len(esis)} Pakete)" + (f", Teil {i + 1} von {len(sigs)}" if len(sigs) > 1 else ""))
+                   Text(f"{label} ({len(esis)} Pakete){teil}",
+                        _t(f"{anzeige(label)} ({len(esis)} Pakete)") + (_t(teil) if teil else "")))
         self.sent_packets += len(esis)
         if self.confirm: self._wait(len(ann) / e.fs + dauer)
         else:
@@ -399,7 +402,7 @@ class LiveSender:
         n = fehlen if ok else max(1, math.ceil(self.sess.K * 0.25))
         n = n + max(1, n // 4)                       # etwas mehr als gemeldet: auch Nachschub-Rahmen können leiden
         e.log(f"Nachschub: sende {n} weitere Pakete (Runde {self.rounds} von {self.max_rounds}).")
-        self._send_data(self.sess.more(n), f"Nachschub, Runde {self.rounds}")
+        self._send_data(self.sess.more(n), Text(f"Nachschub, Runde {self.rounds}", _t(f"Nachschub, Runde {self.rounds}")))
 
     def tick(self, t: float):
         if self.finished: return
@@ -647,7 +650,7 @@ class LiveRunner:
 
     def _play(self, sig, what: str):
         dur = len(sig) / self.eng.fs
-        self.events.put(("senden", f"{what} ({dur:.1f} s)"))
+        self.events.put(("senden", Text(f"{what} ({dur:.1f} s)", f"{anzeige(what)} ({zahl(dur)} s)")))
         self.transmitting = True
         try:
             self.ptt.key(True); time.sleep(self.pre_s)

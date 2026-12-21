@@ -550,8 +550,8 @@ class Fenster:
                 raise RuntimeError(festgehalten(ex)) from ex
 
         def done(frage):
-            if frage and messagebox.askyesno("Laufwerk wird benutzt", frage + "\n\nTrotzdem trennen? Ungespeicherte "
-                                             "Änderungen in offenen Programmen auf diesem Laufwerk gehen dann verloren."):
+            if frage and messagebox.askyesno("Laufwerk wird benutzt", _t(frage) + "\n\n" + _t(
+                    "Trotzdem trennen? Ungespeicherte Änderungen in offenen Programmen auf diesem Laufwerk gehen dann verloren.")):
                 self.w.after(50, lambda: self._bg("Trennen …", zwingen))
 
         self._bg("Trennen …", work, done)
