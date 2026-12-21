@@ -76,6 +76,20 @@ export function createLiveUI(ctx) {
   // übersetzt – die Sprachdatei kennt die Teile, nicht jede Kombination (wie in der App)
   const zz = (x, nd = 1) => zahl(ctx.tr || null, x, nd), zit = s => zitat(ctx.tr || ctx.t, s);
   const fill = (tpl, ...v) => v.reduce((s, x, i) => s.split(`{${i}}`).join(String(x)), tt(tpl));
+  // Beschreibung einer Sendung aus der Funk-Engine (läuft im Worker ohne Übersetzung, bleibt deutsch – die Engine
+  // vergleicht darauf) → Anzeige: jeder Teil einzeln übersetzt, Zahlen mit dem Dezimalzeichen der Sprache
+  const dezi = s => (ctx.tr && ctx.tr.dez === "." ? String(s).replace(/(\d),(\d)/g, "$1.$2") : String(s));
+  function sendungText(what) {
+    const s = String(what || ""), pre = "Direktverbindung: ";
+    if (s.startsWith(pre)) return tt(pre) + s.slice(pre.length).split(", ").map(teil => {
+      const m = /^(\d+) Segmente mit (.+?)( \+ Probe)?$/.exec(teil);
+      if (m) return fill("{0} Segmente mit {1}", m[1], dezi(m[2])) + (m[3] ? " + " + tt("Probe") : "");
+      return teil.split(" + ").map(x => tt(x)).join(" + ");
+    }).join(", ");
+    const m = /^(.+?) \((\d+) Pakete\)(?:, Teil (\d+) von (\d+))?$/.exec(s);
+    if (m) return fill("{0} ({1} Pakete)", tt(m[1]), m[2]) + (m[3] ? fill(", Teil {0} von {1}", m[3], m[4]) : "");
+    return tt(s);
+  }
   let engine = null, audio = null, win = null, running = false, st = { zustand: "aus" }, level = -100, logEl = null, sasBox = null, kennung = "";
   const S = new Proxy({}, { get: (_, k) => ctx.getSettings()[k], set: (_, k, v) => { ctx.getSettings()[k] = v; return true; } });
 
@@ -87,7 +101,7 @@ export function createLiveUI(ctx) {
     logEl.scrollTop = logEl.scrollHeight;
   }
   function onLive(m) {
-    if (m[0] === "tx") { if (audio) audio.play(m[1]); log("⇢ " + m[2], "trpf-sys"); return; }
+    if (m[0] === "tx") { if (audio) audio.play(m[1]); log("⇢ " + sendungText(m[2]), "trpf-sys"); return; }
     const [, kind, d] = m;
     if (kind === "pegel") {
       level = d.db; st = d.status;

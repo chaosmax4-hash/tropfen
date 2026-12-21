@@ -687,7 +687,7 @@ class LinkChat:
         tot = max(1, int(d.get("gesamt") or 1)); done = min(tot, int(d.get("fertig") or 0))
         self.xfer.set(done / tot)
         size = int(d.get("groesse") or 0)
-        amount = (_t(f"{human_size(int(size * done / tot))} von {human_size(size)}") if size > 4096
+        amount = (f"{human_size(int(size * done / tot))} / {human_size(size)}" if size > 4096
                   else _t(f"{done}/{tot} Teile"))
         # (3.9) Tempo und Restzeit aus den letzten Meldungen dieser Übertragung
         hist = self.__dict__.setdefault("_xhist", {}).setdefault((d.get("richtung"), d.get("tid")), [])

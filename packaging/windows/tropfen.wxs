@@ -1,5 +1,7 @@
 <!-- Tropfen als MSI (WiX 5): Installation nur für den angemeldeten Benutzer (keine Admin-Rechte), Startmenü-Eintrag,
-     .trpf-Verknüpfung und Rechtsklick-Menü macht die App selbst („Explorer-Einbindung…“). Updates ersetzen die alte Version. -->
+     .trpf-Verknüpfung und Rechtsklick-Menü macht die App selbst („Explorer-Einbindung…“; Laufwerke im Rechtsklick trägt
+     sie beim Start ein). Updates ersetzen die alte Version. Beim echten Entfernen (nicht beim Update) räumt
+     Tropfen.exe (Schalter „explorer-entfernen“) diese Einträge weg – sonst zeigte der Explorer Menüpunkte ins Leere. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Tropfen" Manufacturer="Tropfen (github.com/chaosmax4-hash/tropfen)" Version="$(var.Version)"
            UpgradeCode="6b1c2d6e-3f0a-4c5b-9a7e-2d4f8e1a7c39" Scope="perUser" Language="1031" Codepage="65001">
@@ -14,6 +16,11 @@
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
+    <CustomAction Id="ExplorerEntfernen" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Tropfen.exe&quot; --explorer-entfernen"
+                  Execute="immediate" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ExplorerEntfernen" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
     <Feature Id="Main" Title="Tropfen">
       <Files Directory="INSTALLFOLDER" Include="$(var.Dist)\**" />
       <Component Id="StartMenu" Directory="ProgramMenuFolder" Guid="3d2a7c1e-9b4f-4e8a-a6d5-1f0c2b7e9a41">

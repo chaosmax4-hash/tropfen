@@ -3,6 +3,7 @@ import math
 from typing import Optional, Tuple
 from tropfen import deps
 from tropfen.deps import NUMPY_HINT
+from tropfen.i18n import N_
 from tropfen.app.ofdm_settings import message_payload, ofdm_message_wavs
 from tropfen.audio.autofix import auto_search, pick_s1_text
 from tropfen.audio.bfsk import binary_to_wav, wav_load
@@ -179,8 +180,9 @@ def looks_like_qwertz32(s: str) -> bool:
     return bool(t) and all(c in _MAP32_DEC or c.isspace() for c in t) and any(c in "234567" for c in t)
 
 
-QWERTZ32_HINT = " Hinweis: Der Text besteht nur aus qwertz…/2–7 – vermutlich ein S2- oder S3-Text: „Bis Stufe“ = 2 oder 3 wählen."
-S1_HINT = " Hinweis: Der Text sieht nach einem S1-Text aus (Groß-/Kleinschreibung bzw. Satzzeichen) – „Bis Stufe“ = 1 wählen."
+# Hinweise stehen in einer eigenen Zeile unter der Meldung: so übersetzt die Oberfläche beide Teile einzeln
+QWERTZ32_HINT = "\n" + N_("Hinweis: Der Text besteht nur aus qwertz…/2–7 – vermutlich ein S2- oder S3-Text: „Bis Stufe“ = 2 oder 3 wählen.")
+S1_HINT = "\n" + N_("Hinweis: Der Text sieht nach einem S1-Text aus (Groß-/Kleinschreibung bzw. Satzzeichen) – „Bis Stufe“ = 1 wählen.")
 
 
 class DecodeContext:
@@ -271,7 +273,7 @@ class DecodeContext:
             if r is not None: return r
         hint = ""
         if s3_format(len(raw2)) == 3 and s3_salt(raw2)[1] <= 48:
-            hint = " Hinweis: Der Text sieht nach einem S3-Text aus – „Bis Stufe“ = 3 wählen."
+            hint = "\n" + N_("Hinweis: Der Text sieht nach einem S3-Text aus – „Bis Stufe“ = 3 wählen.")
         raise DecodeError("S2: Prüfsumme (Poly1305) passt nicht – Master S2 falsch oder Text beschädigt "
                           "(neues Format und Altformat 2.x geprüft)." + hint)
 
@@ -364,12 +366,12 @@ def _audio_hint(p: dict) -> str:
     if not p.get("wav_cands"): return ""
     hint = ""
     if rep_ and _bfsk_poor(rep_):
-        hint = (f" Hinweis: Das Audio ist kaum lesbar (Qualität {rep_['quality']:.2f}, gemessene Töne "
-                f"{rep_['f_lo']:.0f}/{rep_['f_hi']:.0f} Hz bei {rep_['bps']:.0f} bps). Die beiden Töne müssen mindestens "
-                "so weit auseinanderliegen wie die Bitrate – neu encodieren mit kleinerer Bitrate oder weiter "
-                "auseinanderliegenden Tönen (z. B. bps 1000, f0 750, f1 2500).")
+        hint = "\n" + N_(f"Hinweis: Das Audio ist kaum lesbar (Qualität {rep_['quality']:.2f}, gemessene Töne "
+                          f"{rep_['f_lo']:.0f}/{rep_['f_hi']:.0f} Hz bei {rep_['bps']:.0f} bps). Die beiden Töne müssen "
+                          "mindestens so weit auseinanderliegen wie die Bitrate – neu encodieren mit kleinerer Bitrate oder "
+                          "weiter auseinanderliegenden Tönen (z. B. bps 1000, f0 750, f1 2500).")
     if not deps.HAS_NP and (_bfsk_poor(rep_) or (rep_ or {}).get("ofdm_like")):
-        hint += f" Falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}"
+        hint += "\n" + N_(f"Falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}")
     return hint
 
 

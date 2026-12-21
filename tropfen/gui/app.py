@@ -385,6 +385,7 @@ class App(_TkBase):
         except Exception: pass
         self.after(60, self.apply_theme)
         self.after(5000, self.update_check)                 # (3.9.4) Updates: beim Start, dann alle 6 Stunden
+        self.after(2500, self._explorer_laufwerke)          # (3.9.7) Laufwerke im Explorer-Rechtsklick
         self.after(200, lambda: setattr(self, "_drop_ok", __import__("tropfen.gui.winshell", fromlist=["x"]).enable_drop(self, self.open_paths)))
         if self.kontakt.get():                              # (3.8.6) zuletzt benutzten Schlüsselbund wieder einsetzen
             self.kontakt_use()
@@ -749,7 +750,7 @@ class App(_TkBase):
         if k is not None: v["wav_stufe"] = k
         if self._config.get("bund_name"): v["bund_name"] = self._config["bund_name"]
         if self._config.get("hinweis_gesehen"): v["hinweis_gesehen"] = True
-        for k in ("updates", "update_geprueft"):
+        for k in ("updates", "update_geprueft", "explorer_laufwerke"):
             if k in self._config: v[k] = self._config[k]
         for k in ("ui_modus", "ui_scale", "ui_kontrast", "sprache"):
             if k in self._config: v[k] = self._config[k]
@@ -996,10 +997,25 @@ class App(_TkBase):
         try:
             if winshell.installed():
                 winshell.uninstall(); self._set_status("Explorer-Einbindung entfernt.", "ok")
+                self._config["explorer_laufwerke"] = False         # nicht beim nächsten Start still wieder eintragen
             else:
                 done = winshell.install(); self._set_status("Explorer-Einbindung: " + ", ".join(done) + ".", "ok")
+                self._config["explorer_laufwerke"] = True
+            self.save_settings()
         except Exception as e:
             self._fail("Explorer-Einbindung", e)
+
+    def _explorer_laufwerke(self):
+        """(3.9.7) Windows: Laufwerke direkt im Explorer verschlüsseln/sperren (Rechtsklick auf ein Laufwerk →
+           „Tropfen“) und .tlw-Container per Doppelklick – einmal eintragen (nur für diesen Benutzer, ohne
+           Adminrechte), bei Sprachwechsel neu beschriftet. Aus: Einstellung „explorer_laufwerke“: false."""
+        if not sys.platform.startswith("win") or self._config.get("explorer_laufwerke", True) is False: return
+        try:
+            from tropfen.gui import winshell
+            if not winshell.drives_installed(i18n.LANG, winshell.launch_command()):
+                winshell.install_drives()
+        except Exception:
+            pass                                                  # nie den Start stören
 
     def update_check(self, force: bool = False):
         """(3.9.4) Immer aktuell: beim Start und dann alle 6 Stunden bei GitHub nachsehen; ein neueres Release im

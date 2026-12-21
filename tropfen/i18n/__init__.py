@@ -88,14 +88,25 @@ def system_lang() -> str:
         return "de"
 
 
+def muster(k: str) -> str:
+    """Schlüssel mit Platzhaltern → regulärer Ausdruck. Kommt ein Platzhalter mehrmals vor („{0}: … auf {0}:“), muss
+       an der zweiten Stelle derselbe Text stehen (Rückverweis) – zwei gleichnamige Gruppen gäbe es nicht."""
+    da = set()
+
+    def ein(m):
+        n = m.group(1)
+        if n in da: return "(?P=p%s)" % n
+        da.add(n); return "(?P<p%s>.+?)" % n
+    return "^" + re.sub(r"\\\{(\d+)\\\}", ein, re.escape(k)) + "$"
+
+
 def _compile(texte: dict):
     tab, pat, pref = {}, [], []
     for k, v in texte.items():
         if not isinstance(k, str) or not isinstance(v, str) or not v: continue
         if re.search(r"\{\d+\}", k):
-            rx = "^" + re.sub(r"\\\{(\d+)\\\}", lambda m: "(?P<p%s>.+?)" % m.group(1), re.escape(k)) + "$"
-            try: pat.append((re.compile(rx, re.S), v, len(re.sub(r"\{\d+\}", "", k))))
-            except re.error: pass
+            try: pat.append((re.compile(muster(k), re.S), v, len(re.sub(r"\{\d+\}", "", k))))
+            except re.error: pass                           # (test_i18n42 prüft, dass jeder Schlüssel übersetzt wird)
         else:
             tab[k] = v
             if len(k) >= 4 and (k.endswith((": ", " ", " – ")) or k.endswith(":")): pref.append((k, v))
@@ -133,6 +144,12 @@ def zahl(x, nd: int = 1) -> str:
     """Zahl mit nd Nachkommastellen und dem Dezimalzeichen der Sprache: Deutsch 7,1 – Englisch 7.1."""
     s = f"{x:.{nd}f}"
     return s.replace(".", ",") if DEZ == "," else s
+
+
+def N_(s):
+    """Text für die Sprachdatei vormerken, ohne ihn jetzt zu übersetzen (übersetzt wird erst beim Anzeigen) – für
+       Hinweise, die an Fehlermeldungen angehängt werden; tools/i18n_extract.py sammelt alle N_(…)-Texte."""
+    return s
 
 
 def _sub(g):

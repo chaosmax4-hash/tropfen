@@ -52,11 +52,16 @@ def als_admin_starten(args: list) -> bool:
 # ======================================================================================================
 # PowerShell
 # ======================================================================================================
-def ps(script: str, env: dict = None, timeout: int = 180) -> str:
-    """Führt ein PowerShell-Skript aus. Werte nur über env (als $env:NAME lesen). Fehler → WinFehler mit Text."""
-    full = ("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "
+def ps_voll(script: str) -> str:
+    """Das Skript so, wie PowerShell es bekommt (auch für die Windows-Prüfung in CI: tools/ps_skripte.py)."""
+    return ("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; "
             "[Console]::OutputEncoding=[Text.Encoding]::UTF8\ntry {\n" + script +
             "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\nexit 0")
+
+
+def ps(script: str, env: dict = None, timeout: int = 180) -> str:
+    """Führt ein PowerShell-Skript aus. Werte nur über env (als $env:NAME lesen). Fehler → WinFehler mit Text."""
+    full = ps_voll(script)
     enc = base64.b64encode(full.encode("utf-16-le")).decode("ascii")
     e = dict(os.environ)
     for k, v in (env or {}).items():
@@ -409,18 +414,34 @@ def datentraeger_leeren(disk: int, stil: str = "GPT") -> int:
 # ======================================================================================================
 # iSCSI-Initiator
 # ======================================================================================================
+# Eine iSCSI-Sitzung abmelden – vier Wege, der nächste nur, wenn die Sitzung danach noch da ist:
+#   A  genau diese Sitzung dieses Ziels (-NodeAddress UND -SessionIdentifier: ohne -NodeAddress ruft Windows „Disconnect“
+#      bei JEDEM bekannten Ziel auf, und alle fremden melden „Falscher Parameter“ – Selbsttest-Lauf 4)
+#   B  alle Sitzungen dieses Ziels (es gibt nur unsere)
+#   C  über das Ziel-Objekt (Disconnect-IscsiTarget nimmt in der Pipeline nur Ziele, keine Sitzungen)
+#   D  iscsicli.exe, ganz ohne die PowerShell-Bausteine
+# Wichtig für alle Skripte hier: eine Funktion gibt ein Feld mit EINEM Element als einzelnes Objekt zurück, und in
+# Windows PowerShell 5.1 hat ein einzelnes CIM-Objekt kein .Count – deshalb beim Aufruf immer @(Funktion) schreiben.
 _ABMELDEN = r"""
-$script:fehler = @()
+$script:fehler = @(); $script:trotzdem = @()
+function SitzungDa($id) { [bool]@(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { [string]$_.SessionIdentifier -eq $id }).Count }
 function Abmelden($s) {
-  $id = [string]$s.SessionIdentifier
-  try { $s | Disconnect-IscsiTarget -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('A ' + $_.Exception.Message) }
-  try { Disconnect-IscsiTarget -SessionIdentifier $id -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('B ' + $_.Exception.Message) }
-  try { Disconnect-IscsiTarget -NodeAddress ([string]$s.TargetNodeAddress) -Confirm:$false -ErrorAction Stop; return } catch { $script:fehler += ('C ' + $_.Exception.Message) }
-  try {
-    $ErrorActionPreference = 'Continue'          # nur in dieser Funktion: Text auf stderr ist hier kein Abbruch
-    $o = (& iscsicli.exe LogoutTarget $id 2>&1 | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0) { $script:fehler += ('D ' + ($o -split "`n")[-1].Trim()) }
-  } catch { $script:fehler += ('D ' + $_.Exception.Message) }
+  $id = [string]$s.SessionIdentifier; $ziel = [string]$s.TargetNodeAddress
+  $wege = @(
+    @('A', { Disconnect-IscsiTarget -NodeAddress $ziel -SessionIdentifier $id -Confirm:$false -ErrorAction Stop | Out-Null }),
+    @('B', { Disconnect-IscsiTarget -NodeAddress $ziel -Confirm:$false -ErrorAction Stop | Out-Null }),
+    @('C', { Get-IscsiTarget -NodeAddress $ziel -ErrorAction Stop | Disconnect-IscsiTarget -Confirm:$false -ErrorAction Stop | Out-Null }),
+    @('D', {
+      $ErrorActionPreference = 'Continue'        # nur hier: Text auf stderr ist kein Abbruch
+      $o = (& iscsicli.exe LogoutTarget $id 2>&1 | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0) { throw (($o -split "`n")[-1].Trim()) }
+    }))
+  foreach ($w in $wege) {
+    try { & $w[1]; return } catch { $m = ($_.Exception.Message -replace '\s+', ' ').Trim() }
+    Start-Sleep -Milliseconds 300
+    if (-not (SitzungDa $id)) { $script:trotzdem += ($w[0] + ' ' + $m); return }
+    $script:fehler += ($w[0] + ' ' + $m)
+  }
 }
 """
 
@@ -457,10 +478,10 @@ def trennen(port: int, iqn: str, seriennr: str = "") -> str:
     """Tropfen-Platte sauber abmelden: Sitzung merken, Platte offline (Windows schreibt alles weg, nichts kann neu
        einhängen), Sitzung auf mehreren Wegen abmelden und prüfen, dass sie DAUERHAFT weg ist (Windows zeigt eine
        Sitzung beim Offline-Setzen kurz nicht an). Wirft WinFehler, wenn Windows sie behält. Gibt einen Bericht zurück."""
-    return ps(_ABMELDEN + r"""
+    out = ps(_ABMELDEN + r"""
 function Sitzungen { @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN }) }
 $vorher = @()
-for ($i = 0; $i -lt 10 -and -not $vorher.Count; $i++) { $vorher = Sitzungen; if (-not $vorher.Count) { Start-Sleep -Milliseconds 200 } }
+for ($i = 0; $i -lt 10 -and -not $vorher.Count; $i++) { $vorher = @(Sitzungen); if (-not $vorher.Count) { Start-Sleep -Milliseconds 200 } }
 if ($env:T_SER) {
   $d = Get-Disk | Where-Object { ([string]$_.SerialNumber).Trim() -eq $env:T_SER } | Select-Object -First 1
   if ($d -and -not $d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $true }
@@ -469,15 +490,28 @@ foreach ($s in $vorher) { Abmelden $s }
 $leer = 0
 for ($i = 0; $i -lt 50 -and $leer -lt 4; $i++) {
   Start-Sleep -Milliseconds 400
-  $jetzt = Sitzungen
+  $jetzt = @(Sitzungen)
   if ($jetzt.Count) { $leer = 0; if ($i % 8 -eq 7) { foreach ($s in $jetzt) { Abmelden $s } } } else { $leer++ }
 }
 if ($leer -lt 4) { throw ("Windows hat die Tropfen-Platte nicht abgemeldet. " + ($script:fehler -join ' | ')) }
 Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
   $_.TargetPortalPortNumber -eq [int]$env:T_PORT } | ForEach-Object {
   try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) -Confirm:$false } catch { } }
-"abgemeldet (Sitzungen vorher: $($vorher.Count))" + $(if ($script:fehler.Count) { '; Umwege: ' + ($script:fehler -join ' | ') } else { '' })
-""", {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=240).strip()
+"$($vorher.Count)`t$($script:fehler -join ' | ')`t$($script:trotzdem -join ' | ')"
+""", {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=240)
+    n, fehler, trotzdem = ((out.strip().splitlines() or [""])[-1].split("\t") + ["", ""])[:3]
+    return "\n".join([f"abgemeldet (Sitzungen vorher: {n})"] + _wege_zeilen(fehler, trotzdem))
+
+
+def _wege_zeilen(fehler: str, trotzdem: str) -> list:
+    """Was beim Abmelden nicht auf Anhieb ging (Windows' eigene Meldungen, in der Sprache von Windows) – eigene Zeilen,
+       damit die Sätze drumherum übersetzt werden können."""
+    z = []
+    if fehler.strip():
+        z.append(f"Umwege (ging nicht): {fehler.strip()}")
+    if trotzdem.strip():
+        z.append(f"Windows meldete einen Fehler, die Sitzung war aber weg: {trotzdem.strip()}")
+    return z
 
 
 def aufraeumen(ausser: tuple = (), nur_tote: bool = False) -> str:
@@ -487,7 +521,7 @@ def aufraeumen(ausser: tuple = (), nur_tote: bool = False) -> str:
        denen kein Ziel mehr lauscht (ein anderes Tropfen-Programm, z. B. der Selbsttest, bleibt unberührt).
        Portale werden nur entfernt, wenn dort niemand mehr lauscht. Gibt eine kurze Meldung zurück."""
     try:
-        return ps(_ABMELDEN + r"""
+        out = ps(_ABMELDEN + r"""
 function Lebt($port) {
   $c = New-Object System.Net.Sockets.TcpClient
   try { return ($c.ConnectAsync('127.0.0.1', [int]$port).Wait(700) -and $c.Connected) } catch { return $false } finally { $c.Close() }
@@ -504,14 +538,16 @@ foreach ($s in $alt) {
 Start-Sleep -Milliseconds 800
 $rest = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -like 'iqn.2026-12.de.tropfen:*' -and
   $ausser -notcontains $_.TargetNodeAddress })
-$weg = $alt.Count - $rest.Count; $fehler = ($script:fehler -join ' | ')
+$weg = $alt.Count - $rest.Count
 $ports = @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $ausser -contains $_.TargetNodeAddress } |
   ForEach-Object { $_ | Get-IscsiConnection } | ForEach-Object { [int]$_.TargetPortNumber })
 Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
   $ports -notcontains [int]$_.TargetPortalPortNumber -and -not (Lebt $_.TargetPortalPortNumber) } | ForEach-Object {
   try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$_.TargetPortalPortNumber) -Confirm:$false } catch { } }
-"alte Tropfen-Sitzungen: $($alt.Count), abgemeldet: $weg $fehler"
-""", {"T_AUSSER": ";".join(ausser), "T_NURTOTE": "1" if nur_tote else "0"}, timeout=180).strip()
+"$($alt.Count)`t$weg`t$($script:fehler -join ' | ')`t$($script:trotzdem -join ' | ')"
+""", {"T_AUSSER": ";".join(ausser), "T_NURTOTE": "1" if nur_tote else "0"}, timeout=180)
+        alt, weg, fehler, trotzdem = ((out.strip().splitlines() or [""])[-1].split("\t") + ["", "", ""])[:4]
+        return "\n".join([f"alte Tropfen-Sitzungen: {alt}, abgemeldet: {weg}"] + _wege_zeilen(fehler, trotzdem))
     except WinFehler as ex:
         return f"Aufräumen: {ex}"
 

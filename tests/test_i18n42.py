@@ -85,7 +85,10 @@ def varianten(n, scopes, tiefe=0):
         acc = [[]]
         for v in n.values:
             if isinstance(v, ast.Constant): sub = [[("lit", str(v.value))]]
-            elif isinstance(v, ast.FormattedValue) and v.format_spec is None: sub = varianten(v.value, scopes, tiefe + 1)
+            elif isinstance(v, ast.FormattedValue) and v.format_spec is None:
+                sub = varianten(v.value, scopes, tiefe + 1)
+                if isinstance(v.value, ast.Name):                    # Variable mit leerer Zuweisung (Schutzfall) zählt nicht
+                    sub = [x for x in sub if render(x, False) != ""] or sub
             else: sub = [[("unk", "")]]
             acc = [a + b for a, b in itertools.product(acc, sub)][:MAXV]
         return acc
@@ -140,6 +143,14 @@ def pruefen(path):
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)): out.append(n)
         return out
     funde = []
+    for n in ast.walk(tree):                         # Fehlermeldungen: raise X(„Satz“ + Zusatz …) – angezeigt übersetzt
+        if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and n.exc.args:
+            for v in varianten(n.exc.args[0], scopes_of(n)):
+                if not any(a in ("lit", "tr") for a, _w in v): continue
+                fertig = i18n.t(render(v))
+                if DE.search(fertig) and DE.search(render(v, False)):
+                    funde.append(f"{os.path.relpath(path, ROOT)}:{n.lineno} raise: {fertig[:160]!r}"); break
+    if os.path.relpath(path, ROOT).replace(os.sep, "/") not in ANZEIGE: return funde    # sonst nur Fehlermeldungen
     for n in ast.walk(tree):
         if not isinstance(n, ast.Call): continue
         nm, ziele = _name(n.func), []
@@ -165,7 +176,10 @@ def pruefen(path):
 
 
 i18n.set_language("en")
-funde = [f for p in X.PY_UI if os.path.exists(os.path.join(ROOT, p)) for f in pruefen(os.path.join(ROOT, p))]
+ANZEIGE = set(X.PY_UI) | set(X.PY_MELD)                    # Module, deren Meldungen die Oberfläche zeigt
+DATEIEN = list(X.PY_UI) + sorted({os.path.relpath(os.path.join(dp, f), ROOT) for d in X.PY_ERR for dp, _dn, fs in
+                                  os.walk(os.path.join(ROOT, d)) for f in fs if f.endswith(".py")} - set(X.PY_UI))
+funde = [f for p in DATEIEN if os.path.exists(os.path.join(ROOT, p)) for f in pruefen(os.path.join(ROOT, p))]
 ok(not funde, f"zusammengesetzte Meldungen werden vollständig englisch ({len(funde)} Stellen offen) " + "\n  ".join([""] + funde[:20]))
 
 # Gegenprobe: die Prüfung findet so einen Fehler wirklich
@@ -173,6 +187,7 @@ probe = ast.parse('def f(x):\n    self.log("Verbinde …" + (" (Schlüsseltausch
 pfad = os.path.join(ROOT, "tests", "_probe_i18n42.py")
 open(pfad, "w", encoding="utf-8").write(ast.unparse(probe))
 try:
+    ANZEIGE.add("tests/_probe_i18n42.py")
     ok(len(pruefen(pfad)) == 1, "Gegenprobe: zusammengesetzte Meldung ohne Übersetzung der Teile wird erkannt")
 finally:
     os.remove(pfad)
@@ -235,6 +250,38 @@ ok(de[7] == "5 Byte" and de[8] == "3,0 MiB" and de[14] == "7,25" and de[15] == "
    and re.fullmatch(r"Stufe 3: BPSK · breit · \d+,\d kbit/s", de[16]) is not None, "Deutsche Zahlen mit Komma: " + de[16])
 ok(i18n.zitat("x.pdf") == "„x.pdf“" and i18n.anzeige(txt) == "Disconnect" and i18n.anzeige("Verbindung trennen") == "Verbindung trennen",
    "Deutsch: Anführungszeichen „…“, Text ohne Sprachdatei unverändert")
+
+# Laufwerke: Bericht vom Abmelden/Aufräumen – PowerShell liefert nur Zahlen und Windows' eigene Meldungen, die Sätze
+# baut Python (das Laufwerke-Fenster übersetzt jede Zeile)
+from tropfen.laufwerk import windows as WIN
+alt_ps = WIN.ps
+for ausgabe, erwartet in (("1\t\t\r\n", ["Windows: logged out (sessions before: 1)"]),
+                          ("1\tA Falscher Parameter.\tB Ungültig\r\n",
+                           ["Windows: logged out (sessions before: 1)", "Detours (did not work): A Falscher Parameter.",
+                            "Windows reported an error, but the session was gone: B Ungültig"])):
+    WIN.ps = lambda *a, _o=ausgabe, **k: _o
+    i18n.set_language("en")
+    zeilen = i18n.t("Windows: " + WIN.trennen(1, "iqn.x", "s")).splitlines()
+    ok(zeilen == erwartet, f"Laufwerk abgemeldet – Bericht auf Englisch: {zeilen}")
+WIN.ps = lambda *a, **k: "2\t2\t\t\r\n"
+roh = WIN.aufraeumen()
+ok(roh == "alte Tropfen-Sitzungen: 2, abgemeldet: 2" and i18n.t("Aufräumen: " + roh) == "Cleanup: old Tropfen sessions: 2, logged out: 2",
+   "Aufräumen-Bericht: deutsch fürs Programm, englisch angezeigt: " + i18n.t("Aufräumen: " + roh))
+WIN.ps = lambda *a, **k: "0\t0\t\t\r\n"
+ok(WIN.aufraeumen().startswith("alte Tropfen-Sitzungen: 0,"), "nichts aufgeräumt: Laufwerke-Fenster erkennt das weiterhin (kein Protokolleintrag)")
+WIN.ps = alt_ps
+i18n.set_language("de")
+
+# jeder Schlüssel mit Platzhaltern wird wirklich übersetzt (keiner fällt still weg, auch „{0} … {0}“)
+import json
+i18n.set_language("en")
+texte = json.load(open(os.path.join(ROOT, "tropfen/i18n/en.json"), encoding="utf-8"))["texte"]
+weg = [k for k, v in texte.items() if re.search(r"\{\d+\}", k) and v and
+       i18n.t(re.sub(r"\{(\d+)\}", r"⟦\1⟧", k)) != re.sub(r"\{(\d+)\}", r"⟦\1⟧", v)]
+ok(not weg, f"alle {sum(1 for k in texte if re.search(r'{\d+}', k))} Muster-Schlüssel werden übersetzt" + (f": {weg[:5]}" if weg else ""))
+ok(re.match(i18n.muster("{0}: geht, auf {0}: auch"), "D: geht, auf D: auch") and
+   not re.match(i18n.muster("{0}: geht, auf {0}: auch"), "D: geht, auf E: auch"), "ein Platzhalter zweimal: Rückverweis")
+i18n.set_language("de")
 
 # Sprachdatei mit eigenem Dezimalzeichen (Community, z. B. Niederländisch)
 i18n.LANG, i18n.DEZ = "nl", i18n._dezimal({"dezimal": ","})

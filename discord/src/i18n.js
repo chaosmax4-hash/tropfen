@@ -16,7 +16,10 @@ export function createT(data) {
   for (const [k, v] of Object.entries(data.texte)) {
     if (typeof v !== "string" || !v) continue;
     if (/\{\d+\}/.test(k)) {
-      try { pat.push([new RegExp("^" + esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => `(?<p${n}>[\\s\\S]+?)`) + "$"), v, [...k.replace(/\{\d+\}/g, "")].length]); } catch {}
+      // ein Platzhalter mehrmals („{0}: … auf {0}:“): an der zweiten Stelle Rückverweis (wie in der App)
+      const da = new Set();
+      const rx = esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => da.has(n) ? `\\k<p${n}>` : (da.add(n), `(?<p${n}>[\\s\\S]+?)`));
+      try { pat.push([new RegExp("^" + rx + "$"), v, [...k.replace(/\{\d+\}/g, "")].length]); } catch {}
     } else {
       tab.set(k, v);
       if (k.length >= 4 && (/(: | | – )$/.test(k) || k.endsWith(":"))) pref.push([k, v]);

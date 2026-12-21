@@ -365,10 +365,11 @@ class Verwaltung:
            an (sonst hinge Windows an einer verschwundenen Platte) und es gibt einen Fehler."""
         if e.ziel is not None:
             z = e.ziel.zaehler
+            # jeder Teil ein eigener Satz (die Oberfläche übersetzt Meldungen als Ganzes)
             self.log(f"iSCSI-Statistik: {z['anmeldungen']} Anmeldungen, {z['befehle']} Befehle, {z['lesen']} Lesen, "
-                     f"{z['schreiben']} Schreiben" + (f", unbekannte Befehle {sorted(hex(k) for k in z['unbekannt'])}"
-                                                    if z["unbekannt"] else "") +
-                     (f", Fehler: {e.ziel.fehler[-3:]}" if e.ziel.fehler else ""))
+                     f"{z['schreiben']} Schreiben")
+            if z["unbekannt"]: self.log(f"iSCSI: unbekannte Befehle {sorted(hex(k) for k in z['unbekannt'])}")
+            if e.ziel.fehler: self.log(f"iSCSI: letzte Fehler {e.ziel.fehler[-3:]}")
             if self.anbinden:
                 from tropfen.laufwerk import windows as W
                 try:
@@ -629,7 +630,8 @@ class Verwaltung:
             raise W.WinFehler("Auf diesem Laufwerk ist BitLocker an. Ohne Datenverlust geht Tropfen nur auf Laufwerken "
                               "ohne BitLocker. Für „Tropfen über BitLocker“ einen Container auf dem Laufwerk anlegen.")
         if (p.get("FS") or "").upper() != "NTFS":
-            raise W.WinFehler(f"Ohne Datenverlust geht es nur mit NTFS (hier: {p.get('FS') or 'kein Dateisystem'}).")
+            if p.get("FS"): raise W.WinFehler(f"Ohne Datenverlust geht es nur mit NTFS (hier: {p['FS']}).")
+            raise W.WinFehler("Ohne Datenverlust geht es nur mit NTFS (hier ist kein Dateisystem).")
         if p.get("Letter") and os.path.exists(p["Letter"] + ":\\pagefile.sys"):
             raise W.WinFehler("Auf dem Laufwerk liegt die Auslagerungsdatei von Windows.")
         bs = dk.get("LBS") or 512

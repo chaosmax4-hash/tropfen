@@ -230,8 +230,10 @@ def bundle_from_bits(cands) -> Tuple[dict, Optional[str], str]:
                     except (zlib.error, UnicodeDecodeError, ValueError) as e:
                         last = e; continue
                     return d, warn, f"{label}: invert={inv}, rückwärts={rev}, offset={off}"
-    raise ValueError("Im Audio wurde kein gültiger Schlüsselbund gefunden (alle Varianten und Mehrheitsentscheid geprüft)."
-                     + (f" Letzter gefundener Rahmen war ungültig: {last}" if last else ""))
+    if last:                                       # zweiter Satz in eigener Zeile (Oberfläche übersetzt zeilenweise)
+        raise ValueError(f"Im Audio wurde kein gültiger Schlüsselbund gefunden (alle Varianten und Mehrheitsentscheid "
+                         f"geprüft).\nLetzter gefundener Rahmen war ungültig: {last}")
+    raise ValueError("Im Audio wurde kein gültiger Schlüsselbund gefunden (alle Varianten und Mehrheitsentscheid geprüft).")
 
 
 def bundle_to_ofdm_wav(d: dict, sr: int, o: dict) -> bytes:

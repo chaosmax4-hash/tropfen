@@ -122,8 +122,8 @@ PART B – HOW TO
    name, size and date are encrypted too; the result is “name.ext.trpf”. Stage 3 if “Up to stage” is 3, otherwise 2.
    “Decrypt file…” checks everything first and only then creates the file with its original name.
    “Encrypt folder…” packs a whole folder into one .trpf (or encrypts every file separately); decrypting restores it.
-   Drag files onto the window; on Windows also right-click → “Encrypt with Tropfen”, “Send to → Tropfen” and double-click
-   on .trpf (“Explorer integration…”). “📂 Show result” opens the folder; you can also drag the result out.
+   Drag files onto the window; on Windows also right-click → “Encrypt with Tropfen”, “Send to → Tropfen”, double-click
+   on .trpf and drives in the right-click menu (“Explorer integration…”, see below). “📂 Show result” opens the folder; you can also drag the result out.
    🖼 Hide in image: the file is encrypted (stage 2/3) and hidden invisibly in a picture (lowest bit of red, green, blue).
    • “🖼 Hide in image…” → choose the file → choose a cover picture (photo: JPG, PNG, WebP …; Cancel = plain colour
      picture) → where to save. The result is always a PNG.
@@ -149,6 +149,12 @@ PART B – HOW TO
      “Remove from list” (only the line – the container file stays) and “Open log file” (laufwerke-protokoll.txt in
      the settings folder – helps when looking for errors, contains no passwords).
    • “Remove Tropfen”: decrypts again in the background; afterwards it is a normal NTFS drive.
+   • Right in Explorer (like BitLocker): right-click a drive → “Tropfen” → “Encrypt with Tropfen…”, “Lock Tropfen drive
+     (disconnect)” or “Manage Tropfen drives…” (Windows 11: first “Show more options”). Double-clicking a .tlw file
+     unlocks the container. Windows asks once for admin rights; if the “Drives” window is already open, it takes over
+     the request without asking again. If a drive cannot be converted without losing data (C:, BitLocker, not NTFS),
+     Tropfen says why and suggests a container on it. Tropfen adds these entries when it starts; “Explorer
+     integration…” in the main window turns them off (and on again).
    Together with BitLocker:
    • Tropfen ABOVE BitLocker: put the container on a BitLocker drive (e.g. on C:). On disk, BitLocker is outside and
      Tropfen inside – anyone who wants the data needs both keys.

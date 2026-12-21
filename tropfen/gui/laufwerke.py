@@ -10,7 +10,7 @@ from tkinter import ttk, messagebox, filedialog
 from tropfen.laufwerk import kopf as K
 from tropfen.laufwerk.dienst import Verwaltung, WIN, cfg_laden
 from tropfen.version import VERSION
-from tropfen.i18n import t as _t
+from tropfen.i18n import roh, t as _t
 
 ZUSTAND = {"fertig": "verschlüsselt", "verschluesseln": "wird verschlüsselt", "entschluesseln": "wird entschlüsselt",
            "klar": "entschlüsselt – Abschluss offen"}
@@ -385,6 +385,10 @@ class Fenster:
     def _tick(self):
         self._log_flush()
         try:
+            self._auftrag_pruefen()
+        except Exception as ex:                       # nie den Takt abbrechen
+            self._log_bg(f"Auftrag aus dem Explorer: {ex}")
+        try:
             for e in self.v.eintraege:
                 if e.meldung == "entschluesselt":
                     e.meldung = ""
@@ -580,8 +584,62 @@ class Fenster:
                 messagebox.showerror("Container", str(ex))
             self._liste()
 
-    def neu(self):
-        NeuDialog(self)
+    def neu(self, vorwahl: str = None):
+        NeuDialog(self, vorwahl=vorwahl)
+
+    # ------------------------------------------------------------------ Aufträge aus dem Explorer
+    def _auftrag_pruefen(self):
+        """Auftrag vom Explorer-Rechtsklick abholen (auftrag_geben) und wie einen Klick im Fenster ausführen –
+           alles Wichtige fragt weiter nach (Passwort, „Trotzdem trennen?“)."""
+        a = auftrag_holen()
+        if a is None or self.busy:
+            if a is not None: auftrag_zurueck(a)            # gerade beschäftigt: beim nächsten Takt nochmal
+            return
+        art, ziel = a["art"], a.get("ziel", "")
+        self._nach_vorn()
+        if art == "verwalten":
+            return
+        if art == "oeffnen":
+            e = next((x for x in self.v.eintraege if x.quelle == "container" and os.path.normcase(os.path.abspath(
+                x.pfad or "")) == os.path.normcase(os.path.abspath(ziel))), None)
+            if e is None:
+                try:
+                    self.v.container_hinzufuegen(ziel)
+                except Exception as ex:
+                    messagebox.showerror("Container", str(ex), parent=self.w); return
+                self._liste()
+                e = next((x for x in self.v.eintraege if x.quelle == "container" and os.path.normcase(os.path.abspath(
+                    x.pfad or "")) == os.path.normcase(os.path.abspath(ziel))), None)
+            if e is not None:
+                self._waehlen(e)
+                if not e.eingebunden: self.einbinden(e)
+            return
+        lw = ziel[:1].upper()
+        e = next((x for x in self.v.eintraege if (x.buchstabe or "").upper().startswith(lw)), None) if lw else None
+        if art == "sperren":
+            if e is None or not e.eingebunden:
+                messagebox.showinfo("Laufwerke", _t("{0}: ist kein offenes Tropfen-Laufwerk.").replace("{0}", lw), parent=self.w)
+                return
+            self._waehlen(e)
+            self.trennen()
+        elif art == "verschluesseln":
+            if e is not None:
+                self._waehlen(e)
+                messagebox.showinfo("Laufwerke", _t("{0}: ist schon ein Tropfen-Laufwerk.").replace("{0}", lw), parent=self.w)
+                return
+            self.neu(vorwahl=lw)
+
+    def _waehlen(self, e):
+        i = self.v.eintraege.index(e)
+        if self.tree.exists(str(i)):
+            self.tree.selection_set(str(i)); self.tree.see(str(i))
+            self._knoepfe()
+
+    def _nach_vorn(self):
+        try:
+            self.w.deiconify(); self.w.lift(); self.w.focus_force()
+        except tk.TclError:
+            pass
 
     def schluessel(self):
         e = self._sel()
@@ -1001,9 +1059,10 @@ class NeuDialog(tk.Toplevel):
              ("partition", "Partition neu einrichten – ALLES darauf wird gelöscht"),
              ("datentraeger", "Ganzer Datenträger neu (z. B. USB-Stick) – ALLES darauf wird gelöscht"))
 
-    def __init__(self, app: Fenster):
+    def __init__(self, app: Fenster, vorwahl: str = None):
         super().__init__(app.w)
         self.app = app
+        self.vorwahl = (vorwahl or "")[:1].upper()     # Laufwerksbuchstabe aus dem Explorer-Rechtsklick
         self.title("Neues Tropfen-Laufwerk")
         self.transient(app.w)
         self.art = tk.StringVar(value="umwandeln" if WIN else "container")
@@ -1072,6 +1131,43 @@ class NeuDialog(tk.Toplevel):
         self._ziele()
         mittig(self, app.w)
         self.grab_set()
+        if self.vorwahl:
+            self.after(200, self._vorwahl_pruefen)
+
+    def _vorwahl_pruefen(self):
+        """Explorer-Rechtsklick auf ein Laufwerk, das sich nicht ohne Datenverlust umwandeln lässt: sagen warum, und
+           bei BitLocker gleich den passenden Weg vorbereiten (Container auf dem Laufwerk = Tropfen ÜBER BitLocker)."""
+        lw = self.vorwahl
+        if not self.winfo_exists():                       # Dialog schon wieder zu
+            return
+        if any((k[2] or {}).get("Letter", "").upper() == lw for k in getattr(self, "kand", [])):
+            return
+        p = next((p for d in (self.app.inv or {"disks": []})["disks"] for p in d["Teile"]
+                  if (p.get("Letter") or "").upper() == lw), None)
+        if p is None:
+            messagebox.showinfo("Laufwerke", _t("{0}: wurde nicht gefunden (vielleicht ein Netz- oder CD-Laufwerk).")
+                                .replace("{0}", lw), parent=self)
+        elif p.get("System") or lw == (os.environ.get("SystemDrive", "C:")[:1].upper()):
+            messagebox.showinfo("Laufwerke", _t("{0}: ist das Windows-Laufwerk – das verschlüsselt BitLocker, nicht "
+                                                "Tropfen. Ein Container auf {0}: geht aber (Tropfen über BitLocker).")
+                                .replace("{0}", lw), parent=self)
+            self._container_auf(lw)
+        elif (p.get("BitLocker") or {}).get("an"):
+            messagebox.showinfo("Laufwerke", _t("{0}: ist mit BitLocker verschlüsselt. Tropfen legt dort einen "
+                                                "Container an – dann ist es doppelt geschützt (Tropfen über BitLocker).")
+                                .replace("{0}", lw), parent=self)
+            self._container_auf(lw)
+        else:
+            messagebox.showinfo("Laufwerke", _t("{0}: hat das Dateisystem {1}. Ohne Datenverlust geht es nur mit NTFS – "
+                                                "oder einen Container darauf anlegen.").replace("{0}", lw)
+                                .replace("{1}", p.get("FS") or _t("ohne Dateisystem")), parent=self)
+            self._container_auf(lw)
+
+    def _container_auf(self, lw: str):
+        self.art.set("container")
+        self._ziele()
+        roh(self.c_pfad, f"{lw}:\\" + standard_datei())          # Pfad = Daten: nicht übersetzen
+        self._ziele_hinweis()
 
     def _staerke(self):
         from tropfen.core.keys import estimate_bits, strength_text
@@ -1081,7 +1177,7 @@ class NeuDialog(tk.Toplevel):
 
     def _datei(self):
         p = filedialog.asksaveasfilename(parent=self, title="Container-Datei", defaultextension=".tlw",
-                                         initialfile="Tropfen-Laufwerk.tlw", filetypes=[("Tropfen-Laufwerk", "*.tlw")],
+                                         initialfile=standard_datei(), filetypes=[("Tropfen-Laufwerk", "*.tlw")],
                                          confirmoverwrite=False)
         if p and os.path.exists(p):
             messagebox.showerror("Container", "Diese Datei gibt es schon. Tropfen überschreibt keine Dateien – bitte "
@@ -1141,7 +1237,8 @@ class NeuDialog(tk.Toplevel):
             self.ziel_box.pack(anchor="w", padx=10, pady=2, before=self.hinweis)
             self.kand = self._kandidaten()
             self.ziel_box.configure(values=[k[0] for k in self.kand])
-            self.ziel.set(self.kand[0][0] if self.kand else "")
+            vor = next((k for k in self.kand if self.vorwahl and (k[2] or {}).get("Letter", "").upper() == self.vorwahl), None)
+            self.ziel.set(vor[0] if vor else (self.kand[0][0] if self.kand else ""))
             self._name_vorschlag()
             self.cb_gr.configure(text="Gründlich: auch den freien Platz verschlüsseln (alte Reste unlesbar, dauert länger)")
             self.gruendlich.set(True)
@@ -1393,6 +1490,118 @@ def einzig() -> bool:
         return True
     _HALTEN.append(f)
     return True
+
+
+def laeuft_schon() -> bool:
+    """Läuft das Laufwerke-Fenster schon (auch aus einem Prozess OHNE Adminrechte prüfbar)?"""
+    if WIN:
+        try:
+            import ctypes
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenMutexW.restype = ctypes.c_void_p
+            h = k32.OpenMutexW(0x00100000, False, "Local\\TropfenLaufwerke")    # SYNCHRONIZE
+            if h:
+                k32.CloseHandle(ctypes.c_void_p(h))
+                return True
+            return ctypes.get_last_error() == 5                                  # gibt es, gehört dem Admin-Prozess
+        except (OSError, AttributeError):
+            return False
+    try:
+        import fcntl
+        from tropfen.data.config import config_dir
+        with open(os.path.join(config_dir(), "laufwerke.lock"), "a") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            fcntl.flock(f, fcntl.LOCK_UN)
+            return False
+    except (OSError, ImportError):
+        return False
+
+
+def standard_datei() -> str:
+    """Vorgeschlagener Name für eine neue Container-Datei, in der Sprache der Oberfläche („Tropfen-drive.tlw“)."""
+    return _t("Tropfen-Laufwerk").replace(" ", "-") + ".tlw"
+
+
+AUFTRAG_ARTEN = ("verschluesseln", "sperren", "verwalten", "oeffnen")
+AUFTRAG_MAX_S = 180                      # ältere Aufträge (z. B. Windows-Nachfrage abgelehnt) verfallen
+
+
+def _auftrag_pfad() -> str:
+    from tropfen.data.config import config_dir
+    return os.path.join(config_dir(), "laufwerke-auftrag.json")
+
+
+def auftrag_geben(art: str, ziel: str = "") -> int:
+    """(3.9.7) Explorer-Rechtsklick auf ein Laufwerk bzw. Doppelklick auf .tlw – läuft OHNE Adminrechte: Auftrag
+       ablegen; ist das Laufwerke-Fenster schon offen, holt es ihn sich (keine neue Windows-Nachfrage), sonst wird
+       es mit Adminrechten gestartet (Windows fragt, wie bei BitLocker). Rückgabe: 0 = ok."""
+    import json, re
+    if art not in AUFTRAG_ARTEN:
+        print("Unbekannter Laufwerks-Auftrag: " + art, file=sys.stderr)
+        return 2
+    if art == "oeffnen":
+        ziel = os.path.abspath(ziel) if ziel else ""
+        if not ziel or not os.path.isfile(ziel):
+            return 2
+    else:
+        m = re.match(r"^\s*([A-Za-z]):", ziel or "")
+        ziel = m.group(1).upper() + ":" if m else ""
+    p = _auftrag_pfad()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump({"art": art, "ziel": ziel, "zeit": time.time()}, f)
+    if laeuft_schon():
+        _fenster_nach_vorn()
+        return 0
+    if WIN:
+        from tropfen.laufwerk import windows as W
+        if not W.ist_admin():
+            if W.als_admin_starten(["laufwerke"]):
+                return 0
+            try: os.remove(p)
+            except OSError: pass
+            from tropfen.gui.app import setup_language
+            setup_language()
+            r = tk.Tk(); r.withdraw()
+            messagebox.showerror("Laufwerke", "Ohne Administratorrechte geht es nicht (Windows hat abgelehnt).")
+            r.destroy()
+            return 1
+    run()
+    return 0
+
+
+def auftrag_holen():
+    """Abgelegten Auftrag abholen (und entfernen). None: keiner da, zu alt oder unlesbar."""
+    import json
+    p = _auftrag_pfad()
+    try:
+        with open(p, encoding="utf-8") as f:
+            a = json.load(f)
+    except (OSError, ValueError):
+        return None
+    try:
+        os.remove(p)
+    except OSError:
+        try: os.replace(p, p + ".erledigt")
+        except OSError: return None              # weder löschen noch umbenennen: lieber nicht doppelt ausführen
+    if not isinstance(a, dict) or a.get("art") not in AUFTRAG_ARTEN or not isinstance(a.get("ziel", ""), str):
+        return None
+    if not isinstance(a.get("zeit"), (int, float)) or abs(time.time() - a["zeit"]) > AUFTRAG_MAX_S:
+        return None
+    return a
+
+
+def auftrag_zurueck(a: dict):
+    """Auftrag wieder ablegen (das Fenster war gerade beschäftigt)."""
+    import json
+    try:
+        with open(_auftrag_pfad(), "w", encoding="utf-8") as f:
+            json.dump(a, f)
+    except OSError:
+        pass
 
 
 def einzig_freigeben():

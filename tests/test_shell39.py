@@ -34,8 +34,22 @@ class K:
     def __init__(s, p): s.p = p
     def __enter__(s): return s
     def __exit__(s, *a): pass
+def _open(h, p, *a):
+    if not any(k == p or k.startswith(p + "\\") for k, _n in REG): raise FileNotFoundError(p)
+    return K(p)
+def _query(k, name):
+    if (k.p, name) not in REG: raise FileNotFoundError(name)
+    return REG[(k.p, name)], 1
+def _enum(k, i):
+    unter = sorted({kk[len(k.p) + 1:].split("\\")[0] for kk, _n in REG if kk.startswith(k.p + "\\")})
+    if i >= len(unter): raise OSError("keine weiteren")
+    return unter[i]
+def _delkey(h, p):
+    if any(k.startswith(p + "\\") for k, _n in REG): raise PermissionError("hat noch Unterschlüssel")
+    for x in [x for x in REG if x[0] == p]: del REG[x]
 fake = types.SimpleNamespace(HKEY_CURRENT_USER=1, REG_SZ=1, KEY_ALL_ACCESS=1,
-    CreateKey=lambda h, p: K(p), SetValueEx=lambda k, name, _r, _t, v: REG.__setitem__((k.p, name), v))
+    CreateKey=lambda h, p: K(p), SetValueEx=lambda k, name, _r, _t, v: REG.__setitem__((k.p, name), v),
+    OpenKey=_open, QueryValueEx=_query, EnumKey=_enum, DeleteKey=_delkey, DeleteValue=lambda k, name: REG.pop((k.p, name)))
 sys.modules["winreg"] = fake; winshell.sys = types.SimpleNamespace(platform="win32", executable=sys.executable, frozen=False)
 os.environ["APPDATA"] = D; os.makedirs(os.path.join(D, "Microsoft", "Windows", "SendTo"))
 done = winshell.install('"C:\\Python\\pythonw.exe" "C:\\Tropfen\\Tropfen.pyw"')
@@ -43,4 +57,59 @@ ok(REG[(r"Software\Classes\.trpf", "")] == "Tropfen.Datei" and '--oeffnen "%1"' 
    and '--verschluesseln "%1"' in REG[(r"Software\Classes\*\shell\TropfenVerschluesseln\command", "")]
    and (r"Software\Classes\Directory\shell\TropfenVerschluesseln\command", "") in REG
    and os.path.exists(os.path.join(D, "Microsoft", "Windows", "SendTo", "Tropfen.cmd")), "Explorer-Einbindung: .trpf-Doppelklick, Rechtsklick Datei/Ordner, „Senden an“ (nur HKCU) – " + ", ".join(done))
+# (3.9.7) Laufwerke im Explorer: Rechtsklick auf ein Laufwerk → „Tropfen“ (Untermenü), .tlw-Container per Doppelklick
+C = r"Software\Classes"
+ok(REG.get((rf"{C}\Drive\shell\Tropfen", "ExtendedSubCommandsKey")) == r"Drive\ContextMenus\Tropfen"
+   and '--laufwerk-verschluesseln "%1"' in REG[(rf"{C}\Drive\ContextMenus\Tropfen\shell\1verschluesseln\command", "")]
+   and '--laufwerk-sperren "%1"' in REG[(rf"{C}\Drive\ContextMenus\Tropfen\shell\2sperren\command", "")]
+   and (rf"{C}\Drive\ContextMenus\Tropfen\shell\1verschluesseln", "HasLUAShield") in REG
+   and REG[(rf"{C}\.tlw", "")] == "Tropfen.Laufwerk"
+   and '--laufwerk-oeffnen "%1"' in REG[(rf"{C}\Tropfen.Laufwerk\shell\open\command", "")],
+   "Laufwerke im Explorer: Untermenü „Tropfen“ (Verschlüsseln/Sperren/Verwalten, mit Schild), .tlw-Doppelklick")
+from tropfen import i18n
+i18n.set_language("en"); REG.clear(); winshell.install_drives('"C:\\Tropfen\\Tropfen.exe"')
+ok(REG[(rf"{C}\Drive\ContextMenus\Tropfen\shell\1verschluesseln", "MUIVerb")] == "Encrypt with Tropfen…"
+   and REG[(rf"{C}\Drive\shell\Tropfen", "TropfenSprache")] == "en", "Explorer-Einträge in der Sprache der Oberfläche (merkt sich die Sprache)")
+CMD = '"C:\\Tropfen\\Tropfen.exe"'
+ok(winshell.drives_installed("en", CMD) and not winshell.drives_installed("de", CMD)
+   and not winshell.drives_installed("en", '"D:\\woanders\\Tropfen.exe"'),
+   "Laufwerks-Einträge: erkannt, wenn Sprache UND Programmpfad stimmen (verschoben/neu installiert → neu eintragen)")
+# beim Start: eintragen, wenn nötig – aber nie gegen die Wahl des Benutzers
+appmod = sys.modules[type(app).__module__]
+alt_sys, alt_lc = appmod.sys, winshell.launch_command
+appmod.sys = types.SimpleNamespace(platform="win32"); winshell.launch_command = lambda: CMD
+REG.clear(); app._config["explorer_laufwerke"] = False; app._explorer_laufwerke()
+ok(not REG, "Explorer-Einbindung abgeschaltet: der Start trägt die Laufwerke NICHT still wieder ein")
+del app._config["explorer_laufwerke"]; app._explorer_laufwerke()
+ok(winshell.drives_installed("en", CMD), "sonst: beim Start eingetragen (in der Sprache der Oberfläche)")
+gespeichert = []
+app.save_settings = lambda: gespeichert.append(dict(app._config))
+winshell.install(CMD); app.shell_toggle()
+try: wert = N.App._settings_values(app).get("explorer_laufwerke")
+except Exception as ex: wert = f"Fehler: {ex}"
+ok(not winshell.drives_installed() and app._config.get("explorer_laufwerke") is False and gespeichert
+   and gespeichert[-1].get("explorer_laufwerke") is False and wert is False,
+   f"„Explorer-Einbindung…“ ausschalten: alles weg, und die Wahl wird gespeichert (in den Einstellungen: {wert})")
+app.shell_toggle()
+ok(winshell.installed() and winshell.drives_installed() and app._config.get("explorer_laufwerke") is True,
+   "wieder einschalten: Dateien UND Laufwerke im Explorer")
+appmod.sys, winshell.launch_command = alt_sys, alt_lc
+# Deinstallation (MSI ruft das nur beim echten Entfernen auf, nicht beim Update)
+sys.argv = ["Tropfen.exe", "--explorer-entfernen"]
+try: M.main(); code = None
+except SystemExit as ex: code = ex.code
+rest = sorted({k for k, _n in REG if "Tropfen" in k or k.endswith((".tlw", ".trpf"))})
+ok(code == 0 and not rest, f"Tropfen.exe --explorer-entfernen: alle Explorer-Einträge weg (Rest: {rest})")
+wxs = open(os.path.join(HERE, "..", "packaging", "windows", "tropfen.wxs"), encoding="utf-8").read()
+ok("--explorer-entfernen" in wxs and 'REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE' in wxs,
+   "MSI: räumt die Explorer-Einträge beim Deinstallieren weg – beim Update nicht")
+i18n.set_language("de")
+import tropfen.gui.laufwerke as LW
+gesehen = []
+LW.auftrag_geben = lambda art, ziel="": gesehen.append((art, ziel)) or 0
+for argv in (["Tropfen.exe", "--laufwerk-verschluesseln", "E:\\"], ["Tropfen.exe", "--laufwerk-oeffnen", "D:\\a.tlw"]):
+    sys.argv = argv
+    try: M.main()
+    except SystemExit: pass
+ok(gesehen == [("verschluesseln", "E:\\"), ("oeffnen", "D:\\a.tlw")], f"Startargumente aus dem Explorer → Laufwerks-Auftrag {gesehen}")
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

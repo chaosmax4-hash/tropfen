@@ -613,8 +613,9 @@ def _missing_tail(y, P, t0: float, S: int):
 
 
 def _truncated_msg(secs: float) -> str:
-    return (f"Die Aufnahme endet mitten im Rahmen (es fehlen ≈ {max(secs, 0.05):.1f} s) – Aufnahme länger laufen lassen "
-            "bzw. die Sendung nicht zu früh abbrechen")
+    from tropfen.i18n import N_, zahl
+    return N_(f"Die Aufnahme endet mitten im Rahmen (es fehlen ≈ {zahl(max(secs, 0.05))} s) – Aufnahme länger laufen lassen "
+              "bzw. die Sendung nicht zu früh abbrechen")
 
 
 def _check_complete(y, P, t0: float, S: int):
@@ -745,7 +746,7 @@ def _ofdm_rx(x, fs_in: int, decoder: str, first_only: bool):
             try:
                 data, passes, corrected = _decode_payload(dm, P, hdr, dims, tag, decoder)  # Fehlendes = Auslöschung
             except OFDMError as e:
-                if n_cut: raise OFDMError(f"{e}. {_truncated_msg(secs)}") from None
+                if n_cut: raise OFDMError(f"{e}.\n{_truncated_msg(secs)}") from None
                 raise
         except OFDMError as e:
             errs.append(e); continue

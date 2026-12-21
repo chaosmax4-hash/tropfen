@@ -11,6 +11,11 @@ import os, sys
 APP_ID = "Tropfen.Datei"
 MENU_ENC = "TropfenVerschluesseln"
 MENU_DEC = "TropfenEntschluesseln"
+MENU_LW = "Tropfen"                        # (3.9.7) Rechtsklick auf ein Laufwerk → Untermenü „Tropfen“
+LW_CLASS = "Tropfen.Laufwerk"              # Container-Dateien .tlw (Doppelklick = entsperren und einbinden)
+LW_VERBEN = (("1verschluesseln", "Mit Tropfen verschlüsseln…", "--laufwerk-verschluesseln"),
+             ("2sperren", "Tropfen-Laufwerk sperren (trennen)", "--laufwerk-sperren"),
+             ("3verwalten", "Tropfen-Laufwerke verwalten…", "--laufwerk-verwalten"))
 
 
 def launch_command() -> str:
@@ -49,7 +54,58 @@ def install(cmd: str = None) -> list:
     except OSError:
         sendto = None
     _notify()
-    return ["Doppelklick auf .trpf", "Rechtsklick → Mit Tropfen verschlüsseln/entschlüsseln"] + (["Senden an → Tropfen"] if sendto else [])
+    out = ["Doppelklick auf .trpf", "Rechtsklick → Mit Tropfen verschlüsseln/entschlüsseln"] + (["Senden an → Tropfen"] if sendto else [])
+    try:
+        out += install_drives(cmd)                       # (3.9.7) Laufwerke: Rechtsklick auf ein Laufwerk, .tlw
+    except OSError:
+        pass
+    return out
+
+
+def install_drives(cmd: str = None) -> list:
+    """(3.9.7) Laufwerke direkt im Explorer – wie BitLocker: Rechtsklick auf ein Laufwerk → „Tropfen“ →
+       Verschlüsseln… / Sperren / Verwalten…; Doppelklick auf eine .tlw-Container-Datei entsperrt sie. Nur HKCU.
+       Die Einträge zeigen den Schild (Windows fragt nach Adminrechten); läuft das Laufwerke-Fenster schon, bekommt
+       es den Auftrag ohne neue Nachfrage. Beschriftung in der Sprache der Oberfläche (bei Wechsel neu eintragen)."""
+    if not sys.platform.startswith("win"): raise OSError("Nur unter Windows.")
+    import winreg
+    from tropfen.i18n import LANG, t
+    cmd = cmd or launch_command()
+    icon = cmd.split('"')[1] if '"' in cmd else cmd
+    C = r"Software\Classes"
+    base = rf"{C}\Drive\shell\{MENU_LW}"
+    _set(winreg, base, "Tropfen", "MUIVerb")
+    _set(winreg, base, icon, "Icon")
+    _set(winreg, base, rf"Drive\ContextMenus\{MENU_LW}", "ExtendedSubCommandsKey")
+    _set(winreg, base, cmd, "TropfenBefehl")             # Programm verschoben/neu installiert → neu eintragen
+    _set(winreg, base, LANG, "TropfenSprache")
+    for key, label, verb in LW_VERBEN:
+        k = rf"{C}\Drive\ContextMenus\{MENU_LW}\shell\{key}"
+        _set(winreg, k, t(label), "MUIVerb")
+        _set(winreg, k, icon, "Icon")
+        _set(winreg, k, "", "HasLUAShield")
+        _set(winreg, k + r"\command", f'{cmd} {verb} "%1"')
+    _set(winreg, rf"{C}\.tlw", LW_CLASS)
+    _set(winreg, rf"{C}\{LW_CLASS}", t("Tropfen-Laufwerk (Container)"))
+    _set(winreg, rf"{C}\{LW_CLASS}\DefaultIcon", icon)
+    _set(winreg, rf"{C}\{LW_CLASS}\shell\open", t("Entsperren und einbinden"))
+    _set(winreg, rf"{C}\{LW_CLASS}\shell\open\command", f'{cmd} --laufwerk-oeffnen "%1"')
+    _notify()
+    return [t("Rechtsklick auf ein Laufwerk → Tropfen"), t("Doppelklick auf .tlw-Container")]
+
+
+def drives_installed(lang: str = None, cmd: str = None) -> bool:
+    """Laufwerks-Einträge vorhanden – und, wenn angegeben, in dieser Sprache beschriftet und für dieses Programm
+       (Pfad) eingetragen? Sonst trägt die App sie beim Start neu ein."""
+    if not sys.platform.startswith("win"): return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\Drive\shell\{MENU_LW}") as k:
+            if lang is not None and winreg.QueryValueEx(k, "TropfenSprache")[0] != lang: return False
+            if cmd is not None and winreg.QueryValueEx(k, "TropfenBefehl")[0] != cmd: return False
+            return True
+    except OSError:
+        return False
 
 
 def uninstall() -> None:
@@ -65,12 +121,14 @@ def uninstall() -> None:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
         except OSError:
             pass
-    for p in (rf"{C}\{APP_ID}", rf"{C}\*\shell\{MENU_ENC}", rf"{C}\Directory\shell\{MENU_ENC}"): rm(p)
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{C}\.trpf", 0, winreg.KEY_ALL_ACCESS) as k:
-            if winreg.QueryValueEx(k, "")[0] == APP_ID: winreg.DeleteValue(k, "")
-    except OSError:
-        pass
+    for p in (rf"{C}\{APP_ID}", rf"{C}\*\shell\{MENU_ENC}", rf"{C}\Directory\shell\{MENU_ENC}",
+              rf"{C}\Drive\shell\{MENU_LW}", rf"{C}\Drive\ContextMenus\{MENU_LW}", rf"{C}\{LW_CLASS}"): rm(p)
+    for ext, cls in ((".trpf", APP_ID), (".tlw", LW_CLASS)):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{C}\{ext}", 0, winreg.KEY_ALL_ACCESS) as k:
+                if winreg.QueryValueEx(k, "")[0] == cls: winreg.DeleteValue(k, "")
+        except OSError:
+            pass
     try: os.remove(os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "SendTo", "Tropfen.cmd"))
     except OSError: pass
     _notify()

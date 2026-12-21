@@ -288,6 +288,46 @@ if root is not None:
                                       "laufwerke as G; print(G.einzig())" % os.path.join(HERE, "..")],
                                      capture_output=True, text=True).stdout.strip() == "False",
        "nur ein Laufwerke-Fenster: ein zweiter Start merkt, dass schon eins läuft")
+    # (3.9.7) Explorer: Rechtsklick auf ein Laufwerk / Doppelklick auf .tlw → Auftrag an das laufende Fenster
+    ok(G.laeuft_schon(), "Explorer-Auftrag: erkennt das schon laufende Laufwerke-Fenster")
+    G.auftrag_geben("sperren", "g:\\")
+    a = G.auftrag_holen()
+    ok(a is not None and a["art"] == "sperren" and a["ziel"] == "G:" and G.auftrag_holen() is None,
+       "Explorer-Auftrag: wird abgelegt (Buchstabe aus „g:\\“) und genau einmal abgeholt")
+    ok(G.auftrag_geben("formatieren", "G:") == 2 and G.auftrag_holen() is None, "Explorer-Auftrag: unbekannte Art abgelehnt")
+    G.auftrag_zurueck({"art": "sperren", "ziel": "G:", "zeit": time.time() - 3600})
+    ok(G.auftrag_holen() is None, "Explorer-Auftrag: veralteter Auftrag verfällt (z. B. Windows-Nachfrage abgelehnt)")
+    aufrufe = []
+    alt_ein, alt_info = w.einbinden, G.messagebox.showinfo
+    w.einbinden = lambda e=None, *a, **k: aufrufe.append(("ein", e.name if e else None))
+    G.messagebox.showinfo = lambda *a, **k: aufrufe.append(("info", a[1] if len(a) > 1 else ""))
+    G.auftrag_geben("oeffnen", e5.pfad); w._auftrag_pruefen(); root.update()
+    ok(("ein", "GuiBox") in aufrufe and w._sel() is e5, "Doppelklick auf .tlw: Container gewählt und Entsperren gestartet")
+    aufrufe.clear()
+    G.auftrag_geben("sperren", "Q:"); w._auftrag_pruefen(); root.update()
+    ok(aufrufe and aufrufe[0][0] == "info" and "Q:" in aufrufe[0][1], "Rechtsklick „sperren“ auf ein fremdes Laufwerk: verständlicher Hinweis")
+    aufrufe.clear()
+    G.auftrag_geben("verschluesseln", "Q:"); w._auftrag_pruefen(); root.update()
+    nd = [t for t in root.winfo_children() if isinstance(t, G.NeuDialog)]
+    ok(nd and nd[-1].vorwahl == "Q", "Rechtsklick „Mit Tropfen verschlüsseln…“: Neu-Dialog mit diesem Laufwerk vorgewählt")
+    for _ in range(30):                                     # Prüfung des Laufwerks läuft kurz nach dem Öffnen
+        root.update(); time.sleep(0.02)
+    ok(any(a[0] == "info" and "Q:" in a[1] and "nicht gefunden" in a[1] for a in aufrufe),
+       "Laufwerk, das es nicht gibt (Netz-/CD-Laufwerk): verständlicher Hinweis statt leerer Auswahl")
+    # Windows-Laufwerk / BitLocker / FAT: sagen warum, und gleich einen Container auf dem Laufwerk vorschlagen
+    for teil, wort in (({"Letter": "C", "System": True, "FS": "NTFS"}, "Windows-Laufwerk"),
+                       ({"Letter": "E", "FS": "NTFS", "BitLocker": {"an": True}}, "BitLocker"),
+                       ({"Letter": "F", "FS": "FAT32"}, "FAT32")):
+        w.inv = {"disks": [{"Number": 9, "Name": "Test", "Bus": "USB", "Size": 1 << 34, "Teile": [dict(teil, Nr=1, Size=1 << 33)]}]}
+        aufrufe.clear()
+        lw = teil["Letter"]
+        d2 = G.NeuDialog(w, vorwahl=lw); d2._vorwahl_pruefen(); root.update()
+        ok(aufrufe and wort in aufrufe[0][1] and d2.art.get() == "container"
+           and d2.c_pfad.get() == lw + ":\\" + G.standard_datei(), f"Rechtsklick auf {wort}: Hinweis und Container auf {lw}: vorgeschlagen")
+        d2.destroy()
+    w.inv = None
+    for t in nd: t.destroy()
+    w.einbinden, G.messagebox.showinfo = alt_ein, alt_info
     G.einzig_freigeben()
     ok(subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); from tropfen.gui import laufwerke as G; "
                        "print(G.einzig())" % os.path.join(HERE, "..")], capture_output=True, text=True).stdout.strip() == "True",

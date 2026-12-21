@@ -11122,8 +11122,10 @@ var __TropfenBD = (() => {
     for (const [k, v] of Object.entries(data.texte)) {
       if (typeof v !== "string" || !v) continue;
       if (/\{\d+\}/.test(k)) {
+        const da = /* @__PURE__ */ new Set();
+        const rx = esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => da.has(n) ? `\\k<p${n}>` : (da.add(n), `(?<p${n}>[\\s\\S]+?)`));
         try {
-          pat.push([new RegExp("^" + esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => `(?<p${n}>[\\s\\S]+?)`) + "$"), v, [...k.replace(/\{\d+\}/g, "")].length]);
+          pat.push([new RegExp("^" + rx + "$"), v, [...k.replace(/\{\d+\}/g, "")].length]);
         } catch {
         }
       } else {
@@ -11460,6 +11462,18 @@ var __TropfenBD = (() => {
     const { h: h2, toast } = ctx, WEB = !!ctx.web, HOST = ctx.host || {}, tt = (s) => ctx.t ? ctx.t(s) : s;
     const zz = (x, nd = 1) => zahl(ctx.tr || null, x, nd), zit = (s) => zitat(ctx.tr || ctx.t, s);
     const fill3 = (tpl, ...v) => v.reduce((s, x, i) => s.split(`{${i}}`).join(String(x)), tt(tpl));
+    const dezi = (s) => ctx.tr && ctx.tr.dez === "." ? String(s).replace(/(\d),(\d)/g, "$1.$2") : String(s);
+    function sendungText(what) {
+      const s = String(what || ""), pre = "Direktverbindung: ";
+      if (s.startsWith(pre)) return tt(pre) + s.slice(pre.length).split(", ").map((teil) => {
+        const m2 = /^(\d+) Segmente mit (.+?)( \+ Probe)?$/.exec(teil);
+        if (m2) return fill3("{0} Segmente mit {1}", m2[1], dezi(m2[2])) + (m2[3] ? " + " + tt("Probe") : "");
+        return teil.split(" + ").map((x) => tt(x)).join(" + ");
+      }).join(", ");
+      const m = /^(.+?) \((\d+) Pakete\)(?:, Teil (\d+) von (\d+))?$/.exec(s);
+      if (m) return fill3("{0} ({1} Pakete)", tt(m[1]), m[2]) + (m[3] ? fill3(", Teil {0} von {1}", m[3], m[4]) : "");
+      return tt(s);
+    }
     let engine = null, audio = null, win2 = null, running = false, st = { zustand: "aus" }, level = -100, logEl = null, sasBox = null, kennung = "";
     const S = new Proxy({}, { get: (_, k) => ctx.getSettings()[k], set: (_, k, v) => {
       ctx.getSettings()[k] = v;
@@ -11475,7 +11489,7 @@ var __TropfenBD = (() => {
     function onLive(m) {
       if (m[0] === "tx") {
         if (audio) audio.play(m[1]);
-        log("⇢ " + m[2], "trpf-sys");
+        log("⇢ " + sendungText(m[2]), "trpf-sys");
         return;
       }
       const [, kind, d] = m;
@@ -12314,7 +12328,7 @@ TEIL B – SO GEHT'S
    • Sichtbar bleibt nur die ungefähre Größe (auf 1 MiB-Blöcke genau) und ob es Stufe 2 oder 3 ist.
    • „Datei per Funk (OFDM-WAV)…“: verschlüsselt die Datei genauso und erzeugt WAV(s) als Sitzung (Kapitel 14; bis 4 MiB, praktisch eher bis einige 100 KiB – 1 MiB dauert bei 9 kbit/s etwa 15 Minuten). Beim Empfänger fragt Tropfen nach dem Laden, ob die Datei gleich entschlüsselt und gespeichert werden soll.
    Ordner: „Ordner verschlüsseln…“ packt einen ganzen Ordner in EINE .trpf (oder verschlüsselt auf Wunsch jede Datei einzeln). Beim Entschlüsseln entsteht der Ordner wieder, mit allen Unterordnern.
-   Ziehen & Ablegen: Dateien und Ordner einfach aufs Fenster ziehen; das Ergebnis lässt sich mit „📂 Ergebnis zeigen“ im Ordner öffnen oder (Windows) aus dem Fenster ziehen. Windows: „Explorer-Einbindung…“ fügt „Mit Tropfen verschlüsseln“ zum Rechtsklick-Menü hinzu, „Senden an → Tropfen“ und Doppelklick auf .trpf. 🖼 Im Bild verstecken: die Datei wird mit Stufe 2/3 verschlüsselt und unsichtbar in ein Bild eingebaut (im niedrigsten Bit von Rot, Grün und Blau). Im Chat sieht man nur ein Foto.
+   Ziehen & Ablegen: Dateien und Ordner einfach aufs Fenster ziehen; das Ergebnis lässt sich mit „📂 Ergebnis zeigen“ im Ordner öffnen oder (Windows) aus dem Fenster ziehen. Windows: „Explorer-Einbindung…“ fügt „Mit Tropfen verschlüsseln“ zum Rechtsklick-Menü hinzu, „Senden an → Tropfen“, Doppelklick auf .trpf und Laufwerke im Rechtsklick (siehe unten). 🖼 Im Bild verstecken: die Datei wird mit Stufe 2/3 verschlüsselt und unsichtbar in ein Bild eingebaut (im niedrigsten Bit von Rot, Grün und Blau). Im Chat sieht man nur ein Foto.
    • So geht's: „🖼 Im Bild verstecken…“ → Datei wählen → Tarnbild wählen (Foto: JPG, PNG, WebP …; Abbrechen = schlichtes Farbbild) → Speicherort. Das Ergebnis ist immer ein PNG.
    • Zu kleine Bilder werden automatisch vergrößert, sehr große Fotos auf ≈ 3 Megapixel verkleinert (schneller).
    • Öffnen: „Datei entschlüsseln…“ und das Bild wählen – Tropfen findet das Versteck selbst.
@@ -12330,6 +12344,7 @@ TEIL B – SO GEHT'S
    • „🔑 Schlüssel verwalten…“: weitere Passwörter, Passwort ändern, neuer Wiederherstellungsschlüssel.
    • Knopf „Mehr“ (oder Rechtsklick auf ein Laufwerk): „Umbenennen…“, „Kopf sichern…“ (geht auch gesperrt; hilft, wenn der Kopf beschädigt wird – ohne Passwort nutzlos; nicht auf dem Laufwerk selbst ablegen), „Kopf-Sicherung einspielen…“, „Aus der Liste nehmen“ (nur die Zeile – die Container-Datei bleibt) und „Protokoll-Datei öffnen“ (laufwerke-protokoll.txt im Einstellungsordner – hilft bei der Fehlersuche, enthält keine Passwörter).
    • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk.
+   • Direkt im Explorer (wie bei BitLocker): Rechtsklick auf ein Laufwerk → „Tropfen“ → „Mit Tropfen verschlüsseln…“, „Tropfen-Laufwerk sperren (trennen)“ oder „Tropfen-Laufwerke verwalten…“ (Windows 11: zuerst „Weitere Optionen anzeigen“). Doppelklick auf eine .tlw-Datei entsperrt den Container. Windows fragt einmal nach Adminrechten; ist das Fenster „Laufwerke“ schon offen, übernimmt es den Auftrag ohne neue Nachfrage. Geht ein Laufwerk nicht ohne Datenverlust (C:, BitLocker, kein NTFS), sagt Tropfen warum und schlägt einen Container darauf vor. Tropfen trägt das beim Start ein; „Explorer-Einbindung…“ im Hauptfenster schaltet es ab (und wieder an).
    Zusammen mit BitLocker:
    • Tropfen ÜBER BitLocker: den Container auf ein BitLocker-Laufwerk legen (z. B. auf C:). Auf der Platte liegt dann BitLocker außen und Tropfen innen – wer an die Daten will, braucht beide Schlüssel.
    • Tropfen UNTER BitLocker: Tropfen-Laufwerk einbinden, dann „BitLocker darauf einschalten…“ (Windows-Assistent).
@@ -13056,7 +13071,7 @@ PART B – HOW TO
 
 6. Files, folders, images and drives
    “Encrypt file…” works for any size (videos, photos, PDF, archives …; constant memory, tested far beyond gigabytes); name, size and date are encrypted too; the result is “name.ext.trpf”. Stage 3 if “Up to stage” is 3, otherwise 2. “Decrypt file…” checks everything first and only then creates the file with its original name. “Encrypt folder…” packs a whole folder into one .trpf (or encrypts every file separately); decrypting restores it.
-   Drag files onto the window; on Windows also right-click → “Encrypt with Tropfen”, “Send to → Tropfen” and double-click on .trpf (“Explorer integration…”). “📂 Show result” opens the folder; you can also drag the result out. 🖼 Hide in image: the file is encrypted (stage 2/3) and hidden invisibly in a picture (lowest bit of red, green, blue).
+   Drag files onto the window; on Windows also right-click → “Encrypt with Tropfen”, “Send to → Tropfen”, double-click on .trpf and drives in the right-click menu (“Explorer integration…”, see below). “📂 Show result” opens the folder; you can also drag the result out. 🖼 Hide in image: the file is encrypted (stage 2/3) and hidden invisibly in a picture (lowest bit of red, green, blue).
    • “🖼 Hide in image…” → choose the file → choose a cover picture (photo: JPG, PNG, WebP …; Cancel = plain colour picture) → where to save. The result is always a PNG.
    • Pictures that are too small are enlarged automatically; very large photos are reduced to about 3 megapixels.
    • Open it with “Decrypt file…” – Tropfen finds the hidden file by itself.
@@ -13070,6 +13085,7 @@ PART B – HOW TO
    • “🔑 Manage keys…”: more passwords, change the password, new recovery key.
    • Button “More” (or right-click a drive): “Rename…”, “Back up header…” (also works while locked; helps if the header gets damaged – useless without a password; do not keep it on the drive itself), “Restore header backup…” “Remove from list” (only the line – the container file stays) and “Open log file” (laufwerke-protokoll.txt in the settings folder – helps when looking for errors, contains no passwords).
    • “Remove Tropfen”: decrypts again in the background; afterwards it is a normal NTFS drive.
+   • Right in Explorer (like BitLocker): right-click a drive → “Tropfen” → “Encrypt with Tropfen…”, “Lock Tropfen drive (disconnect)” or “Manage Tropfen drives…” (Windows 11: first “Show more options”). Double-clicking a .tlw file unlocks the container. Windows asks once for admin rights; if the “Drives” window is already open, it takes over the request without asking again. If a drive cannot be converted without losing data (C:, BitLocker, not NTFS), Tropfen says why and suggests a container on it. Tropfen adds these entries when it starts; “Explorer integration…” in the main window turns them off (and on again).
    Together with BitLocker:
    • Tropfen ABOVE BitLocker: put the container on a BitLocker drive (e.g. on C:). On disk, BitLocker is outside and Tropfen inside – anyone who wants the data needs both keys.
    • Tropfen BELOW BitLocker: mount the Tropfen drive, then “Turn on BitLocker on it…” (Windows wizard). On disk, Tropfen is outside and BitLocker inside.
@@ -13874,7 +13890,6 @@ PART E – WHAT IS NEW
       "Vergleichscode bestätigt – der getauschte Schlüsselbund ist gespeichert ({0}). Er gilt ab jetzt für „Schlüssel: Automatisch“ und die nächste Verbindung.": "Comparison code confirmed – the exchanged keyring is saved ({0}). From now on it is used for “Key: automatic” and the next connection.",
       "⚠ Vergleichscode stimmt NICHT – möglicherweise hört jemand dazwischen (Angriff in der Mitte). Verbindung getrennt, nichts gespeichert.": "⚠ Comparison code does NOT match – someone may be listening in between (man-in-the-middle attack). Disconnected, nothing saved.",
       "Reserve {0} dB": "Margin {0} dB",
-      "{0} von {1}": "{0} of {1}",
       "{0}/{1} Teile": "{0}/{1} parts",
       "empfangen: {0} vollständig": "received: {0} complete",
       "Tempo senden:": "Send speed:",
@@ -14187,7 +14202,7 @@ PART E – WHAT IS NEW
       "Größe passt nicht": "Size does not match",
       "entpackt zu groß": "unpacked too large",
       "Nachricht zu groß": "Message too large",
-      "send_file: entweder data oder path angeben.": "",
+      "send_file: entweder data oder path angeben.": "send_file: give either data or path.",
       "Nicht verbunden – erst „Verbinden“.": "Not connected – “Connect” first.",
       "Nachricht zu groß (Grenze {0} MiB) – als Datei senden.": "Message too large (limit {0} MiB) – send it as a file.",
       "Zu groß für die Direktverbindung (Grenze {0} GiB).": "Too large for the direct link (limit {0} GiB).",
@@ -14591,7 +14606,6 @@ PART E – WHAT IS NEW
       Kopieren: "Copy",
       "[Tropfen] sendMessage nicht gefunden": "",
       ", ein paar Sekunden": ", a few seconds",
-      "🔒 Tropfen verschlüsselt (S{0}{1}) …": "🔒 Tropfen encrypting (S{0}{1}) …",
       "🔒 Lange Nachricht: in {0} Teilen gesendet.": "🔒 Long message: sent in {0} parts.",
       "Zu lang für eine bearbeitete Nachricht (Teile nur beim Senden).": "Too long for an edited message (parts only when sending).",
       "Bildunterschrift zu lang": "Caption too long",
@@ -15608,7 +15622,69 @@ PART E – WHAT IS NEW
       "zu groß für eine Nachricht": "too large for a message",
       "⚠ {0}": "⚠ {0}",
       "abgelehnt (ohne Grund)": "rejected (no reason given)",
-      "Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der Gegenstelle {0}, meine {1}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.": "Connection attempt with a DIFFERENT keyring rejected (other side's ID {0}, mine {1}). “Exchange keys when connecting” is off here."
+      "Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der Gegenstelle {0}, meine {1}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.": "Connection attempt with a DIFFERENT keyring rejected (other side's ID {0}, mine {1}). “Exchange keys when connecting” is off here.",
+      "Sitzung {0} (Datei): {1} von {2} nötigen Paketen – es fehlen noch {3}. Weitere Aufnahmen laden oder beim Absender Nachschub anfordern.": "Session {0} (file): {1} of {2} required packets – {3} still missing. Load more recordings or ask the sender for a top-up.",
+      "Sitzung {0} (Schlüsselbund): {1} von {2} nötigen Paketen – es fehlen noch {3}. Weitere Aufnahmen laden oder beim Absender Nachschub anfordern.": "Session {0} (keyring): {1} of {2} required packets – {3} still missing. Load more recordings or ask the sender for a top-up.",
+      "Sitzung {0} (Stufe-1-Text): {1} von {2} nötigen Paketen – es fehlen noch {3}. Weitere Aufnahmen laden oder beim Absender Nachschub anfordern.": "Session {0} (stage 1 text): {1} of {2} required packets – {3} still missing. Load more recordings or ask the sender for a top-up.",
+      "Sitzung {0} (Stufe-2/3-Nachricht): {1} von {2} nötigen Paketen – es fehlen noch {3}. Weitere Aufnahmen laden oder beim Absender Nachschub anfordern.": "Session {0} (stage 2/3 message): {1} of {2} required packets – {3} still missing. Load more recordings or ask the sender for a top-up.",
+      "Hinweis: Der Text besteht nur aus qwertz…/2–7 – vermutlich ein S2- oder S3-Text: „Bis Stufe“ = 2 oder 3 wählen.": "Note: the text consists only of qwertz…/2–7 – probably an S2 or S3 text: choose “Up to stage” = 2 or 3.",
+      "Hinweis: Der Text sieht nach einem S1-Text aus (Groß-/Kleinschreibung bzw. Satzzeichen) – „Bis Stufe“ = 1 wählen.": "Note: the text looks like an S1 text (upper/lower case or punctuation) – choose “Up to stage” = 1.",
+      "Hinweis: Der Text sieht nach einem S3-Text aus – „Bis Stufe“ = 3 wählen.": "Note: the text looks like an S3 text – choose “Up to stage” = 3.",
+      "Hinweis: Das Audio ist kaum lesbar (Qualität {0}, gemessene Töne {1}/{2} Hz bei {3} bps). Die beiden Töne müssen mindestens so weit auseinanderliegen wie die Bitrate – neu encodieren mit kleinerer Bitrate oder weiter auseinanderliegenden Tönen (z. B. bps 1000, f0 750, f1 2500).": "Note: the audio is barely readable (quality {0}, measured tones {1}/{2} Hz at {3} bps). The two tones must be at least as far apart as the bit rate – encode again with a lower bit rate or tones further apart (e.g. bps 1000, f0 750, f1 2500).",
+      "Falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {0}": "If the WAV was made with the OFDM radio modem: {0}",
+      "Ursache bei der plausibelsten Variante: {0}": "Cause for the most plausible variant: {0}",
+      "Keine Variante sah nach QWERTZ32-Text aus.": "No variant looked like QWERTZ32 text.",
+      "Auto-Suche erfolglos (Bit-Varianten, Offsets und Fehlerkorrekturen geprüft, Zeitlimit erreicht).": "Automatic search unsuccessful (bit variants, offsets and error corrections checked, time limit reached).",
+      "Die Aufnahme endet mitten im Rahmen (es fehlen ≈ {0} s) – Aufnahme länger laufen lassen bzw. die Sendung nicht zu früh abbrechen": "The recording ends in the middle of a frame (≈ {0} s missing) – let the recording run longer or do not stop the transmission too early",
+      "Tropfen-Datei: Prüfung fehlgeschlagen – Master S2 falsch, oder die Datei ist beschädigt.": "Tropfen file: check failed – master S2 wrong, or the file is damaged.",
+      "Tropfen-Datei: Prüfung fehlgeschlagen – Master S2, Master S3 oder Zusatzschlüssel falsch, oder die Datei ist beschädigt.": "Tropfen file: check failed – master S2, master S3 or additional key wrong, or the file is damaged.",
+      "Der Text enthält reservierte Tropfen-Symbole, die beim Decodieren nicht von verschlüsselten Zeichen unterscheidbar wären: {0}": "The text contains reserved Tropfen symbols that could not be told apart from encrypted characters when decoding: {0}",
+      "Im Audio wurde kein gültiger Schlüsselbund gefunden (alle Varianten und Mehrheitsentscheid geprüft).\nLetzter gefundener Rahmen war ungültig: {0}": "No valid keyring was found in the audio (all variants and majority vote checked).\nThe last frame found was invalid: {0}",
+      "Letzter gefundener Rahmen war ungültig: {0}": "The last frame found was invalid: {0}",
+      "Ohne Datenverlust geht es nur mit NTFS (hier ist kein Dateisystem).": "Without losing data it only works with NTFS (there is no file system here).",
+      "Selbsttest S2 fehlgeschlagen.": "Self-test S2 failed.",
+      "S3: interner Selbsttest fehlgeschlagen.": "S3: internal self-test failed.",
+      "OFDM: Profil P{0} braucht mindestens sr = {1} (jetzt {2}).": "OFDM: profile P{0} needs at least sr = {1} (now {2}).",
+      "Sitzung: leere Nutzlast": "Session: empty payload",
+      "Verbindung beendet": "Connection ended",
+      "iSCSI: letzte Fehler {0}": "iSCSI: last errors {0}",
+      "iSCSI: unbekannte Befehle {0}": "iSCSI: unknown commands {0}",
+      "iSCSI-Statistik: {0} Anmeldungen, {1} Befehle, {2} Lesen, {3} Schreiben": "iSCSI statistics: {0} logins, {1} commands, {2} reads, {3} writes",
+      "iSCSI: Anmeldung abgelehnt ({0}/{1})": "iSCSI: login rejected ({0}/{1})",
+      "iSCSI: abgemeldet": "iSCSI: logged out",
+      "iSCSI: Task-Management {0}": "iSCSI: task management {0}",
+      "iSCSI: alte Sitzung wird ersetzt": "iSCSI: old session is being replaced",
+      "iSCSI: Data-Out außerhalb des angeforderten Bereichs": "iSCSI: Data-Out outside the requested range",
+      "iSCSI: falsche DataSN": "iSCSI: wrong DataSN",
+      "iSCSI-Fehler: {0}": "iSCSI error: {0}",
+      "iSCSI: Fehler bei Befehl 0x{0}: {1}": "iSCSI: error in command 0x{0}: {1}",
+      "iSCSI: angemeldet (Suche) {0}": "iSCSI: logged in (discovery) {0}",
+      "iSCSI: angemeldet (Platte) {0}": "iSCSI: logged in (disk) {0}",
+      "iSCSI: CmdSN {0} außerhalb des Fensters – verworfen": "iSCSI: CmdSN {0} outside the window – discarded",
+      "iSCSI: CHAP falsch": "iSCSI: CHAP wrong",
+      "Schreib-/Leseweg: {0}": "Write/read path: {0}",
+      "Hinweis: {0}": "Note: {0}",
+      "Mit Tropfen verschlüsseln…": "Encrypt with Tropfen…",
+      "Tropfen-Laufwerk sperren (trennen)": "Lock Tropfen drive (disconnect)",
+      "Tropfen-Laufwerke verwalten…": "Manage Tropfen drives…",
+      "Tropfen-Laufwerk (Container)": "Tropfen drive (container)",
+      "Entsperren und einbinden": "Unlock and mount",
+      "Rechtsklick auf ein Laufwerk → Tropfen": "right-click on a drive → Tropfen",
+      "Doppelklick auf .tlw-Container": "double-click on .tlw containers",
+      "{0}: ist kein offenes Tropfen-Laufwerk.": "{0}: is not an open Tropfen drive.",
+      "{0}: ist schon ein Tropfen-Laufwerk.": "{0}: is already a Tropfen drive.",
+      "{0}: wurde nicht gefunden (vielleicht ein Netz- oder CD-Laufwerk).": "{0}: was not found (maybe a network or CD drive).",
+      "{0}: ist das Windows-Laufwerk – das verschlüsselt BitLocker, nicht Tropfen. Ein Container auf {0}: geht aber (Tropfen über BitLocker).": "{0}: is the Windows drive – BitLocker encrypts that, not Tropfen. A container on {0}: works, though (Tropfen above BitLocker).",
+      "{0}: ist mit BitLocker verschlüsselt. Tropfen legt dort einen Container an – dann ist es doppelt geschützt (Tropfen über BitLocker).": "{0}: is encrypted with BitLocker. Tropfen creates a container there – then it is protected twice (Tropfen above BitLocker).",
+      "{0}: hat das Dateisystem {1}. Ohne Datenverlust geht es nur mit NTFS – oder einen Container darauf anlegen.": "{0}: has the file system {1}. Without losing data it only works with NTFS – or create a container on it.",
+      "Auftrag aus dem Explorer: {0}": "Request from Explorer: {0}",
+      "abgemeldet (Sitzungen vorher: {0})": "logged out (sessions before: {0})",
+      "Windows: abgemeldet (Sitzungen vorher: {0})": "Windows: logged out (sessions before: {0})",
+      "Windows: abgemeldet": "Windows: logged out",
+      "Umwege (ging nicht): {0}": "Detours (did not work): {0}",
+      "Windows meldete einen Fehler, die Sitzung war aber weg: {0}": "Windows reported an error, but the session was gone: {0}",
+      "alte Tropfen-Sitzungen: {0}, abgemeldet: {1}": "old Tropfen sessions: {0}, logged out: {1}",
+      "Aufräumen: alte Tropfen-Sitzungen: {0}, abgemeldet: {1}": "Cleanup: old Tropfen sessions: {0}, logged out: {1}"
     }
   };
 

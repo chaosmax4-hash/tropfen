@@ -8,7 +8,8 @@ Fängt Tippfehler ab, bevor ein Skript erst auf dem PC scheitert:
 import ast, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATEIEN = ["tropfen/laufwerk/windows.py", "tropfen/laufwerk/selbsttest.py", "tropfen/laufwerk/dienst.py"]
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from ps_skripte import skripte as alle_skripte          # dieselben Skripte prüft CI mit dem echten Windows-Parser
 # Variablen, die Windows selbst setzt (nicht von Tropfen übergeben)
 SYSTEM = {"TEMP", "TMP", "USERPROFILE", "SystemRoot", "windir", "ProgramFiles", "LOCALAPPDATA", "APPDATA",
           "COMPUTERNAME", "USERNAME", "SystemDrive", "ProgramData"}
@@ -124,18 +125,29 @@ def typografisch(src: str) -> str:
     return "" if not m else ohne[max(0, m.start() - 30):m.start() + 10].replace("\n", " ")
 
 
-def text(node, konst):
-    """Zeichenketten-Ausdruck aus Konstanten, Modul-Konstanten und + zusammensetzen (sonst None)."""
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    if isinstance(node, ast.Name) and node.id in konst:
-        return konst[node.id]
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        a, b = text(node.left, konst), text(node.right, konst)
-        return None if a is None or b is None else a + b
-    if isinstance(node, ast.JoinedStr):                  # f"…": eingesetzte Werte durch 0 ersetzen
-        return "".join(str(v.value) if isinstance(v, ast.Constant) else "0" for v in node.values)
-    return None
+def entrollt(src: str) -> str:
+    """„$x = Funktion“ (ohne @(…)) und später $x.Count? Eine PowerShell-Funktion gibt ein Feld mit EINEM Element als
+       einzelnes Objekt zurück, und ein einzelnes CIM-Objekt hat in Windows PowerShell 5.1 kein .Count – dann gilt
+       „eine Sitzung übrig“ als „keine“ (Selbsttest-Lauf 4: „Sitzungen vorher: “ war leer)."""
+    for f in re.findall(r"(?mi)^\s*function\s+([\w-]+)", src):
+        for m in re.finditer(r"\$(\w+)\s*=\s*" + re.escape(f) + r"\b", src):
+            if re.search(r"\$" + m.group(1) + r"\.Count\b", src[m.end():]):
+                return m.group(0)
+    return ""
+
+
+def trennen_falsch(src: str) -> str:
+    """Disconnect-IscsiTarget richtig benutzt? In der Pipeline nimmt es nur Ziele (Get-IscsiTarget), keine Sitzungen;
+       -SessionIdentifier ohne -NodeAddress ruft „Disconnect“ bei JEDEM bekannten Ziel auf („Falscher Parameter“)."""
+    for zeile in src.splitlines():
+        if "Disconnect-IscsiTarget" not in zeile:
+            continue
+        vor = zeile.split("Disconnect-IscsiTarget")[0]
+        if "|" in vor and "Get-IscsiTarget" not in vor:
+            return zeile.strip()
+        if "-SessionIdentifier" in zeile and "-NodeAddress" not in zeile:
+            return zeile.strip()
+    return ""
 
 
 # ---------------------------------------------------------------- 1. Der Lexer selbst
@@ -157,29 +169,19 @@ for schlecht, was in (("if ($x) { $y ", "{"), ("$a = 'offen", "'"), ("$a = \"x $
 
 ok(typografisch('throw "Dienst „MSiSCSI“ ist aus"') and not typografisch("# Kommentar: „ok“\n$a = 1"),
    "typografische Anführungszeichen im Skript werden erkannt (im Kommentar erlaubt)")
+ok(entrollt("function Sitzungen { @(Get-X) }\n$v = Sitzungen\nif ($v.Count) { }") == "$v = Sitzungen"
+   and not entrollt("function Sitzungen { @(Get-X) }\n$v = @(Sitzungen)\nif ($v.Count) { }"),
+   "Prüfung erkennt „$x = Funktion“ ohne @(…) vor $x.Count (Windows PowerShell 5.1)")
+ok(trennen_falsch("$s | Disconnect-IscsiTarget -Confirm:$false") and trennen_falsch("Disconnect-IscsiTarget -SessionIdentifier $id")
+   and not trennen_falsch("Get-IscsiTarget -NodeAddress $z | Disconnect-IscsiTarget -Confirm:$false")
+   and not trennen_falsch("Disconnect-IscsiTarget -NodeAddress $z -SessionIdentifier $id -Confirm:$false"),
+   "Prüfung erkennt falsch benutztes Disconnect-IscsiTarget (Sitzung in der Pipeline, Sitzung ohne Ziel)")
 
 # ---------------------------------------------------------------- 2. Alle Skripte der Laufwerk-Funktion
 skripte = 0
-for rel in DATEIEN:
-    src = open(os.path.join(ROOT, rel), encoding="utf-8").read()
-    baum = ast.parse(src)
-    konst = {}
-    for st in baum.body:                                   # Modul-Konstanten wie _ABMELDEN, _BUCHSTABE
-        if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
-            v = text(st.value, konst)
-            if v is not None:
-                konst[st.targets[0].id] = v
-    for knoten in ast.walk(baum):
-        if not isinstance(knoten, ast.Call):
-            continue
-        f = knoten.func
-        name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
-        if name not in ("ps", "ps_json") or not knoten.args:
-            continue
-        if isinstance(knoten.args[0], ast.Name) and knoten.args[0].id == "script":
-            continue                                       # ps_json() reicht nur an ps() weiter
-        skript = text(knoten.args[0], konst)
-        wo = f"{rel}:{knoten.lineno}"
+if True:
+    for eintrag in alle_skripte(ROOT):
+        name, skript, wo, env = eintrag["name"], eintrag["skript"], eintrag["wo"], eintrag["env"]
         if skript is None:
             ok(False, f"{wo}: Skript lässt sich nicht statisch lesen")
             continue
@@ -192,7 +194,10 @@ for rel in DATEIEN:
         ok(not fehler, f"{wo}: {name}() – Klammern und Zeichenketten stimmen" + (f" – {fehler}" if fehler else ""))
         typo = typografisch(skript)
         ok(not typo, f"{wo}: keine typografischen Anführungszeichen im Skript" + (f" – bei: {typo!r}" if typo else ""))
-        env = knoten.args[1] if len(knoten.args) > 1 else next((k.value for k in knoten.keywords if k.arg == "env"), None)
+        ent = entrollt(skript)
+        ok(not ent, f"{wo}: Funktionsergebnisse vor .Count mit @(…) umschlossen" + (f" – bei: {ent!r}" if ent else ""))
+        tf = trennen_falsch(skript)
+        ok(not tf, f"{wo}: Disconnect-IscsiTarget nur mit Ziel" + (f" – bei: {tf!r}" if tf else ""))
         gegeben = set()
         if isinstance(env, ast.Dict):
             gegeben = {k.value for k in env.keys if isinstance(k, ast.Constant)}

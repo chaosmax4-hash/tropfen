@@ -6,6 +6,7 @@ from tropfen.audio.bits import apply_bit_ops, bits_to_bytes, clean_bits
 from tropfen.core.codec import QWERTZ32_ALPHABET
 from tropfen.core.s1 import _ASCII_LETTERS
 from tropfen.errors import DecodeError
+from tropfen.i18n import N_
 
 
 # =====================================================================================================
@@ -136,10 +137,13 @@ def auto_search(cands, attempt: Callable[[bytes], object], *, min_frac: float = 
                     return res, f"{label}: invert={inv}, rückwärts={rev}, offset={off}, {k} Bitfehler korrigiert"
     if not ranked:
         raise DecodeError("Zu wenige Bits für einen S2/S3-Text.")
-    why = (f" Ursache bei der plausibelsten Variante: {best_err[1]}" if best_err
-           else " Keine Variante sah nach QWERTZ32-Text aus.")
-    limit = " (Zeitlimit erreicht.)" if time.monotonic() > deadline else ""
-    raise DecodeError("Auto-Suche erfolglos (Bit-Varianten, Offsets und Fehlerkorrekturen geprüft)." + limit + why)
+    # jeder Satz in eigener Zeile: die Oberfläche übersetzt zeilenweise
+    why = (N_(f"Ursache bei der plausibelsten Variante: {best_err[1]}") if best_err
+           else N_("Keine Variante sah nach QWERTZ32-Text aus."))
+    if time.monotonic() > deadline:
+        raise DecodeError("Auto-Suche erfolglos (Bit-Varianten, Offsets und Fehlerkorrekturen geprüft, Zeitlimit erreicht)."
+                          + "\n" + why)
+    raise DecodeError("Auto-Suche erfolglos (Bit-Varianten, Offsets und Fehlerkorrekturen geprüft)." + "\n" + why)
 
 
 def _s1_plausibility(by: bytes) -> float:

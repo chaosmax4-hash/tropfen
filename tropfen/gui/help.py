@@ -246,7 +246,8 @@ TEIL B – SO GEHT'S
    einzeln). Beim Entschlüsseln entsteht der Ordner wieder, mit allen Unterordnern.
    Ziehen & Ablegen: Dateien und Ordner einfach aufs Fenster ziehen; das Ergebnis lässt sich mit „📂 Ergebnis zeigen“
    im Ordner öffnen oder (Windows) aus dem Fenster ziehen. Windows: „Explorer-Einbindung…“ fügt „Mit Tropfen
-   verschlüsseln“ zum Rechtsklick-Menü hinzu, „Senden an → Tropfen“ und Doppelklick auf .trpf.
+   verschlüsseln“ zum Rechtsklick-Menü hinzu, „Senden an → Tropfen“, Doppelklick auf .trpf und Laufwerke im
+   Rechtsklick (siehe unten).
    🖼 Im Bild verstecken: die Datei wird mit Stufe 2/3 verschlüsselt und unsichtbar in ein Bild eingebaut (im niedrigsten
    Bit von Rot, Grün und Blau). Im Chat sieht man nur ein Foto.
    • So geht's: „🖼 Im Bild verstecken…“ → Datei wählen → Tarnbild wählen (Foto: JPG, PNG, WebP …; Abbrechen = schlichtes
@@ -278,6 +279,12 @@ TEIL B – SO GEHT'S
      einspielen…“, „Aus der Liste nehmen“ (nur die Zeile – die Container-Datei bleibt) und „Protokoll-Datei
      öffnen“ (laufwerke-protokoll.txt im Einstellungsordner – hilft bei der Fehlersuche, enthält keine Passwörter).
    • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk.
+   • Direkt im Explorer (wie bei BitLocker): Rechtsklick auf ein Laufwerk → „Tropfen“ → „Mit Tropfen verschlüsseln…“,
+     „Tropfen-Laufwerk sperren (trennen)“ oder „Tropfen-Laufwerke verwalten…“ (Windows 11: zuerst „Weitere Optionen
+     anzeigen“). Doppelklick auf eine .tlw-Datei entsperrt den Container. Windows fragt einmal nach Adminrechten; ist
+     das Fenster „Laufwerke“ schon offen, übernimmt es den Auftrag ohne neue Nachfrage. Geht ein Laufwerk nicht ohne
+     Datenverlust (C:, BitLocker, kein NTFS), sagt Tropfen warum und schlägt einen Container darauf vor. Tropfen trägt
+     das beim Start ein; „Explorer-Einbindung…“ im Hauptfenster schaltet es ab (und wieder an).
    Zusammen mit BitLocker:
    • Tropfen ÜBER BitLocker: den Container auf ein BitLocker-Laufwerk legen (z. B. auf C:). Auf der Platte liegt dann
      BitLocker außen und Tropfen innen – wer an die Daten will, braucht beide Schlüssel.

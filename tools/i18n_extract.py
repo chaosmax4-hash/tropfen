@@ -22,7 +22,9 @@ PY_UI = ["tropfen/gui/app.py", "tropfen/gui/linkchat.py", "tropfen/gui/live_wind
 PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t"), "tropfen/laufwerk/windows.py": ("_m",),
            "tropfen/audio/channeltest.py": ("_t",), "tropfen/audio/ofdm.py": ("_t",), "tropfen/audio/session.py": ("_t",),
            "tropfen/app/radio.py": ("_t",), "tropfen/app/ofdm_settings.py": ("_t",), "tropfen/data/filetypes.py": ("t",),
-           "tropfen/resources.py": ("_t",), "tropfen/audio/live.py": ("_t",), "tropfen/audio/link.py": ("_t",)}
+           "tropfen/resources.py": ("_t",), "tropfen/audio/live.py": ("_t",), "tropfen/audio/link.py": ("_t",),
+           # Protokoll des Laufwerke-Fensters: Meldungen des iSCSI-Ziels und des Trägers
+           "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",)}
 PY_ERR = ["tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
@@ -138,8 +140,10 @@ def collect(root=ROOT):
             if os.path.exists(f):
                 rel = os.path.relpath(f, root).replace(os.sep, "/")
                 for s in _py_strings(f, only_raise=not f.endswith("errors.py")): add(s)
+                for s in _py_strings(f, only_raise=True, calls=("N_",), nur_aufrufe=True): add(s, True)   # vorgemerkte Hinweise
                 if rel in PY_MELD:                          # Anzeige-Texte (Hilfsfunktionen auch kurze: „1 Paket“)
-                    for s in _py_strings(f, only_raise=True, calls=PY_MELD[rel], nur_aufrufe=True): add(s, "_t" in PY_MELD[rel] or "t" in PY_MELD[rel] and rel != "tropfen/laufwerk/dienst.py")
+                    for s in _py_strings(f, only_raise=True, calls=PY_MELD[rel], nur_aufrufe=True):
+                        add(s, rel not in ("tropfen/laufwerk/dienst.py", "tropfen/laufwerk/windows.py"))
     for f in JS:
         p = os.path.join(root, f)
         if os.path.exists(p):

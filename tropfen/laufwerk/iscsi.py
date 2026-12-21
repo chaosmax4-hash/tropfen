@@ -348,7 +348,8 @@ class _Verbindung:
             self._send(r, _text(out), status=True)
             if done:
                 z.zaehler["anmeldungen"] += 1
-                z.log(f"iSCSI: angemeldet ({'Suche' if self.discovery else 'Platte'}) {self.initiator}")
+                if self.discovery: z.log(f"iSCSI: angemeldet (Suche) {self.initiator}")
+                else: z.log(f"iSCSI: angemeldet (Platte) {self.initiator}")
                 return True
 
     def _login_fail(self, itt, cls: int, detail: int) -> bool:

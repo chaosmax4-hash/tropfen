@@ -210,8 +210,11 @@ def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = 
                 return _open_block(K, n2, i, last, c, hh)
             except CryptoError:
                 if i == 0:
-                    raise DecodeError("Tropfen-Datei: Prüfung fehlgeschlagen – " + ("Master S2" if stage == 2 else
-                                      "Master S2, Master S3 oder Zusatzschlüssel") + " falsch, oder die Datei ist beschädigt.") from None
+                    if stage == 2:
+                        raise DecodeError("Tropfen-Datei: Prüfung fehlgeschlagen – Master S2 falsch, oder die Datei ist "
+                                          "beschädigt.") from None
+                    raise DecodeError("Tropfen-Datei: Prüfung fehlgeschlagen – Master S2, Master S3 oder Zusatzschlüssel "
+                                      "falsch, oder die Datei ist beschädigt.") from None
                 raise DecodeError(f"Tropfen-Datei: Block {i} ist beschädigt oder verändert (Prüfsumme falsch) – "
                                   "es wurde nichts gespeichert.") from None
         cur = read_rec()

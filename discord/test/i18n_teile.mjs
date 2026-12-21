@@ -14,6 +14,19 @@ const T = createT(EN), DEU = createT(null);
 ok(zahl(T, 7.25, 2) === "7.25" && zahl(DEU, 7.25, 2) === "7,25" && zahl(null, 1.5) === "1,5", "Dezimalzeichen je Sprache (Englisch Punkt, Deutsch Komma)");
 ok(zitat(T, "x.pdf") === "“x.pdf”" && zitat(DEU, "x.pdf") === "„x.pdf“", "Anführungszeichen je Sprache");
 ok(createT({ ...EN, dezimal: "," }).dez === "," && T.dez === ".", "Sprachdatei kann das Dezimalzeichen festlegen");
+// jeder Schlüssel mit Platzhaltern wird wirklich übersetzt (keiner fällt still weg, auch „{0} … {0}“)
+{
+  const weg = [];
+  for (const [k, v] of Object.entries(EN.texte)) {
+    if (!/\{\d+\}/.test(k) || typeof v !== "string" || !v) continue;
+    const probe = k.replace(/\{(\d+)\}/g, (_, n) => `⟦${n}⟧`), soll = v.replace(/\{(\d+)\}/g, (_, n) => `⟦${n}⟧`);
+    if (T(probe) !== soll) weg.push(k);
+  }
+  ok(!weg.length, "alle Muster-Schlüssel werden übersetzt" + (weg.length ? ": " + JSON.stringify(weg.slice(0, 5)) : ""));
+  const m = createT({ ...EN, texte: { "{0}: geht, auf {0}: auch": "{0}: works, on {0}: too" } });
+  ok(m("D: geht, auf D: auch") === "D: works, on D: too" && m("D: geht, auf E: auch") === "D: geht, auf E: auch",
+     "ein Platzhalter zweimal: übersetzt, wenn beide Stellen gleich sind");
+}
 ok(T("aus") === "off" && T("getrennt") === "disconnected" && T("Signal gut") === "Signal good", "Zustände übersetzt");
 
 // ---- statisch: zusammengesetzte Texte
