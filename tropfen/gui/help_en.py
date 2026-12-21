@@ -120,6 +120,8 @@ PART B – HOW TO
 6. Files, folders, images and drives
    “Encrypt file…” works for any size (videos, photos, PDF, archives …; constant memory, tested far beyond gigabytes);
    name, size and date are encrypted too; the result is “name.ext.trpf”. Stage 3 if “Up to stage” is 3, otherwise 2.
+   Like messages, S1 and S2 always come first: stage 2 = S1 + S2, stage 3 = S1 + S2 + S3. For files, S1 is a keystream
+   from Master S1 (binary data has no words). Files from Tropfen up to 3.9.6 (without S1) still open.
    “Decrypt file…” checks everything first and only then creates the file with its original name.
    “Encrypt folder…” packs a whole folder into one .trpf (or encrypts every file separately); decrypting restores it.
    Drag files onto the window; on Windows also right-click → “Encrypt with Tropfen”, “Send to → Tropfen”, double-click
@@ -208,7 +210,9 @@ PART B – HOW TO
    Two Tropfen programs connect by sound – through radios, an audio cable or speaker and microphone – and exchange
    encrypted messages and files in both directions, also both at the same time (full duplex with separate paths).
    Keys: the same keyring on both sides, or the key exchange (X25519 + ML-KEM-768, confirmed with a comparison code).
-   Every direction gets its own keys; earlier traffic stays safe (forward secrecy).
+   Every direction gets its own keys; earlier traffic stays safe (forward secrecy). Like everywhere in Tropfen, every
+   block goes through S1 and S2 first, then S3 (SHAKE256 keystream → XChaCha20-Poly1305 → AES-256-CTR, each layer with
+   its own session key). An old Tropfen version without these layers is refused (with a hint to update).
    Transfers continue where they stopped: after a disconnect Tropfen sends unfinished files again automatically, and the
    receiver keeps what already arrived (also after a restart, 30 days, folder “.tropfen-teile”).
    🎙 Voice messages (talk key, since 3.9.1):

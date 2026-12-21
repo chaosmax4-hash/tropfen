@@ -1370,7 +1370,7 @@ class App(_TkBase):
                 from tropfen.gui.linkchat import default_recv_dir
                 out = self._config.get("link_dir") or default_recv_dir()
                 os.makedirs(out, exist_ok=True)
-                extra = self._extra_bytes(); m2, m3 = self.master2.get(), self.master3.get()
+                extra = self._extra_bytes(); m1, m2, m3 = self.master1.get(), self.master2.get(), self.master3.get()
             except (ValueError, OSError):
                 return self._receive_file(data, ask=True)
 
@@ -1384,7 +1384,7 @@ class App(_TkBase):
                 else:
                     self._set_status(f"Datei per Funk empfangen, entschlüsselt und geprüft: gespeichert als {info['path']} "
                                      f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).", "ok")
-            self._run_bg("Entschlüssle empfangene Datei …", lambda: save_received_file(data, out, m2, m3, extra), done)
+            self._run_bg("Entschlüssle empfangene Datei …", lambda: save_received_file(data, out, m2, m3, extra, master1=m1), done)
             return
         if not messagebox.askyesno("Datei per Funk empfangen",
                                    f"Eine verschlüsselte Datei ({human_size(len(data))}) ist vollständig angekommen.\n"
@@ -1405,13 +1405,13 @@ class App(_TkBase):
             extra = self._extra_bytes()
         except ValueError as e:
             self._fail("Datei per Funk", e); return
-        m2, m3 = self.master2.get(), self.master3.get()
+        m1, m2, m3 = self.master1.get(), self.master2.get(), self.master3.get()
 
         def done(info, err):
             if err is not None: self._fail("Datei per Funk entschlüsseln", err); return
             self._set_status(f"Datei per Funk empfangen, entschlüsselt und geprüft: gespeichert als {info['path']} "
                              f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).", "ok")
-        self._run_bg("Entschlüssle empfangene Datei …", lambda: save_received_file(data, out_dir, m2, m3, extra), done)
+        self._run_bg("Entschlüssle empfangene Datei …", lambda: save_received_file(data, out_dir, m2, m3, extra, master1=m1), done)
 
     def _show_report(self, name: str, rep: dict):
         r = report_rec(rep)
@@ -1632,7 +1632,8 @@ class App(_TkBase):
         return 3 if self._until_val() == 3 else 2
 
     def _file_keys(self):
-        return self.master2.get(), self.master3.get(), self._extra_bytes()
+        """Schlüssel für Dateien: Master S1, S2, S3 und Zusatz – S1 und S2 kommen immer zuerst (3.9.7)."""
+        return self.master1.get(), self.master2.get(), self.master3.get(), self._extra_bytes()
 
     def _file_plan(self, stage: int, size: int, verb: str):
         return file_plan(stage, size, verb)
@@ -1651,7 +1652,7 @@ class App(_TkBase):
         self._remember_dir(src)
         stage = self._file_stage()
         try:
-            m2, m3, extra = self._file_keys()
+            m1, m2, m3, extra = self._file_keys()
             size = os.path.getsize(src)
         except (ValueError, OSError) as e:
             self._fail("Datei verschlüsseln", e); return
@@ -1663,7 +1664,7 @@ class App(_TkBase):
             self._fail("Datei verschlüsseln", ValueError("Ziel und Quelle sind dieselbe Datei.")); return
 
         def work():
-            return encrypt_file(src, dst, stage, m2, m3, extra, file_type=detect_file(src))
+            return encrypt_file(src, dst, stage, m2, m3, extra, file_type=detect_file(src), master1=m1)
 
         def done(info, err):
             if err is not None: self._fail("Datei verschlüsseln", err); return
@@ -1686,7 +1687,7 @@ class App(_TkBase):
         if not src: return
         stage = self._file_stage()
         try:
-            m2, m3, extra = self._file_keys()
+            m1, m2, m3, extra = self._file_keys()
         except ValueError as e:
             self._fail("Ordner verschlüsseln", e); return
         if mode is None:
@@ -1713,7 +1714,7 @@ class App(_TkBase):
                        + (_t(f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen") if info["uebersprungen"] else "") + ".")
                 self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst)
             self._run_bg(f"Verschlüssele Ordner {os.path.basename(src)} ({human_size(total)}) …",
-                         lambda: F.encrypt_folder(src, dst, stage, m2, m3, extra), done, plan=self._file_plan(stage, total, "enc"))
+                         lambda: F.encrypt_folder(src, dst, stage, m2, m3, extra, master1=m1), done, plan=self._file_plan(stage, total, "enc"))
         else:
             out = filedialog.askdirectory(title="Zielordner für die verschlüsselten Dateien (nicht im Quellordner)",
                                           initialdir=os.path.dirname(src))
@@ -1724,7 +1725,7 @@ class App(_TkBase):
                 msg = f"{info['dateien']} Dateien einzeln verschlüsselt (Stufe {stage}) → {info['ziel']}."
                 self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["ziel"])
             self._run_bg(f"Verschlüssele jede Datei in {os.path.basename(src)} …",
-                         lambda: F.encrypt_folder_each(src, out, stage, m2, m3, extra), done)
+                         lambda: F.encrypt_folder_each(src, out, stage, m2, m3, extra, master1=m1), done)
 
     def file_decrypt(self, src: str = None):
         src = src or filedialog.askopenfilename(title="Tropfen-Datei (.trpf) wählen", initialdir=self._dir(),
@@ -1744,7 +1745,7 @@ class App(_TkBase):
                 self._fail("Datei entschlüsseln", e); return
         try:
             head = peek_file(src)
-            m2, m3, extra = self._file_keys()
+            m1, m2, m3, extra = self._file_keys()
         except (ValueError, OSError) as e:
             self._fail("Datei entschlüsseln", e); return
         out_dir = filedialog.askdirectory(title="Zielordner für die entschlüsselte Datei", initialdir=os.path.dirname(src))
@@ -1756,7 +1757,7 @@ class App(_TkBase):
                    f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).")
             self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["path"])
             self._preview(info["path"])
-        self._run_bg(f"Entschlüssele {os.path.basename(src)} …", lambda: decrypt_file(src, out_dir, m2, m3, extra), done,
+        self._run_bg(f"Entschlüssele {os.path.basename(src)} …", lambda: decrypt_file(src, out_dir, m2, m3, extra, master1=m1), done,
                      plan=self._file_plan(head["stage"], head["size"], "dec"))
 
     def _preview(self, path):
@@ -1788,14 +1789,14 @@ class App(_TkBase):
         if not dst: return
         stage = self._file_stage()
         try:
-            m2, m3, extra = self._file_keys()
+            m1, m2, m3, extra = self._file_keys()
             if os.path.getsize(src) > 64 << 20: raise ValueError("Zum Verstecken höchstens 64 MiB – größere Dateien mit „Datei verschlüsseln…“.")
         except (ValueError, OSError) as e:
             self._fail("Im Bild verstecken", e); return
 
         def work():
             with open(src, "rb") as f: data = f.read()
-            enc = encrypt_bytes(data, os.path.basename(src), stage, m2, m3, extra, file_type=detect_file(src))
+            enc = encrypt_bytes(data, os.path.basename(src), stage, m2, m3, extra, file_type=detect_file(src), master1=m1)
             cover = open(cov, "rb").read() if cov else None
             png = stego.embed(cover, enc)
             with open(dst, "wb") as f: f.write(png)
@@ -1815,7 +1816,7 @@ class App(_TkBase):
         self._remember_dir(src)
         stage = self._file_stage()
         try:
-            m2, m3, extra = self._file_keys()
+            m1, m2, m3, extra = self._file_keys()
             sr = self._num(self.sr, "sr", int)
             o = self._ofdm_settings(); check_ofdm_settings(sr, o)
             size = os.path.getsize(src)
@@ -1834,7 +1835,7 @@ class App(_TkBase):
         if not fp: return
 
         def work():
-            data, info = file_radio_payload(src, stage, m2, m3, extra)
+            data, info = file_radio_payload(src, stage, m2, m3, extra, master1=m1)
             sigs, winfo, sess = message_signals(data, ITYPE_FILE, sr, o)
             paths = wav_names(fp, len(sigs))
             for path, x in zip(paths, sigs): write_private_file(path, to_wav_bytes(x, sr))

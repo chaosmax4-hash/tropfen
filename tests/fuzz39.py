@@ -31,7 +31,7 @@ T = tempfile.mkdtemp(); fails = 0
 src = os.path.join(T, "x.bin"); open(src, "wb").write(os.urandom(rnd.randint(0, 3_000_000)))
 good = {}
 for st in (2, 3):
-    p = os.path.join(T, f"g{st}.trpf"); filecrypt.encrypt_file(src, p, st, "m2", "m3"); good[st] = open(p, "rb").read()
+    p = os.path.join(T, f"g{st}.trpf"); filecrypt.encrypt_file(src, p, st, "m2", "m3", master1="m1"); good[st] = open(p, "rb").read()
 blob = sync.seal({"items": {}}, "pw")
 P = dict(until=2, master1="A1B2C3D4", master2="DULLUNGEN", master3="DACHADUS", extra3=None, cal_active=False, cal_ts=None, inv=False, rev=False, in_fmt="text")
 code = encode_job(dict(P, raw="Fuzz-Text mit Ümlauten"))["code"]
@@ -43,7 +43,7 @@ for i in range(N):
             st = 2 + kind; bad = mutate(good[st]); p = os.path.join(T, "m.trpf"); open(p, "wb").write(bad)
             out = tempfile.mkdtemp(dir=T)
             try:
-                r = filecrypt.decrypt_file(p, out, "m2", "m3")
+                r = filecrypt.decrypt_file(p, out, "m2", "m3", master1="m1")
                 if bad != good[st] and open(r["path"], "rb").read() != open(src, "rb").read():
                     print("FALSCH: veränderte Datei ergab andere Daten ohne Fehler"); fails += 1
             except OK:

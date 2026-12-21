@@ -102,7 +102,7 @@ def wav_names(path: str, n: int) -> list:
 
 
 # ---------- Dateien ----------
-def file_radio_payload(src: str, stage: int, master2: str, master3: str, extra) -> tuple:
+def file_radio_payload(src: str, stage: int, master2: str, master3: str, extra, master1: str = None) -> tuple:
     """Datei für den Funk: als .trpf-Container verschlüsseln (Stufe 2/3) und die Bytes liefern."""
     size = os.path.getsize(src)
     if size > resources.MAX_SESSION_BYTES:
@@ -112,7 +112,7 @@ def file_radio_payload(src: str, stage: int, master2: str, master3: str, extra) 
     d = tempfile.mkdtemp(prefix="tropfen_")
     q = os.path.join(d, "funk" + FILE_EXT)
     try:
-        info = encrypt_file(src, q, stage, master2, master3, extra, file_type=kind)
+        info = encrypt_file(src, q, stage, master2, master3, extra, file_type=kind, master1=master1)
         with open(q, "rb") as f: data = f.read()
     finally:
         try: os.remove(q)
@@ -123,7 +123,8 @@ def file_radio_payload(src: str, stage: int, master2: str, master3: str, extra) 
     return data, dict(info, kind=kind)
 
 
-def save_received_file(data: bytes, out_dir: str, master2: str, master3: str, extra, decrypt: bool = True) -> dict:
+def save_received_file(data: bytes, out_dir: str, master2: str, master3: str, extra, decrypt: bool = True,
+                       master1: str = None) -> dict:
     """Per Funk empfangene Datei (.trpf-Bytes): entschlüsseln und unter dem Originalnamen speichern – oder (decrypt=False)
        als .trpf ablegen."""
     fd, tmp = tempfile.mkstemp(prefix="tropfen_", suffix=FILE_EXT, dir=out_dir)
@@ -134,7 +135,7 @@ def save_received_file(data: bytes, out_dir: str, master2: str, master3: str, ex
         os.replace(tmp, dst)
         return {"path": dst, "name": os.path.basename(dst), "size": len(data), "encrypted": True}
     try:
-        return decrypt_file(tmp, out_dir, master2, master3, extra)
+        return decrypt_file(tmp, out_dir, master2, master3, extra, master1=master1)
     finally:
         try: os.remove(tmp)
         except OSError: pass

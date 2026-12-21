@@ -56,7 +56,7 @@ def main(argv):
     alle = [{"wo": s["wo"], "skript": s["skript"], "voll": ps_voll(s["skript"])} for s in skripte() if s["skript"] is not None]
     with open(argv[0], "w", encoding="utf-8") as f:
         json.dump(alle, f, ensure_ascii=False, indent=1)
-    print(f"{len(alle)} PowerShell-Skripte → {argv[0]}")
+    print(f"{len(alle)} PowerShell-Skripte -> {argv[0]}")            # nur ASCII: Windows-Konsole (cp1252) in CI
     return 0
 
 

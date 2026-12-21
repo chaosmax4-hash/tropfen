@@ -52,9 +52,9 @@ def _file_roundtrip():
     src = os.path.join(d, "probe.bin")
     data = os.urandom(3 * 1024 * 1024 + 17)
     with open(src, "wb") as f: f.write(data)
-    encrypt_file(src, src + ".trpf", 2, "Selbsttest-M2")
+    encrypt_file(src, src + ".trpf", 2, "Selbsttest-M2", master1="Selbsttest-M1")
     out = os.path.join(d, "aus"); os.makedirs(out)
-    r = decrypt_file(src + ".trpf", out, "Selbsttest-M2")
+    r = decrypt_file(src + ".trpf", out, "Selbsttest-M2", master1="Selbsttest-M1")
     path = r.get("path") if isinstance(r, dict) else None
     if not path:
         files = [os.path.join(out, x) for x in os.listdir(out)]

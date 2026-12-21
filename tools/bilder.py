@@ -68,7 +68,8 @@ def bild_versteck():
     foto = landschaft()
     b = io.BytesIO(); foto.save(b, "PNG"); cover = b.getvalue()
     geheim = np.random.default_rng(3).integers(0, 256, 40000, dtype=np.uint8).tobytes()   # wie ein PDF/Foto (nicht packbar)
-    enc = encrypt_bytes(geheim, "plan.pdf", 3, "Bild-S2-Beispiel", "Bild-S3-Beispiel", b"\x01" * 16)
+    enc = encrypt_bytes(geheim, "plan.pdf", 3, "Bild-S2-Beispiel", "Bild-S3-Beispiel", b"\x01" * 16,
+                        master1="Bild-S1-Beispiel")
     png = stego.embed(cover, enc)
     w, h, a = stego.png_read(cover); _w, _h, c = stego.png_read(png)
     a = np.frombuffer(bytes(a), np.uint8).reshape(h, w, 4)[..., :3].astype(int)

@@ -43,6 +43,8 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"                     # Ausgaben mit „→“/Umlauten nicht an cp1252 scheitern lassen
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -53,20 +55,21 @@ jobs:
         shell: powershell
         run: |
           python tools/ps_skripte.py ps.json
-          if ($LASTEXITCODE) { exit 1 }
+          if ($LASTEXITCODE) { Write-Host "::error title=PowerShell-Skripte::tools/ps_skripte.py ist gescheitert"; exit 1 }
           $alle = Get-Content ps.json -Raw -Encoding UTF8 | ConvertFrom-Json
           $schlecht = 0
           foreach ($s in $alle) {
             $tok = $null; $err = $null
             [void][System.Management.Automation.Language.Parser]::ParseInput($s.voll, [ref]$tok, [ref]$err)
-            if ($err.Count) { $schlecht++; Write-Host ("FEHLER {0}: {1} (Zeile {2})" -f $s.wo, $err[0].Message, $err[0].Extent.StartLineNumber) }
+            if ($err.Count) { $schlecht++; Write-Host ("::error title=PowerShell-Parser::{0}: {1} (Zeile {2})" -f $s.wo, $err[0].Message, $err[0].Extent.StartLineNumber) }
           }
           Write-Host ("{0} Skripte geprüft, {1} mit Fehlern" -f $alle.Count, $schlecht)
+          if ($alle.Count -lt 20) { Write-Host ("::error title=PowerShell-Skripte::nur {0} Skripte gefunden" -f $alle.Count) }
           if ($schlecht -or $alle.Count -lt 20) { exit 1 }
       - name: Abmelden und Aufräumen laufen ohne Fehler (keine Tropfen-Sitzung da)
         shell: powershell
         run: |
-          python -c "from tropfen.laufwerk import windows as W; r = W.trennen(1, 'iqn.2026-12.de.tropfen:ciprobe', ''); print(r); assert r.startswith('abgemeldet (Sitzungen vorher: 0)'), r; a = W.aufraeumen(nur_tote=True); print(a); assert a.startswith('alte Tropfen-Sitzungen: 0,'), a"
+          python tools/ci_windows_probe.py
           if ($LASTEXITCODE) { exit 1 }
       - name: MSI bauen (WiX 5, Platzhalter-Programm)
         shell: pwsh
@@ -75,6 +78,9 @@ jobs:
           New-Item -ItemType Directory -Force probe\Tropfen | Out-Null
           Copy-Item (Get-Command python).Source probe\Tropfen\Tropfen.exe
           $DIST = (Resolve-Path probe\Tropfen).Path
-          wix build packaging\windows\tropfen.wxs -d Version=0.0.1 -d "Dist=$DIST" -arch x64 -o probe.msi
-          if ($LASTEXITCODE -or -not (Test-Path probe.msi)) { throw "MSI ließ sich nicht bauen" }
+          wix build packaging\windows\tropfen.wxs -d Version=0.0.1 -d "Dist=$DIST" -arch x64 -o probe.msi 2>&1 | Tee-Object -Variable wixout
+          if ($LASTEXITCODE -or -not (Test-Path probe.msi)) {
+            Write-Host ("::error title=MSI::wix build: {0}" -f (($wixout | Select-Object -Last 5) -join ' | '))
+            throw "MSI ließ sich nicht bauen"
+          }
           Write-Host ("MSI gebaut: {0} Bytes" -f (Get-Item probe.msi).Length)

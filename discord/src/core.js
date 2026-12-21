@@ -105,6 +105,73 @@ export async function aesCtr(key, iv16, data) {
   return new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CTR", counter: iv16, length: 128 }, k, data));
 }
 
+// (3.9.7) AES-256-CTR synchron und in konstanter Zeit – für die Direktverbindung (S3-Schicht), die blockweise synchron
+// ver- und entschlüsselt (WebCrypto gibt es nur asynchron). Keine Tabellen: die S-Box wird je Byte als Inverses in
+// GF(2^8) (x^254) plus affiner Abbildung gerechnet, ohne datenabhängige Sprünge oder Speicherzugriffe – so verrät die
+// Laufzeit nichts über Schlüssel oder Daten. Langsam (einige 10 KB/s), für die Direktverbindung (wenige kB/s) reicht es.
+// Geprüft gegen FIPS-197 und WebCrypto (test/aes_sync.mjs).
+function gfMul(a, b) {
+  let p = 0;
+  for (let i = 0; i < 8; i++) {
+    p ^= -(b & 1) & a;
+    a = ((a << 1) ^ (-((a >> 7) & 1) & 0x1b)) & 0xff;
+    b >>= 1;
+  }
+  return p & 0xff;
+}
+function gfSbox(x) {
+  const x2 = gfMul(x, x), x4 = gfMul(x2, x2), x8 = gfMul(x4, x4), x16 = gfMul(x8, x8), x32 = gfMul(x16, x16),
+    x64 = gfMul(x32, x32), x128 = gfMul(x64, x64);
+  const inv = gfMul(gfMul(gfMul(x2, x4), gfMul(x8, x16)), gfMul(gfMul(x32, x64), x128));    // x^254 = x^-1 (0 → 0)
+  const r = v => ((inv << v) | (inv >> (8 - v))) & 0xff;
+  return inv ^ r(1) ^ r(2) ^ r(3) ^ r(4) ^ 0x63;
+}
+function aes256Keys(key) {
+  const w = new Uint8Array(240);
+  w.set(key);
+  let rcon = 1;
+  for (let i = 32; i < 240; i += 4) {
+    let t0 = w[i - 4], t1 = w[i - 3], t2 = w[i - 2], t3 = w[i - 1];
+    if (i % 32 === 0) {
+      [t0, t1, t2, t3] = [gfSbox(t1) ^ rcon, gfSbox(t2), gfSbox(t3), gfSbox(t0)];
+      rcon = gfMul(rcon, 2);
+    } else if (i % 32 === 16) {
+      [t0, t1, t2, t3] = [gfSbox(t0), gfSbox(t1), gfSbox(t2), gfSbox(t3)];
+    }
+    w[i] = w[i - 32] ^ t0; w[i + 1] = w[i - 31] ^ t1; w[i + 2] = w[i - 30] ^ t2; w[i + 3] = w[i - 29] ^ t3;
+  }
+  return w;
+}
+function aes256Block(w, inp) {
+  const s = new Uint8Array(16), t = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) s[i] = inp[i] ^ w[i];
+  for (let r = 1; r <= 14; r++) {
+    for (let i = 0; i < 16; i++) s[i] = gfSbox(s[i]);                                   // SubBytes
+    for (let c = 0; c < 4; c++) for (let row = 0; row < 4; row++) t[4 * c + row] = s[4 * ((c + row) % 4) + row];   // ShiftRows
+    if (r < 14) {
+      for (let c = 0; c < 4; c++) {                                                      // MixColumns
+        const a0 = t[4 * c], a1 = t[4 * c + 1], a2 = t[4 * c + 2], a3 = t[4 * c + 3];
+        s[4 * c] = gfMul(a0, 2) ^ gfMul(a1, 3) ^ a2 ^ a3;
+        s[4 * c + 1] = a0 ^ gfMul(a1, 2) ^ gfMul(a2, 3) ^ a3;
+        s[4 * c + 2] = a0 ^ a1 ^ gfMul(a2, 2) ^ gfMul(a3, 3);
+        s[4 * c + 3] = gfMul(a0, 3) ^ a1 ^ a2 ^ gfMul(a3, 2);
+      }
+    } else s.set(t);
+    for (let i = 0; i < 16; i++) s[i] ^= w[16 * r + i];                                  // AddRoundKey
+  }
+  return s;
+}
+export function aesCtrSync(key, iv16, data) {
+  if (key.length !== 32 || iv16.length !== 16) throw new TropfenError("AES-256-CTR: Schlüssel 32 Byte, IV 16 Byte.", "input");
+  const w = aes256Keys(key), ctr = Uint8Array.from(iv16), out = new Uint8Array(data.length);
+  for (let off = 0; off < data.length; off += 16) {
+    const ks = aes256Block(w, ctr);
+    for (let i = 0; i < 16 && off + i < data.length; i++) out[off + i] = data[off + i] ^ ks[i];
+    for (let i = 15; i >= 0; i--) { ctr[i] = (ctr[i] + 1) & 0xff; if (ctr[i] !== 0) break; }   // Zähler (128 Bit, wie WebCrypto length 128)
+  }
+  return out;
+}
+
 // ---------------- Grundbausteine (primitives.py) ----------------
 export function lp(...parts) {
   return cat(...parts.flatMap(p => [u32be(p.length), p]));
@@ -599,12 +666,19 @@ export async function decodeText(s, kr, allowS1 = true) {
 }
 
 // ---------------- Datei-Container .trpf (filecrypt.py) ----------------
+// Version 2 (3.9.7): wie bei Nachrichten IMMER zuerst S1 und S2, dann S3 – Klartext ⊕ SHAKE256(k1 …) → XChaCha20-Poly1305
+// → [S3]. Version 1 (ohne S1) wird weiter gelesen.
 const FCTX = utf8("Tropfen3.4/Datei");
 const CHUNK = 1 << 20;
+export const FILE_VERSION = 2;
 const be64 = i => u64be(i);
 const aadFor = (hh, i, last) => cat(hh, be64(i), Uint8Array.of(last ? 1 : 0));
-function fileKeys(stage, kr, n2, salt3, n3) {
+function fileKeys(stage, kr, n2, salt3, n3, n1) {
   const K = { stage, k2: hkdf512(kdfRoot("S2", kr.s2_master), n2, cat(FCTX, utf8("/S2")), 32) };
+  if (n1) {
+    if (!kr.s1_master) throw new TropfenError("Dateien: Master S1 fehlt – S1 und S2 kommen immer zuerst.", "input");
+    K.k1 = hkdf512(kdfRoot("S1", kr.s1_master), n1, cat(FCTX, utf8("/S1")), 32); K.n1 = n1;
+  }
   if (stage === 3) {
     const b = kdfS3(s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel)), salt3);
     const sub = (k, lab, n) => hkdf512(k, n3, cat(FCTX, utf8("/S3|" + lab)), n);
@@ -612,8 +686,10 @@ function fileKeys(stage, kr, n2, salt3, n3) {
   }
   return K;
 }
+// S1 für Dateien: Schlüsselstrom aus Master S1 (hin und zurück dasselbe); bewusst ohne eigene Prüfsumme
+const s1File = (K, i, d) => (K.k1 && d.length) ? xor(d, shake256(cat(FCTX, utf8("/S1|"), K.k1, K.n1, be64(i)), d.length)) : d;
 async function sealBlock(K, n2, i, last, plain, hh) {
-  let c = xcEnc(plain, aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
+  let c = xcEnc(s1File(K, i, plain), aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
   if (K.stage === 3) {
     const ks = shake256(cat(K.shake, K.n3, be64(i)), c.length);
     const e = xcEnc(xor(c, ks), aadFor(hh, i, last), cat(K.n3.subarray(0, 16), be64(i)), K.aead);
@@ -628,7 +704,8 @@ async function openBlock(K, n2, i, last, ct, hh) {
     if (!d) return null;
     ct = xor(d, shake256(cat(K.shake, K.n3, be64(i)), d.length));
   }
-  return xcDec(ct, aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
+  const p = xcDec(ct, aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
+  return p ? s1File(K, i, p) : p;
 }
 async function streamAll(stream, input, limit) {
   const w = stream.writable.getWriter(); w.write(input).catch(() => {}); w.close().catch(() => {});
@@ -647,17 +724,19 @@ const NO_ZIP = /\.(zip|7z|rar|gz|xz|bz2|zst|jpe?g|png|gif|webp|avif|heic|mp4|mkv
 
 /** Datei (Bytes) -> .trpf-Bytes. onProgress(anteil) optional. */
 export async function encryptFile(data, name, stage, kr, opts = {}) {
-  if (stage !== 2 && stage !== 3) throw new TropfenError("Dateien: Stufe 2 oder 3.", "input");
+  if (stage !== 2 && stage !== 3) throw new TropfenError("Dateien: Stufe 2 (S1 + S2) oder 3 (S1 + S2 + S3).", "input");
+  if (!kr || !kr.s1_master) throw new TropfenError("Dateien: Master S1 fehlt – S1 und S2 kommen immer zuerst.", "input");
   let compress = opts.compress;
   if (compress == null) {
     compress = !NO_ZIP.test(name || "");
     if (compress && data.length) { const pr = data.subarray(0, 256 << 10); compress = (await zlibCompress(pr)).length < 0.9 * pr.length; }
     else compress = false;
   }
-  const n2 = randomBytes(24), salt3 = stage === 3 ? randomBytes(32) : new Uint8Array(0), n3 = stage === 3 ? randomBytes(24) : new Uint8Array(0);
-  const head = cat(utf8("TRPF"), Uint8Array.of(1, stage, compress ? 1 : 0, 0), u32be(CHUNK), n2, salt3, n3);
+  const n2 = randomBytes(24), n1 = randomBytes(24);
+  const salt3 = stage === 3 ? randomBytes(32) : new Uint8Array(0), n3 = stage === 3 ? randomBytes(24) : new Uint8Array(0);
+  const head = cat(utf8("TRPF"), Uint8Array.of(FILE_VERSION, stage, compress ? 1 : 0, 0), u32be(CHUNK), n2, n1, salt3, n3);
   const hh = sha512(cat(FCTX, utf8("/head|"), head)).subarray(0, 32);
-  const K = fileKeys(stage, kr, n2, salt3, n3);
+  const K = fileKeys(stage, kr, n2, salt3, n3, n1);
   const meta = { name: (name || "datei.bin").split(/[\\/]/).pop(), size: data.length, mtime: Math.floor((opts.mtime ?? Date.now()) / 1000), typ: opts.typ || "", komprimiert: !!compress };
   if (opts.metaExtra) Object.assign(meta, opts.metaExtra);              // (3.9) z. B. {ordner: true, dateien: n}
   let mb = utf8(pyDump(meta, null));
@@ -683,22 +762,23 @@ export async function encryptFile(data, name, stage, kr, opts = {}) {
 }
 export function peekFile(b) {
   if (b.length < 12 || b[0] !== 0x54 || b[1] !== 0x52 || b[2] !== 0x50 || b[3] !== 0x46) return null;
-  return { stage: b[5], compressed: !!(b[6] & 1) };
+  return { stage: b[5], compressed: !!(b[6] & 1), version: b[4], s1: b[4] >= 2 };
 }
 /** .trpf-Bytes -> {name, size, mtime, typ, data, stage} */
 export async function decryptFile(b, kr, opts = {}) {
   if (b.length < 12 || fromUtf8(b.subarray(0, 4)) !== "TRPF") throw new TropfenError("Das ist keine Tropfen-Datei (.trpf): Kennung „TRPF“ fehlt.");
   const ver = b[4], stage = b[5], flags = b[6];
-  if (ver !== 1) throw new TropfenError(`Tropfen-Datei Version ${ver} wird nicht unterstützt.`);
-  if ((stage !== 2 && stage !== 3) || (flags & ~1)) throw new TropfenError("Tropfen-Datei: Kopf beschädigt.");
+  if (ver !== 1 && ver !== 2) throw new TropfenError(`Tropfen-Datei Version ${ver} wird nicht unterstützt (neueres Tropfen nötig).`);
+  if ((stage !== 2 && stage !== 3) || (flags & ~1) || b[7] !== 0) throw new TropfenError("Tropfen-Datei: Kopf beschädigt.");
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const chunk = dv.getUint32(8);
   if (chunk < 1024 || chunk > (64 << 20)) throw new TropfenError("Tropfen-Datei: Blockgröße ungültig.");
-  const hl = 12 + 24 + (stage === 3 ? 56 : 0);
+  const o3 = ver >= 2 ? 60 : 36, hl = o3 + (stage === 3 ? 56 : 0);
   if (b.length < hl) throw new TropfenError("Tropfen-Datei: Kopf abgeschnitten.");
-  const head = b.subarray(0, hl), n2 = b.subarray(12, 36), salt3 = stage === 3 ? b.subarray(36, 68) : null, n3 = stage === 3 ? b.subarray(68, 92) : null;
+  const head = b.subarray(0, hl), n2 = b.subarray(12, 36), n1 = ver >= 2 ? b.subarray(36, 60) : null;
+  const salt3 = stage === 3 ? b.subarray(o3, o3 + 32) : null, n3 = stage === 3 ? b.subarray(o3 + 32, o3 + 56) : null;
   const hh = sha512(cat(FCTX, utf8("/head|"), head)).subarray(0, 32);
-  const K = fileKeys(stage, kr, n2, salt3, n3);
+  const K = fileKeys(stage, kr, n2, salt3, n3, n1);
   const mac = stage === 3 ? new Hmac512(K.mac).update(cat(FCTX, utf8("/mac|"), head)) : null;
   const maxct = chunk + Math.floor(chunk / 100) + 1024 + 32;
   let pos = hl;
@@ -723,7 +803,12 @@ export async function decryptFile(b, kr, opts = {}) {
   let nxt = readRec();
   const metaRaw = await openRec(0, cur, nxt === null);
   let meta;
-  try { meta = JSON.parse(fromUtf8(metaRaw)); if (typeof meta.size !== "number") throw 0; } catch { throw new TropfenError("Tropfen-Datei: Metadaten unlesbar."); }
+  try { meta = JSON.parse(fromUtf8(metaRaw)); if (typeof meta.size !== "number") throw 0; }
+  catch {                                   // Version 2: S2 (und S3) haben gepasst – also stimmt S1 nicht
+    if (n1) throw new TropfenError(stage === 3 ? "Tropfen-Datei: Master S1 falsch (S2 und S3 haben gepasst) – es wurde nichts gespeichert."
+                                               : "Tropfen-Datei: Master S1 falsch (S2 hat gepasst) – es wurde nichts gespeichert.", "auth");
+    throw new TropfenError("Tropfen-Datei: Metadaten unlesbar.");
+  }
   let name = String(meta.name || "").split(/[\\/]/).pop().trim() || "entschluesselt.bin";
   name = Array.from(name, c => ('<>:"/\\|?*\0'.includes(c) || c.charCodeAt(0) < 32 ? "_" : c)).join("").slice(0, 200);
   if (name === "." || name === ".." || !name) name = "entschluesselt.bin";
@@ -747,7 +832,7 @@ export async function decryptFile(b, kr, opts = {}) {
   }
   if (pos !== b.length) throw new TropfenError("Tropfen-Datei: Daten nach dem Ende (verändert oder zusammengeklebt).");
   if (done !== meta.size) throw new TropfenError("Tropfen-Datei: Größe stimmt nicht (abgeschnitten oder verändert).");
-  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, data: cat(...parts) };
+  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, version: ver, data: cat(...parts) };
 }
 
 

@@ -60,19 +60,19 @@ ok(os.path.getsize(src) == SIZE, f"Quelldatei {GIB:g} GiB angelegt ({time.time()
 dst = src + ".trpf"
 rss0 = rss_mib()
 t = time.time()
-info = N.encrypt_file(src, dst, 2, "Großtest-Master-S2", "", None, file_type=N.detect_file(src))
+info = N.encrypt_file(src, dst, 2, "Großtest-Master-S2", "", None, file_type=N.detect_file(src), master1="Großtest-Master-S1")
 t_enc = time.time() - t
 ok(info["size"] == SIZE and os.path.getsize(dst) > SIZE, f".trpf verschlüsselt: {info['out_size'] / (1 << 30):.2f} GiB in "
    f"{t_enc:.0f} s ({SIZE / t_enc / 1e6:.0f} MB/s), Speicher +{rss_mib() - rss0:.0f} MiB")
 outd = os.path.join(D, "aus"); os.makedirs(outd)
 t = time.time()
-r = N.decrypt_file(dst, outd, "Großtest-Master-S2", "", None)
+r = N.decrypt_file(dst, outd, "Großtest-Master-S2", "", None, master1="Großtest-Master-S1")
 t_dec = time.time() - t
 ok(os.path.getsize(r["path"]) == SIZE and sha(r["path"]) == h_src,
    f".trpf entschlüsselt und geprüft in {t_dec:.0f} s – identisch (SHA-256), Speicher-Spitze {rss_mib():.0f} MiB")
 os.remove(r["path"]); os.remove(dst)
 try:
-    N.decrypt_file(src, outd, "x", "", None); bad = False
+    N.decrypt_file(src, outd, "x", "", None, master1="x"); bad = False
 except Exception:
     bad = True
 ok(bad, "keine .trpf-Datei: saubere Ablehnung")

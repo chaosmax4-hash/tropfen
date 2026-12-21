@@ -14,17 +14,27 @@
    aufgezeichnete Verbindungen nicht (Vorwärts-Sicherheit).
 
    Sitzung = HKDF-SHA-512(…, Salt = Hash des Verbindungsaufbaus) -> je Richtung ein HMAC-Schlüssel (jeder Funkrahmen)
-   und ein XChaCha20-Poly1305-Schlüssel (Inhalte in Blöcken; Nonce aus Übertragung und Blocknummer). Eigene Richtung
-   und Gegenrichtung haben verschiedene Schlüssel: zurückgespielte (eigene) Rahmen werden nie angenommen."""
+   und die Schlüssel für die Inhalte (in Blöcken; Nonce aus Übertragung und Blocknummer). Eigene Richtung und
+   Gegenrichtung haben verschiedene Schlüssel: zurückgespielte (eigene) Rahmen werden nie angenommen.
+
+   Inhalte (3.9.7) – wie überall in Tropfen IMMER zuerst S1 und S2, dann S3, jede Schicht mit eigenem Schlüssel aus
+   der Sitzung (die von allen drei Mastern und dem frischen X25519-/ML-KEM-Tausch abhängt):
+       S1:  b = Klartext ⊕ SHAKE256(„…/S1|“ | k1 | Nonce)
+       S2:  c = XChaCha20-Poly1305(k2, Nonce, AAD)(b)
+       S3:  d = AES-256-CTR(k3, SHA-256(„…/S3|“ | Nonce)[0:16])(c)
+   Drei verschiedene Verfahren (Keccak, ChaCha, AES): eine Schwäche in einem allein hilft niemandem."""
 import hashlib, hmac, os
 
-from tropfen.core.backends import _need_x, _xdec, _xenc
+from tropfen.core.backends import _AES_BACKEND, _need_x, _xdec, _xenc, aes256_ctr
+from tropfen.core.primitives import _xor
 from tropfen.core.kdf import kdf_root
 from tropfen.core.keys import GEN_ALPHABET, GEN_GROUPS, GEN_SIZE, s3_secret
 from tropfen.core.primitives import hkdf_sha512
 
 LINK_CTX = b"Tropfen3.5/Direktverbindung"        # Wurzel, statischer Schlüssel, Kennung (unverändert seit 3.5)
 LINK_CTX2 = b"Tropfen3.6/Direktverbindung"       # Sitzungen, Vergleichscode, getauschter Schlüsselbund
+LINK_CTX3 = b"Tropfen3.9.7/Direktverbindung"     # Schichten S1 → S2 → S3 für Inhalte
+SCHICHTEN = 1                                    # im Verbindungsaufbau angekündigt; ohne: Gegenstelle zu alt
 TAG_LEN = 16
 X25519_LEN = 32
 COMMIT_LEN = 32
@@ -70,6 +80,7 @@ class LinkKeys:
 
     def __init__(self, master1: str, master2: str, master3: str, extra, fingerprint: str, public: bool = False):
         _need_x()
+        if not _AES_BACKEND: raise RuntimeError(LINK_HINT)    # S3-Schicht: lieber gleich sagen als mitten im Senden
         ikm = kdf_root("S1", master1) + kdf_root("S2", master2) + s3_secret(master3, extra)
         self.root = hkdf_sha512(ikm, LINK_CTX, LINK_CTX + b"|root", 64)
         self.k_static = hkdf_sha512(self.root, b"", LINK_CTX + b"|static", 32)
@@ -100,7 +111,11 @@ class LinkSession:
         mac_a, mac_b, enc_a, enc_b = okm[64:96], okm[96:128], okm[128:160], okm[160:192]
         self.initiator = bool(initiator)
         self.mac_tx, self.mac_rx = (mac_a, mac_b) if initiator else (mac_b, mac_a)
-        self.enc_tx, self.enc_rx = (enc_a, enc_b) if initiator else (enc_b, enc_a)
+        self.enc_tx, self.enc_rx = (enc_a, enc_b) if initiator else (enc_b, enc_a)            # S2
+        lk = hkdf_sha512(self.root, b"", LINK_CTX3 + b"|schichten", 128)
+        s1_a, s1_b, s3_a, s3_b = lk[:32], lk[32:64], lk[64:96], lk[96:]
+        self.s1_tx, self.s1_rx = (s1_a, s1_b) if initiator else (s1_b, s1_a)
+        self.s3_tx, self.s3_rx = (s3_a, s3_b) if initiator else (s3_b, s3_a)
 
     def tag(self, data: bytes) -> bytes:
         """Prüfsumme für einen EIGENEN Rahmen."""
@@ -111,11 +126,26 @@ class LinkSession:
         return hmac.compare_digest(_tag(self.mac_rx, data), tag)
 
     def seal(self, plain: bytes, aad: bytes, nonce: bytes) -> bytes:
-        return _xenc(plain, aad, nonce, self.enc_tx)
+        """Inhalt verschlüsseln: S1 → S2 → S3."""
+        c = _xenc(_s1(self.s1_tx, nonce, plain), aad, nonce, self.enc_tx)
+        return aes256_ctr(self.s3_tx, _s3_iv(nonce), c)
 
     def open(self, ct: bytes, aad: bytes, nonce: bytes) -> bytes:
-        """CryptoError bei Manipulation oder falschem Schlüssel."""
-        return _xdec(ct, aad, nonce, self.enc_rx)
+        """Inhalt entschlüsseln: S3 → S2 → S1. CryptoError bei Manipulation oder falschem Schlüssel."""
+        return _s1(self.s1_rx, nonce, _xdec(aes256_ctr(self.s3_rx, _s3_iv(nonce), ct), aad, nonce, self.enc_rx))
+
+
+def _s1(k1: bytes, nonce: bytes, data: bytes) -> bytes:
+    """S1 der Direktverbindung: Schlüsselstrom (hin und zurück dasselbe)."""
+    if not data: return data
+    return _xor(data, hashlib.shake_256(LINK_CTX3 + b"/S1|" + k1 + nonce).digest(len(data)))
+
+
+def _s3_iv(nonce: bytes) -> bytes:
+    return hashlib.sha256(LINK_CTX3 + b"/S3|" + nonce).digest()[:16]
+
+
+LINK_HINT = "" if _AES_BACKEND else "Direktverbindung braucht AES-256 (S3): pip install cryptography"
 
 
 def transcript(*parts: bytes) -> bytes:

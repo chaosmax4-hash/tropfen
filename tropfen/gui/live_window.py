@@ -619,7 +619,7 @@ class LiveWindow:
         if not src: return
         stage = a._file_stage()
         try:
-            m2, m3, extra = a._file_keys()
+            m1, m2, m3, extra = a._file_keys()
         except ValueError as e:
             a._fail("Live-Funk", e); return
 
@@ -629,7 +629,7 @@ class LiveWindow:
             data, info = res
             self.log(f"Datei {info['name']} verschlüsselt ({human_size(len(data))}) – sende mit Auto-Rate …")
             self._start_sender(data, ITYPE_FILE, True)
-        a._run_bg("Verschlüssele Datei für Live-Funk …", lambda: file_radio_payload(src, stage, m2, m3, extra), done)
+        a._run_bg("Verschlüssele Datei für Live-Funk …", lambda: file_radio_payload(src, stage, m2, m3, extra, master1=m1), done)
 
     def send_test(self):
         """(3.8) Qualitätstest ohne Verbindung: Kanaltest mit Ruf – die Gegenstelle (Live an, „automatisch antworten“)

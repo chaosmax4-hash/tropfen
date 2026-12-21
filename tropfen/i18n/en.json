@@ -2166,6 +2166,18 @@
   "Umwege (ging nicht): {0}": "Detours (did not work): {0}",
   "Windows meldete einen Fehler, die Sitzung war aber weg: {0}": "Windows reported an error, but the session was gone: {0}",
   "alte Tropfen-Sitzungen: {0}, abgemeldet: {1}": "old Tropfen sessions: {0}, logged out: {1}",
-  "Aufräumen: alte Tropfen-Sitzungen: {0}, abgemeldet: {1}": "Cleanup: old Tropfen sessions: {0}, logged out: {1}"
+  "Aufräumen: alte Tropfen-Sitzungen: {0}, abgemeldet: {1}": "Cleanup: old Tropfen sessions: {0}, logged out: {1}",
+  "Dateien: Master S1 fehlt – S1 und S2 kommen immer zuerst.": "Files: Master S1 is missing – S1 and S2 always come first.",
+  "Dateien: „Bis Stufe“ muss 2 oder 3 sein (Stufe 2 = S1 + S2, Stufe 3 = S1 + S2 + S3).": "Files: “Up to stage” must be 2 or 3 (stage 2 = S1 + S2, stage 3 = S1 + S2 + S3).",
+  "Dateien: Stufe 2 (S1 + S2) oder 3 (S1 + S2 + S3).": "Files: stage 2 (S1 + S2) or 3 (S1 + S2 + S3).",
+  "Tropfen-Datei: Master S1 falsch (S2 und S3 haben gepasst) – es wurde nichts gespeichert.": "Tropfen file: Master S1 is wrong (S2 and S3 matched) – nothing was saved.",
+  "Tropfen-Datei: Master S1 falsch (S2 hat gepasst) – es wurde nichts gespeichert.": "Tropfen file: Master S1 is wrong (S2 matched) – nothing was saved.",
+  "Tropfen-Datei Version {0} wird nicht unterstützt (neueres Tropfen nötig).": "Tropfen file version {0} is not supported (a newer Tropfen is needed).",
+  "Die Gegenstelle hat eine alte Tropfen-Version (ohne S1-Schicht) – dort bitte aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3.": "The other side has an old Tropfen version (without the S1 layer) – please update it there. Tropfen only connects with S1 → S2 → S3.",
+  "Verbindungsruf von einer alten Tropfen-Version (ohne S1-Schicht) abgelehnt – die Gegenstelle muss Tropfen aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3.": "Connection call from an old Tropfen version (without the S1 layer) rejected – the other side has to update Tropfen. Tropfen only connects with S1 → S2 → S3.",
+  "Abgelehnt: die Gegenstelle braucht eine neuere Verschlüsselung (S1 → S2 → S3) – bitte Tropfen aktualisieren.": "Rejected: the other side needs newer encryption (S1 → S2 → S3) – please update Tropfen.",
+  "Verbindung abgelehnt (alte Version)": "Connection rejected (old version)",
+  "Direktverbindung braucht AES-256 (S3): pip install cryptography": "The direct link needs AES-256 (S3): pip install cryptography",
+  "AES-256-CTR: Schlüssel 32 Byte, IV 16 Byte.": "AES-256-CTR: key 32 bytes, IV 16 bytes."
  }
 }

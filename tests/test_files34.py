@@ -31,7 +31,7 @@ def err(fn, *exc):
 
 rng = np.random.default_rng(3401)
 D = tempfile.mkdtemp(prefix="tropfen34_")
-M2, M3, X3 = "Datei-Master-2", "Datei-Master-3", b"\x07" * 32
+M1, M2, M3, X3 = "Datei-Master-1", "Datei-Master-2", "Datei-Master-3", b"\x07" * 32
 
 
 def mkv_av1(size: int) -> bytes:
@@ -72,27 +72,27 @@ ok(not bad, f"Dateitypen: AVIF, MP4/AV1, PNG, PDF, Word, WebM/VP9, Text (auch mi
 for stage in (2, 3):
     dst = video + f".s{stage}.trpf"
     t = time.time()
-    r = N.encrypt_file(video, dst, stage, M2, M3, X3, file_type=info)
+    r = N.encrypt_file(video, dst, stage, M2, M3, X3, file_type=info, master1=M1)
     enc_s = time.time() - t
     out = os.path.join(D, f"aus{stage}"); os.makedirs(out)
     t = time.time()
-    r2 = N.decrypt_file(dst, out, M2, M3, X3)
+    r2 = N.decrypt_file(dst, out, M2, M3, X3, master1=M1)
     ok(r2["path"] == os.path.join(out, "Urlaub 2026.mkv") and files_equal(video, r2["path"]) and r2["stage"] == stage
        and not r["komprimiert"] and r["out_size"] < os.path.getsize(video) + 4096,
        f"Stufe {stage}: 5 MiB MKV/AV1 hin und zurück, Originalname, nicht komprimiert "
        f"({enc_s:.1f} s / {time.time() - t:.1f} s, +{r['out_size'] - os.path.getsize(video)} Byte)")
 txt = os.path.join(D, "notizen.txt")
 with open(txt, "w", encoding="utf-8") as f: f.write("Funkprotokoll – Grüße an alle. " * 30000)
-r = N.encrypt_file(txt, txt + ".trpf", 2, M2)
-r2 = N.decrypt_file(txt + ".trpf", os.path.join(D, "aus2"), M2)
+r = N.encrypt_file(txt, txt + ".trpf", 2, M2, master1=M1)
+r2 = N.decrypt_file(txt + ".trpf", os.path.join(D, "aus2"), M2, master1=M1)
 ok(r["komprimiert"] and r["out_size"] < r["size"] / 20 and files_equal(txt, r2["path"]),
    f"Text wird komprimiert ({r['size']} → {r['out_size']} Byte) und exakt zurückgewonnen")
 empty = os.path.join(D, "leer.bin"); open(empty, "wb").close()
-N.encrypt_file(empty, empty + ".trpf", 3, M2, M3, X3)
-r2 = N.decrypt_file(empty + ".trpf", os.path.join(D, "aus3"), M2, M3, X3)
+N.encrypt_file(empty, empty + ".trpf", 3, M2, M3, X3, master1=M1)
+r2 = N.decrypt_file(empty + ".trpf", os.path.join(D, "aus3"), M2, M3, X3, master1=M1)
 ok(os.path.getsize(r2["path"]) == 0, "leere Datei (Stufe 3)")
-r3 = N.decrypt_file(video + ".s2.trpf", os.path.join(D, "aus2"), M2)
-r4 = N.decrypt_file(video + ".s2.trpf", os.path.join(D, "aus2"), M2)
+r3 = N.decrypt_file(video + ".s2.trpf", os.path.join(D, "aus2"), M2, master1=M1)
+r4 = N.decrypt_file(video + ".s2.trpf", os.path.join(D, "aus2"), M2, master1=M1)
 ok(r3["path"].endswith("Urlaub 2026 (entschlüsselt).mkv") and r4["path"].endswith("Urlaub 2026 (2).mkv"),
    "vorhandene Datei wird nie überschrieben: „(entschlüsselt)“, dann „(2)“")
 st = N.peek_file(video + ".s3.trpf")
@@ -104,14 +104,14 @@ blob = open(src, "rb").read()
 bad_dir = os.path.join(D, "bad"); os.makedirs(bad_dir)
 
 
-def tamper(data: bytes, name: str, key=(M2, M3, X3)):
+def tamper(data: bytes, name: str, key=(M2, M3, X3), m1=M1):
     p = os.path.join(D, name)
     with open(p, "wb") as f: f.write(data)
-    e = err(lambda: N.decrypt_file(p, bad_dir, *key), N.DecodeError, ValueError)
+    e = err(lambda: N.decrypt_file(p, bad_dir, *key, master1=m1), N.DecodeError, ValueError)
     return e
 
 
-hl = 12 + 24 + 56
+hl = 12 + 48 + 56                                       # Version 2, Stufe 3: Nonce S2 + Nonce S1 + Salt/Nonce S3
 cases = [("Bit im Chiffrat", blob[:hl + 5000] + bytes([blob[hl + 5000] ^ 1]) + blob[hl + 5001:]),
          ("Bit im Kopf (Nonce)", blob[:20] + bytes([blob[20] ^ 0x80]) + blob[21:]),
          ("Stufe im Kopf", blob[:5] + b"\x02" + blob[6:]),
@@ -126,19 +126,37 @@ old_chunk = N.resources.FILE_CHUNK
 N.resources.FILE_CHUNK = 4096
 small = os.path.join(D, "klein.bin")
 with open(small, "wb") as f: f.write(rng.bytes(20000))
-N.encrypt_file(small, small + ".trpf", 2, M2)
+N.encrypt_file(small, small + ".trpf", 2, M2, master1=M1)
 N.resources.FILE_CHUNK = old_chunk
 b2 = open(small + ".trpf", "rb").read()
-recs, pos = [], 12 + 24
+recs, pos = [], 12 + 48
 while True:
     n = struct.unpack(">I", b2[pos:pos + 4])[0]
     recs.append(b2[pos:pos + 4 + n]); pos += 4 + n
     if n == 0: break
-swapped = b2[:36] + recs[0] + recs[2] + recs[1] + b"".join(recs[3:])
+swapped = b2[:60] + recs[0] + recs[2] + recs[1] + b"".join(recs[3:])
 ok(tamper(swapped, "swap.trpf", (M2,)) is not None and len(recs) >= 6, f"vertauschte Blöcke erkannt ({len(recs)} Datensätze)")
 e1 = tamper(blob, "w1.trpf", (M2, "falsch", X3)); e2 = tamper(blob, "w2.trpf", (M2, M3, b"\x08" * 32))
 e3 = tamper(open(video + ".s2.trpf", "rb").read(), "w3.trpf", ("falsch",))
 ok(all(e is not None and "Prüfung fehlgeschlagen" in str(e) for e in (e1, e2, e3)), "falscher Master S3 / Zusatzschlüssel / Master S2")
+# (3.9.7) S1 zuerst: falscher Master S1 → klare Meldung (S2/S3 haben gepasst); ohne Master S1 keine Verschlüsselung
+e4 = tamper(blob, "w4.trpf", m1="falsch"); e5 = tamper(open(video + ".s2.trpf", "rb").read(), "w5.trpf", (M2,), m1="falsch")
+ok(all(e is not None and "Master S1 falsch" in str(e) for e in (e4, e5)), f"falscher Master S1 erkannt: {e4}")
+e = err(lambda: N.encrypt_file(txt, txt + ".ohne-s1.trpf", 2, M2), ValueError)
+ok(e is not None and "Master S1 fehlt" in str(e) and not os.path.exists(txt + ".ohne-s1.trpf"),
+   "ohne Master S1 wird keine Datei verschlüsselt (S1 und S2 kommen immer zuerst)")
+pk = N.peek_file(video + ".s3.trpf")
+ok(pk["version"] == 2 and pk["s1"] and pk["stage"] == 3, f"neue Dateien: Version 2 mit S1 ({pk})")
+# Die S1-Schicht ist wirklich da: nur S2 abnehmen (ohne S1) ergibt NICHT den Klartext von Block 0 (Metadaten)
+from tropfen.core import filecrypt as FC
+with open(txt + ".trpf", "rb") as f:
+    kk = FC.read_header(f); n0 = struct.unpack(">I", f.read(4))[0]; c0 = f.read(n0)
+K2 = FC._Keys(2, M2, "", None, kk.n2)                           # nur S2 (k1 fehlt)
+hh0 = __import__("hashlib").sha512(FC._CTX + b"/head|" + kk.head).digest()[:32]
+nur_s2 = FC._open_block(K2, kk.n2, 0, False, c0, hh0)
+mit_s1 = FC._open_block(FC._Keys(2, M2, "", None, kk.n2, master1=M1, n1=kk.n1), kk.n2, 0, False, c0, hh0)
+ok(mit_s1.lstrip().startswith(b"{") and not nur_s2.lstrip().startswith(b"{") and len(nur_s2) == len(mit_s1),
+   "S1-Schicht wirklich angewendet: nur mit S2 bleiben die Metadaten unlesbar")
 ok(not os.listdir(bad_dir) and no_temp(D), "nach Fehlern: keine (halben) Dateien, keine Temp-Reste")
 e = err(lambda: N.encrypt_file(video, video + ".x", 1, M2), ValueError)
 ok(e is not None and "Stufe" in str(e), "Stufe 1 für Dateien abgelehnt (reine Textverschleierung)")
@@ -163,7 +181,7 @@ def watch():
 th = threading.Thread(target=watch, daemon=True); th.start()
 t = time.time()
 with N.resources.running(job):
-    r = N.encrypt_file(big, big + ".trpf", 2, M2)
+    r = N.encrypt_file(big, big + ".trpf", 2, M2, master1=M1)
 dt = time.time() - t
 job.cancel(); th.join()
 ok(r["out_size"] >= size and fr and max(fr) > 0.5 and all(b >= a - 1e-9 for a, b in zip(fr, fr[1:])),
@@ -180,7 +198,7 @@ def cancel_later():                                   # abbrechen, sobald die er
 
 threading.Thread(target=cancel_later, daemon=True).start()
 with N.resources.running(job):
-    e = err(lambda: N.decrypt_file(big + ".trpf", outd, M2), N.Cancelled)
+    e = err(lambda: N.decrypt_file(big + ".trpf", outd, M2, master1=M1), N.Cancelled)
 ok(isinstance(e, N.Cancelled) and not os.listdir(outd) and no_temp(D), "Abbruch mitten im Entschlüsseln: keine Datei, keine Reste")
 orig = N.resources.available_memory
 N.resources.available_memory = lambda: 100 << 20

@@ -304,7 +304,7 @@ def _decode_wavs(a, wavs):
             if s["itype"] == ITYPE_FILE:
                 k = _secrets(a)
                 info = _run(a, lambda: save_received_file(s["payload"], a.ordner or os.getcwd(), k["master2"],
-                                                          k["master3"], k["extra3"]))
+                                                          k["master3"], k["extra3"], master1=k["master1"]))
                 _say(f"Datei empfangen, entschlüsselt und geprüft: {info['path']}")
                 continue
             items.append(({ITYPE_RAW: PTYPE_RAW, ITYPE_TEXT: PTYPE_TEXT, ITYPE_BUNDLE: PTYPE_BUNDLE}[s["itype"]], s["payload"]))
@@ -341,7 +341,8 @@ def cmd_datei_verschluesseln(a):
     kind = detect_file(a.datei)
     comp = None if a.kompression == "auto" else (a.kompression == "an")
     t0 = time.monotonic()
-    info = _run(a, lambda: encrypt_file(a.datei, dst, a.stufe, k["master2"], k["master3"], k["extra3"], comp, kind),
+    info = _run(a, lambda: encrypt_file(a.datei, dst, a.stufe, k["master2"], k["master3"], k["extra3"], comp, kind,
+                                                 master1=k["master1"]),
                 file_plan(a.stufe, os.path.getsize(a.datei), "enc"))
     _say(f"verschlüsselt (Stufe {a.stufe}): {info['name']} – {info['typ']}, {human_size(info['size'])} → {dst} "
          f"({human_size(info['out_size'])}{', komprimiert' if info['komprimiert'] else ''}) in {time.monotonic() - t0:.1f} s")
@@ -356,11 +357,12 @@ def cmd_ordner_verschluesseln(a):
     k = _secrets(a)
     if a.einzeln:
         out = a.ziel or a.ordner.rstrip("/\\") + "_verschluesselt"
-        info = F.encrypt_folder_each(a.ordner, out, a.stufe, k["master2"], k["master3"], k["extra3"], log=_say)
+        info = F.encrypt_folder_each(a.ordner, out, a.stufe, k["master2"], k["master3"], k["extra3"], log=_say,
+                                     master1=k["master1"])
         _say(f"{info['dateien']} Dateien einzeln verschlüsselt → {out}"); return 0
     dst = a.ziel or a.ordner.rstrip("/\\") + FILE_EXT
     total = F.plan(a.ordner)[1]
-    info = _run(a, lambda: F.encrypt_folder(a.ordner, dst, a.stufe, k["master2"], k["master3"], k["extra3"]),
+    info = _run(a, lambda: F.encrypt_folder(a.ordner, dst, a.stufe, k["master2"], k["master3"], k["extra3"], master1=k["master1"]),
                 file_plan(a.stufe, total, "enc"))
     _say(f"Ordner verschlüsselt (Stufe {a.stufe}): {info['dateien']} Dateien, {human_size(info['size'])} → {dst}")
     return 0
@@ -374,7 +376,7 @@ def cmd_datei_entschluesseln(a):
     k = _secrets(a)
     head = peek_file(a.datei)
     info = _run(a, lambda: decrypt_file(a.datei, a.ordner, k["master2"], k["master3"], k["extra3"], dst=a.ziel,
-                                             extract_folder=not a.nicht_entpacken),
+                                             extract_folder=not a.nicht_entpacken, master1=k["master1"]),
                 file_plan(head["stage"], head["size"], "dec"))
     _say(f"entschlüsselt und geprüft (Stufe {info['stage']}): {info['path']} ({info.get('typ') or 'Datei'}, "
          f"{human_size(int(info.get('size', 0)))})")
@@ -391,7 +393,7 @@ def cmd_datei_funk(a):
     o = _ofdm_opts(a); check_ofdm_settings(a.sr, o)
 
     def work():
-        data, info = file_radio_payload(a.datei, a.stufe, k["master2"], k["master3"], k["extra3"])
+        data, info = file_radio_payload(a.datei, a.stufe, k["master2"], k["master3"], k["extra3"], master1=k["master1"])
         sigs, w, _sess = message_signals(data, ITYPE_FILE, a.sr, o)
         return [to_wav_bytes(x, a.sr) for x in sigs], w
     wavs, w = _run(a, work)
@@ -516,9 +518,9 @@ def cmd_selbsttest(a):
         with tempfile.TemporaryDirectory() as d:
             src = os.path.join(d, "probe.bin"); data = os.urandom(300000)
             with open(src, "wb") as f: f.write(data)
-            encrypt_file(src, src + ".trpf", 3, "selbst2", "selbst3", b"x" * 16)
+            encrypt_file(src, src + ".trpf", 3, "selbst2", "selbst3", b"x" * 16, master1="selbst1")
             os.mkdir(os.path.join(d, "aus"))
-            info = decrypt_file(src + ".trpf", os.path.join(d, "aus"), "selbst2", "selbst3", b"x" * 16)
+            info = decrypt_file(src + ".trpf", os.path.join(d, "aus"), "selbst2", "selbst3", b"x" * 16, master1="selbst1")
             with open(info["path"], "rb") as f: ok(f.read() == data, "Datei-Container Stufe 3 hin und zurück")
     except Exception as e:
         ok(False, f"Datei-Container: {e}")

@@ -193,13 +193,13 @@ ok(la_t < sp_t, f"LDPC „schnell“ {sp_t / max(la_t, 1e-9):.1f}× schneller ({
 # ---------------------------------------------------------------- 6. Datei per Funk
 src = os.path.join(D, "bild.jpg")
 with open(src, "wb") as f: f.write(b"\xff\xd8\xff\xe0" + rng.bytes(30000))
-data, finfo2 = N.file_radio_payload(src, 3, "m2", "m3", b"z" * 8)
+data, finfo2 = N.file_radio_payload(src, 3, "m2", "m3", b"z" * 8, master1="m1")
 fs3, _wi, _s = N.message_signals(data, N.ITYPE_FILE, FS, dict(o, max_wav_s=0.0))
 fp = os.path.join(D, "datei_funk.wav")
 with open(fp, "wb") as f: f.write(N.to_wav_bytes(fs3[0], FS))
 r6 = N.load_recordings([fp], N.SessionCollector())
 outd = os.path.join(D, "empfang"); os.makedirs(outd)
-got = N.save_received_file(r6["sessions"][0]["payload"], outd, "m2", "m3", b"z" * 8)
+got = N.save_received_file(r6["sessions"][0]["payload"], outd, "m2", "m3", b"z" * 8, master1="m1")
 ok(r6["sessions"][0]["itype"] == N.ITYPE_FILE and open(got["path"], "rb").read() == open(src, "rb").read()
    and os.path.basename(got["path"]) == "bild.jpg" and "JPEG" in finfo2["kind"]["desc"],
    "Datei per Funk (Stufe 3): Sitzung -> entschlüsselt mit Originalnamen, Typ JPEG erkannt")

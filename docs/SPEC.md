@@ -95,21 +95,30 @@ A valid S3 length satisfies `len(raw3) = 152 + 16 + 256·k`. Decoders take the b
 and SHOULD reject (before running Argon2id) when the copies differ in more than 96 bits.
 
 ## 5. File container `.trpf`
+Like messages, files ALWAYS go through S1 and S2 first and only then S3 (version 2, Tropfen 3.9.7): stage 2 = S1 + S2,
+stage 3 = S1 + S2 + S3. Version 1 (3.4–3.9.6) had no S1 layer; decoders MUST still read it and MUST NOT write it.
 ```
-head = "TRPF" ‖ 0x01 ‖ stage(2|3) ‖ flags(bit0 = zlib per block) ‖ 0x00 ‖ u32_be(chunk = 1 MiB) ‖ n2(24)
+head = "TRPF" ‖ version(0x02) ‖ stage(2|3) ‖ flags(bit0 = zlib per block) ‖ 0x00 ‖ u32_be(chunk = 1 MiB) ‖ n2(24)
+       ‖ n1(24)                                   (version 1: no n1)
        [stage 3: salt3(32) ‖ n3(24)]
 hh   = SHA-512("Tropfen3.4/Datei/head|" ‖ head)[0:32]
 aad(i, last) = hh ‖ u64_be(i) ‖ (0x01 if last else 0x00)
+k1   = HKDF(root1, n1, "Tropfen3.4/Datei/S1", 32)          (version 2)
 k2   = HKDF(root2, n2, "Tropfen3.4/Datei/S2", 32)
 stage 3: (ka, ks, kx, km) = §2.3 keys with salt3; each sub-keyed:
        k_aead = HKDF(ka, n3, "Tropfen3.4/Datei/S3|aead", 32), k_shake = …"|shake",32, k_aes = …"|aes",32, k_mac = …"|mac",64
 block i (plaintext p, already zlib-compressed if flag set):
+       version 2: p = p XOR SHAKE256("Tropfen3.4/Datei/S1|" ‖ k1 ‖ n1 ‖ u64_be(i), len(p))      (S1 for files)
        c = XC(k2, n2[0:16] ‖ u64_be(i), aad(i,last))(p)
        stage 3: d = c XOR SHAKE256(k_shake ‖ n3 ‖ u64_be(i), len(c))
                 e = XC(k_aead, n3[0:16] ‖ u64_be(i), aad(i,last))(d)
                 c = AESCTR(k_aes, SHA-256(n3 ‖ u64_be(i))[0:16])(e)
 file = head ‖ for each block: u32_be(len(c)) ‖ c ‖ u32_be(0) ‖ [stage 3: HMAC-SHA-512(k_mac, "Tropfen3.4/Datei/mac|" ‖ head ‖ all records ‖ u32_be(0) ‖ u64_be(n_blocks))[0:32]]
 ```
+Text S1 works on words and characters; binary data has none, so the file S1 layer is a keystream from Master S1. It
+deliberately has no tag of its own: a guess for Master S1 can only be checked after S2 (and S3) are opened. If all
+tags verify but block 0 is not valid JSON, decoders report "Master S1 wrong".
+
 Block 0 is the metadata, JSON (UTF-8) padded with spaces to a multiple of 64 bytes:
 `{"name", "size", "mtime", "typ", "komprimiert"}` plus optional `"ordner": true, "dateien": n` (3.9). Blocks 1… carry
 the file in 1 MiB pieces; the `last` bit marks the final block (block 0 when the file is empty). Decoders MUST verify

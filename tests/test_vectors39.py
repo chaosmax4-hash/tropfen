@@ -23,8 +23,20 @@ for v in V["text"]:
 T = tempfile.mkdtemp()
 for f in V["files"]:
     kr = V["keyrings"][f["keyring"]]; p = os.path.join(T, "v.trpf"); open(p, "wb").write(base64.b64decode(f["trpf_b64"]))
-    r = filecrypt.decrypt_file(p, tempfile.mkdtemp(), kr["s2_master"], kr["s3_master"], parse_extra(kr["s3_zusatzschluessel"]))
-    ok(r["name"] == f["name"] and open(r["path"], "rb").read() == base64.b64decode(f["plain_b64"]), ".trpf " + f["name"])
+    r = filecrypt.decrypt_file(p, tempfile.mkdtemp(), kr["s2_master"], kr["s3_master"], parse_extra(kr["s3_zusatzschluessel"]),
+                               master1=kr["s1_master"])
+    ok(r["name"] == f["name"] and open(r["path"], "rb").read() == base64.b64decode(f["plain_b64"])
+       and r["version"] == f.get("version", 1), f".trpf v{f.get('version', 1)} Stufe {f['stage']} " + f["name"])
+ok({f.get("version", 1) for f in V["files"]} == {1, 2}, ".trpf: Prüfwerte für Version 1 (ohne S1) und Version 2 (S1 → S2 → S3)")
+from tropfen.core.linkkeys import LinkSession
+from tropfen.core.backends import _xenc
+for v in V.get("link", []):
+    okm, aad, nonce = bytes.fromhex(v["okm_hex"]), bytes.fromhex(v["aad_hex"]), bytes.fromhex(v["nonce_hex"])
+    plain, ct = bytes.fromhex(v["plain_hex"]), bytes.fromhex(v["ct_hex"])
+    tx, rx = LinkSession(okm, v["initiator"]), LinkSession(okm, not v["initiator"])
+    ok(tx.seal(plain, aad, nonce) == ct and rx.open(ct, aad, nonce) == plain, f"Direktverbindung S1→S2→S3 ({len(plain)} Byte)")
+    ok(not plain or ct != _xenc(plain, aad, nonce, tx.enc_tx), "Direktverbindung: nicht nur S2 (Schichten wirklich da)")
+ok(len(V.get("link", [])) == 6, "Prüfwerte für die Direktverbindung vorhanden")
 for s in V["sync"]:
     ok(sync.seal(s["state"], s["password"], salt=bytes.fromhex(s["salt_hex"]), nonce=bytes.fromhex(s["nonce_hex"]), t=s["t"], m=s["m"], p=s["p"]).decode().strip() == s["vault"], "Tresor byte-gleich")
     ok(sync.unseal(s["vault"].encode(), s["password"]) == s["state"], "Tresor öffnen")

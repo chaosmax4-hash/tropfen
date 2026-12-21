@@ -628,6 +628,32 @@ for dup in (False, True):
        f", Ersatz-Soundkarte ±50 ppm): verbinden + Dateien in beide Richtungen ({air.t / FS:.0f} s Funkzeit)")
 del sys.modules["sounddevice"]
 
+# (3.9.7) Inhalte immer S1 → S2 → S3: eine alte Gegenstelle (ohne „schichten“) wird abgelehnt – in beiden Richtungen
+LM = sys.modules[N.LinkEngine.__module__]
+OA, OB = pair(keys(), keys())
+_echt_js = LM._js
+def _alter_ruf():
+    LM._js = lambda d: _echt_js({k: v for k, v in d.items() if k != "schichten"})
+    try: OA.eng.connect()
+    finally: LM._js = _echt_js
+_alter_ruf()
+live_sim.run(OA, OB, Chan(30, 0, 61), Chan(30, 0, 62), 120, until=lambda: OA.eng.state == "getrennt")
+ok(not OB.eng.connected and OA.eng.state == "getrennt"
+   and any("alten Tropfen-Version" in d["text"] for d in ev(OB, "link"))
+   and any("neuere Verschlüsselung" in d["text"] for d in ev(OA, "link")),
+   "alte Version ruft (ohne S1-Schicht): wird abgelehnt, beide Seiten sagen warum")
+NA, NB = pair(keys(), keys())
+_echt_accept, _echt_meta = NB.eng._send_accept, LM._with_meta
+def _alte_annahme(t):
+    LM._with_meta = lambda m: _echt_meta({k: v for k, v in m.items() if k != "schichten"})
+    try: _echt_accept(t)
+    finally: LM._with_meta = _echt_meta
+NB.eng._send_accept = _alte_annahme
+NA.eng.connect()
+live_sim.run(NA, NB, Chan(30, 0, 63), Chan(30, 0, 64), 120, until=lambda: NA.eng.state == "getrennt")
+ok(not NA.eng.connected and any("alte Tropfen-Version" in d["text"] for d in ev(NA, "link")),
+   "alte Version nimmt an (ohne S1-Schicht): die rufende Seite trennt mit klarer Meldung")
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{'ALLE TESTS BESTANDEN' if not fails else f'{fails} FEHLER'}  ({time.time() - T0:.0f} s)")
 sys.exit(1 if fails else 0)

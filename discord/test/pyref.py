@@ -19,11 +19,11 @@ for job in json.load(sys.stdin):
         elif op == "dec": r = decode_job(dict(P(kr, job["until"]), raw=job["code"]))["plain"]
         elif op == "fenc":
             d = tempfile.mkdtemp(); src = os.path.join(d, job["name"]); open(src, "wb").write(base64.b64decode(job["data"]))
-            filecrypt.encrypt_file(src, src + ".trpf", job["stage"], kr["s2_master"], kr["s3_master"], parse_extra(kr.get("s3_zusatzschluessel","")))
+            filecrypt.encrypt_file(src, src + ".trpf", job["stage"], kr["s2_master"], kr["s3_master"], parse_extra(kr.get("s3_zusatzschluessel","")), master1=kr["s1_master"])
             r = base64.b64encode(open(src + ".trpf", "rb").read()).decode()
         elif op == "fdec":
             d = tempfile.mkdtemp(); src = os.path.join(d, "x.trpf"); open(src, "wb").write(base64.b64decode(job["data"]))
-            info = filecrypt.decrypt_file(src, d, kr["s2_master"], kr["s3_master"], parse_extra(kr.get("s3_zusatzschluessel","")))
+            info = filecrypt.decrypt_file(src, d, kr["s2_master"], kr["s3_master"], parse_extra(kr.get("s3_zusatzschluessel","")), master1=kr["s1_master"])
             r = {"name": info["name"], "data": base64.b64encode(open(info["path"], "rb").read()).decode()}
         elif op == "bundle":
             b, warn = bundle_from_json_text(job["json"]); r = {"fp": b["fingerprint"], "warn": warn, "m3": b["s3_master"], "extra": b["extra_text"]}

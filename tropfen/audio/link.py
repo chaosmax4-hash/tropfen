@@ -36,7 +36,7 @@ from tropfen.audio.ofdm import (LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES
 from tropfen.audio.channeltest import OFDM_REQ_SNR, TEST_PLAN, noise_slope, ofdm_recommend, ofdm_test_tx
 from tropfen.audio.live import LiveEngine, probe_seconds
 from tropfen.audio.presets import FUNK_LEITERN, funk_erlaubt, funk_profile
-from tropfen.core.linkkeys import (COMMIT_LEN, HAS_KEM, HAS_X25519, KEM_CT_LEN, KEM_EK_LEN, TAG_LEN, X25519_LEN,
+from tropfen.core.linkkeys import (COMMIT_LEN, HAS_KEM, HAS_X25519, KEM_CT_LEN, KEM_EK_LEN, SCHICHTEN, TAG_LEN, X25519_LEN,
                                    LinkSession, commit_hash, exchanged_bundle, fingerprint_text, kem_decaps, kem_encaps, kem_level,
                                    kem_new, sas_code, session_okm, transcript, x25519_new, x25519_shared)
 from tropfen.version import VERSION
@@ -839,7 +839,7 @@ class LinkEngine(LiveEngine):
         self.connect_tries += 1
         tids = probe_tids(self.stufen)
         meta = {"v": VERSION, "p": LINK_VERSION, "probe": tids, "kex": self.kex, "kem": HAS_KEM, "kem1024": HAS_KEM,
-                "duplex": self.want_duplex, "stufen": self.stufen, "pub": bool(self.keys.public)}
+                "duplex": self.want_duplex, "stufen": self.stufen, "pub": bool(self.keys.public), "schichten": SCHICHTEN}
         body = self.nonce_a + self.keys.fp + self.xpub_self + _js(meta)
         probe = ofdm_test_tx(self.fs, 0.0, tids=tids, level_db=self.level_db)
         pkt = pack(K_CONNECT, FL_INIT, self.link_id, self._seq(), body, len(probe) / self.fs, self.keys.tag_static)
@@ -1040,6 +1040,9 @@ class LinkEngine(LiveEngine):
         body = pk["body"]
         fp = fingerprint_text(body[:8]) if len(body) >= 8 else "?"
         grund = _safe_js(body[8:]).get("grund")
+        if grund == "veraltet":
+            self._drop("Abgelehnt: die Gegenstelle braucht eine neuere Verschlüsselung (S1 → S2 → S3) – bitte Tropfen "
+                       "aktualisieren."); return
         hint = {"kex-aus": " Dort ist „Schlüssel beim Verbinden tauschen“ aus.",          # (Sicht der ablehnenden Seite)
                 "kex-gegenseite-aus": " Hier ist „Schlüssel beim Verbinden tauschen“ aus."}.get(grund, "")
         if not hint and not self.kex: hint = " Hier ist „Schlüssel beim Verbinden tauschen“ aus."
@@ -1054,6 +1057,13 @@ class LinkEngine(LiveEngine):
         if self.state in ("verbunden", "verbindet", "antwortet") and pk["link_id"] == self.link_id: return
         nonce_a, kennung_a, xpub_a = body[:16], body[16:24], body[24:56]
         meta = _safe_js(body[56:])
+        if meta.get("schichten") != SCHICHTEN:                 # (3.9.7) alte Version ohne S1-Schicht: ablehnen
+            body = self.keys.fp + _js({"grund": "veraltet"})
+            sig = self._frames([pack(K_REJECT, 0, pk["link_id"], self._seq(), body, 0.0, None)], ROBUST, self.lead_s)
+            self.later.append((it["t_end"] + pk["rest_s"] + self.guard_s, sig, "Verbindung abgelehnt (alte Version)"))
+            self._say(self.state, "Verbindungsruf von einer alten Tropfen-Version (ohne S1-Schicht) abgelehnt – die "
+                                  "Gegenstelle muss Tropfen aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3.")
+            return
         psk = self.keys.check_static(pk["signed"], pk["tag"])
         peer_kex = meta.get("kex") is True
         if psk and not (self.keys.public and self.kex and peer_kex):
@@ -1110,7 +1120,7 @@ class LinkEngine(LiveEngine):
         rep = self._report(initial=True)
         tids = probe_tids(self.sess_stufen)
         meta = {"bericht": rep, "probe": tids, "modus": self.modus, "duplex": self.duplex, "stufen": self.sess_stufen,
-                "kem": bool(self.ek_self)}
+                "kem": bool(self.ek_self), "schichten": SCHICHTEN}
         if self.mode_kex: meta["commit"] = self.commit.hex()
         body = self.nonce_b + self.keys.fp + self.xpub_self + _with_meta(meta) + self.ek_self
         probe = ofdm_test_tx(self.fs, 0.0, tids=tids, level_db=self.level_db)
@@ -1135,6 +1145,9 @@ class LinkEngine(LiveEngine):
             return
         modus = meta.get("modus")
         if modus not in ("psk", "kex") or (modus == "kex" and not self.kex): return
+        if meta.get("schichten") != SCHICHTEN:                 # (3.9.7) S1 → S2 → S3 ist Pflicht
+            self._drop("Die Gegenstelle hat eine alte Tropfen-Version (ohne S1-Schicht) – dort bitte aktualisieren. "
+                       "Tropfen verbindet nur mit S1 → S2 → S3."); return
         if ek_b and (kem_level(len(ek_b)) is None or not HAS_KEM): return
         if ek_b: self.kem_level = kem_level(len(ek_b))
         th1 = transcript(self.connect_signed, pk["signed"])

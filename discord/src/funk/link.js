@@ -5,7 +5,7 @@ import { LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, OFDM_PEAK, PTYPE_LINK
 import { TEST_PLAN, OFDM_REQ_SNR, noiseSlope, ofdmRecommend, ofdmTestTx, inflateLimited } from "./channeltest.js";
 import { LiveEngine, probeSeconds } from "./live.js";
 import { FUNK_LEITERN, funkErlaubt, funkProfile, modeText } from "./presets.js";
-import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, kemLevel, LinkSession, commitHash, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
+import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, SCHICHTEN, kemLevel, LinkSession, commitHash, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
 
 export const TROPFEN_VERSION = "3.9.7";
 const LINK_VERSION = 2;
@@ -358,7 +358,7 @@ export class LinkEngine extends LiveEngine {
     [this.xPriv, this.xpubSelf] = x25519New();
     this.connectTries++;
     const tids = probeTids(this.stufen);
-    const meta = { v: TROPFEN_VERSION, p: LINK_VERSION, probe: tids, kex: this.kex, kem: HAS_KEM, kem1024: HAS_KEM, duplex: this.wantDuplex, stufen: this.stufen, pub: !!this.keys.public };
+    const meta = { v: TROPFEN_VERSION, p: LINK_VERSION, probe: tids, kex: this.kex, kem: HAS_KEM, kem1024: HAS_KEM, duplex: this.wantDuplex, stufen: this.stufen, pub: !!this.keys.public, schichten: SCHICHTEN };
     const body = cat(this.nonceA, this.keys.fp, this.xpubSelf, js(meta));
     const probe = ofdmTestTx(this.fs, 0, null, tids, this.levelDb);
     const pkt = pack(K_CONNECT, FL_INIT, this.linkId, this._seq(), body, probe.length / this.fs, d => this.keys.tagStatic(d));
@@ -484,6 +484,7 @@ export class LinkEngine extends LiveEngine {
   }
   _onReject(pk) {
     const body = pk.body, fp = body.length >= 8 ? fingerprintText(body.slice(0, 8)) : "?", grund = safeJs(body.slice(8)).grund;
+    if (grund === "veraltet") { this._drop("Abgelehnt: die Gegenstelle braucht eine neuere Verschlüsselung (S1 → S2 → S3) – bitte Tropfen aktualisieren."); return; }
     let hint = { "kex-aus": " Dort ist „Schlüssel beim Verbinden tauschen“ aus.", "kex-gegenseite-aus": " Hier ist „Schlüssel beim Verbinden tauschen“ aus." }[grund] || "";
     if (!hint && !this.kex) hint = " Hier ist „Schlüssel beim Verbinden tauschen“ aus.";
     this._drop(`Abgelehnt: die Gegenstelle hat einen ANDEREN Schlüsselbund (ihre Kennung ${fp}, meine ${this.keys.kennung}).${hint} Entweder beide denselben Schlüsselbund wählen oder auf beiden Seiten den Schlüsseltausch erlauben.`);
@@ -494,6 +495,12 @@ export class LinkEngine extends LiveEngine {
     if (this.state === "ruft" && hex(pk.link_id) >= hex(this.linkId || new Uint8Array(4).fill(255))) return;
     if (["verbunden", "verbindet", "antwortet"].includes(this.state) && this.linkId && hex(pk.link_id) === hex(this.linkId)) return;
     const nonceA = body.slice(0, 16), kennungA = body.slice(16, 24), xpubA = body.slice(24, 56), meta = safeJs(body.slice(56));
+    if (meta.schichten !== SCHICHTEN) {                       // (3.9.7) alte Version ohne S1-Schicht: ablehnen
+      const sig = this._frames([pack(K_REJECT, 0, pk.link_id, this._seq(), cat(this.keys.fp, js({ grund: "veraltet" })), 0, null)], ROBUST, this.leadS);
+      this.later.push([it.t_end + pk.rest_s + this.guardS, sig, "Verbindung abgelehnt (alte Version)"]);
+      this._say(this.state, "Verbindungsruf von einer alten Tropfen-Version (ohne S1-Schicht) abgelehnt – die Gegenstelle muss Tropfen aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3.");
+      return;
+    }
     const psk = this.keys.checkStatic(pk.signed, pk.tag), peerKex = meta.kex === true;
     let modus;
     if (psk && !(this.keys.public && this.kex && peerKex)) modus = "psk";
@@ -528,7 +535,7 @@ export class LinkEngine extends LiveEngine {
   }
   _sendAccept(t) {
     const rep = this._report(true), tids = probeTids(this.sessStufen);
-    const meta = { bericht: rep, probe: tids, modus: this.modus, duplex: this.duplex, stufen: this.sessStufen, kem: this.ekSelf.length > 0 };
+    const meta = { bericht: rep, probe: tids, modus: this.modus, duplex: this.duplex, stufen: this.sessStufen, kem: this.ekSelf.length > 0, schichten: SCHICHTEN };
     if (this.modeKex) meta.commit = hex(this.commit);
     const body = cat(this.nonceB, this.keys.fp, this.xpubSelf, withMeta(meta), this.ekSelf);
     const probe = ofdmTestTx(this.fs, 0, null, tids, this.levelDb);
@@ -549,6 +556,7 @@ export class LinkEngine extends LiveEngine {
     try { [meta, ekB] = splitMeta(body, 56); dh = x25519Shared(this.xPriv, xpubB); } catch { return; }
     const modus = meta.modus;
     if (!["psk", "kex"].includes(modus) || (modus === "kex" && !this.kex)) return;
+    if (meta.schichten !== SCHICHTEN) { this._drop("Die Gegenstelle hat eine alte Tropfen-Version (ohne S1-Schicht) – dort bitte aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3."); return; }
     if (ekB.length && (!kemLevel(ekB.length) || !HAS_KEM)) return;
     if (ekB.length) this.kemLvl = kemLevel(ekB.length);
     const th1 = transcript(this.connectSigned, pk.signed);

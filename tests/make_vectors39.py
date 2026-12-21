@@ -33,17 +33,35 @@ def main():
                 code = encode_job(dict(P(kr, st), raw=t))["code"]
                 out["text"].append({"keyring": name, "stage": st, "plain": t, "code": code, "deterministic": st == 1})
     T = tempfile.mkdtemp()
+    # .trpf Version 1 (bis 3.9.6, ohne S1) lässt sich nicht mehr erzeugen – die alten Prüfwerte bleiben erhalten:
+    # jede Umsetzung muss sie weiter lesen können
+    alt = os.path.join(HERE, "vectors", "tropfen-vectors.json")
+    if os.path.exists(alt):
+        for f in json.load(open(alt, encoding="utf-8")).get("files", []):
+            if f.get("version", 1) == 1: out["files"].append(dict(f, version=1))
     for name, data in (("leer.bin", b""), ("brief.txt", "Geheimer Brief ✉\n".encode() * 200), ("zufall.bin", bytes(range(256)) * 12)):
         src = os.path.join(T, name); open(src, "wb").write(data)
         for st in (2, 3):
             kr = KRS["anna"]; dst = src + f".{st}.trpf"
-            filecrypt.encrypt_file(src, dst, st, kr["s2_master"], kr["s3_master"], parse_extra(kr["s3_zusatzschluessel"]))
-            out["files"].append({"keyring": "anna", "stage": st, "name": name, "plain_b64": base64.b64encode(data).decode(), "trpf_b64": base64.b64encode(open(dst, "rb").read()).decode()})
+            filecrypt.encrypt_file(src, dst, st, kr["s2_master"], kr["s3_master"], parse_extra(kr["s3_zusatzschluessel"]),
+                                   master1=kr["s1_master"])
+            out["files"].append({"keyring": "anna", "stage": st, "version": filecrypt.FILE_VERSION, "name": name,
+                                 "plain_b64": base64.b64encode(data).decode(), "trpf_b64": base64.b64encode(open(dst, "rb").read()).decode()})
     st = {"items": {sync.item_id("Anna"): {"k": "bund", "name": "Anna", "t": 1764676800000, "dev": "0123456789abcdef", "del": False,
                                            "bund": json.loads(out["keyrings"]["anna"]["bundle_json"])}}}
     out["sync"].append({"password": "Vektor-Passwort ÄÖ", "salt_hex": bytes(range(16)).hex(), "nonce_hex": bytes(range(24)).hex(), "t": 1, "m": 8192, "p": 1,
                         "state": sync.check_state(st), "vault": sync.seal(st, "Vektor-Passwort ÄÖ", salt=bytes(range(16)), nonce=bytes(range(24)), t=1, m=8192, p=1).decode().strip(),
                         "item_id_examples": {n: sync.item_id(n) for n in ("Anna", "  Straße  Nord ", "İstanbul")}})
+    # (3.9.7) Direktverbindung: Inhalt S1 → S2 → S3 aus festen Sitzungsdaten (deterministisch, byte-gleich prüfbar)
+    from tropfen.core.linkkeys import LinkSession
+    okm = bytes((7 * i + 3) & 255 for i in range(192))
+    out["link"] = []
+    for initiator in (True, False):
+        for plain in (b"", "Hallo über Funk – S1 → S2 → S3".encode(), bytes(range(256)) * 3):
+            aad, nonce = b"AAD|" + bytes([len(plain) & 255]), b"TLv2" + bytes(range(20))
+            ct = LinkSession(okm, initiator).seal(plain, aad, nonce)
+            out["link"].append({"okm_hex": okm.hex(), "initiator": initiator, "aad_hex": aad.hex(), "nonce_hex": nonce.hex(),
+                                "plain_hex": plain.hex(), "ct_hex": ct.hex()})
     p = os.path.join(HERE, "vectors", "tropfen-vectors.json")
     json.dump(out, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(p, os.path.getsize(p), "Bytes,", len(out["text"]), "Texte,", len(out["files"]), "Dateien")

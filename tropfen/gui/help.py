@@ -227,6 +227,9 @@ TEIL B – SO GEHT'S
 6. Dateien, Ordner, Bilder und Laufwerke
    „Datei verschlüsseln…“ verschlüsselt jede Datei (MKV/WebM mit AV1, VP9, H.264/H.265, MP4/MOV, Fotos, PDF, Office,
    Archive, Programme …) mit Stufe 3, wenn „Bis Stufe“ = 3, sonst mit Stufe 2. Ergebnis: „name.ext.trpf“.
+   • Wie bei Nachrichten kommen immer zuerst S1 und S2: Stufe 2 = S1 + S2, Stufe 3 = S1 + S2 + S3. Für Dateien ist S1
+     ein Schlüsselstrom aus Master S1 (Binärdaten haben keine Wörter). Dateien von Tropfen bis 3.9.6 (ohne S1) lassen
+     sich weiter öffnen.
    • Datenstrom in Blöcken zu 1 MiB: beliebig große Dateien (auch viele GB) bei wenig Arbeitsspeicher; Fortschritt und
      Restzeit werden angezeigt, „Abbrechen“ hinterlässt keine halbe Datei.
    • Jeder Block ist einzeln authentisiert (Poly1305) und nummeriert; ein Bit „letzter Block“ erkennt Abschneiden
@@ -468,8 +471,10 @@ TEIL B – SO GEHT'S
      „würfeln“ (Chance 1 : 1 000 000 je Versuch). Fremder Schlüsselbund ohne Tausch: „abgelehnt“ – beide sehen es.
    • Schlüssel: immer ein frischer X25519-Austausch (vorwärts sicher: ein später gestohlener Schlüsselbund entschlüsselt
      aufgezeichnete Verbindungen nicht), dazu der Schlüsselbund bzw. ML-KEM-1024/768; je Richtung eigene Schlüssel.
-   • Übertragung: jede Nachricht/Datei ist ein Strom aus Blöcken (32 KiB, je XChaCha20-Poly1305), gesendet in Teilen zu
-     240 Byte; jeder Funkrahmen trägt einen HMAC. Der Empfänger quittiert, was angekommen ist – nur Fehlendes wird
+   • Übertragung: jede Nachricht/Datei ist ein Strom aus Blöcken (32 KiB), gesendet in Teilen zu 240 Byte; jeder
+     Funkrahmen trägt einen HMAC. Jeder Block geht wie überall in Tropfen erst durch S1 und S2, dann S3 (Schlüsselstrom
+     SHAKE256 → XChaCha20-Poly1305 → AES-256-CTR, je Schicht ein eigener Sitzungsschlüssel). Eine alte Tropfen-Version
+     ohne diese Schichten wird abgelehnt (mit Hinweis zum Aktualisieren). Der Empfänger quittiert, was angekommen ist – nur Fehlendes wird
      wiederholt.
    • Anpassung: wer sendet, schickt [Quittung] [kurzer Testrahmen] [Datenblock ≈ 16 s]. Der Empfänger misst und empfiehlt
      mit der Quittung die schnellste sichere Stufe für den nächsten Block – Band, Modulation, Coderate, Spitzenbegrenzung
@@ -884,7 +889,7 @@ TEIL D – SICHERHEIT UND TECHNIK
    • S1 allein schützt nicht gegen jemanden, der sich Mühe gibt (Struktur bleibt erkennbar). S1 ist Verschleierung.
    • S2 ist moderne authentisierte Verschlüsselung. Die Stärke hängt vom Master S2 ab.
    • S3 ist für hohe Ansprüche. Die Stärke hängt von Master S3 und Zusatzschlüssel ab.
-   • Dateien: Stufe 2 oder 3 wie Nachrichten (Kapitel 6).
+   • Dateien: Stufe 2 (S1 + S2) oder 3 (S1 + S2 + S3) wie Nachrichten (Kapitel 6).
    • Laufwerke (💽): XTS-AES-256 schützt die Daten auf einem ausgeschalteten oder gestohlenen PC bzw. einer gestohlenen
      Platte – wie BitLocker. Solange ein Laufwerk eingebunden ist, sieht jedes Programm auf dem PC die Daten (wie bei
      BitLocker auch). XTS bemerkt keine gezielten Änderungen an einzelnen Sektoren (wie BitLocker); Kopf und Journal

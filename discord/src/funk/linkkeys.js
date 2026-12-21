@@ -1,7 +1,13 @@
 // Schlüssel der Direktverbindung wie tropfen/core/linkkeys.py (+ X25519, ML-KEM-768 nach FIPS 203)
-import { kdfRoot, s3Secret, parseExtra, hkdf512, hmac256, sha256, sha3_256, sha3_512, shake128, shake256, xcEnc, xcDec, cat, utf8, randomBytes, hex } from "../core.js";
+import { kdfRoot, s3Secret, parseExtra, hkdf512, hmac256, sha256, sha3_256, sha3_512, shake128, shake256, xcEnc, xcDec, cat, utf8, randomBytes, hex, aesCtrSync } from "../core.js";
 
 export const LINK_CTX = utf8("Tropfen3.5/Direktverbindung"), LINK_CTX2 = utf8("Tropfen3.6/Direktverbindung");
+// (3.9.7) Inhalte wie überall IMMER S1 → S2 → S3, jede Schicht mit eigenem Sitzungsschlüssel (wie linkkeys.py):
+// S1 = Schlüsselstrom SHAKE256, S2 = XChaCha20-Poly1305, S3 = AES-256-CTR. Ohne „schichten“: Gegenstelle zu alt.
+export const LINK_CTX3 = utf8("Tropfen3.9.7/Direktverbindung"), SCHICHTEN = 1;
+const xorB = (a, b) => { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] ^ b[i]; return o; };
+const s1Link = (k1, nonce, d) => d.length ? xorB(d, shake256(cat(LINK_CTX3, utf8("/S1|"), k1, nonce), d.length)) : d;
+const s3Iv = nonce => sha256(cat(LINK_CTX3, utf8("/S3|"), nonce)).slice(0, 16);
 export const TAG_LEN = 16, X25519_LEN = 32, COMMIT_LEN = 32, KEM_EK_LEN = 1184, KEM_CT_LEN = 1088;
 export const HAS_X25519 = true, HAS_KEM = true;
 const tag16 = (key, data) => hmac256(key, data).slice(0, TAG_LEN);
@@ -30,12 +36,20 @@ export class LinkSession {
     const macA = okm.slice(64, 96), macB = okm.slice(96, 128), encA = okm.slice(128, 160), encB = okm.slice(160, 192);
     this.initiator = !!initiator;
     [this.macTx, this.macRx] = initiator ? [macA, macB] : [macB, macA];
-    [this.encTx, this.encRx] = initiator ? [encA, encB] : [encB, encA];
+    [this.encTx, this.encRx] = initiator ? [encA, encB] : [encB, encA];                       // S2
+    const lk = hkdf512(this.root, new Uint8Array(0), cat(LINK_CTX3, utf8("|schichten")), 128);
+    const s1A = lk.slice(0, 32), s1B = lk.slice(32, 64), s3A = lk.slice(64, 96), s3B = lk.slice(96, 128);
+    [this.s1Tx, this.s1Rx] = initiator ? [s1A, s1B] : [s1B, s1A];
+    [this.s3Tx, this.s3Rx] = initiator ? [s3A, s3B] : [s3B, s3A];
   }
   tag(d) { return tag16(this.macTx, d); }
   check(d, t) { return ceq(tag16(this.macRx, d), t); }
-  seal(p, aad, nonce) { return xcEnc(p, aad, nonce, this.encTx); }
-  open(c, aad, nonce) { const r = xcDec(c, aad, nonce, this.encRx); if (!r) { const e = new Error("Authentifizierung fehlgeschlagen"); e.crypto = true; throw e; } return r; }
+  seal(p, aad, nonce) { return aesCtrSync(this.s3Tx, s3Iv(nonce), xcEnc(s1Link(this.s1Tx, nonce, p), aad, nonce, this.encTx)); }
+  open(c, aad, nonce) {
+    const r = xcDec(aesCtrSync(this.s3Rx, s3Iv(nonce), c), aad, nonce, this.encRx);
+    if (!r) { const e = new Error("Authentifizierung fehlgeschlagen"); e.crypto = true; throw e; }
+    return s1Link(this.s1Rx, nonce, r);
+  }
 }
 const u32be = v => Uint8Array.of(v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);
 export const transcript = (...parts) => sha256(cat(LINK_CTX2, utf8("|transkript"), ...parts.flatMap(p => [u32be(p.length), p])));
