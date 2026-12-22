@@ -1,5 +1,8 @@
-TROPFEN FÜR DISCORD 1.4.10  (BetterDiscord, Vencord und Discord im Browser)
+TROPFEN FÜR DISCORD 1.4.11  (BetterDiscord, Vencord und Discord im Browser)
 ==========================================================================
+
+NEU IN 1.4.11 (zur Tropfen-App 3.9.7, Stand 22.12. nachts)
+  • Hilfe auf dem neuen Stand: Laufwerke und Ordner verschlüsselt die App jetzt auch unter Linux per Klick (Kapitel 6).
 
 NEU IN 1.4.10 (zur Tropfen-App 3.9.7, Stand 22.12. abends)
   • Unterschriebene Updates: Das Plugin nimmt ein Update nur noch von selbst an, wenn es auf dem PC des Autors

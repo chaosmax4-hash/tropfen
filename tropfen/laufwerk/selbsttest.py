@@ -185,7 +185,7 @@ if ($b.LockStatus -eq 'Locked') { Unlock-BitLocker -MountPoint ($env:T_L + ':') 
 
 def test_ordner(L: Lauf, v: Verwaltung):
     """(3.9.7) Ordner wie BitLocker – echtes NTFS, echter Bereitstellungspunkt, echter Schreibschutz."""
-    from tropfen.laufwerk import ordner as O
+    from tropfen.laufwerk import ordner as O, traeger as T
     pfad = os.path.join(L.ordner, "selbsttest-ordner.vhdx")
     e = None
     try:
@@ -216,6 +216,26 @@ def test_ordner(L: Lauf, v: Verwaltung):
         v.einbinden(e, BUND)
         L.ok(os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll) and os.path.exists(os.path.join(o, "neu.txt")),
              "mit dem Schlüsselbund entsperrt: alle Dateien wieder im Ordner")
+        L.ok(0 < T.belegt(e.pfad) < e.t.size and not v.platz_knapp(), f"belegter Platz des Containers: {T.belegt(e.pfad) >> 20} von {e.t.size >> 20} MiB")
+        _trennen(L, v, e)
+        o2 = os.path.join(os.path.dirname(o), "Umbenannt")
+        os.rename(o, o2)
+        e2 = v.ordner_finden(o2)
+        L.ok(e2 is not None and e2.ordner == o2 and os.path.exists(O.container_fuer(o2)) and not os.path.exists(O.container_fuer(o)),
+             "gesperrter Ordner umbenannt: gefunden, sein Container kommt mit")
+        if e2 is not None:
+            e, o = e2, o2
+        v.einbinden(e, BUND)
+        L.ok(os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll), "… und geht unter dem neuen Namen auf")
+        o3 = os.path.join(os.path.dirname(o), "Offen umbenannt")
+        os.rename(o, o3)
+        _trennen(L, v, e)
+        L.ok(e.ordner == o3 and sorted(os.listdir(o3)) == sorted([O.HINWEIS, O.DESKTOP_INI]) and not os.path.lexists(o)
+             and os.path.exists(O.container_fuer(o3)) and not os.path.exists(O.container_fuer(o)),
+             f"entsperrten Ordner umbenannt: beim Sperren kommt der Container mit ({sorted(os.listdir(os.path.dirname(o)))})")
+        v.einbinden(e, BUND)
+        o = o3
+        L.ok(os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll), "… und alle Dateien sind da")
         v.ordner_zurueck(e, L.log)
         L.ok(not os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll) and os.path.exists(os.path.join(o, "neu.txt"))
              and not os.path.exists(O.container_fuer(o)),
@@ -252,6 +272,8 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
         L.ok(typ.lower() == W.K.GPT_BASIC.lower() and _pruefen(os.path.join(root, "daten"), _soll_cache.get(root, {})),
              "nach „wird benutzt“: Partition unverändert normal, Daten lesbar")
         try:                                       # Explorer-Fenster auf dem Laufwerk öffnen, erkennen, schließen
+            if os.environ.get("GITHUB_ACTIONS"):
+                raise NotImplementedError
             os.startfile(root)
             gefunden = []
             for _ in range(20):
@@ -264,6 +286,8 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
             time.sleep(1)
             L.ok(n >= 1 and not [x for x in W.wer_benutzt(lw) if x.get("art") == "explorer"],
                  f"Explorer-Fenster auf {lw} geschlossen ({n})")
+        except NotImplementedError:
+            L.log("GitHub-Rechner haben keinen Desktop – Prüfung mit dem Explorer-Fenster übersprungen")
         except Exception as ex:
             L.ok(False, f"Explorer-Fenster erkennen/schließen: {ex}")
         t0 = time.time()

@@ -70,7 +70,12 @@ NEU IN 3.9.7
     Automatisch entsperren, Tropfen wieder entfernen. Alte Laufwerke (Passwort, 48 Ziffern) gehen weiter auf.
   • Zusammen mit BitLocker: Tropfen ÜBER BitLocker (Container auf einem BitLocker-Laufwerk), UNTER BitLocker
     (BitLocker auf dem Tropfen-Laufwerk) oder beides. Kein fremder Treiber – Tropfen nutzt den iSCSI-Initiator, der in
-    Windows eingebaut ist. Knopf „Laufwerke verschlüsseln…“ im Hauptfenster (Windows, Administratorrechte).
+    Windows eingebaut ist. Knopf „Laufwerke verschlüsseln…“ im Hauptfenster.
+  • Linux: Container und einzelne Ordner per Klick. Linux fragt einmal nach dem Passwort, dann ist das Laufwerk normal da und
+    ein Ordner an seinem Platz (Rechte, Zeiten und Links bleiben). Kein Zusatzpaket, keine Befehle. Laufwerke und USB-Sticks,
+    die unter Windows verschlüsselt wurden, gehen auch unter Linux auf.
+  • Ordner verschlüsseln, noch sicherer: Bevor Tropfen Originale löscht, liest es alles aus dem verschlüsselten Container
+    zurück. Gesperrte Ordner dürfen umbenannt und verschoben werden. Wird der Datenträger eines Containers voll, warnt es.
   • Selbsttest nur mit Testdateien: tools\laufwerk_selbsttest.bat. Hilfe: Kapitel 6.
   • Immer sichtbar: neue Zeile ganz oben mit „Laufwerke verschlüsseln…“ und „Explorer / Rechtsklick…“.
   • Sicherheit (Prüfung durch Grok/Sonnet, Stand 22.12.): Die Direktverbindung erkennt den Schlüsselbund mit CPace
@@ -84,7 +89,7 @@ NEU IN 3.9.7
   • Laufwerke vom 22.12. (Format 2, in zwei Fassungen) werden sicher erkannt und gehen richtig auf; neue haben Format 3.
   • Rechtsklick und Doppelklick auch auf Linux (Dolphin, Nemo, Thunar, Dateien, Caja) und macOS (Finder).
   • Browser-Erweiterung nur noch auf Websites, die du erlaubst, mit Warnung vor lesbarem Text in Website-Feldern.
-  • Discord-Plugin 1.4.10, Web-App und Erweiterung 1.0.10 (Hilfe auf dem neuen Stand).
+  • Discord-Plugin 1.4.11, Web-App und Erweiterung 1.0.11 (Hilfe auf dem neuen Stand).
 
 NEU IN 3.9.6
   • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – alles wie im Discord-Plugin

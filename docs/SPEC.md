@@ -371,13 +371,27 @@ in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_com
 
 ## Tropfen-Laufwerke und -Ordner (3.9.7)
 
-Nur Windows (per Klick) und Linux (über angezeigte `iscsiadm`-Befehle). Quelltext: `tropfen/laufwerk/`.
+Windows: Laufwerke, Ordner und Container. Linux: Ordner, Container und das Öffnen von Laufwerken, die unter Windows
+verschlüsselt wurden. Quelltext: `tropfen/laufwerk/`.
 
 **Träger** (Partition, ganzer Datenträger oder Container-Datei `.tlw`), S Byte:
 `[ Datenbereich, ab Sektor 0 ][ Verwaltung 32 MiB ]`. Verwaltung: Kopf A (64 KiB) · virtueller GPT-Anfang (1 MiB,
 verschlüsselt) · GPT-Ende (1 MiB, verschlüsselt) · Journal-Kopf (2 × 4 KiB) · Journal-Daten · … · Kopf B (letzte 64 KiB).
 Windows bekommt über iSCSI (nur 127.0.0.1, CHAP-Passwort je Einbinden neu) eine virtuelle Platte
 `[GPT 1 MiB][Datenbereich][GPT 1 MiB]` mit einer Partition über dem Datenbereich.
+
+Linux (`linux.py`): Tropfen beantwortet selbst das FUSE-Protokoll (7.31) auf `/dev/fuse` und zeigt genau eine Datei
+`platte.img` = Datenbereich entschlüsselt (Modus 0600, `default_permissions`). Ein Shell-Skript mit Systemrechten (`pkexec`;
+stdin = `/dev/fuse`, stdout = Socket-Paar in beide Richtungen) hängt FUSE unter `/run/tropfen.XXXXXX/p` ein (nur root kann den
+Pfad ändern, `allow_other`, nosuid, nodev, noexec), legt ein Loop-Gerät an (`--direct-io`, Sektorgröße wie im Kopf) und hängt
+das Dateisystem ein (nosuid, nodev): unter `/media/<Benutzer>/<Name>` bzw. `/run/media/…` oder im Ordner. Beim Ordner: `cd`
+dorthin, `pwd -P` und Besitzer prüfen, dann über `.` einhängen (`mount -c`), damit kein Tausch gegen einen Link hilft. Es nimmt
+nur feste Wörter an (`geraet`, `laufwerk FS`, `ordner FS`, `aushaengen`, `loesen`, `ende`), sichert alle 10 s (`sync -f`) und räumt
+beim Ende der Verbindung auf (`umount -f` kappt FUSE zuerst). Kopieren und Vergleichen auf dem Laufwerk macht ein eigener Prozess
+(`arbeit.py`), damit der FUSE-Prozess nie auf sich selbst wartet. TRIM wird nicht durchgereicht. Partitionen vom Typ
+„Tropfen“ (GPT-Kennung bzw. MBR 0x7F, `lsblk`): Das Skript liest den Typ selbst vom Datenträger (`blkid -p`), überlässt das Gerät
+dem Benutzer (`chown`), und sobald Tropfen es geöffnet hat (`offen`), gehört es wieder dem System. Ohne pkexec: iSCSI-Ziel und
+`iscsiadm`-Befehle.
 
 **Kopf** (je Kopie): `MAGIC "TROPFEN-LAUFWERK"` (16) · `<HHI` Format, 0, Länge · SHA-256 der JSON-Bytes (32) · Nullen
 bis 64 · kanonisches JSON. Das JSON enthält `v` (Format), `uuid`, `name`, `bs`, `sektoren`, `daten`, `chiffre`, `zustand`
@@ -416,11 +430,15 @@ Hauptschlüssel, AAD = "Tropfen-LW|" ‖ uuid ‖ "|" ‖ id ‖ "|" ‖ art).
 gesperrten Griff schreiben, Partitionstyp `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b` + versteckt, dann im Hintergrund in
 16-MiB-Schritten mit Journal verschlüsseln (Stromausfall: geht an derselben Stelle weiter).
 
-**Ordner wie BitLocker**: neben dem Ordner `Name.tropfen.tlw` (versteckt, Format 3, Kopf `art = "ordner"`,
-`ordner = Pfad`). Entsperrt: Volume der Tropfen-Platte als NTFS-Bereitstellungspunkt IM Ordner (`Add-PartitionAccessPath`,
-kein Buchstabe). Gesperrt: Bereitstellung aufgehoben, im Ordner nur `GESPERRT - mit Tropfen entsperren.txt` und
-`desktop.ini` (beide mit Marke `[Tropfen-Ordner]` – nur eigene Dateien werden je gelöscht), Ordner-ACE „Jeder: verweigern
-WD, AD, DC“. Umwandeln: Bestand (Größe, mtime) → robocopy → JEDE Datei SHA-256-Vergleich → `ordner_zustand = kopiert` →
-nur unveränderte Originale löschen → `fertig` → im Ordner bereitstellen. Ordnerschutz entfernen: zurückkopieren,
-vergleichen, erst dann den Container löschen. Abgelehnt: kein NTFS, Netzlaufwerke, Links/Junctions im Ordner,
-„nur online“-Dateien, Cloud-Sync-Ordner, Windows-/Programm-/Tropfen-Ordner.
+**Ordner wie BitLocker** (Windows; Linux ebenso mit ext4, einem Einhängepunkt im Ordner, Modus 0500 statt ACE und Links, Rechten
+und Zeiten erhalten): neben dem Ordner `Name.tropfen.tlw` (unter Windows versteckt, Format 3, Kopf `art = "ordner"`,
+`ordner = Pfad` beim Anlegen). Der Ordner zu einem Container ist immer der daneben ohne die Endung `.tropfen.tlw`, nicht der
+gespeicherte Pfad – Umziehen und andere Laufwerksbuchstaben schaden nicht; heißt die Datei anders, ist sie ein normales Laufwerk.
+Entsperrt: Volume der Tropfen-Platte als NTFS-Bereitstellungspunkt IM Ordner (`Add-PartitionAccessPath`, kein Buchstabe).
+Gesperrt: Bereitstellung aufgehoben, im Ordner nur `GESPERRT - mit Tropfen entsperren.txt` und `desktop.ini` (beide mit Marke
+`[Tropfen-Ordner]` – nur eigene Dateien werden je gelöscht), Ordner-ACE „Jeder: verweigern WD, AD, DC“. Umwandeln: Bestand (Größe,
+mtime) → kopieren (robocopy) → Platte ab- und wieder anmelden, damit wirklich aus dem Container gelesen wird → JEDE Datei
+SHA-256-Vergleich → `ordner_zustand = kopiert` → nur unveränderte Originale löschen → `fertig` → im Ordner bereitstellen.
+Ordnerschutz entfernen: zurückkopieren, vergleichen, Datenträger leeren (`FlushFileBuffers` auf das Volume bzw. `syncfs`), erst
+dann den Container löschen. Abgelehnt: kein NTFS, Netzlaufwerke, Links/Junctions im Ordner, „nur online“-Dateien,
+Cloud-Sync-Ordner, Windows-/Programm-/Tropfen-Ordner.

@@ -252,9 +252,11 @@ class App(_TkBase):
         lwf.pack(fill="x", pady=4)
         b = ttk.Button(lwf, text="Laufwerke verschlüsseln…", command=self.laufwerke_open)
         b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
-        ttk.Label(lwf, wraplength=900, justify="left", text="XTS-AES-256, Daten bleiben erhalten, läuft im Hintergrund. "
-                  "Auch zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk) oder darunter "
-                  "(BitLocker auf dem Tropfen-Laufwerk).").pack(side="left", padx=8, pady=4)
+        ttk.Label(lwf, wraplength=900, justify="left", text="Jeder Sektor geht durch S1 → S2 → S3, Daten bleiben erhalten, läuft im "
+                  "Hintergrund. Auch zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk) oder darunter "
+                  "(BitLocker auf dem Tropfen-Laufwerk)." if sys.platform.startswith("win") else
+                  "Container und einzelne Ordner, jeder Sektor geht durch S1 → S2 → S3. Entsperrt sind sie ein ganz normales "
+                  "Laufwerk – am PC mit Linux oder Windows.").pack(side="left", padx=8, pady=4)
 
         fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
         self.outFormat = tk.StringVar(value="text")
@@ -1085,14 +1087,18 @@ class App(_TkBase):
             if not lw_win.als_admin_starten(["laufwerke"]):
                 messagebox.showerror("Laufwerke", "Ohne Administratorrechte geht es nicht (Windows hat abgelehnt).")
             return
-        if lw_win.ist_admin():
+        from tropfen.laufwerk import linux as lw_lin
+        if not lw_lin.LINUX:
+            messagebox.showinfo("Laufwerke", "Verschlüsselte Laufwerke gibt es am PC mit Windows und Linux. Handys und macOS lassen "
+                                "Programme keine eigenen Laufwerke einbinden. Einzelne Dateien und Ordner verschlüsselt Tropfen überall.")
+        elif lw_lin.geht() or lw_win.ist_admin():                      # (3.9.7) Linux: per Klick, das System fragt beim Einbinden nach dem Passwort
             import subprocess
-            subprocess.Popen([sys.executable, "-m", "tropfen", "laufwerke"],
-                             cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+            from tropfen.gui import posixshell                         # AppImage: eigenes Exemplar – es überlebt, wenn dieses Fenster zugeht
+            subprocess.Popen(posixshell.launch_command() + ["laufwerke"], start_new_session=True, env=lw_lin.umgebung(PYINSTALLER_RESET_ENVIRONMENT="1"))
         else:
-            messagebox.showinfo("Laufwerke", "Laufwerke brauchen Administratorrechte. Unter Linux im Terminal:\n\n"
-                                "sudo python3 -m tropfen laufwerke\n\nDas Einbinden geht dort über open-iscsi (iscsiadm); "
-                                "das volle Fenster mit Einbinden per Klick gibt es unter Windows.")
+            messagebox.showinfo("Laufwerke", "Zum Einbinden muss Linux nach dem Passwort fragen können. Dafür fehlt hier „pkexec“ "
+                                "(Paket „polkit“, „policykit-1“ oder „pkexec“).\n\nOhne pkexec geht es im Terminal:\n\n"
+                                "sudo python3 -m tropfen laufwerke")
 
     def _explorer_laufwerke(self):
         """(3.9.7) Windows: Laufwerke direkt im Explorer verschlüsseln/sperren (Rechtsklick auf ein Laufwerk →

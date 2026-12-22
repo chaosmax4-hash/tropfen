@@ -35,7 +35,7 @@ PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t"), "tropfen/laufwerk/
            "tropfen/resources.py": ("_t",), "tropfen/audio/live.py": ("_t",), "tropfen/audio/link.py": ("_t",),
            "tropfen/gui/posixshell.py": ("t",),
            # Protokoll des Laufwerke-Fensters: Meldungen des iSCSI-Ziels und des Trägers
-           "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",)}
+           "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",), "tropfen/laufwerk/linux.py": ("log",)}
 PY_ERR = ["tropfen/gui/posixshell.py", "tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/src/engine.js", "discord/src/webdiscord.js", "discord/src/selfupdate.js", "discord/src/unterschrift.js", "discord/src/worker.js", "discord/src/muster.js", "discord/src/qr.js",

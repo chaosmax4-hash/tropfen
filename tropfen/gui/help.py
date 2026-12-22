@@ -272,9 +272,9 @@ TEIL B – SO GEHT'S
    • Das Bild verbirgt die Datei vor dem Auge – nicht vor Analyse-Werkzeugen (Steganalyse): wer gezielt sucht, kann
      erkennen, DASS etwas versteckt ist. Geheim bleibt der Inhalt durch die Verschlüsselung (Stufe 2/3).
    Vorschau: entschlüsselte Bilder (PNG/GIF) zeigt Tropfen gleich in einem kleinen Fenster.
-   Laufwerke und Ordner verschlüsseln (wie BitLocker) – Knopf „Laufwerke verschlüsseln…“ (Windows,
-   Administratorrechte): ganze Festplatten, Partitionen, USB-Sticks, einzelne Ordner – oder eine Container-Datei, die
-   wie ein Laufwerk aussieht.
+   Laufwerke und Ordner verschlüsseln (wie BitLocker) – Knopf „Laufwerke verschlüsseln…“. Windows (mit
+   Administratorrechten): ganze Festplatten, Partitionen, USB-Sticks, einzelne Ordner – oder eine Container-Datei, die
+   wie ein Laufwerk aussieht. Linux: einzelne Ordner, Container-Dateien und Laufwerke aus Windows, siehe unten.
    • Drei Schichten wie bei Nachrichten: S1 → S2 → S3, jede mit eigenem Zufallsschlüssel. S1 ist das echte S1 (1a–1d
      mit Tropfens Alphabet, für jeden Sektor neu gemischt), S2 und S3 sind je XTS-AES-256. Aufgeschlossen
      wird mit dem GANZEN Schlüsselbund – Master S1, Master S2, Master S3 und Zusatzschlüssel (Argon2id + scrypt, für S3
@@ -300,16 +300,20 @@ TEIL B – SO GEHT'S
      Schloss-Symbol – speichern lässt sich dort dann nichts. So geht es: neben dem Ordner liegt versteckt ein
      verschlüsselter Container (Name.tropfen.tlw, ebenfalls S1 → S2 → S3); entsperrt wird er IN dem Ordner
      bereitgestellt (NTFS-Bereitstellungspunkt). Beim Umwandeln kopiert Tropfen alles hinein, vergleicht JEDE Datei
-     (SHA-256) und löscht erst dann die Originale – nur unveränderte. Ist eine Datei gerade offen, bleibt sie liegen
+     mit dem, was wirklich im Container steht (SHA-256), und löscht erst dann die Originale – nur unveränderte. Ist eine Datei gerade offen, bleibt sie liegen
      (nichts geht verloren): Programm schließen, dann „Mehr → Ordner fertig sperren“. Die gelöschten Originale liegen
      danach nur noch als freier Platz auf dem Laufwerk – „Danach den freien Platz überschreiben (cipher /w)“ macht sie
      wirklich unlesbar (dauert). Rechtsklick → „Tropfen-Ordner entsperren/sperren“; „Mehr → Ordnerschutz entfernen…“
      macht wieder einen normalen Ordner (zurückkopieren, vergleichen, erst dann den Container löschen). Nicht möglich:
      Laufwerke ohne NTFS, Ordner mit Links/Junctions, Ordner in OneDrive/Dropbox & Co. (die Cloud würde die Dateien beim
      Sperren löschen), Windows-/Programmordner.
+     Umbenennen und verschieben: Der gesperrte Ordner darf anders heißen oder woanders liegen, auch auf einem USB-Stick an
+     einem anderen PC. Rechtsklick → „Tropfen-Ordner entsperren“ findet den Container daneben oder holt ihn nach.
    • Neu einrichten: eine Partition oder ein ganzer Datenträger (z. B. USB-Stick) – alles darauf wird gelöscht.
      „Gründlich“ verschlüsselt auch den freien Platz, damit alte Reste unlesbar werden.
-   • Container: eine Datei (.tlw) in beliebiger Größe, z. B. auf C:, einem anderen Laufwerk oder einem USB-Stick.
+   • Container: eine Datei (.tlw) in beliebiger Größe, z. B. auf C:, einem anderen Laufwerk oder einem USB-Stick. Unter
+     Windows wächst sie erst beim Schreiben (außer mit „Gründlich“); wird es auf dem Datenträger eng, warnt Tropfen.
+     Linux belegt den Platz sofort.
    • Entsperren und einbinden: Schlüsselbund wählen (oder den Wiederherstellungsschlüssel laden) – das Laufwerk
      erscheint mit seinem Buchstaben im Explorer (ein Tropfen-Ordner in seinem Ordner). „Trennen (sperren)“ sperrt es
      wieder. Auf Wunsch „auf diesem PC automatisch entsperren“ (Windows-DPAPI, wie bei BitLocker). Ehrlich: das schützt
@@ -348,10 +352,20 @@ TEIL B – SO GEHT'S
    512-Byte-Sektoren (Container und die meisten Sticks) ≈ 45 MB/s schreiben und 40 MB/s lesen, mit 4096-Byte-Sektoren
    ≈ 75–80 MB/s; viele kleine Zugriffe (4 KB) ≈ 15–19 MB/s. Durch den Weg über Windows bleibt etwas weniger übrig. Für
    USB-Sticks reicht das meist; auf SSDs und schnellen Festplatten ist BitLocker deutlich schneller.
-   Einbinden per Klick nur unter Windows (Administratorrechte); unter Linux (als root) gehen Container und Ordner:
-   Tropfen stellt die Platte bereit und zeigt die Befehle für open-iscsi (iscsiadm) zum Kopieren – bei einem Ordner
-   werden die Originale erst gelöscht, wenn der Vergleich (diff) keinen Unterschied findet. macOS, Android, Browser
-   und Discord dürfen keine Laufwerke einbinden.
+   macOS, Android, Browser und Discord dürfen keine Laufwerke einbinden.
+   Linux: Container und einzelne Ordner, per Klick und ohne Zusatzpakete.
+   • Beim Einbinden fragt Linux einmal nach deinem Passwort. Danach ist das Laufwerk ganz normal da (unter /media/… oder
+     /run/media/…), ein Ordner an seinem Platz. Rechte, Zeiten und Links bleiben erhalten.
+   • Rechtsklick auf einen Ordner („Ordner verschlüsseln…“, „Tropfen-Ordner entsperren/sperren“) und Doppelklick auf .tlw
+     gehen auch. „Wird benutzt“: Tropfen nennt die Programme, die dort noch etwas offen haben.
+   • Dateisystem wählen: ext4 ist für Linux am besten, NTFS und exFAT gehen auch unter Windows auf.
+   • Ganze Laufwerke und USB-Sticks, die unter Windows verschlüsselt wurden, stehen von selbst in der Liste und gehen auch
+     unter Linux auf (lesen und schreiben).
+   • So funktioniert es: Tropfen zeigt dem System die entschlüsselte Platte als eine Datei (FUSE), an die nur du und das
+     System kommen. Ein kleines Hilfsprogramm mit Systemrechten macht daraus ein Laufwerk und bleibt, solange es da ist –
+     darum fragt Linux beim Trennen nicht noch einmal. Stürzt Tropfen ab, räumt es auf.
+   • Fehlt das Passwort-Fenster (pkexec), stellt Tropfen die Platte bereit und zeigt die Befehle für open-iscsi.
+   • Neu einrichten und ohne Datenverlust umwandeln lassen sich ganze Laufwerke nur unter Windows. Linux hat dafür LUKS.
    Selbsttest: tools\laufwerk_selbsttest.bat prüft alles mit Testdateien (Container mit Schlüsselbund, BitLocker
    darauf, „wird benutzt“ und „Trotzdem übernehmen“, Umwandeln einer Test-VHD, Ordner wie BitLocker, Tropfen wieder
    entfernen). Echte Laufwerke werden dabei nicht angefasst.
@@ -1273,6 +1287,11 @@ TEIL E – WAS IST NEU
    • Keine verlorenen Daten: gleiche Quell- und Zieldatei wird erkannt, ein veränderter Schlüsselbund wird nur nach
      Rückfrage übernommen, unlesbare Schlüsselbunde bleiben beim Abgleich erhalten, zu große Bilder werden abgelehnt.
    • Rechtsklick und Doppelklick jetzt auch auf Linux (Dolphin, Nemo, Thunar, Dateien/Nautilus, Caja) und macOS (Finder).
+   • Laufwerke unter Linux per Klick: Container, einzelne Ordner und USB-Sticks, die unter Windows verschlüsselt wurden. Linux
+     fragt einmal nach dem Passwort – keine Befehle mehr abtippen (Kapitel 6).
+   • Ordner verschlüsseln, noch sicherer: Bevor Tropfen Originale löscht, liest es alles aus dem verschlüsselten Container
+     zurück. Gesperrte Ordner dürfen umbenannt und verschoben werden, auch auf einem USB-Stick an einem anderen PC. Wird
+     der Datenträger eines Containers voll, warnt Tropfen rechtzeitig.
    • Oberfläche jetzt auch auf Chinesisch (简体中文) und Japanisch (日本語) – in App, Handy, Discord-Plugin, Web-App und
      Browser-Erweiterung (Kapitel 17).
    • Browser-Erweiterung: läuft nur noch auf Websites, die du erlaubst (Kapitel 16), und warnt, bevor etwas Lesbares in

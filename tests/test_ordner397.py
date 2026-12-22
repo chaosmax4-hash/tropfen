@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 TMP = tempfile.mkdtemp(prefix="ordner397-")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "cfg")
 from tropfen.laufwerk import kopf as K, windows as W, dienst as D, ordner as O
+D.Verwaltung._linux_geht = staticmethod(lambda: False)      # hier geht es um Windows (Attrappe) und die Befehle; Linux: test_laufwerk_linux397.py
 from tropfen.core.keys import parse_extra
 fails = 0
 def ok(c, n):
@@ -24,7 +25,7 @@ def bund(m1, m2, m3, ex):
 BUND = bund("Ox4#Pk9!Lm", "Qz7$Wr2@Vn", "Yt5%Hb8&Jc", "Zusatz-Gf3?Kd6")
 
 # ---------------------------------------------------------------- Windows-Attrappe
-VOL, IM_ORDNER, VERWAIST, CALLS = {}, {}, set(), []
+VOL, IM_ORDNER, VERWAIST, CALLS, INODE = {}, {}, set(), [], {}
 
 def _umziehen(von, nach):
     for n in os.listdir(von):
@@ -44,7 +45,7 @@ class Fake:
         if ordner:
             if os.listdir(ordner):
                 raise W.WinFehler("Der Ordner ist nicht leer: " + ordner)
-            _umziehen(d, ordner); IM_ORDNER[ordner] = iqn
+            _umziehen(d, ordner); IM_ORDNER[ordner] = iqn; INODE[iqn[-8:]] = os.stat(ordner).st_ino
             return {"Disk": 9, "Part": 1, "Letter": "", "FS": "NTFS", "Pfad": "\\\\?\\Volume{" + iqn[-8:] + "}\\"}
         return {"Disk": 9, "Part": 1, "Letter": "T", "FS": "NTFS", "Pfad": "\\\\?\\Volume{" + iqn[-8:] + "}\\"}
     @staticmethod
@@ -58,7 +59,13 @@ class Fake:
     def bereitstellung_weg(ordner):
         if ordner in VERWAIST:
             VERWAIST.discard(ordner); CALLS.append(("verwaist-weg", ordner)); return True
+        for alt, iqn in list(IM_ORDNER.items()):               # umbenannt: Windows kennt nur den alten Namen
+            if not os.path.exists(alt) and os.path.isdir(ordner) and INODE[iqn[-8:]] == os.stat(ordner).st_ino:
+                _umziehen(ordner, VOL[iqn]); IM_ORDNER.pop(alt); CALLS.append(("umbenannt-weg", ordner)); return True
         return False
+    @staticmethod
+    def bereitstellung_suchen(eltern, volume):
+        return next((p for p in (os.path.join(eltern, n) for n in os.listdir(eltern)) if os.stat(p).st_ino == INODE.get(volume[-10:-2])), "")
     @staticmethod
     def trennen(port, iqn, ser=""):
         CALLS.append(("trennen", iqn))
@@ -78,7 +85,7 @@ class Fake:
     @staticmethod
     def shell_aktualisieren(pfad): pass
     @staticmethod
-    def dateisystem_von(pfad): return "NTFS", "fest"
+    def dateisystem_von(pfad): return "exFAT" if "stick" in pfad else "NTFS", "fest"
     @staticmethod
     def ist_admin(): return True
 sys.modules["tropfen.laufwerk.windows"] = Fake
@@ -153,7 +160,15 @@ ok(neu_soll.keys() == soll.keys() and not os.path.exists(privat + O.ENDUNG) and 
 soll = neu_soll
 
 # ---------------------------------------------------------------- Umwandeln
+def merken(name):
+    echt = getattr(O, name)
+    setattr(O, name, lambda *a, **k: (CALLS.append((name, os.path.exists(privat + O.ENDUNG))), echt(*a, **k))[1])
+for name in ("kopieren", "vergleichen", "sichern"): merken(name)
+del CALLS[:]
 e, wh = v.ordner_verschluesseln(privat, "Privat", BUND)
+folge = [c[0] for c in CALLS]
+ok(folge[folge.index("kopieren") + 1:folge.index("vergleichen")] == ["trennen", "ein"],
+   "vor dem Vergleichen einmal ab- und wieder angemeldet: verglichen wird mit dem verschlüsselten Container, nicht mit dem Zwischenspeicher")
 ok(e.lw.format == 3 and K.wh2_lesen(wh) is not None and e.ordner == privat and e.vordner == privat and not e.buchstabe,
    "Ordner verschlüsselt (S1 → S2 → S3, Wiederherstellungsschlüssel 512 Zeichen) und gleich im Ordner entsperrt")
 ok(hashes(privat) == soll and os.path.isdir(os.path.join(privat, "leerer Ordner")),
@@ -239,8 +254,47 @@ v2.ordner_fertig(ea)
 ok(ea.vordner == arbeit and hashes(arbeit) == soll_a and ea.lw.kopf.get("ordner_zustand") == "fertig",
    "„Ordner fertig sperren“: neue Fassung übernommen, alles im Ordner, Zustand „fertig“")
 
+# ---------------------------------------------------------------- gesperrt umgezogen, umbenannt, kopiert (USB-Stick, anderer PC)
+v2.trennen(ea)
+neu = os.path.join(TMP, "daten", "Umzug", "Arbeit"); os.makedirs(os.path.dirname(neu))
+os.chmod(arbeit, 0o755); os.rename(arbeit, neu); os.rename(arbeit + O.ENDUNG, neu + O.ENDUNG)
+en = v2.ordner_finden(neu)
+ok(en is not None and en.ordner == neu, "Ordner und Container zusammen verschoben: am neuen Ort gefunden, auch wenn er nicht in der Liste steht")
+v2.einbinden(en, BUND); ok(en.vordner == neu and hashes(neu) == soll_a and not os.path.exists(arbeit), "… und geht dort auf"); v2.trennen(en)
+os.rename(neu, arbeit); en = v2.ordner_finden(arbeit)
+ok(en is not None and en.ordner == arbeit and os.path.exists(arbeit + O.ENDUNG) and not os.path.exists(neu + O.ENDUNG), "nur der Ordner verschoben: sein Container kommt nach")
+shutil.copytree(arbeit, neu); ok(v2.ordner_finden(neu) is None and os.path.exists(arbeit + O.ENDUNG), "bloß eine Kopie des gesperrten Ordners: der echte bleibt unberührt")
+ok(v2.ordner_finden(os.path.dirname(neu)) is None, "ein ganz normaler Ordner: kein Tropfen-Ordner")
+shutil.rmtree(neu)
+anders = os.path.join(TMP, "daten", "Arbeit 2027"); os.rename(arbeit, anders)
+v4 = D.Verwaltung(log=lambda m: None, kdf=KDF); v4.anbinden = True; v4.ordner_wurzel = lambda x: VOL[x.ziel.iqn]; v4.suchen(None); v4.ordner_aufraeumen()
+ok(not os.path.lexists(arbeit) and v4.ordner_finden(anders) is not None and os.path.exists(anders + O.ENDUNG) and not os.path.exists(arbeit + O.ENDUNG)
+   and sorted(os.listdir(anders)) == GESPERRT, "gesperrt umbenannt, dann Tropfen gestartet: der Container kommt mit, unter dem alten Namen entsteht nichts Neues")
+os.rename(anders, arbeit); em = next(x for x in v4.eintraege if x.ordner == anders); v4.einbinden(em, BUND)
+ok(em.vordner == em.ordner == arbeit and hashes(arbeit) == soll_a and not os.path.lexists(anders), "… und auch beim Entsperren aus der Liste"); v4.trennen(em)
+os.rename(arbeit, neu); v4.ordner_aufraeumen(); ok(not os.path.lexists(arbeit), "ganz woanders hin verschoben: beim Start entsteht kein zweiter Ordner")
+os.rename(neu, arbeit); v4.ordner_finden(arbeit); [x.schliessen() for x in v4.eintraege]; en.schliessen(); v2.suchen(None); en = v2.ordner_finden(arbeit)
+stick = os.path.join(TMP, "stick"); os.makedirs(stick); shutil.copy(arbeit + O.ENDUNG, stick); es = v2.container_hinzufuegen(os.path.join(stick, "Arbeit" + O.ENDUNG))
+v2.einbinden(es, BUND); ok(es.ordner == os.path.join(stick, "Arbeit") and es.vordner == "" and es.buchstabe == "T" and not os.path.exists(es.ordner),
+   "Sicherungskopie auf einem exFAT-Stick (dort geht kein Ordner): als normales Laufwerk, das Original bleibt gesperrt")
+v2.trennen(es); v2.container_vergessen(es) if not es.ordner else v2.container_merken(es.pfad, merken=False); v2.eintraege.remove(es) if es in v2.eintraege else None; es.schliessen()
+ea = en; v2.einbinden(ea, BUND)
+
+# ---------------------------------------------------------------- der ENTSPERRTE Ordner wird umbenannt (Windows lässt das zu)
+offen = os.path.join(TMP, "daten", "Offen umbenannt"); os.rename(arbeit, offen); v2.suchen(None)
+ok(ea.vordner == offen and v2.ordner_finden(offen) is ea, "entsperrter Ordner umbenannt: unter dem neuen Namen gefunden")
+v2.trennen(ea)
+ok(sorted(os.listdir(offen)) == GESPERRT and not os.path.lexists(arbeit) and ea.pfad == offen + O.ENDUNG and os.path.exists(offen + O.ENDUNG)
+   and not os.path.exists(arbeit + O.ENDUNG) and offen + O.ENDUNG in D.cfg_laden()["container"] and arbeit + O.ENDUNG not in D.cfg_laden()["container"]
+   and offen + O.ENDUNG in open(os.path.join(offen, O.HINWEIS), encoding="utf-8-sig").read(), "… beim Sperren kommt der Container mit, Hinweis im neuen Ordner, kein Rest unter dem alten Namen")
+v2.einbinden(ea, BUND); ok(hashes(offen) == soll_a, "… und geht wieder auf")
+os.rename(offen, arbeit)                                       # gleich noch einmal, und dann den Ordnerschutz entfernen
+
 # ---------------------------------------------------------------- Ordnerschutz entfernen
+del CALLS[:]
 v2.ordner_zurueck(ea)
+ok([c for c in CALLS if c[0] in ("vergleichen", "sichern")] == [("vergleichen", True), ("sichern", True)] and CALLS.index(("sichern", True)) < len(CALLS) - 1,
+   "zurückgeholt: erst vergleichen, dann alles fest auf den Datenträger schreiben, dann erst der Container weg")
 ok(hashes(arbeit) == soll_a and not os.path.exists(arbeit + O.ENDUNG) and ea not in v2.eintraege
    and arbeit + O.ENDUNG not in D.cfg_laden().get("container", []),
    "Ordnerschutz entfernt: normale Dateien am alten Platz, Container gelöscht und vergessen")

@@ -3,7 +3,9 @@
    Nur für den angemeldeten Benutzer (Ordner im eigenen Benutzerverzeichnis), ohne Administratorrechte, jederzeit entfernbar:
      Linux   Doppelklick auf .trpf (Dateityp „application/x-tropfen“ + Programmeintrag tropfen.desktop) und Rechtsklick
              „Mit Tropfen verschlüsseln/entschlüsseln“ in Dolphin (KDE), Nemo (Cinnamon), Thunar (XFCE) sowie Dateien/Nautilus
-             (GNOME) und Caja (MATE) – dort unter „Skripte“, weil GNOME fremden Programmen keinen eigenen Eintrag gibt
+             (GNOME) und Caja (MATE) – dort unter „Skripte“, weil GNOME fremden Programmen keinen eigenen Eintrag gibt.
+             Kann Tropfen hier Laufwerke einbinden (laufwerk/linux.py): dazu Rechtsklick auf Ordner (verschlüsseln an
+             seinem Platz, entsperren, sperren) und Doppelklick auf Container (.tlw)
      macOS   Rechtsklick → Schnellaktionen/Dienste „Mit Tropfen verschlüsseln/entschlüsseln“ (Automator-Dienst);
              Doppelklick auf .trpf bringt das Programm selbst mit (Tropfen.app, packaging/build_pc.py)
    Eingetragen wird nur, was es gibt: der Eintrag für Thunar z. B. nur, wenn Thunar da ist. Fremde Einstellungen (Thunar
@@ -13,8 +15,12 @@ import os, plistlib, re, shlex, shutil, subprocess, sys
 from tropfen.i18n import t
 
 MIME = "application/x-tropfen"
+MIME_TLW = "application/x-tropfen-laufwerk"
 MARKE = "tropfen"                                          # so beginnen alle eigenen Dateien und Kennungen
 VERBEN = (("verschluesseln", "Mit Tropfen verschlüsseln", "--verschluesseln"), ("entschluesseln", "Mit Tropfen entschlüsseln", "--oeffnen"))
+# Ordner wie BitLocker – dieselben Texte wie im Windows-Explorer (winshell.ORDNER_VERBEN), immer genau EIN Ordner
+ORDNER = (("ordner", "Ordner verschlüsseln (bleibt an seinem Platz)…", "--laufwerk-ordner"), ("ordner-auf", "Tropfen-Ordner entsperren", "--laufwerk-ordner-auf"),
+          ("ordner-zu", "Tropfen-Ordner sperren", "--laufwerk-ordner-zu"))
 SICHERUNG = ".tropfen-sicherung"
 MAC = sys.platform == "darwin"
 
@@ -53,6 +59,12 @@ def _still(*args) -> bool:
 
 
 # ---------------------------------------------------------------- Linux
+def _laufwerke() -> bool:
+    """Kann Tropfen hier Laufwerke und Ordner selbst einbinden?"""
+    from tropfen.laufwerk import linux
+    return linux.geht()
+
+
 def _da(programm: str, *ordner) -> bool: return bool(shutil.which(programm)) or any(os.path.isdir(o) for o in ordner)
 
 
@@ -74,6 +86,14 @@ def _mime_xml() -> str:
     <magic priority="60"><match type="string" offset="0" value="TRPF"/></magic>
     <glob pattern="*.trpf"/>
   </mime-type>
+  <mime-type type="{MIME_TLW}">
+    <comment>Tropfen drive (encrypted)</comment>
+    <comment xml:lang="de">Tropfen-Laufwerk (verschlüsselt)</comment>
+    <comment xml:lang="ja">Tropfen ドライブ（暗号化済み）</comment>
+    <comment xml:lang="zh_CN">Tropfen 驱动器（已加密）</comment>
+    <icon name="tropfen"/>
+    <glob pattern="*.tlw"/>
+  </mime-type>
 </mime-info>
 '''
 
@@ -92,20 +112,38 @@ X-Tropfen=1
 '''
 
 
+def _desktop_tlw(cmd) -> str:
+    return f'''[Desktop Entry]
+Type=Application
+Name={t("Tropfen-Laufwerk")}
+Exec={_exec(cmd, "--laufwerk-oeffnen", "%f")}
+Icon=tropfen
+Terminal=false
+NoDisplay=true
+MimeType={MIME_TLW};
+X-Tropfen=1
+'''
+
+
 def _dolphin(cmd) -> dict:
-    kopf = "[Desktop Entry]\nType=Service\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\nServiceTypes=KonqPopupMenu/Plugin\nX-KDE-Priority=TopLevel\n"
-    return {f"tropfen-{k}.desktop": f"{kopf}MimeType={'all/all' if k == 'verschluesseln' else MIME};\nActions={MARKE}_{k};\n\n"
-            f"[Desktop Action {MARKE}_{k}]\nName={t(name)}\nIcon=tropfen\nExec={_exec(cmd, verb, '%F')}\n" for k, name, verb in VERBEN}
+    kopf = "[Desktop Entry]\nType=Service\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\nServiceTypes=KonqPopupMenu/Plugin\n"
+    aus = {f"tropfen-{k}.desktop": f"{kopf}X-KDE-Priority=TopLevel\nMimeType={'all/all' if k == 'verschluesseln' else MIME};\nActions={MARKE}_{k};\n\n"
+           f"[Desktop Action {MARKE}_{k}]\nName={t(name)}\nIcon=tropfen\nExec={_exec(cmd, verb, '%F')}\n" for k, name, verb in VERBEN}
+    if _laufwerke():                                       # Ordner: Untermenü „Tropfen“ wie im Windows-Explorer
+        aus["tropfen-ordner.desktop"] = f"{kopf}X-KDE-Submenu=Tropfen\nMimeType=inode/directory;\nActions={';'.join(f'{MARKE}_{k}' for k, _n, _v in ORDNER)};\n" + "".join(
+            f"\n[Desktop Action {MARKE}_{k}]\nName={t(name)}\nIcon=tropfen\nExec={_exec(cmd, verb, '%f')}\n" for k, name, verb in ORDNER)
+    return aus
 
 
 def _nemo(cmd) -> dict:
     return {f"tropfen-{k}.nemo_action": f"[Nemo Action]\nActive=true\nName={t(name)}\nComment={t(name)}\nExec={_exec(cmd, verb, '%F')}\nIcon-Name=tropfen\n"
-            f"Selection=notnone\nExtensions={'any' if k == 'verschluesseln' else 'trpf'};\nQuote=double\n" for k, name, verb in VERBEN}
+            f"Selection={'s' if k.startswith('ordner') else 'notnone'}\nExtensions={'any' if k == 'verschluesseln' else 'dir' if k.startswith('ordner') else 'trpf'};\nQuote=double\n"
+            for k, name, verb in VERBEN + (ORDNER if _laufwerke() else ())}
 
 
 def _skripte(cmd) -> dict:
     return {t(name): f"#!/bin/sh\n# {MARKE}: angelegt von Tropfen („Rechtsklick…“ im Hauptfenster), dort auch wieder abschaltbar\n"
-            f"exec {' '.join(shlex.quote(a) for a in cmd)} {verb} \"$@\"\n" for _k, name, verb in VERBEN}
+            f"exec {' '.join(shlex.quote(a) for a in cmd)} {verb} \"$@\"\n" for _k, name, verb in VERBEN + (ORDNER if _laufwerke() else ())}
 
 
 _UCA = re.compile(r"[ \t]*<action>(?:(?!</action>).)*?<unique-id>tropfen-(?:(?!</action>).)*?</action>[ \t]*\n?", re.S)
@@ -119,10 +157,13 @@ def _thunar_text(alt: str, cmd=None) -> str:
     text = _UCA.sub("", alt)
     if cmd is None: return text
     x = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    neu = "".join(f"<action>\n\t<icon>tropfen</icon>\n\t<name>{x(t(name))}</name>\n\t<submenu></submenu>\n\t<unique-id>tropfen-{k}</unique-id>\n"
-                  f"\t<command>{x(' '.join(shlex.quote(a) for a in cmd))} {verb} %F</command>\n\t<description>{x(t(name))}</description>\n\t<range></range>\n"
-                  f"\t<patterns>{'*' if k == 'verschluesseln' else '*.trpf'}</patterns>\n" + ("\t<directories/>\n" if k == "verschluesseln" else "")
-                  + "\t<audio-files/>\n\t<image-files/>\n\t<other-files/>\n\t<text-files/>\n\t<video-files/>\n</action>\n" for k, name, verb in VERBEN)
+    dateien = "\t<audio-files/>\n\t<image-files/>\n\t<other-files/>\n\t<text-files/>\n\t<video-files/>\n"
+    aktion = lambda k, name, verb, platz, unter, muster, wofuer: (
+        f"<action>\n\t<icon>tropfen</icon>\n\t<name>{x(t(name))}</name>\n\t<submenu>{unter}</submenu>\n\t<unique-id>tropfen-{k}</unique-id>\n"
+        f"\t<command>{x(' '.join(shlex.quote(a) for a in cmd))} {verb} {platz}</command>\n\t<description>{x(t(name))}</description>\n\t<range></range>\n"
+        f"\t<patterns>{muster}</patterns>\n{wofuer}</action>\n")
+    neu = "".join(aktion(k, name, verb, "%F", "", "*" if k == "verschluesseln" else "*.trpf", ("\t<directories/>\n" if k == "verschluesseln" else "") + dateien) for k, name, verb in VERBEN)
+    if _laufwerke(): neu += "".join(aktion(k, name, verb, "%f", "Tropfen", "*", "\t<directories/>\n") for k, name, verb in ORDNER)
     i = text.rfind("</actions>")
     if i < 0:
         if text.strip(): raise ValueError("unerwarteter Aufbau")    # lieber nichts ändern
@@ -159,6 +200,7 @@ def _linux_dateien(cmd) -> dict:
     """{Pfad: (Inhalt, ausführbar)} aller Dateien, die Tropfen für die gefundenen Dateimanager anlegt."""
     da = {k for k, _n in dateimanager()}
     aus = {_daten("mime", "packages", "tropfen.xml"): (_mime_xml(), False), _daten("applications", "tropfen.desktop"): (_desktop(cmd), False)}
+    if _laufwerke(): aus[_daten("applications", "tropfen-laufwerk.desktop")] = (_desktop_tlw(cmd), False)
     if "dolphin" in da:                                    # neuere (kio) und ältere (kservices5) KDE-Fassungen; „ausführbar“ verlangt KDE
         for o in (_daten("kio", "servicemenus"), _daten("kservices5", "ServiceMenus")):
             for n, s in _dolphin(cmd).items(): aus[os.path.join(o, n)] = (s, True)
@@ -238,8 +280,10 @@ def install_files(cmd: list = None) -> list:
         try: _thunar(cmd)
         except (OSError, ValueError): da = [x for x in da if x[0] != "thunar"]
     _still("update-mime-database", _daten("mime")); _still("update-desktop-database", _daten("applications"))
-    _still("xdg-mime", "default", "tropfen.desktop", MIME); _still("kbuildsycoca6") or _still("kbuildsycoca5")
-    return ["Doppelklick auf .trpf"] + [n for _k, n in da]
+    _still("xdg-mime", "default", "tropfen.desktop", MIME)
+    if _laufwerke(): _still("xdg-mime", "default", "tropfen-laufwerk.desktop", MIME_TLW)
+    _still("kbuildsycoca6") or _still("kbuildsycoca5")
+    return ["Doppelklick auf .trpf und .tlw" if _laufwerke() else "Doppelklick auf .trpf"] + [n for _k, n in da]
 
 
 def uninstall_files(still: bool = False) -> None:
@@ -258,7 +302,7 @@ def uninstall_files(still: bool = False) -> None:
     if still: return
     try:                                                   # Zuordnung „.trpf → tropfen.desktop“ (xdg-mime) und Symbol
         with open(_einst("mimeapps.list"), encoding="utf-8") as f: alt = f.readlines()
-        neu = [z for z in alt if z.strip().rstrip(";") != f"{MIME}=tropfen.desktop"]
+        neu = [z for z in alt if z.strip().rstrip(";") not in (f"{MIME}=tropfen.desktop", f"{MIME_TLW}=tropfen-laufwerk.desktop")]
         if neu != alt: _schreiben(_einst("mimeapps.list"), "".join(neu))
     except (OSError, UnicodeDecodeError): pass
     try: os.remove(_daten("icons", "hicolor", "256x256", "apps", "tropfen.png"))

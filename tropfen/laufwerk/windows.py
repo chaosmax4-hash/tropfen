@@ -668,6 +668,22 @@ def bereitstellung_weg(ordner: str) -> bool:
     return True
 
 
+def bereitstellung_suchen(eltern: str, volume: str) -> str:
+    """Der entsperrte Ordner wurde umbenannt: Unter welchem Namen in eltern ist dieses Volume (\\\\?\\Volume{…}\\) jetzt
+       bereitgestellt? Leer = nirgends."""
+    try:
+        for d in os.scandir(eltern):
+            if getattr(d.stat(follow_symlinks=False), "st_file_attributes", 0) & 0x400:
+                try:
+                    if os.readlink(d.path).rstrip("\\").lower() == volume.rstrip("\\").lower() != "":
+                        return d.path
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return ""
+
+
 def dateisystem_von(pfad: str) -> tuple:
     """(Dateisystem, Art) des Laufwerks, auf dem pfad liegt – Art: fest, wechsel, netz, cd, ram, unbekannt."""
     if not WIN:
@@ -681,6 +697,26 @@ def dateisystem_von(pfad: str) -> tuple:
     ok = k32.GetVolumeInformationW(wurzel, None, 0, None, None, None, fs, 64)
     typ = {2: "wechsel", 3: "fest", 4: "netz", 5: "cd", 6: "ram"}.get(k32.GetDriveTypeW(wurzel), "unbekannt")
     return (fs.value if ok else ""), typ
+
+
+def volume_sichern(pfad: str):
+    """Alles, was Windows für dieses Laufwerk noch im Zwischenspeicher hat, wirklich auf den Datenträger schreiben. (Leeren über
+       den Griff des ganzen Laufwerks – das braucht Adminrechte, und die hat das Laufwerke-Fenster.)"""
+    if not WIN:
+        return
+    import ctypes
+    from tropfen.laufwerk import traeger as T
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    wurzel, name = ctypes.create_unicode_buffer(1024), ctypes.create_unicode_buffer(64)
+    if not k32.GetVolumePathNameW(ctypes.c_wchar_p(os.path.abspath(pfad)), wurzel, 1024) or \
+            not k32.GetVolumeNameForVolumeMountPointW(wurzel, name, 64):
+        raise WinFehler(f"Laufwerk zu {pfad} nicht gefunden ({ctypes.get_last_error()})")
+    h = T.win_open(name.value.rstrip("\\"), write=True)
+    try:
+        if not T.k32.FlushFileBuffers(h):
+            raise WinFehler(f"Windows konnte das Laufwerk zu {pfad} nicht fest speichern ({ctypes.get_last_error()})")
+    finally:
+        T.k32.CloseHandle(h)
 
 
 def attribute(pfad: str, setzen: int = 0, loeschen: int = 0):

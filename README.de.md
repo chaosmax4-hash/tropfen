@@ -58,9 +58,10 @@ Discord-Plugin, ohne BetterDiscord oder Vencord. Schlüsselbunde teilt sie mit d
 
 \*\* **Laufwerke** brauchen direkten Zugriff auf Datenträger und Administratorrechte – das erlauben Android, Browser
 und Discord grundsätzlich nicht. Unter Windows bindet Tropfen sie über den eingebauten iSCSI-Initiator ein (kein
-fremder Treiber). Unter Linux (als root) gehen Container und Ordner: Tropfen stellt die Platte bereit und zeigt die
-Befehle für open-iscsi zum Einbinden. macOS: keine Laufwerke. Das Windows-Laufwerk C: selbst geht nicht – dafür BitLocker und Tropfen als Container
-obendrauf.
+fremder Treiber). Unter Linux gehen Container und einzelne Ordner per Klick: Linux fragt einmal nach deinem Passwort, dann ist
+ein Container ein normales Laufwerk, und ein Ordner bleibt an seinem Platz (FUSE und ein Loop-Gerät, kein Zusatzpaket). Ganze
+Laufwerke und USB-Sticks verschlüsselt man unter Windows, sie gehen aber auch unter Linux auf. macOS: keine Laufwerke. Das Windows-Laufwerk C: selbst geht nicht – dafür
+BitLocker und Tropfen als Container obendrauf.
 
 ---
 

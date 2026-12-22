@@ -12,10 +12,11 @@ So geht es:
     und nur die, die sich seit dem Kopieren nicht verändert haben. Danach liegen die alten Daten nur noch als „freier
     Platz“ auf dem Laufwerk; auf Wunsch überschreibt „cipher /w“ diesen Platz.
 
-Windows macht alles selbst. Linux: Tropfen startet die Platte, eingehängt wird mit den angezeigten Befehlen (wie bei
-Tropfen-Laufwerken unter Linux). Diese Datei enthält nur die Teile, die überall gleich sind (prüfen, Bestand,
-kopieren, vergleichen, Originale löschen, Hinweis setzen); alles Windows-Eigene steht in windows.py."""
-import hashlib, os, shutil, stat, sys
+Linux: genauso, nur mit ext4 statt NTFS – das Dateisystem wird genau IN dem Ordner eingehängt (linux.py). Rechte, Zeiten und
+Links bleiben erhalten. Nur wo Tropfen nicht selbst einhängen kann (kein pkexec), zeigt es Befehle. Diese Datei enthält
+die Teile, die überall gleich sind (prüfen, Bestand, kopieren, vergleichen, Originale löschen, Hinweis setzen); alles
+Windows-Eigene steht in windows.py."""
+import hashlib, os, re, shutil, stat, sys
 
 WIN = sys.platform.startswith("win")
 ENDUNG = ".tropfen.tlw"
@@ -59,6 +60,45 @@ def container_fuer(ordner: str) -> str:
     return os.path.join(os.path.dirname(o), os.path.basename(o) + ENDUNG)
 
 
+def ordner_fuer(container: str) -> str:
+    """Gegenstück dazu: der Ordner zu „<Name>.tropfen.tlw“ – er liegt immer direkt daneben. Leer, wenn die Datei anders heißt."""
+    p = normal(container)
+    n = os.path.basename(p)
+    return p[:-len(ENDUNG)] if n.lower().endswith(ENDUNG) and len(n) > len(ENDUNG) else ""
+
+
+def container_von(ordner: str) -> str:
+    """Der Container zu einem gesperrten Ordner (leer = keiner). Normalerweise liegt er daneben. Wurde nur der Ordner umbenannt
+       oder verschoben, nennt der Hinweis darin den alten Ort – der gilt, solange dort kein Ordner mehr steht (sonst ist dieser
+       hier bloß eine Kopie)."""
+    o = normal(ordner)
+    c, h = container_fuer(o), os.path.join(o, HINWEIS)
+    if os.path.isfile(_lang(c)):
+        return c
+    if not eigene_datei(h):
+        return ""
+    with open(_lang(h), encoding="utf-8-sig", errors="replace") as f:
+        m = re.search(r"^Die Daten liegen verschlüsselt in: (.+?)\s*$", f.read(), re.M)
+    alt = m.group(1) if m else ""
+    for k in (alt, os.path.join(os.path.dirname(o), re.split(r"[\\/]", alt)[-1])):      # am alten Ort – oder hier daneben
+        if os.path.isabs(k) and ordner_fuer(k) and os.path.isfile(_lang(k)) and not os.path.lexists(_lang(ordner_fuer(k))):
+            return normal(k)
+    return ""
+
+
+def umbenannt_zu(container: str) -> str:
+    """Der Ordner zu diesem Container ist weg: Heißt er daneben jetzt nur anders? (Der Hinweis darin nennt den Container.)
+       Leer = nicht gefunden oder nicht eindeutig."""
+    nc, c = os.path.normcase, normal(container)
+    try:
+        with os.scandir(_lang(os.path.dirname(c))) as it:
+            da = [os.path.join(os.path.dirname(c), d.name) for d in it if d.is_dir(follow_symlinks=False)]
+    except OSError:
+        return ""
+    treffer = [o for o in da if nc(container_von(o)) == nc(c)]
+    return treffer[0] if len(treffer) == 1 else ""
+
+
 def _win() -> bool:
     """Windows-Teile (NTFS-Prüfung, Schloss-Symbol, Schreibschutz) – so, wie das Windows-Modul es meldet."""
     from tropfen.laufwerk import windows as W
@@ -69,10 +109,17 @@ def _attr(st) -> int:
     return getattr(st, "st_file_attributes", 0) or 0
 
 
+SYSTEM_POSIX = ("/bin", "/boot", "/dev", "/etc", "/gnu", "/lib", "/lib32", "/lib64", "/nix", "/ostree", "/proc", "/run", "/sbin", "/snap",
+                "/sys", "/usr", "/var", "/System", "/Library")
+EIGENES_POSIX = ("/run/media", "/var/home", "/var/mnt", "/var/media", "/var/roothome", "/var/tmp", "/var/folders")      # hier liegen eigene Dateien
+
+
 def _geschuetzt(o: str) -> str:
-    """Ordner, die Windows selbst oder Tropfen braucht – nie sperren. Rückgabe: Grund oder ""."""
+    """Ordner, die das System selbst oder Tropfen braucht – nie sperren. Rückgabe: Grund oder ""."""
     nc = os.path.normcase
     tests = []
+    if not _win() and not WIN:
+        tests += [(g, not any(o.startswith(x + "/") for x in EIGENES_POSIX)) for g in SYSTEM_POSIX]
     for var in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "APPDATA",
                 "LOCALAPPDATA"):
         v = os.environ.get(var)
@@ -124,7 +171,7 @@ def pruefen(ordner: str, bekannte=()) -> dict:
                            "echten Ordner wählen.")
     g = _geschuetzt(o)
     if g:
-        raise OrdnerFehler(f"Diesen Ordner braucht Windows oder Tropfen selbst ({g}) – er kann nicht gesperrt werden.")
+        raise OrdnerFehler(f"Diesen Ordner braucht das System oder Tropfen selbst ({g}) – er kann nicht gesperrt werden.")
     w = _wolke(o)
     if w:
         raise OrdnerFehler(f"Der Ordner liegt in einem Cloud-Ordner ({w}). Beim Sperren sähe der Cloud-Dienst die Dateien "
@@ -148,6 +195,15 @@ def pruefen(ordner: str, bekannte=()) -> dict:
             raise OrdnerFehler(f"Das geht nur auf NTFS-Laufwerken (hier: {fs or 'unbekannt'}). Für FAT32/exFAT "
                                "einen Container nehmen.")
     n_dat, n_ord, groesse, links, wolke, unlesbar = 0, 0, 0, [], [], []
+    posix, fremd, sonder = not _win() and hasattr(os, "getuid"), [], []
+    if posix:
+        from tropfen.laufwerk import linux as X
+        if os.path.ismount(o):
+            raise OrdnerFehler("Hier ist ein ganzes Laufwerk eingehängt – bitte einen Ordner darauf wählen.")
+        if X.im_netz(o):
+            raise OrdnerFehler("Das geht nur auf Laufwerken in diesem PC (Festplatte, SSD, USB) – nicht im Netzwerk.")
+        if st.st_uid != os.getuid():
+            raise OrdnerFehler("Dieser Ordner gehört einem anderen Benutzer – Tropfen kann nur eigene Ordner sperren.")
 
     def fehler(ex):
         unlesbar.append(_rel(o, getattr(ex, "filename", "") or ""))
@@ -158,8 +214,14 @@ def pruefen(ordner: str, bekannte=()) -> dict:
                 a = os.lstat(p)
             except OSError:
                 unlesbar.append(_rel(o, p)); dirs.remove(name); continue
+            if posix and stat.S_ISLNK(a.st_mode):          # Linux/ext4: Links ziehen als Links mit um
+                n_dat += 1; dirs.remove(name); continue
             if os.path.islink(p) or _attr(a) & FA_REPARSE:
                 links.append(_rel(o, p)); dirs.remove(name); continue
+            if posix and a.st_dev != st.st_dev:
+                raise OrdnerFehler(f"Im Ordner ist ein anderes Laufwerk eingehängt ({_rel(o, p)}) – bitte erst aushängen.")
+            if posix and a.st_uid != st.st_uid:
+                fremd.append(_rel(o, p))
             n_ord += 1
         for name in files:
             p = os.path.join(wurzel, name)
@@ -167,6 +229,15 @@ def pruefen(ordner: str, bekannte=()) -> dict:
                 a = os.lstat(p)
             except OSError:
                 unlesbar.append(_rel(o, p)); continue
+            if posix:
+                if stat.S_ISLNK(a.st_mode):
+                    n_dat += 1; continue
+                if not stat.S_ISREG(a.st_mode):
+                    sonder.append(_rel(o, p)); continue
+                if a.st_uid != st.st_uid:
+                    fremd.append(_rel(o, p)); continue
+                if not os.access(p, os.R_OK):
+                    unlesbar.append(_rel(o, p)); continue
             if os.path.islink(p) or _attr(a) & FA_REPARSE:
                 links.append(_rel(o, p)); continue
             if _attr(a) & (FA_RECALL | FA_OFFLINE):
@@ -179,6 +250,11 @@ def pruefen(ordner: str, bekannte=()) -> dict:
     if wolke:
         raise OrdnerFehler("Im Ordner liegen Dateien, die nur in der Cloud sind (z. B. OneDrive „nur online“). Bitte "
                            "erst „Immer auf diesem Gerät behalten“ wählen:", wolke)
+    if sonder:
+        raise OrdnerFehler("Im Ordner liegen Gerätedateien, Pipes oder Sockets – die lassen sich nicht kopieren. Bitte das Programm "
+                           "beenden, das sie angelegt hat, oder sie entfernen:", sonder)
+    if fremd:
+        raise OrdnerFehler("Diese Dateien/Ordner gehören einem anderen Benutzer – Tropfen kann sie nicht mitnehmen:", fremd)
     if unlesbar:
         raise OrdnerFehler("Diese Dateien/Ordner kann Tropfen nicht lesen (keine Rechte?):", unlesbar)
     return {"pfad": o, "container": c, "dateien": n_dat, "ordner": n_ord, "bytes": groesse}
@@ -203,12 +279,18 @@ def vorschlag_groesse(info: dict) -> int:
 
 
 def bestand(wurzel: str) -> tuple:
-    """({rel_datei: (größe, mtime_ns)}, {rel_ordner}) – ohne Tropfens eigene Hinweis-Dateien."""
+    """({rel_datei: (größe, mtime_ns)}, {rel_ordner}) – ohne Tropfens eigene Hinweis-Dateien. Links (nur Linux) zählen als
+       Dateien, auch wenn sie auf einen Ordner zeigen."""
     w = normal(wurzel)
     dateien, ordner = {}, set()
     for d, dirs, files in os.walk(_lang(w), followlinks=False):
         for name in dirs:
-            ordner.add(_rel(w, os.path.join(d, name)))
+            p = os.path.join(d, name)
+            if os.path.islink(p):
+                s = os.lstat(p)
+                dateien[_rel(w, p)] = (s.st_size, s.st_mtime_ns)
+                continue
+            ordner.add(_rel(w, p))
         for name in files:
             p = os.path.join(d, name)
             r = _rel(w, p)
@@ -220,6 +302,9 @@ def bestand(wurzel: str) -> tuple:
 
 
 def _hash(p: str) -> str:
+    """SHA-256 des Inhalts; bei einem Link (nur Linux) zählt, wohin er zeigt."""
+    if os.path.islink(_lang(p)):
+        return "Link: " + os.readlink(_lang(p))
     h = hashlib.sha256()
     with open(_lang(p), "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
@@ -235,20 +320,33 @@ def kopieren(quelle: str, ziel: str, say=print):
         from tropfen.laufwerk import windows as W
         W.robocopy(q, z, say)
         return
+    paare, doppelt = [], {}
     for d, dirs, files in os.walk(q, followlinks=False):
         r = _rel(q, d)
         zd = os.path.join(z, r) if r else z
         os.makedirs(zd, exist_ok=True)
-        for name in files:
+        os.chmod(zd, 0o700)                                  # erst beschreibbar, die echten Rechte kommen am Ende
+        paare.append((d, zd))
+        for name in files + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
             if not r and name in (HINWEIS, DESKTOP_INI) and eigene_datei(os.path.join(d, name)):
                 continue
             src, dst = os.path.join(d, name), os.path.join(zd, name)
             s = os.lstat(src)
-            if os.path.exists(dst):
+            erste = doppelt.setdefault((s.st_dev, s.st_ino), dst) if s.st_nlink > 1 else dst
+            if os.path.lexists(dst):
                 t = os.lstat(dst)
-                if t.st_size == s.st_size and t.st_mtime_ns == s.st_mtime_ns:
+                if (t.st_size, t.st_mtime_ns, stat.S_IFMT(t.st_mode)) == (s.st_size, s.st_mtime_ns, stat.S_IFMT(s.st_mode)):
                     continue
-            shutil.copy2(src, dst)
+                os.remove(dst)
+            if erste != dst:                                 # dieselbe Datei unter zwei Namen: bleibt eine Datei
+                try:
+                    os.link(erste, dst, follow_symlinks=False)
+                    continue
+                except OSError:                              # z. B. exFAT kennt das nicht: zwei Dateien
+                    pass
+            shutil.copy2(src, dst, follow_symlinks=False)    # Links bleiben Links; Rechte, Zeiten, Attribute bleiben
+    for d, zd in reversed(paare):                            # innere Ordner zuerst: sonst ändert sich die Zeit der äußeren
+        shutil.copystat(d, zd)
 
 
 def vergleichen(quelle: str, ziel: str, dateien: dict, ordner=(), say=None) -> list:
@@ -262,7 +360,7 @@ def vergleichen(quelle: str, ziel: str, dateien: dict, ordner=(), say=None) -> l
     for r, (g, _m) in sorted(dateien.items()):
         dst = os.path.join(z, r)
         try:
-            if os.path.getsize(_lang(dst)) != g:
+            if os.lstat(_lang(dst)).st_size != g:
                 falsch.append((r, "Größe anders"))
             elif _hash(os.path.join(q, r)) != _hash(dst):
                 falsch.append((r, "Inhalt anders"))
@@ -273,6 +371,27 @@ def vergleichen(quelle: str, ziel: str, dateien: dict, ordner=(), say=None) -> l
         if say and n % 200 == 0:
             say(f"Vergleichen … {n}/{len(dateien)} Dateien ({100 * fertig // gesamt} %)")
     return falsch
+
+
+def sichern(pfad: str):
+    """Alles, was für das Laufwerk von pfad noch im Zwischenspeicher liegt, wirklich auf den Datenträger schreiben. Erst danach
+       darf die Vorlage gelöscht werden – sonst wären bei einem Stromausfall beide weg."""
+    if WIN:
+        from tropfen.laufwerk import windows as W
+        W.volume_sichern(pfad)
+        return
+    import ctypes
+    f = getattr(ctypes.CDLL(None, use_errno=True), "syncfs", None)
+    if f is None:                                            # macOS
+        os.sync()
+        return
+    fd = os.open(pfad, os.O_RDONLY)
+    try:
+        if f(fd):
+            nr = ctypes.get_errno()
+            raise OSError(nr, os.strerror(nr), pfad)
+    finally:
+        os.close(fd)
 
 
 def originale_loeschen(wurzel: str, dateien: dict, say=None) -> list:
@@ -291,8 +410,10 @@ def originale_loeschen(wurzel: str, dateien: dict, say=None) -> list:
         if (s.st_size, s.st_mtime_ns) != (g, m):
             rest.append((r, "seit dem Kopieren verändert")); continue
         try:
-            if not s.st_mode & stat.S_IWRITE:
+            if WIN and not s.st_mode & stat.S_IWRITE:        # Windows: schreibgeschützte Dateien lassen sich nicht löschen
                 os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+            elif not WIN and not os.access(os.path.dirname(p), os.W_OK):   # Linux: dafür zählt der Ordner darüber
+                os.chmod(os.path.dirname(p), 0o700)
             os.remove(p)
         except OSError as ex:
             rest.append((r, f"nicht löschbar ({ex.strerror or ex})"))
@@ -336,26 +457,42 @@ def eigene_datei(p: str) -> bool:
 
 
 def _hinweis_text(container: str) -> str:
+    klick = _win()                                            # Rechtsklick auf Ordner gibt es im Windows-Explorer
     return (f"{MARKE}\r\n"
             "Dieser Ordner ist mit Tropfen gesperrt (verschlüsselt mit S1 → S2 → S3).\r\n"
-            "Zum Öffnen: Rechtsklick auf den Ordner → „Tropfen“ → „Ordner entsperren“ – oder im Tropfen-Fenster "
-            "„Laufwerke“ auf „Entsperren“. Dazu braucht es den Schlüsselbund oder den Wiederherstellungsschlüssel.\r\n"
+            "Zum Öffnen: " + ("Rechtsklick auf den Ordner → „Tropfen“ → „Ordner entsperren“ – oder " if klick else "") +
+            "im Tropfen-Fenster „Laufwerke“ auf „Entsperren“. Dazu braucht es den Schlüsselbund oder den "
+            "Wiederherstellungsschlüssel.\r\n"
             f"Die Daten liegen verschlüsselt in: {container}\r\n"
             "Diese Datei NICHT verschieben – solange der Ordner gesperrt ist, kann hier nichts gespeichert werden.\r\n\r\n"
-            "This folder is locked with Tropfen (encrypted S1 → S2 → S3). To open it: right-click the folder → "
-            "“Tropfen” → “Unlock folder”, or “Unlock” in the Tropfen “Drives” window.\r\n"
+            "This folder is locked with Tropfen (encrypted S1 → S2 → S3). To open it: " +
+            ("right-click the folder → “Tropfen” → “Unlock folder”, or " if klick else "") +
+            "“Unlock” in the Tropfen “Drives” window.\r\n"
             f"The data is stored encrypted in: {container}\r\n")
+
+
+def _nur_lesen(ordner: str, an: bool):
+    """Linux/macOS: gesperrter Ordner lässt sich nur ansehen (0500), entsperrt gehört er wieder ganz dem Benutzer (0700).
+       Seine eigentlichen Rechte liegen im Container: Dort ist die Wurzel des Dateisystems der Ordner."""
+    try:
+        os.chmod(ordner, 0o500 if an else 0o700)
+    except OSError:
+        pass
 
 
 def hinweis_setzen(ordner: str, container: str):
     """Gesperrt: Hinweis-Datei + (Windows) Schloss-Symbol, Ordner schreibgeschützt. Den Ordner gibt es danach sicher."""
     o = normal(ordner)
     os.makedirs(_lang(o), exist_ok=True)
+    if not _win() and not WIN:
+        _nur_lesen(o, False)
     h = os.path.join(o, HINWEIS)
     if not os.path.exists(h) or eigene_datei(h):
         with open(_lang(h), "w", encoding="utf-8-sig", newline="") as f:
             f.write(_hinweis_text(container))
     if not _win():
+        if not WIN:
+            _nur_lesen(o, True)                             # damit nichts Unverschlüsseltes hineingerät
         return
     from tropfen.laufwerk import windows as W
     ini = os.path.join(o, DESKTOP_INI)
@@ -378,6 +515,8 @@ def hinweis_entfernen(ordner: str):
     o = normal(ordner)
     if not os.path.isdir(_lang(o)):
         return
+    if not _win() and not WIN:
+        _nur_lesen(o, False)
     if _win():
         from tropfen.laufwerk import windows as W
         W.schreibschutz(o, False)
