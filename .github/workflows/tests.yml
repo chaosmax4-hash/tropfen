@@ -63,6 +63,13 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseInput($s.voll, [ref]$tok, [ref]$err)
             if ($err.Count) { $schlecht++; Write-Host ("::error title=PowerShell-Parser::{0}: {1} (Zeile {2})" -f $s.wo, $err[0].Message, $err[0].Extent.StartLineNumber) }
           }
+          # (3.9.7) auch die .ps1-Dateien des Repositorys (Bau-Werkzeuge für APK und Windows-Pakete, Vencord-Installer):
+          # ein fehlendes " in pc_bauen.ps1 fiel sonst erst beim Doppelklick auf dem PC auf
+          foreach ($f in (git ls-files '*.ps1')) {
+            $tok = $null; $err = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tok, [ref]$err)
+            if ($err.Count) { $schlecht++; Write-Host ("::error title=PowerShell-Parser::{0}: {1} (Zeile {2})" -f $f, $err[0].Message, $err[0].Extent.StartLineNumber) }
+          }
           Write-Host ("{0} Skripte geprüft, {1} mit Fehlern" -f $alle.Count, $schlecht)
           if ($alle.Count -lt 20) { Write-Host ("::error title=PowerShell-Skripte::nur {0} Skripte gefunden" -f $alle.Count) }
           if ($schlecht -or $alle.Count -lt 20) { exit 1 }

@@ -1,8 +1,8 @@
 """Oberfläche (3.9): Geräte-Sync der gespeicherten Schlüsselbunde – PC, Handy (gleiche Oberfläche über tkweb) und
    Discord-Plugin teilen einen verschlüsselten Tresor. Logik: tropfen/data/sync.py."""
-import os, threading
+import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 from tropfen.data import sync
 
@@ -65,7 +65,8 @@ class SyncDialog:
         self.status = tk.StringVar(value=self._last())
         ttk.Label(f, textvariable=self.status, wraplength=720, justify="left").pack(fill="x")
         ttk.Label(f, foreground="#777777", wraplength=720, justify="left", text=(
-            "Hinweis: Wie die Schlüsselbunde selbst ist ein gemerktes Sync-Passwort auf diesem Gerät NICHT verschlüsselt. "
+            "Hinweis: Wie die Schlüsselbunde selbst ist ein gemerktes Sync-Passwort auf diesem Gerät nur verschlüsselt, wenn "
+            "„Schützen…“ im Hauptfenster eingeschaltet ist. "
             "GitHub-Token: github.com → Settings → Developer settings → Personal access tokens (Gist: Recht „gist“; "
             "Repository: feingranular, nur dieses Repo, „Contents: read & write“). Eigener Server: tools/sync_server.py.")
                   ).pack(fill="x", pady=(10, 0))
@@ -118,7 +119,7 @@ class SyncDialog:
 
     def _done(self, stats, err):
         if err is not None:
-            self.status.set(f"⚠ {err}"); self.app._set_status(f"Sync: {err}", "warn"); return
+            self.status.set(f"Achtung: {err}"); self.app._set_status(f"Sync: {err}", "warn"); return
         import datetime
         self.dev = sync.load_device(self.folder)
         self.dev["letzter"] = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
@@ -134,16 +135,16 @@ class SyncDialog:
         try:
             target = sync.target_from_config(self._config())
         except (sync.SyncError, KeyError) as e:
-            self.status.set(f"⚠ {e}"); return
+            self.status.set(f"Achtung: {e}"); return
         pw = self.pw.get()
-        if not pw: self.status.set("⚠ Bitte das Sync-Passwort eingeben."); return
+        if not pw: self.status.set("Achtung: Bitte das Sync-Passwort eingeben."); return
         self._remember()
         self.status.set("Gleiche ab … (Schlüssel aus dem Passwort ableiten, Ablage lesen und schreiben)")
         self.app._run_bg("Geräte-Sync …", lambda: sync.sync_once(target, pw, self.folder), self._done)
 
     def export(self):
         pw = self.pw.get()
-        if not pw: self.status.set("⚠ Bitte das Sync-Passwort eingeben."); return
+        if not pw: self.status.set("Achtung: Bitte das Sync-Passwort eingeben."); return
         p = filedialog.asksaveasfilename(title="Tresor exportieren", initialfile=sync.FILE_NAME, defaultextension=".trps",
                                          filetypes=[("Tropfen-Sync", ".trps")])
         if not p: return
@@ -151,11 +152,11 @@ class SyncDialog:
             data = sync.export_blob(pw, self.folder)
             with open(p, "wb") as fh: fh.write(data)
             return {"neu": 0, "geaendert": 0, "geloescht": 0, "eintraege": "alle"}
-        self.app._run_bg("Exportiere Tresor …", work, lambda r, e: self.status.set(f"⚠ {e}" if e else f"✓ Gespeichert: {p}"))
+        self.app._run_bg("Exportiere Tresor …", work, lambda r, e: self.status.set(f"Achtung: {e}" if e else f"✓ Gespeichert: {p}"))
 
     def import_(self):
         pw = self.pw.get()
-        if not pw: self.status.set("⚠ Bitte das Sync-Passwort des anderen Geräts eingeben."); return
+        if not pw: self.status.set("Achtung: Bitte das Sync-Passwort des anderen Geräts eingeben."); return
         p = filedialog.askopenfilename(title="Tresor importieren", filetypes=[("Tropfen-Sync", ".trps"), ("Alle", "*.*")])
         if not p: return
         def work():
@@ -170,7 +171,8 @@ class SyncDialog:
 
 def auto_sync(app, folder: str):
     """Beim Start: still im Hintergrund abgleichen, wenn eingerichtet (Passwort gemerkt + „automatisch“)."""
-    dev = sync.load_device(folder)
+    try: dev = sync.load_device(folder)
+    except ValueError: return                              # Schlüsselbunde gesperrt: erst nach dem Entsperren
     if not (dev.get("auto") and dev.get("pw") and dev.get("ziele")): return
     def bg():
         try:

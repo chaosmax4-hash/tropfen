@@ -101,7 +101,7 @@ if (!OPUS) {
   const jsB = new JsStation('B', new LinkEngine(FS, new LinkKeys(KA), { kex: true, stufen: 'walkie' }));
   const ab = chan(20, -20), ba = chan(24, 25);
   await pyA.peer.cmd({ op: 'connect' });
-  await run(pyA, jsB, ab, ba, 150, () => evs(pyA, 'link_sas').length && evs(jsB, 'link_sas').length);
+  await run(pyA, jsB, ab, ba, 240, () => evs(pyA, 'link_sas').length && evs(jsB, 'link_sas').length);   // (E2) erst CPace, dann Tausch-Ruf
   const sa = evs(pyA, 'link_sas')[0], sb = evs(jsB, 'link_sas')[0];
   ok(sa && sb && sa.code === sb.code && sa.pq && sb.pq && JSON.stringify(sa.bund) === JSON.stringify(sb.bund), `Schlüsseltausch App -> JS: gleicher Vergleichscode ${sa && sa.code} (X25519 + ML-KEM-${sa && sa.kem}/${sb && sb.kem}), gleicher neuer Schlüsselbund`);
   ok(sa && sb && sa.kem === 1024 && sb.kem === 1024, "Schlüsseltausch nutzt ML-KEM-1024, wenn beide Seiten es können (3.9.2)");
@@ -113,8 +113,10 @@ if (!OPUS) {
   const pyC = new PyStation('C', new PyPeer({ fs: FS, kr: KB, kex: false }));
   const jsD = new JsStation('D', new LinkEngine(FS, new LinkKeys(KA), { kex: false }));
   jsD.eng.connect();
-  await run(jsD, pyC, ab, ba, 60, () => jsD.eng.state === 'getrennt');
-  ok(jsD.eng.state === 'getrennt' && evs(jsD, 'link').some(e => e.text.includes('ANDEREN Schlüsselbund')), 'Anderer Schlüsselbund ohne Tausch: App lehnt ab, Plugin meldet es');
+  await run(jsD, pyC, ab, ba, 120, () => jsD.eng.state === 'getrennt' && evs(pyC, 'link').some(e => e.zustand === 'getrennt'));
+  ok(jsD.eng.state === 'getrennt' && evs(jsD, 'link').some(e => e.text.includes('ANDEREN Schlüsselbund'))
+     && evs(pyC, 'link').some(e => e.zustand === 'getrennt' && e.text.includes('ANDEREN Schlüsselbund')),
+     'Anderer Schlüsselbund ohne Tausch (CPace passt nicht): beide Seiten trennen und sagen warum');
   pyC.peer.close();
 }
 console.log(`\nDirektverbindung${OPUS ? ' (Opus)' : ''}: ${fails ? fails + ' FEHLER' : 'ALLE OK'}`); process.exit(fails ? 1 : 0);

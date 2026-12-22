@@ -8,7 +8,7 @@
    • 3.7 Live-Leiste im Hauptfenster: zwei Programme mit VERSCHIEDENEN Schlüsseln – je „Live verbinden“, „Code stimmt“,
      „Senden“ (höchstens 3 Klicks), Empfangenes in der Ausgabe, danach Verbindung ohne Code, Programmende trennt.
    Aufruf: python3 test_gui36.py ..  [schnell]"""
-import sys, os, time, json, shutil, tempfile, types
+import sys, os, time, shutil, tempfile, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "fake_tk")); sys.path.insert(0, HERE)
 try:
@@ -75,6 +75,12 @@ def idle(a, t=120):
     return S.pump(lambda: not a._busy_flag, t)
 
 
+def fp_fertig(*apps, t=90):
+    """(3.9.7, E4) Der Fingerabdruck kommt aus der langsamen Ableitung und wird im Hintergrund berechnet – warten, bis
+       alle Fenster ihn zeigen (statt „wird berechnet …“)."""
+    return S.pump(lambda: all(not a.fingerprint.get().endswith("…") for a in apps), t)
+
+
 def out(w): return w.output.get("1.0", "end-1c")
 
 
@@ -136,8 +142,7 @@ check(S.pump(lambda: lw.runner is not None, 30) and lw.chat.state == "frei", "Em
 lw.stop(); lw.close()
 
 # ---------------------------------------------------------------- 2. Rahmen einer Direktverbindung stören Live-Funk und „Laden…“ nicht
-KX = N.LinkKeys("a", "b", "c", None, N.bundle_fingerprint("a", "b", "c", None))
-pkt = N.link_pack(N.K_CONNECT, N.FL_INIT, b"\x01\x02\x03\x04", 1, os.urandom(60), 0.0, KX.tag_static)
+pkt = N.link_pack(N.K_CONNECT, N.FL_INIT, b"\x01\x02\x03\x04", 1, os.urandom(90), 0.0, None)    # (3.9.7) Ruf ohne Prüfwert
 sig = N.ofdm_tx_frames([(pkt, N.PTYPE_LINK)], 0, 2, 0, FS, 0.5, 0.0)
 eng = N.LiveEngine(FS, "layered")
 evs = []
@@ -154,14 +159,14 @@ filedialog.NEXT["opens"] = None
 
 # ---------------------------------------------------------------- 3. zwei Programme (erweiterte Ansicht) verbinden sich
 air = Air(FS)
-filedialog.NEXT["save"] = P("bund.json"); buttons(app)["Alles neu erzeugen…"].invoke(); idle(app, 30)
+filedialog.NEXT["save"] = P("bund.json"); buttons(app)["Alles neu erzeugen…"].invoke(); idle(app, 30); fp_fertig(app)
 fp_bund = app.fingerprint.get()
 
 
 def station(name, bund=P("bund.json")):
     a = new_app(name)
     if bund:
-        filedialog.NEXT["open"] = bund; buttons(a)["Schlüsselbund laden…"].invoke(); idle(a, 30)
+        filedialog.NEXT["open"] = bund; buttons(a)["Schlüsselbund laden…"].invoke(); idle(a, 30); fp_fertig(a)
     a.sr.set(str(FS)); a.ofdm_lead.set("0.5")
     a.open_live()
     w = a._live
@@ -229,8 +234,9 @@ aA.open_live(); A_ = aA._live
 A_.fs.set(str(FS)); A_.ptt_pre.set("0"); A_.ptt_post.set("0"); A_.ptt_mode.set(N.PTT.MODES["vox"]); A_.ptt_port.set("")
 A_.guard.set("1"); A_.max_tx.set("0"); A_.kex.set(False); A_.duplex.set(False); A_.stufen.set("frei"); attach(A_, "A")
 A_.chat.connect()
-ok = S.pump(lambda: A_.chat.state == "getrennt" and any("ANDEREN Schlüsselbund" in l for l in A_.chat.lines), 240)
-check(ok and B_.chat.state != "verbunden" and any("abgelehnt" in l for l in B_.chat.lines),
+ok = S.pump(lambda: A_.chat.state == "getrennt" and any("ANDEREN Schlüsselbund" in l for l in A_.chat.lines)
+            and any("ANDEREN Schlüsselbund" in l for l in B_.chat.lines), 240)     # (E2) B erfährt es von A
+check(ok and B_.chat.state != "verbunden" and any("abgelehnt" in l.lower() for l in B_.chat.lines),
       "anderer Schlüsselbund, Tausch aus: abgelehnt, beide Seiten sagen es klar")
 A_.kex.set(True); B_.kex.set(True)
 messagebox.ANSWER["yesno"] = True
@@ -240,10 +246,13 @@ check(ok and A_.chat.sas == B_.chat.sas and A_.chat.sas_ok_btn.kw.get("state") =
       and "Vergleichscode" in A_.chat.sas_txt.get(), f"Schlüsseltausch: beide zeigen den Vergleichscode „{A_.chat.sas}“")
 A_.chat.sas_ok(); B_.chat.sas_ok()
 S.pump(lambda: False, 3)
+S.pump(lambda: aA.fingerprint.get() != fp_bund and aB.fingerprint.get() != fp_bund, 90); fp_fertig(aA, aB)
 check(aA.fingerprint.get() == aB.fingerprint.get() != fp_bund and "gemerkt" in A_.chat.sas_txt.get(),
       "„Stimmt – Schlüssel merken“: beide Hauptfenster haben jetzt denselben NEUEN Schlüsselbund")
 adA, adB = N.auto_load(aA._auto_dir), N.auto_load(aB._auto_dir)
-check(adA and adB and adA[0]["fingerprint"] == adB[0]["fingerprint"] == aA.fingerprint.get().split(": ")[1]
+check(adA and adB and adA[0]["pruefwert"] == adB[0]["pruefwert"]
+      and N.bundle_fingerprint(adA[0]["s1_master"], adA[0]["s2_master"], adA[0]["s3_master"], adA[0]["extra"])
+      == aA.fingerprint.get().split(": ")[1]
       and "Schlüsseltausch" in adA[1], "… und als automatischen Schlüsselbund gespeichert (für die einfache Ansicht)")
 ok = S.pump(lambda: A_.keys is not None and A_.keys.fingerprint == aA.fingerprint.get().split(": ")[1]
             and B_.keys is not None and B_.keys.fingerprint == aB.fingerprint.get().split(": ")[1], 60)
@@ -312,6 +321,7 @@ check(ok and QA.lw.chat.sas == QB.lw.chat.sas and str(QA.lw.chat.sas) in QA.stat
       f"„Live verbinden“ (1 Klick): Schlüsseltausch automatisch, Vergleichscode „{QA.lw.chat.sas}“ in der Leiste")
 QA.sas_btn.invoke(); QB.sas_btn.invoke()                                   # Klick 2
 S.pump(lambda: False, 2)
+S.pump(lambda: xa.fingerprint.get() == xb.fingerprint.get() and not xa.fingerprint.get().endswith("…"), 90)   # (E4)
 check(xa.fingerprint.get() == xb.fingerprint.get() and len(messagebox.LOG) == nmsg,
       "„Code stimmt“ (2. Klick): beide haben denselben Schlüsselbund – ohne jede Rückfrage")
 check(any(v.startswith("Tausch ") for v in xa.kontakt_box.kw.get("values") or []) and xa.kontakt.get().startswith("Tausch "),

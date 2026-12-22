@@ -73,7 +73,7 @@ ok(raises(lambda: N.decode_job(dict(base, raw=c2, until=1)), N.DecodeError, "S2-
 c3 = N.encode_job(dict(base, raw="Stufe drei", until=3))["code"]
 d = N.decode_job(dict(base, raw=c3, until=2)); ok(d["plain"] == "Stufe drei" and "Stufe 3 erkannt" in d["info"], "S3-Text bei Stufe 2 automatisch erkannt")
 d = N.decode_job(dict(base, raw=c2, until=3)); ok(d["plain"] == "Stufe zwei" and "Stufe 2 erkannt" in d["info"], "S2-Text bei Stufe 3 automatisch erkannt")
-ok(raises(lambda: N.decode_job(dict(base, raw=c3, until=3, master1="x")), N.DecodeError, "S1 passt nicht"),
+ok(raises(lambda: N.decode_job(dict(base, raw=c3, until=3, master1="x")), N.DecodeError, "Master S1 oder Master S2 falsch"),
    "S3 ok, Master S1 falsch -> klare Meldung")
 
 # ---------- 4) S3: Manipulation, Salt-Mehrheit, Schwelle, None-Semantik ----------
@@ -137,10 +137,10 @@ b30 = V30.bundle_make("M1", "M2", "alte Passphrase", ex30, cal_active=True, cal_
                       audio={"sr": 44100, "bps": 600, "f0": 900.0, "f1": 2100.0})
 d, w = N.bundle_from_json_text(V30.bundle_to_json(b30))
 ok(w is None and d["s3_master"] == "alte Passphrase" and d["extra_text"] == "hex:" + ex30.hex() and d["extra"] == ex30
-   and d["fingerprint"] == b30["fingerabdruck"] and d["calendar"] == (True, "2026-10-30"), "3.0-Schlüsselbund (v3) geladen")
+   and d["pruefwert"] == b30["fingerabdruck"] and d["calendar"] == (True, "2026-10-30"), "3.0-Schlüsselbund (v3) geladen")
 wav30 = os.path.join(HERE, "_b30.wav"); open(wav30, "wb").write(V30.bundle_to_wav(b30, 48000, 1000, 750.0, 2500.0))
 d, w, how = N.bundle_load(wav30, 1000, 750.0, 2500.0)
-ok(d["extra"] == ex30 and d["fingerprint"] == b30["fingerabdruck"], "3.0-Schlüsselbund als WAV geladen")
+ok(d["extra"] == ex30 and d["pruefwert"] == b30["fingerabdruck"], "3.0-Schlüsselbund als WAV geladen")
 print("[6] 3.0- und 3.0-fixed-Nachrichten (alle Stufen, mit/ohne Zusatzschlüssel) + 3.0-Schlüsselbund lesbar")
 
 # ---------- 7) Altformat 2.0 / 2.1 ----------

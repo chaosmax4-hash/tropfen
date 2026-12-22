@@ -18,9 +18,9 @@ def get(url, limit=0, timeout=0):
     return WEB[url]
 def rel(ver, files, sums=None):
     name = f"Tropfen-Browser-Erweiterung-{ver}-chrome-edge.zip"; data = zipped(files)
-    WEB["https://github.com/x/" + name] = data
-    WEB["https://github.com/x/SHA256SUMS.txt"] = (sums or f"{hashlib.sha256(data).hexdigest()}  {name}\n").encode()
-    return {"tag_name": "v9.9.9", "assets": [{"name": n, "browser_download_url": "https://github.com/x/" + n} for n in (name, "SHA256SUMS.txt", "Tropfen_9_9_9.zip")]}
+    WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + name] = data
+    WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/SHA256SUMS.txt"] = (sums or f"{hashlib.sha256(data).hexdigest()}  {name}\n").encode()
+    return {"tag_name": "v9.9.9", "assets": [{"name": n, "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n} for n in (name, "SHA256SUMS.txt", "Tropfen_9_9_9.zip")]}
 d = os.path.join(tempfile.mkdtemp(), "Browser-Erweiterung")
 v1 = {"manifest.json": json.dumps({"manifest_version": 3, "version": "1.0.7"}), "discord-main.js": "neu", "alt.js": "x"}
 ok(update.sync_extension(rel("1.0.7", v1), d, get) == "1.0.7" and update.extension_version(d) == "1.0.7"

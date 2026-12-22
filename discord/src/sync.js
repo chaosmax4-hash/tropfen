@@ -3,8 +3,17 @@
 import pako from "pako";
 import * as T from "./core.js";
 
-export const FORMAT = "tropfen-sync", VERSION = 1, FILE_NAME = "tropfen-sync.trps";
-export const KDF = { t: 3, m: 64 * 1024, p: 1 };
+import { schaetzen } from "./staerke.js";
+export const FORMAT = "tropfen-sync", VERSION = 2, FILE_NAME = "tropfen-sync.trps";   // 2 = S1 → S2; 1 nur lesen
+export const KDF = { t: 3, m: 256 * 1024, p: 1 };          // (3.9.7) 256 MiB (vorher 64), wie die App
+// (3.9.7) Obergrenzen für die Werte AUS der Datei, geprüft VOR der Schlüsselableitung (keine 1-GiB-Falle mehr), wie die App
+export const KDF_MAX = { t: 6, m: 512 * 1024, p: 4, arbeit: 3 * 256 * 1024 };
+export const MIN_SYNC_BITS = 50;                             // (3.9.7) neue Tresore nur mit starkem Sync-Passwort
+export function checkNewPassword(pw) {
+  const bits = schaetzen(pw || "");
+  if (bits < MIN_SYNC_BITS)
+    throw new SyncError(`Sync-Passwort zu schwach (geschätzt ${Math.floor(bits)} Bit). Für einen neuen Tresor braucht es mindestens ${MIN_SYNC_BITS} Bit – z. B. 5 zufällige Wörter oder 14 zufällige Zeichen.`, "input");
+}
 const MAX_BLOB = 8 << 20;
 const SKIP = new Set(["erstellt", "pruefsumme", "herkunft", "name"]);
 
@@ -35,11 +44,18 @@ function key(password, salt, t, m, p) {
   return T.argon2id(T.utf8(password.normalize("NFKC")), salt, t, m, p, 32);
 }
 
+// Version 2 (wie sync.py): EINE Argon2id-Ableitung → k2 (S2) und k1 (S1); zuerst das echte S1 für Daten, dann S2
+function keys2(password, salt, t, m, p) {
+  const k = key(password, salt, t, m, p);
+  return [T.hkdf512(k, salt, T.utf8("Tropfen/sync2/S2"), 32), T.hkdf512(k, salt, T.utf8("Tropfen/sync2/S1"), 32)];
+}
 export function seal(state, password, opts = {}) {
   const salt = opts.salt || T.randomBytes(16), nonce = opts.nonce || T.randomBytes(24);
   const t = opts.t || KDF.t, m = opts.m || KDF.m, p = opts.p || KDF.p;
   const head = { format: FORMAT, v: VERSION, kdf: "argon2id", t, m, p, salt: b64(salt) };
-  const ct = T.xcEnc(pako.deflate(canonB(state), { level: 9 }), canonB(head), nonce, key(password, salt, t, m, p));
+  const [k2, k1] = keys2(password, salt, t, m, p);
+  const inner = new T.S1Daten(k1, T.utf8("Tropfen/sync2")).verschluesseln(pako.deflate(canonB(state), { level: 9 }), nonce);
+  const ct = T.xcEnc(inner, canonB(head), nonce, k2);
   return T.utf8(canon({ ...head, nonce: b64(nonce), ct: b64(ct) }) + "\n");
 }
 
@@ -48,13 +64,19 @@ export function unseal(blob, password) {
   let o;
   try { o = JSON.parse(T.fromUtf8(blob).replace(/^﻿/, "")); } catch { throw new SyncError("Das ist keine Tropfen-Sync-Datei.", "input"); }
   if (!o || typeof o !== "object" || o.format !== FORMAT) throw new SyncError("Das ist keine Tropfen-Sync-Datei.", "input");
-  if (o.v !== VERSION || o.kdf !== "argon2id") throw new SyncError(`Sync-Datei-Version ${o.v} wird nicht unterstützt – Tropfen aktualisieren.`);
+  if ((o.v !== 1 && o.v !== VERSION) || o.kdf !== "argon2id") throw new SyncError(`Sync-Datei-Version ${o.v} wird nicht unterstützt – Tropfen aktualisieren.`);
   const { t, m, p } = o, int = x => Number.isInteger(x);
-  if (!(int(t) && int(m) && int(p) && t >= 1 && t <= 10 && m >= 8192 && m <= (1 << 20) && p >= 1 && p <= 8))
+  if (!(int(t) && int(m) && int(p) && t >= 1 && t <= KDF_MAX.t && m >= 8192 && m <= KDF_MAX.m && p >= 1 && p <= KDF_MAX.p && t * m <= KDF_MAX.arbeit))
     throw new SyncError("Sync-Datei: ungültige Schlüssel-Parameter.");
   const head = { format: o.format, v: o.v, kdf: o.kdf, t, m, p, salt: o.salt };
   const salt = unb64(o.salt, 16), nonce = unb64(o.nonce, 24), ct = unb64(o.ct);
-  const raw = T.xcDec(ct, canonB(head), nonce, key(password, salt, t, m, p));
+  let raw;
+  if (o.v === 1) raw = T.xcDec(ct, canonB(head), nonce, key(password, salt, t, m, p));          // alt: nur S2
+  else {                                                                                          // S2, dann S1
+    const [k2, k1] = keys2(password, salt, t, m, p);
+    raw = T.xcDec(ct, canonB(head), nonce, k2);
+    if (raw) raw = new T.S1Daten(k1, T.utf8("Tropfen/sync2")).entschluesseln(raw, nonce);
+  }
   if (!raw) throw new SyncError("Falsches Sync-Passwort (oder die Sync-Datei wurde verändert).", "key");
   let st;
   try { st = JSON.parse(T.fromUtf8(pako.inflate(raw))); } catch { throw new SyncError("Sync-Inhalt beschädigt."); }
@@ -80,7 +102,7 @@ export function checkState(st) {
   if (!st || typeof st !== "object" || !st.items || typeof st.items !== "object") throw new SyncError("Sync-Inhalt ungültig.");
   const out = {};
   for (const [id, it] of Object.entries(st.items)) {
-    if (!it || it.k !== "bund" || !Number.isInteger(it.t) || typeof it.dev !== "string" || typeof it.name !== "string") continue;
+    if (!it || it.k !== "bund" || !Number.isInteger(it.t) || it.t < 0 || it.t > T_MAX || typeof it.dev !== "string" || typeof it.name !== "string") continue;
     if (it.del === true) { out[id] = { k: "bund", name: it.name, t: it.t, dev: it.dev, del: true }; continue; }
     if (!validBund(it.bund)) continue;
     out[id] = { k: "bund", name: it.name, bund: it.bund, t: it.t, dev: it.dev, del: false };
@@ -88,6 +110,14 @@ export function checkState(st) {
   return { items: out };
 }
 const newer = (a, b) => a.t !== b.t ? a.t > b.t : a.dev > b.dev;
+export const T_MAX = 253402300799999;                    // 9999-12-31 23:59:59.999 UTC (wie sync.py)
+/** (3.9.7, Grok C-30) Zeit einer eigenen Änderung/Löschung: mindestens „zuletzt abgeglichene Fassung + 1“ (hybride Uhr) –
+ *  sonst gewann ein Gerät mit vorgehender Uhr jeden Abgleich (Begründung: sync.py _zeit_nach). */
+export function zeitNach(now, k) {
+  let t = now;
+  if (k && Number.isInteger(k.t)) t = Math.max(t, k.t + 1);
+  return Math.min(t, T_MAX);
+}
 export function merge(...states) {
   const out = {};
   for (const st of states) for (const [id, it] of Object.entries(st.items)) if (!out[id] || newer(it, out[id])) out[id] = it;
@@ -99,7 +129,7 @@ export function newDevice() { return { dev: T.hex(T.randomBytes(8)), known: {} }
 
 /** Schlüsselbund-Objekt (wie die App speichert) zu einem Plugin-Bund – unverändert übernommene Bunde behalten ihr Original */
 export function bundOf(kr) {
-  if (kr._bund && kr._bundFp === kr.fingerabdruck) return { ...kr._bund, name: cleanName(kr.name) };
+  if (kr._bund && kr._bundPw === T.pruefwert(kr)) return { ...kr._bund, name: cleanName(kr.name) };   // (E4) interner Prüfwert
   const b = JSON.parse(T.bundleToJson({ ...kr, name: cleanName(kr.name) }));
   delete b.pruefsumme;
   return b;
@@ -112,12 +142,12 @@ export function localState(keyrings, dev, now = Date.now()) {
     const b = bundOf(kr), id = itemId(name), h = contentHash(b), k = dev.known[id];
     seen.add(id);
     items[id] = k && k.h === h && !k.del ? { k: "bund", name, bund: b, t: k.t, dev: k.dev, del: false }
-                                         : { k: "bund", name, bund: b, t: now, dev: dev.dev, del: false };
+                                         : { k: "bund", name, bund: b, t: zeitNach(now, k), dev: dev.dev, del: false };
   }
   for (const [id, k] of Object.entries(dev.known)) {
     if (seen.has(id)) continue;
     items[id] = k.del ? { k: "bund", name: k.name || "?", t: k.t, dev: k.dev, del: true }
-                      : { k: "bund", name: k.name || "?", t: now, dev: dev.dev, del: true };
+                      : { k: "bund", name: k.name || "?", t: zeitNach(now, k), dev: dev.dev, del: true };
   }
   return { items };
 }
@@ -138,7 +168,8 @@ export function applyState(state, keyrings, dev, newId = () => T.hex(T.randomByt
     if (!(cur && contentHash(bundOf(cur)) === h && cur.name === b.name)) {
       const kr = T.bundleParse(JSON.stringify(b), b.name);
       delete kr.warn;
-      kr.id = cur ? cur.id : newId(); kr._bund = b; kr._bundFp = kr.fingerabdruck;
+      kr.id = cur ? cur.id : newId(); kr._bund = b; kr._bundPw = T.pruefwert(kr);
+      if (cur && cur.fpv === T.FP_VERSION && T.pruefwert(cur) === kr._bundPw) { kr.fingerabdruck = cur.fingerabdruck; kr.fpv = cur.fpv; }
       out = cur ? out.map(x => x === cur ? kr : x) : out.concat(kr);
       stats[cur ? "geaendert" : "neu"]++;
     }

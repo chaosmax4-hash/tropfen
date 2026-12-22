@@ -31,4 +31,6 @@ tropfen-gui = "tropfen.cli:gui_main"        # Windows: startet ohne Konsolenfens
 include = ["tropfen*"]
 
 [tool.setuptools.package-data]
-tropfen = ["i18n/*.json"]
+# (3.9.7) ALLE Datendateien des Pakets – vorher fehlte core/staerke_listen.json: in „pip install tropfen“ brach die
+# Passwort-Stärke mit FileNotFoundError ab (die PC-Pakete und Android waren nicht betroffen). tests/test_paket397.py prüft das.
+tropfen = ["i18n/*.json", "core/*.json"]

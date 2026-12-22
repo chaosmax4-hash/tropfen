@@ -12,11 +12,12 @@ from tropfen import deps, resources
 from tropfen.deps import SOUNDDEVICE_HINT
 from tropfen.app.jobs import DEFAULT_EXTRA3, DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3
 from tropfen.audio.link import mode_text
-from tropfen.audio.presets import CR_NAMEN, FUNK_LEITERN, HAND_STUFEN, STUFEN_NAMEN, hand_mode, hand_text
+from tropfen.audio.presets import CR_NAMEN, HAND_STUFEN, STUFEN_NAMEN, hand_mode, hand_text
 from tropfen.core.keys import parse_extra
-from tropfen.core.linkkeys import HAS_KEM, HAS_X25519, LinkKeys
+from tropfen.core.linkkeys import HAS_KEM, HAS_X25519, KEM_BACKEND, LinkKeys
 from tropfen.core.primitives import clear_secret_caches
-from tropfen.data.bundle import bundle_fingerprint
+from tropfen.data.bundle import bundle_fingerprint, bundle_pruefwert
+from tropfen.data import tresor
 from tropfen.data.fileio import write_private_file
 from tropfen.data.filetypes import detect_file, human_size, typ_text
 from tropfen.textutil import _de
@@ -141,21 +142,21 @@ def is_public(app) -> bool:
 
 
 def derive_link_keys(app, cache, done):
-    """Schlüssel der Verbindung für den Schlüsselbund im Hauptfenster: aus cache (gleicher Fingerabdruck) oder im
-       Hintergrund neu (≈ 1,5 s). done(keys, err) läuft im GUI-Thread."""
+    """Schlüssel der Verbindung für den Schlüsselbund im Hauptfenster: aus cache (gleicher Schlüsselbund – erkannt am
+       internen Prüfwert) oder im Hintergrund neu (≈ 1,5 s). done(keys, err) läuft im GUI-Thread."""
     try:
         m1, m2, m3, extra = app.master1.get(), app.master2.get(), app.master3.get(), app._extra_bytes()
     except ValueError as e:
         done(None, e); return
-    fp = bundle_fingerprint(m1, m2, m3, extra)
-    if cache is not None and cache.fingerprint == fp:
+    pw = bundle_pruefwert(m1, m2, m3, extra)
+    if cache is not None and cache.pruefwert == pw:
         done(cache, None); return
     pub = is_public(app)
     box = {}
 
     def work():
         try:
-            box["k"] = LinkKeys(m1, m2, m3, extra, fp, public=pub)
+            box["k"] = LinkKeys(m1, m2, m3, extra, pw, public=pub)
         except Exception as e:
             box["e"] = e
         finally:
@@ -173,7 +174,7 @@ class VoiceKey:
     """(3.9.1) Sprechtaste: gedrückt halten = aufnehmen, loslassen = als Sprachnachricht senden. Kurz antippen = Aufnahme
        an, noch einmal antippen = senden (so auch am Handy). Aufgenommen wird vom Standard-Mikrofon; gesendet wird
        über send(wav_bytes) (verschlüsselt über die Direktverbindung bzw. den Live-Funk)."""
-    IDLE = "🎙 Sprechen (halten)"
+    IDLE = "Sprechen (halten)"
 
     def __init__(self, parent, app, send, note=None):
         self.app, self.send, self.note = app, send, note or (lambda t, tag="sys": None)
@@ -194,7 +195,7 @@ class VoiceKey:
             self._finish()
         else:
             self.hold = False
-            self.btn.configure(text="⏹ Senden (antippen)")
+            self.btn.configure(text="Senden (antippen)")
 
     def _start(self):
         from tropfen.audio.voice import Recorder
@@ -202,15 +203,15 @@ class VoiceKey:
             r = Recorder(); r.start(); self.rec = r
         except Exception as e:
             self.rec = None
-            self.note(f"⚠ Mikrofon: {e}", "err"); return
-        self.btn.configure(text="🔴 Aufnahme … (loslassen = senden)")
+            self.note(f"Achtung: Mikrofon: {e}", "err"); return
+        self.btn.configure(text="● Aufnahme … (loslassen = senden)")
         self._tick = self.app.after(250, self._run)
 
     def _run(self):
         from tropfen.audio.voice import MAX_VOICE_S
         if self.rec is None: return
         s = self.rec.seconds()
-        self.btn.configure(text=f"🔴 {s:.0f} s – " + (_t("loslassen = senden") if self.hold else _t("antippen = senden")))
+        self.btn.configure(text=f"● {s:.0f} s – " + (_t("loslassen = senden") if self.hold else _t("antippen = senden")))
         if s >= MAX_VOICE_S: self._finish(); return
         self._tick = self.app.after(250, self._run)
 
@@ -225,7 +226,7 @@ class VoiceKey:
         try:
             wav = r.stop()
         except Exception as e:
-            self.note(f"⚠ Sprachnachricht: {e}", "err"); return
+            self.note(f"Achtung: Sprachnachricht: {e}", "err"); return
         if not wav:
             self.note("Sprachnachricht zu kurz (mindestens ½ Sekunde sprechen) – nichts gesendet.", "sys"); return
         self.send(wav)
@@ -253,7 +254,7 @@ def play_voice(path_or_bytes, log=None):
         play(bytes(data))
         return True
     except Exception as e:
-        if log: log(f"⚠ Sprachnachricht ließ sich nicht abspielen: {e}", "err")
+        if log: log(f"Achtung: Sprachnachricht ließ sich nicht abspielen: {e}", "err")
         return False
 
 
@@ -271,10 +272,9 @@ class LinkChat:
         self.lines = []                        # Klartext des Verlaufs
         self.received = []                     # gespeicherte Dateien
         self.out_tids = []                     # laufende eigene Übertragungen (für „Senden abbrechen“)
-        self.sas = None; self.sas_bund = None; self.sas_kennung = ""
+        self.sas = None; self.sas_bund = None
         self.bye_state = ""                    # beim Schließen: "warten" auf die Trenn-Sendung, dann "fertig"
         self._recv_dir = recv_dir
-        pad = dict(padx=6, pady=3)
         v = self.frame = ttk.LabelFrame(parent, text="Direktverbindung – Programm zu Programm: Chat und Dateien in "
                                                       "beide Richtungen (verschlüsselt)")
         r = ttk.Frame(v); r.pack(fill="x", padx=6, pady=(4, 2))
@@ -532,15 +532,15 @@ class LinkChat:
         try:
             path = voice_temp(wav)
         except OSError as e:
-            self.log(f"⚠ Sprachnachricht: {e}", "err"); return False
+            self.log(f"Achtung: Sprachnachricht: {e}", "err"); return False
         if self.connected():
             ok = self.send_file(path)
-            if ok: self.log(f"🎙 Sprachnachricht ({secs:.0f} s, {human_size(len(wav))}) wird gesendet …", "me", who="Ich")
+            if ok: self.log(f"Sprachnachricht ({secs:.0f} s, {human_size(len(wav))}) wird gesendet …", "me", who="Ich")
             return ok
         f = getattr(self.host, "send_file", None)
         if self.host.runner is not None and self.state not in ("ruft", "antwortet", "verbindet") and f is not None:
             f(path)
-            self.log(f"🎙 Sprachnachricht ({secs:.0f} s) geht über den Live-Funk an alle, die zuhören …", "me", who="Ich")
+            self.log(f"Sprachnachricht ({secs:.0f} s) geht über den Live-Funk an alle, die zuhören …", "me", who="Ich")
             return True
         self._info("Sprachnachricht", "Erst Live einschalten („Empfang starten“) oder verbinden – dann sprechen.")
         return False
@@ -558,29 +558,44 @@ class LinkChat:
         try:
             from tropfen.data.autobund import auto_save
             herkunft = (f"Schlüsseltausch über die Direktverbindung am {datetime.date.today().strftime('%d.%m.%Y')} "
-                        f"(Gegenstelle {self.sas_kennung}, Vergleichscode {self.sas})")
+                        f"(Vergleichscode {self.sas})")
             path = auto_save(m1, m2, m3, x, herkunft, folder=getattr(self.app, "_auto_dir", None))
+        except tresor.TresorZu:                            # (3.9.7) gesperrt: erst entsperren, dann weiter – nichts geht verloren
+            from tropfen.gui.tresordlg import OeffnenDialog
+            OeffnenDialog(self.app, getattr(self.app, "_auto_dir", None), self.sas_ok); return
         except (OSError, ValueError) as e:
             messagebox.showerror("Schlüssel merken", str(e), parent=self._par()); return
-        fp = bundle_fingerprint(m1, m2, m3, parse_extra(x))
         kname = None
         if hasattr(self.app, "kontakte_refresh"):          # (3.8.6) auch unter den gespeicherten Schlüsselbunden
             try:
                 from tropfen.data import kontakte
-                kname = f"Tausch {self.sas_kennung or fp} ({datetime.date.today().strftime('%d.%m.%Y')})"
+                kname = f"Tausch {self.sas} ({datetime.date.today().strftime('%d.%m.%Y')})"     # (E2) beide Seiten gleich
                 kontakte.save(kname, m1, m2, m3, x, herkunft, folder=self.app._kontakt_dir())
                 self.app._config["bund_name"] = kname
             except (OSError, ValueError) as e:
-                self.log(f"⚠ Gespeicherte Schlüsselbunde: {e}", "err"); kname = None
-        self.sas_txt.set(f"✓ Schlüsselbund gemerkt (Fingerabdruck {fp}) – nächstes Mal ohne Code")
+                self.log(f"Achtung: Gespeicherte Schlüsselbunde: {e}", "err"); kname = None
+        self.sas_txt.set("✓ Schlüsselbund gemerkt – nächstes Mal ohne Code")
         self._sas_buttons(False)
         self.log(f"Vergleichscode bestätigt – der getauschte Schlüsselbund ist gespeichert ({path}). Er gilt ab jetzt für "
                  "„Schlüssel: Automatisch“ und die nächste Verbindung.", "ok")
         self.sas_bund = None
-        try:
-            self.host.on_bundle_exchanged(m1, m2, m3, x, fp)
-        except Exception as e:
-            self.log(f"⚠ {e}", "err")
+        box = {}
+
+        def work():                                         # (3.9.7, E4) Fingerabdruck aus der langsamen Ableitung
+            try: box["fp"] = bundle_fingerprint(m1, m2, m3, parse_extra(x))
+            except Exception as e: box["e"] = e
+        th = threading.Thread(target=work, name="Tropfen-Fingerabdruck", daemon=True); th.start()
+
+        def wait():
+            if th.is_alive():
+                self.app.after(80, wait); return
+            fp = box.get("fp", "?")
+            if "fp" in box: self.sas_txt.set(f"✓ Schlüsselbund gemerkt (Fingerabdruck {fp}) – nächstes Mal ohne Code")
+            try:
+                self.host.on_bundle_exchanged(m1, m2, m3, x, fp)
+            except Exception as e:
+                self.log(f"Achtung: {e}", "err")
+        self.app.after(80, wait)
         if kname:
             self.log(f"Unter „Gespeicherte Schlüsselbunde“ als „{kname}“ abgelegt (umbenennen: einsetzen und unter neuem "
                      "Namen speichern).", "ok")
@@ -588,7 +603,7 @@ class LinkChat:
             except Exception: pass
 
     def sas_bad(self):
-        self.log("⚠ Vergleichscode stimmt NICHT – möglicherweise hört jemand dazwischen (Angriff in der Mitte). "
+        self.log("Achtung: Vergleichscode stimmt NICHT – möglicherweise hört jemand dazwischen (Angriff in der Mitte). "
                  "Verbindung getrennt, nichts gespeichert.", "err")
         self._sas_reset()
         self.disconnect()
@@ -600,14 +615,16 @@ class LinkChat:
         if kind == "link":
             st = d.get("zustand", self.state)
             bad = st == "getrennt" and any(w in d["text"] for w in ("Abgelehnt", "verloren", "antwortet nicht",
-                                                                     "nicht bestätigt", "Angriff", "⚠"))
+                                                                     "nicht bestätigt", "Angriff", "Achtung"))
             self.set_state(st)
-            self.log(d["text"], "err" if bad or "⚠" in d["text"] else ("ok" if st == "verbunden" else "sys"))
+            self.log(d["text"], "err" if bad or "Achtung" in d["text"] else ("ok" if st == "verbunden" else "sys"))
         elif kind == "link_sas":
-            self.sas, self.sas_bund, self.sas_kennung = d["code"], tuple(d["bund"]), d.get("kennung", "")
+            self.sas, self.sas_bund = d["code"], tuple(d["bund"])
             self.sas_txt.set(f"Vergleichscode: {d['code']}   – bei beiden gleich? Vorlesen und vergleichen!")
             self._sas_buttons(True)
-            self.log(f"Schlüsseltausch fertig ({f"X25519 + ML-KEM-{d.get('kem', 768)}, auch gegen Quantenrechner" if d.get('pq') else 'X25519 – ohne Post-Quanten-Schutz'}). "
+            verfahren = (f"X25519 + ML-KEM-{d.get('kem', 768)}, auch gegen Quantenrechner" if d.get('pq')
+                         else "X25519 – ohne Post-Quanten-Schutz")       # (3.9.7) eigene Zeile: läuft so auch mit Python 3.11 (32-Bit-Android)
+            self.log(f"Schlüsseltausch fertig ({verfahren}). "
                      f"Vergleichscode {d['code']}: mit der Gegenstelle vergleichen (vorlesen). Erst danach „Stimmt – "
                      "Schlüssel merken“.", "ok")
         elif kind == "link_text":
@@ -653,7 +670,7 @@ class LinkChat:
                 self.bye_n = getattr(self, "bye_n", 0) + 1
                 if self.bye_n >= 2: self.bye_state = "fertig"          # beide Trenn-Sendungen sind draußen
             if kind == "senden" and self.state in ("ruft", "antwortet", "verbindet", "verbunden"):
-                self.tx_txt.set(_t("▶ sendet: ") + anzeige(d).replace(_t("Direktverbindung: "), ""))
+                self.tx_txt.set(_t("sendet: ") + anzeige(d).replace(_t("Direktverbindung: "), ""))
             elif kind == "gesendet":
                 self.tx_txt.set("")
             return False
@@ -675,9 +692,9 @@ class LinkChat:
                                             + (_t(" – von Hand vorgegeben") if d.get("hand_empfangen") else ""))
         elif d.get("hand_empfangen"): parts.append(_t("Empfangen: von Hand vorgegeben"))
         if d.get("test"): parts.append(_t("Qualitätstest läuft"))
-        if d.get("snr_db") is not None:                       # (3.9) Ampel wie im Discord-Plugin
+        if d.get("snr_db") is not None:                       # (3.9) gut/mittel/schwach wie im Discord-Plugin
             snr = float(d["snr_db"])
-            parts.append(("🟢" if snr >= 15 else "🟡" if snr >= 8 else "🔴") + _t(f" Signal {_de(d['snr_db'], 0)} dB"))
+            parts.append(_t("Signal gut" if snr >= 15 else "Signal mittel" if snr >= 8 else "Signal schwach") + f" ({_de(d['snr_db'], 0)} dB)")
         parts.append(_t(f"Reserve {_de(d.get('reserve', 0), 0)} dB"))
         parts.append(_t("Vollduplex") if d.get("duplex") else _t("abwechselnd"))
         if d.get("modus") == "kex": parts.append(_t("getauschte Schlüssel") + (" (PQ)" if d.get("pq") else ""))
@@ -717,7 +734,7 @@ class LinkChat:
                 path = free_name(os.path.join(self.recv_dir, safe_name(name)))
                 write_private_file(path, d["data"])
             except OSError as e:
-                self.log(f"⚠ Datei „{name}“ empfangen, aber nicht gespeichert: {e}", "err"); return
+                self.log(f"Achtung: Datei „{name}“ empfangen, aber nicht gespeichert: {e}", "err"); return
         self.received.append(path)
         groesse = human_size(int(d.get("groesse") or 0))
         if d.get("typ"):           # Typ kommt von der Gegenstelle (immer deutsch) – hier in der eigenen Sprache zeigen
@@ -728,13 +745,18 @@ class LinkChat:
         self.xfer.set(1.0); self.xfer_txt.set(_t(f"empfangen: {os.path.basename(path)} vollständig"))
         from tropfen.audio.voice import is_voice
         if is_voice(name) or is_voice(path):                  # (3.9.1) Sprachnachricht: gleich abspielen
-            if play_voice(path, self.log): self.log(_t("🔊 Sprachnachricht wird abgespielt."), "peer", who="Gegenstelle")
+            if play_voice(path, self.log): self.log(_t("Sprachnachricht wird abgespielt."), "peer", who="Gegenstelle")
         try: self.host.on_file_received(path)
         except Exception: pass
 
 
 def kex_note() -> str:
     if not HAS_X25519: return "Schlüsseltausch nicht möglich: pip install cryptography"
+    # (3.9.7, Grok C-27) nicht still: der Python-Ersatz rechnet dasselbe Verfahren, ist aber nicht gegen Zeitmessungen auf
+    # demselben Rechner gehärtet. Auf Android gibt es kein pip – dort nur in der Hilfe
+    if HAS_KEM and KEM_BACKEND == "Python" and not (os.environ.get("TROPFEN_APP_DIR") or hasattr(sys, "getandroidapilevel")):
+        return ("Post-Quanten-Schutz (ML-KEM) läuft mit dem eingebauten Python-Ersatz: gleiches Verfahren, aber nicht gegen "
+                "Zeitmessungen gehärtet – besser: pip install -U cryptography")
     return "" if HAS_KEM else "Schlüsseltausch ohne Post-Quanten-Schutz (ML-KEM fehlt: pip install -U cryptography)"
 
 

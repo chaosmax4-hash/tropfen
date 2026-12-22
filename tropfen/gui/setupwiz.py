@@ -37,7 +37,7 @@ class SetupWizard(tk.Toplevel):
         self.inp = tk.StringVar(value=_guess(self.ins, "cable output", "blackhole", "tropfen") or bar.in_name.get())
         ttk.Combobox(g, textvariable=self.inp, values=self.ins, state="readonly", width=44).grid(row=1, column=1, padx=4, pady=2)
         row = ttk.Frame(f); row.pack(fill="x")
-        self.btn = ttk.Button(row, text="▶ Schleifentest", command=self.run); self.btn.pack(side="left")
+        self.btn = ttk.Button(row, text="Schleifentest", command=self.run); self.btn.pack(side="left")
         ttk.Button(row, text="Übernehmen", command=self.take).pack(side="left", padx=6)
         ttk.Button(row, text="Schließen", command=self.destroy).pack(side="right")
         self.res = tk.StringVar(value="" if devs else _t("Keine Geräte gefunden – „Geräte neu einlesen“ oder sounddevice installieren."))

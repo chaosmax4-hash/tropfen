@@ -30,7 +30,7 @@ def ok(c, name):
 
 
 def keys(m1="Master-1", m2="Master-2", m3="Master-3", x=b"\x05" * 16, public=False):
-    return N.LinkKeys(m1, m2, m3, x, N.bundle_fingerprint(m1, m2, m3, x), public=public)
+    return N.LinkKeys(m1, m2, m3, x, N.bundle_pruefwert(m1, m2, m3, x), public=public)
 
 
 class Chan:
@@ -73,9 +73,11 @@ def quiet(A, B):
 
 rng = np.random.default_rng(3601)
 t = time.time(); KA = keys(); KB = keys(); kdt = (time.time() - t) / 2
-ok(KA.fp == KB.fp and KA.k_static == KB.k_static, f"Verbindungsschlüssel aus dem Schlüsselbund (≈ {kdt:.1f} s je Seite)")
-ok(KA.fp != bytes.fromhex(KA.fingerprint.replace("-", ""))[:8] and len(KA.fp) == 8,
-   "über die Luft geht nur die Kennung aus der langsamen Ableitung, nie der (schnelle) Fingerabdruck")
+ok(KA.fp == KB.fp and KA.prs == KB.prs and KA.root == KB.root, f"Verbindungsschlüssel aus dem Schlüsselbund (≈ {kdt:.1f} s je Seite)")
+_pw = N.bundle_pruefwert("Master-1", "Master-2", "Master-3", b"\x05" * 16)
+ok(len(KA.fp) == 8 and not hasattr(KA, "k_static") and KA.fingerprint == KA.kennung
+   and KA.fp != bytes.fromhex(_pw.replace("-", "")) and _pw not in (KA.fingerprint, KA.kennung),
+   "(3.9.7, E2/E4) kein statischer Prüfwert mehr; Fingerabdruck = Kennung aus der langsamen Ableitung, nie der schnelle Prüfwert")
 ok(N.HAS_X25519 and N.HAS_KEM, f"X25519 und ML-KEM-768 verfügbar ({N.KEX_HINT or 'hybrid'})")
 
 # ---------------------------------------------------------------- 1. Pakete, Kopf, Parser
@@ -303,23 +305,28 @@ ok(A.eng.state == "getrennt" and B.eng.state == "getrennt", "Trennen: beide Seit
 # ---------------------------------------------------------------- 9. fremder Schlüsselbund ohne Tausch: Ablehnung
 C, D = pair(keys(m2="ANDERER"), keys())
 C.eng.connect()
-live_sim.run(C, D, Chan(30, 0, 5), Chan(30, 0, 6), 50, until=lambda: C.eng.state == "getrennt")
+live_sim.run(C, D, Chan(30, 0, 5), Chan(30, 0, 6), 90, until=lambda: C.eng.state == "getrennt" and D.eng.state == "getrennt")
 cmsg = " ".join(d["text"] for d in ev(C, "link")); dmsg = " ".join(d["text"] for d in ev(D, "link"))
-ok(C.eng.state == "getrennt" and not D.eng.connected and "ANDEREN Schlüsselbund" in cmsg and "abgelehnt" in dmsg
-   and D.eng.keys.kennung in cmsg and C.eng.keys.kennung in dmsg and C.eng.keys.fingerprint in cmsg
-   and "Schlüsseltausch" in cmsg, "fremder Schlüsselbund, Tausch aus: abgelehnt, beide Kennungen + Hinweis auf den Schlüsseltausch")
+ok(C.eng.state == "getrennt" and D.eng.state == "getrennt" and not D.eng.connected
+   and "ANDEREN Schlüsselbund" in cmsg and "ANDEREN Schlüsselbund" in dmsg and "Abgelehnt" in dmsg
+   and C.eng.keys.fingerprint in cmsg and D.eng.keys.fingerprint in dmsg and "Schlüsseltausch" in cmsg
+   and "Hier ist „Schlüssel beim Verbinden tauschen“ aus" in cmsg and "Dort ist „Schlüssel beim Verbinden tauschen“ aus" in dmsg
+   and D.eng.keys.kennung not in cmsg and C.eng.keys.kennung not in dmsg,
+   "fremder Schlüsselbund, Tausch aus: beide Seiten getrennt mit Grund + eigenem Fingerabdruck – keine Kennung mehr über die Luft")
 C, D = pair(keys(m2="ANDERER"), keys(), a_kex=True)
 C.eng.connect()
-live_sim.run(C, D, Chan(30, 0, 5), Chan(30, 0, 6), 50, until=lambda: C.eng.state == "getrennt")
-ok(C.eng.state == "getrennt" and "Dort ist „Schlüssel beim Verbinden tauschen“ aus" in " ".join(d["text"] for d in ev(C, "link")),
-   "Tausch nur auf einer Seite erlaubt: Ablehnung sagt, wo er aus ist")
+live_sim.run(C, D, Chan(30, 0, 5), Chan(30, 0, 6), 150, until=lambda: C.eng.state == "getrennt")
+cmsg = " ".join(d["text"] for d in ev(C, "link"))
+ok(C.eng.state == "getrennt" and "Dort ist „Schlüssel beim Verbinden tauschen“ aus" in cmsg and "jetzt mit Schlüsseltausch" in cmsg,
+   "Tausch nur auf einer Seite erlaubt: erst CPace (passt nicht), dann Tausch-Ruf – Ablehnung sagt, wo er aus ist")
 
 # ---------------------------------------------------------------- 10. Schlüsseltausch: Vergleichscode, neuer Schlüsselbund
 E, F = pair(keys(m1="nur-A", m2="nur-A"), keys(m1="nur-B", m2="nur-B"), kex=True, a_stufen="walkie")
 ab, ba = Chan(30, 60, 21), Chan(30, -60, 22)
-T = connect(E, F, ab, ba, 150, sas=True)
-ok(E.eng.connected and F.eng.connected and E.eng.modus == F.eng.modus == "kex" and E.eng.kem_used and F.eng.kem_used,
-   f"verbunden ohne gemeinsamen Schlüsselbund nach {T:.0f} s (X25519 + ML-KEM-768)")
+T = connect(E, F, ab, ba, 240, sas=True)
+ok(E.eng.connected and F.eng.connected and E.eng.modus == F.eng.modus == "kex" and E.eng.kem_used and F.eng.kem_used
+   and any("jetzt mit Schlüsseltausch" in d["text"] for d in ev(E, "link")),
+   f"verbunden ohne gemeinsamen Schlüsselbund nach {T:.0f} s (erst CPace, passt nicht -> Tausch X25519 + ML-KEM-768)")
 ok(E.eng.sas and E.eng.sas == F.eng.sas and len(E.eng.sas) == 7 and E.eng.sas[3] == " ",
    f"beide zeigen denselben Vergleichscode „{E.eng.sas}“")
 bA, bB = ev(E, "link_sas"), ev(F, "link_sas")
@@ -453,9 +460,15 @@ ok(G.eng.modus == "kex" and G.eng.duplex and H.eng.duplex and G.eng.sas == H.eng
 G.eng.disconnect()
 import tropfen.audio.link as _lm
 G, H = pair(keys(m3="g4"), keys(m3="h4"), kex=True)
-_lm.HAS_KEM = False                                   # A hat kein ML-KEM (alte „cryptography“)
+_g_connect = G.eng.connect
+
+
+def _ruf_ohne_kem():                                  # A hat kein ML-KEM (alte „cryptography“) – auch beim 2. Ruf
+    _lm.HAS_KEM = False                               # (E2: erst CPace, dann der Tausch-Ruf)
+    try: _g_connect()
+    finally: _lm.HAS_KEM = True
+G.eng.connect = _ruf_ohne_kem
 G.eng.connect()
-_lm.HAS_KEM = True
 live_sim.run(G, H, Chan(30, 0, 103), Chan(30, 0, 104), 150, until=lambda: G.eng.sas and H.eng.sas)
 ok(G.eng.connected and G.eng.sas == H.eng.sas and not G.eng.kem_used and not H.eng.kem_used
    and "ohne Post-Quanten-Schutz" in " ".join(d["text"] for d in ev(G, "link")),
@@ -641,7 +654,7 @@ live_sim.run(OA, OB, Chan(30, 0, 61), Chan(30, 0, 62), 120, until=lambda: OA.eng
 ok(not OB.eng.connected and OA.eng.state == "getrennt"
    and any("alten Tropfen-Version" in d["text"] for d in ev(OB, "link"))
    and any("neuere Verschlüsselung" in d["text"] for d in ev(OA, "link")),
-   "alte Version ruft (ohne S1-Schicht): wird abgelehnt, beide Seiten sagen warum")
+   "alte Version ruft (ohne echtes S1): wird abgelehnt, beide Seiten sagen warum")
 NA, NB = pair(keys(), keys())
 _echt_accept, _echt_meta = NB.eng._send_accept, LM._with_meta
 def _alte_annahme(t):
@@ -652,7 +665,7 @@ NB.eng._send_accept = _alte_annahme
 NA.eng.connect()
 live_sim.run(NA, NB, Chan(30, 0, 63), Chan(30, 0, 64), 120, until=lambda: NA.eng.state == "getrennt")
 ok(not NA.eng.connected and any("alte Tropfen-Version" in d["text"] for d in ev(NA, "link")),
-   "alte Version nimmt an (ohne S1-Schicht): die rufende Seite trennt mit klarer Meldung")
+   "alte Version nimmt an (ohne echtes S1): die rufende Seite trennt mit klarer Meldung")
 
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{'ALLE TESTS BESTANDEN' if not fails else f'{fails} FEHLER'}  ({time.time() - T0:.0f} s)")

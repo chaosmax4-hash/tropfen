@@ -20,3 +20,12 @@ discord/out/
 discord/node_modules/
 discord/node_modules
 apk/
+# (3.9.7) Bau-Werkzeuge: nur die Vorlagen gehören ins Repository, nicht ihr Arbeitsstand
+**/selbst-bauen/werkzeuge/
+**/selbst-bauen/src/
+**/selbst-bauen/src.zip
+**/selbst-bauen/bau-log.txt
+**/selbst-bauen/*.apk
+**/selbst-bauen/*.msi
+**/selbst-bauen/*-portable.zip
+**/selbst-bauen/SHA256SUMS-windows.txt

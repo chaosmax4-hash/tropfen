@@ -74,5 +74,5 @@ jobs:
             case "$a" in Tropfen-Browser-Erweiterung-*|Tropfen-Web-*) case "$a" in *"-$W-"*|*"-$W.zip") ;; *) gh release delete-asset "$T" "$a" --repo "$R" -y ;; esac ;; esac
           done
           rm -rf alle && mkdir alle && gh release download "$T" --repo "$R" -D alle
-          (cd alle && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          python3 tools/release_pruefsummen.py alle          # Prüfsummen + Stand je Datei (Auto-Update bei gleicher Nummer)
           gh release upload "$T" alle/SHA256SUMS.txt --repo "$R" --clobber

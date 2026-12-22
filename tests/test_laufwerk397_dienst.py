@@ -2,7 +2,7 @@
    (NTFS verkleinern wie Resize-Partition, Partition wachsen, Typ setzen, einbinden, Hintergrund-Verschlüsselung,
    trennen, mit Wiederherstellungsschlüssel öffnen, Tropfen entfernen) auf einem echten NTFS-Abbild.
    Dazu Container anlegen/einbinden/trennen (iSCSI-Ziel echt, Windows-Teil als Attrappe), GUI-Fenster unter Xvfb."""
-import hashlib, os, shutil, subprocess, sys, tempfile, threading, time
+import base64, hashlib, os, shutil, subprocess, sys, tempfile, time, types
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 TMP = tempfile.mkdtemp(prefix="lw397d-")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "cfg")
@@ -13,6 +13,11 @@ def ok(c, n):
     print(("PASS " if c else "FAIL ") + n, flush=True); fails += not c
 KDF = {"a2": [1, 8192, 1], "sc": [1024, 8, 1]}
 MiB = 1 << 20
+# (3.9.7) Format 2: der ganze Schlüsselbund (S1 + S2 + S3 + Zusatzschlüssel) statt eines Passworts
+from tropfen.core.keys import parse_extra
+def bund(m1, m2, m3, ex):
+    return {"s1_master": m1, "s2_master": m2, "s3_master": m3, "extra_text": ex, "extra": parse_extra(ex)}
+BUND = bund("Wq8#Lz2!pV", "Rk5$Ty9@mN", "Hf3%Jx7&cB", "Zusatz-Ub6?Ds4")
 if not all(shutil.which(x) for x in ("mkntfs", "ntfscp", "ntfsresize", "ntfscat")):
     print("(ntfsprogs fehlen – übersprungen)\nALLE OK"); sys.exit(0)
 
@@ -39,6 +44,7 @@ def part_file_roundtrip(fn):
 
 class Fake:
     WinFehler = W.WinFehler
+    LaufwerkBenutzt = W.LaufwerkBenutzt
     WIN = True
     CREATE_NO_WINDOW = 0
     _l = staticmethod(W._l)
@@ -85,10 +91,30 @@ class Fake:
     @staticmethod
     def volume_pfad(disk, prt): return "\\\\?\\Volume{fake}\\" if STATE["typ"] == K.GPT_BASIC else ""
     class Gesperrt:
-        versuche, gesperrt, h = 1, True, None
-        def __init__(self, pfad, erzwingen=False): STATE["calls"].append("gesperrt")
+        # wie windows.Gesperrt: STATE["benutzt"] > 0 = ein Programm hält das Laufwerk offen. Ohne erzwingen → LaufwerkBenutzt
+        # (nichts verändert); mit erzwingen wie chkdsk /X: abmelden, dann gesperrt (erzwungen=True)
+        versuche, gesperrt, h, erzwungen = 1, True, None, False
+        def __init__(self, pfad, erzwingen=False, muss_sperren=False):
+            if STATE.get("benutzt"):
+                if not erzwingen:
+                    STATE["benutzt"] -= 1; STATE["calls"].append("benutzt")
+                    raise W.LaufwerkBenutzt("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster).", "E:")
+                self.erzwungen = True; STATE["erzwungen"] = STATE.get("erzwungen", 0) + 1
+            STATE["calls"].append("gesperrt")
         def dasd(self): return True
         def close(self): pass
+    @staticmethod
+    def arbeitsordner_sichern(): pass
+    @staticmethod
+    def dateisystem_von(pfad): return "NTFS", "fest"
+    @staticmethod
+    def wer_benutzt(laufwerk):
+        STATE["calls"].append("wer:" + laufwerk)
+        return [{"art": "explorer", "name": "Explorer", "pfad": laufwerk + "\\Fotos"},
+                {"art": "programm", "name": "notepad", "pid": 4711, "pfad": laufwerk + "\\notiz.txt"}]
+    @staticmethod
+    def explorer_schliessen(laufwerk):
+        STATE["calls"].append("explorer-zu:" + laufwerk); STATE["benutzt"] = max(0, STATE.get("benutzt", 0) - 1); return 1
     @staticmethod
     def verbinden(port, iqn, user, chap, ser): STATE["calls"].append("verbinden"); STATE["vport"] = (port, chap, iqn); return 9
     @staticmethod
@@ -100,7 +126,7 @@ class Fake:
     @staticmethod
     def formatieren(*a): STATE["calls"].append("formatieren")
     @staticmethod
-    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60):
+    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner=""):
         # wie Windows: verbinden, Platte finden, ggf. formatieren, Buchstabe (Wunsch, sonst frei gewählt)
         STATE["calls"].append("verbinden"); STATE["vport"] = (port, chap, iqn)
         if fs: STATE["calls"].append("formatieren"); STATE["label"] = label
@@ -118,7 +144,39 @@ import tropfen.laufwerk as pkg; pkg.windows = Fake
 v = D.Verwaltung(log=lambda m: None, kdf=KDF); v.anbinden = True
 inv = Fake.inventar()
 ok(inv["disks"][0]["Teile"][0]["FS"] == "NTFS", "Attrappe: NTFS-Partition E: mit Testdateien")
-e, wh = v.umwandeln(0, 2, "DATEN", "Geheim-123", inventar=inv)
+
+# ---------------------------------------------------------------- (3.9.7) „Laufwerk wird benutzt“ (ging nie)
+def dateien_heil():
+    with open(DISK, "rb") as f:
+        f.seek(POFF); open(part, "wb").write(f.read(STATE["size"]))
+    return all(hashlib.sha256(subprocess.run(["ntfscat", "-f", part, n], capture_output=True).stdout).hexdigest() == h
+               for n, h in files.items())
+vorher = DISK + ".vorher"; shutil.copyfile(DISK, vorher)
+vb = D.Verwaltung(log=lambda m: None, kdf=KDF); vb.anbinden = True
+STATE["benutzt"] = 1
+try:
+    vb.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar()); ok(False, "belegtes Laufwerk umgewandelt")
+except W.LaufwerkBenutzt as ex:
+    ok(ex.pfad == "E:" and STATE["typ"] == K.GPT_BASIC and "buchstabe-weg" not in STATE["calls"] and dateien_heil(),
+       "Laufwerk belegt: klare Meldung (LaufwerkBenutzt mit „E:“), Typ/Buchstabe/Daten unverändert")
+ok(Fake.wer_benutzt("E:")[0]["art"] == "explorer", "Attrappe: zeigt, wer das Laufwerk offen hält")
+STATE["benutzt"] = 99                                     # bleibt belegt – nur „Trotzdem übernehmen“ (wie chkdsk /X) hilft
+eb, whb = vb.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar(), erzwingen=True)
+ok(eb.eingebunden and STATE.get("erzwungen") and eb.lw.format == 2 and K.wh2_lesen(whb) is not None,
+   "nochmal (schon verkleinert) mit „Trotzdem übernehmen“: umgewandelt, Format 2 (S1 → S2 → S3), 512-Zeichen-Schlüssel")
+vb.trennen(eb, erzwingen=True)
+ok(not eb.eingebunden and not eb.lw.offen, "erzwungen umgewandeltes Laufwerk sicher getrennt (Umwandlung ruht)")
+vb2 = D.Verwaltung(log=lambda m: None, kdf=KDF); vb2.anbinden = True
+eb2 = next(x for x in vb2.suchen(Fake.inventar()) if x.quelle == "partition")
+falsch = dict(BUND, s2_master=BUND["s2_master"] + "x")
+ok(eb2.lw.format == 2 and not vb2.entsperren(eb2, falsch) and not vb2.entsperren(eb2, "Geheim-123")
+   and vb2.entsperren(eb2, BUND), "wiedergefunden: nur mit dem ganzen Schlüsselbund offen (ein Teil falsch = zu)")
+eb2.lw.sperren()
+shutil.copyfile(vorher, DISK); os.remove(vorher)         # zurück auf den Anfang für den Hauptablauf (Format 2:
+                                                         # seit Grok B10 entsteht kein Format-1-Laufwerk mehr neu)
+STATE.update(typ=W.K.GPT_BASIC, size=PSIZE, calls=[], benutzt=0, attr=0, erzwungen=0)
+
+e, wh = v.umwandeln(0, 2, "DATEN", BUND, inventar=inv)
 ok(STATE["calls"][:5] == ["verkleinern", "wachsen", "gesperrt", "buchstabe-weg", "typ:045826eb"] and STATE["size"] == PSIZE
    and STATE["attr"] == 0xC000000000000000,
    "Ablauf: NTFS verkleinern → Partition wachsen → sperren → Buchstabe weg → Typ „Tropfen“ + versteckt")
@@ -173,11 +231,11 @@ ok(good and raw[-K.META:] == bytes(K.META), "normales NTFS mit allen Dateien, Ve
 STATE["typ"], STATE["attr"] = K.GPT_TROPFEN, 0xC000000000000000
 v3 = D.Verwaltung(log=lambda m: None, kdf=KDF); v3.anbinden = True
 e_kl = next((x for x in v3.suchen(Fake.inventar()) if x.quelle == "partition"), None)
-ok(e_kl is not None and e_kl.fehler_art == "klartext", "entschlüsselte, aber versteckte Partition wird erkannt (⚠ schon entschlüsselt)")
+ok(e_kl is not None and e_kl.fehler_art == "klartext", "entschlüsselte, aber versteckte Partition wird erkannt (Achtung: schon entschlüsselt)")
 try:
     V_ = __import__("tropfen.laufwerk.volume", fromlist=["x"])
     tt = T.PosixTraeger(DISK, 512, base=POFF, size=STATE["size"])
-    V_.kopf_einspielen(tt, alte_sicherung, "Geheim-123"); ok(False, "Einspielen auf Klartext")
+    V_.kopf_einspielen(tt, alte_sicherung, BUND); ok(False, "Einspielen auf Klartext")
 except K.KopfFehler as ex:
     ok("unverschlüsselt" in str(ex), "alte Kopf-Sicherung auf schon entschlüsselte Partition: abgelehnt (Daten bleiben heil)")
 l_kl = v3.sichtbar_machen(e_kl)
@@ -187,7 +245,9 @@ ok(STATE["typ"] == K.GPT_BASIC and STATE["attr"] == 0 and e_kl not in v3.eintrae
 # ---------------------------------------------------------------- Container über die Verwaltung
 STATE["calls"].clear()
 cp = os.path.join(TMP, "c.tlw")
+K.ALTFORMAT_ANLEGEN = True                    # Altbestand: ein Format-1-Container (Passwort) – prüft das Öffnen alter Laufwerke
 e3, wh3 = v.neu_container(cp, 90 * MiB, "Box", "Box-Passwort1", gruendlich=True)
+K.ALTFORMAT_ANLEGEN = False
 ok(e3.eingebunden and "formatieren" in STATE["calls"] and os.path.getsize(cp) == 90 * MiB, "Container angelegt, eingebunden, formatiert")
 for _ in range(600):
     if e3.lw.kopf["zustand"] == "fertig": break
@@ -210,7 +270,7 @@ weg = os.path.join(TMP, "nicht-da.tlw")
 D.cfg_speichern(dict(D.cfg_laden(), container=D.cfg_laden().get("container", []) + [weg]))
 e_weg = next((x for x in v4.suchen(None) if x.pfad == weg), None)
 ok(e_weg is not None and e_weg.lw is None and e_weg.fehler_art == "fehlt",
-   "fehlende Container-Datei: bleibt in der Liste (⚠ nicht gefunden) statt still zu verschwinden")
+   "fehlende Container-Datei: bleibt in der Liste (Achtung: nicht gefunden) statt still zu verschwinden")
 v4.container_vergessen(e_weg)
 ok(weg not in D.cfg_laden().get("container", []) and e_weg not in v4.eintraege and os.path.exists(cp),
    "„Aus der Liste nehmen“: nur vergessen, keine Datei angefasst")
@@ -254,24 +314,53 @@ if root is not None:
     d = G.NeuDialog(w); root.update()
     ok(d.art.get() == "container", "Neu-Dialog: ohne Windows nur Container")
     w.v.kdf = KDF
+    def alle(x):                                            # alle Bausteine eines Fensters (auch in Rahmen)
+        for c in x.winfo_children():
+            yield c
+            yield from alle(c)
+    def knopf(t, text):
+        return next(c for c in alle(t) if c.winfo_class() == "TButton" and c.cget("text") == text)
+    GUI_BUND = bund("Gm4!Vk8#Qs", "Np2@Xe6$Lw", "Tj9%Bd3&Rh", "hex:" + "3c" * 64)
     gp = os.path.join(TMP, "gui.tlw")
-    d.c_pfad.set(gp); d.c_groesse.set("0,1"); d.name.set("GuiBox"); d.pw1.set("Gui-Passwort1"); d.pw2.set("Gui-Passwort1")
+    d.c_pfad.set(gp); d.c_groesse.set("0,1"); d.name.set("GuiBox")
+    ok(not hasattr(d, "pw1") and d.bundwahl.wahl.get() == G._t(G.BundWahl.VON_HAND) and d.wh_art.get() == "512",
+       "Neu-Dialog: Schlüsselbund statt Passwort, Wiederherstellung „512 Zeichen“ vorgewählt")
+    # zu schwach / öffentlicher Standard-Schlüsselbund: wird abgelehnt, nichts angelegt
+    from tropfen.app.jobs import DEFAULT_EXTRA3, DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3
+    fehler_txt = []
+    alt_err = G.messagebox.showerror
+    G.messagebox.showerror = lambda *a, **k: fehler_txt.append(a[1] if len(a) > 1 else "")
+    for wert, (m1, m2, m3, ex) in (("Standard", (DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3, DEFAULT_EXTRA3)),
+                                   ("leer", ("abc", "", "x", ""))):
+        for var, x in zip(d.bundwahl.vars, (m1, m2, m3, ex)): var.set(x)
+        fehler_txt.clear(); d._los(); root.update()
+        ok(fehler_txt and not os.path.exists(gp) and d.winfo_exists(), f"Neu-Dialog: Schlüsselbund „{wert}“ abgelehnt")
+    G.messagebox.showerror = alt_err
+    for var, x in zip(d.bundwahl.vars, (GUI_BUND["s1_master"], GUI_BUND["s2_master"], GUI_BUND["s3_master"], GUI_BUND["extra_text"])):
+        var.set(x)
+    root.update()
+    ok(d.bundwahl.bits() >= G.MIN_BITS_LAUFWERK and "zu schwach" not in d.bundwahl.info.cget("text"),
+       "Neu-Dialog: Stärke des ganzen Schlüsselbunds wird gezeigt (stark genug)")
     seen = {}
     def close_wh():
         for t in root.winfo_children():
             if isinstance(t, tk.Toplevel) and t.winfo_exists() and "Wiederherstellungs" in t.title():
-                ents = [c for c in t.winfo_children() if c.winfo_class() == "TEntry"]
-                seen["wh"] = ents[0].get() if ents else "?"
+                txt = [c for c in t.winfo_children() if c.winfo_class() == "Text"]
+                seen["wh"] = txt[0].get("1.0", "end").strip() if txt else "?"
                 t.destroy(); return
         root.after(150, close_wh)
     root.after(150, close_wh)
     d._los()
-    for _ in range(400):
+    for _ in range(600):
         root.update(); time.sleep(0.03)
         if seen.get("wh") and not w.busy: break
     from tropfen.laufwerk import kopf as KK
-    ok(os.path.getsize(gp) == int(0.1 * (1 << 30)) // MiB * MiB and KK.wh_lesen(seen.get("wh", "")) is not None,
-       "Neu-Dialog: Container angelegt, gültiger Wiederherstellungsschlüssel wird gezeigt")
+    wh_gui = KK.wh2_lesen(seen.get("wh", ""))
+    ok(os.path.getsize(gp) == int(0.1 * (1 << 30)) // MiB * MiB and wh_gui is not None and len(wh_gui) == 512,
+       "Neu-Dialog: Container angelegt, Wiederherstellungsschlüssel mit 512 Zeichen wird gezeigt")
+    datei_txt = f"Tropfen-Laufwerk: GuiBox\nWiederherstellungsschlüssel (512 Zeichen):\n{seen.get('wh', '')}\n\nZum Entsperren: …\n"
+    ok(G.wh_aus_text(datei_txt) == wh_gui and G.wh_aus_text("nichts") == "",
+       "gespeicherte Datei des Wiederherstellungsschlüssels wird beim Entsperren wieder gelesen")
     for _ in range(100):
         root.update(); time.sleep(0.03)
         if not w.busy and any("GuiBox" in str(w.tree.item(i, "values")) for i in w.tree.get_children()): break
@@ -279,7 +368,30 @@ if root is not None:
     ok(any("GuiBox" in str(r) for r in rows), "neuer Container steht in der Liste")
     e5 = next(x for x in w.v.eintraege if x.name == "GuiBox")
     sd = G.SchluesselDialog(w, e5); root.update()
-    ok(len(sd.tree.get_children()) == 2, "Schlüssel-Fenster: Passwort + Wiederherstellungsschlüssel")
+    arten = sorted(x["art"] for x in e5.lw.kopf["slots"])
+    texte = {c.cget("text") for c in alle(sd) if c.winfo_class() == "TButton"}
+    ok(len(sd.tree.get_children()) == 2 and arten == ["bund", "wiederherstellung2"] and e5.lw.format == 2
+       and "Schlüsselbund hinzufügen…" in texte and "Passwort hinzufügen…" not in texte,
+       "Schlüssel-Fenster: Schlüsselbund + Wiederherstellungsschlüssel (512), kein Passwort-Knopf")
+    alt_jn = G.messagebox.askyesno
+    G.messagebox.askyesno = lambda *a, **k: True
+    sd.wh_weg()
+    for _ in range(200):
+        root.update(); time.sleep(0.02)
+        if not w.busy: break
+    ok([x["art"] for x in e5.lw.kopf["slots"]] == ["bund"] and len(sd.tree.get_children()) == 1,
+       "„Wiederherstellungsschlüssel abschaffen“: nur noch der Schlüsselbund")
+    neu_wh = []
+    alt_zeigen = G.wh_zeigen
+    G.wh_zeigen = lambda parent, name, wh, b="": neu_wh.append(wh)
+    sd.wh_neu()
+    for _ in range(200):
+        root.update(); time.sleep(0.02)
+        if not w.busy and neu_wh: break
+    G.wh_zeigen, G.messagebox.askyesno = alt_zeigen, alt_jn
+    ok(neu_wh and KK.wh2_lesen(neu_wh[0]) and sorted(x["art"] for x in e5.lw.kopf["slots"]) == ["bund", "wiederherstellung2"],
+       "neuer Wiederherstellungsschlüssel (512 Zeichen) wieder da")
+    wh_gui = neu_wh[0] if neu_wh else wh_gui
     sd.destroy()
     w.v.trennen(e5)
     root.update()
@@ -328,6 +440,36 @@ if root is not None:
     w.inv = None
     for t in nd: t.destroy()
     w.einbinden, G.messagebox.showinfo = alt_ein, alt_info
+    # (3.9.7) Ordner wie BitLocker: Rechtsklick auf einen Ordner → Neu-Dialog mit „Ordner“, Prüfung, Größe, Start
+    gordner = os.path.join(TMP, "Mein Ordner")
+    os.makedirs(os.path.join(gordner, "unter"))
+    for i in range(3):
+        open(os.path.join(gordner, "unter" if i else "", f"d{i}.txt"), "wb").write(os.urandom(5000))
+    G.auftrag_geben("ordner", gordner); w._auftrag_pruefen(); root.update()
+    od = [t for t in root.winfo_children() if isinstance(t, G.NeuDialog)]
+    od = od[-1] if od else None
+    ok(od is not None and od.art.get() == "ordner" and od.o_info and od.o_info["dateien"] == 3
+       and od.name.get() == "Mein Ordner" and float(od.o_groesse.get().replace(",", ".")) > 0,
+       "Rechtsklick auf einen Ordner: Neu-Dialog „Ordner verschlüsseln“, geprüft, 3 Dateien, Name und Platz vorgeschlagen")
+    if od is not None:
+        gestartet = []
+        alt_oa, alt_jn = w._ordner_anlegen, G.messagebox.askyesno
+        w._ordner_anlegen = lambda *a, **k: gestartet.append(a)
+        G.messagebox.askyesno = lambda *a, **k: True
+        for var, x in zip(od.bundwahl.vars, (GUI_BUND["s1_master"], GUI_BUND["s2_master"], GUI_BUND["s3_master"],
+                                             GUI_BUND["extra_text"])):
+            var.set(x)
+        od._los(); root.update()
+        w._ordner_anlegen, G.messagebox.askyesno = alt_oa, alt_jn
+        ok(gestartet and gestartet[0][0] == gordner and gestartet[0][2]["s3_master"] == GUI_BUND["s3_master"]
+           and gestartet[0][3] > 0 and gestartet[0][4] is True,
+           "Ordner-Dialog startet das Verschlüsseln mit Ordner, Schlüsselbund, Größe und Wiederherstellungsschlüssel")
+    meld = []
+    alt_info = G.messagebox.showinfo
+    G.messagebox.showinfo = lambda *a, **k: meld.append(a[1] if len(a) > 1 else "")
+    G.auftrag_geben("ordner-auf", gordner); w._auftrag_pruefen(); root.update()
+    G.messagebox.showinfo = alt_info
+    ok(meld and "kein Tropfen-Ordner" in meld[0], "„Tropfen-Ordner entsperren“ auf einem normalen Ordner: verständlicher Hinweis")
     G.einzig_freigeben()
     ok(subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); from tropfen.gui import laufwerke as G; "
                        "print(G.einzig())" % os.path.join(HERE, "..")], capture_output=True, text=True).stdout.strip() == "True",
@@ -337,18 +479,21 @@ if root is not None:
        and G.schichten(False, False) == "nur Tropfen" and G.dauer(90) == "2 min" and G.dauer(3 * 3600 + 25 * 60) == "3 h 25 min"
        and G.buchstabe_von("C:\\Users\\x.tlw") == "C" and G.buchstabe_von("/home/x.tlw") == "",
        "Schichten in Worten, Restzeit lesbar, Laufwerksbuchstabe aus dem Pfad")
-    # falsches Passwort: Tropfen fragt gleich nochmal (mit roter Zeile), das richtige bindet ein
+    # falscher Schlüsselbund: Tropfen fragt gleich nochmal (mit roter Zeile), der richtige bindet ein
     w._liste(); root.update()
     iid = next(i for i in w.tree.get_children() if "GuiBox" in str(w.tree.item(i, "values")))
     w.tree.selection_set(iid); root.update()
-    antworten = ["falsch-falsch", "Gui-Passwort1"]
+    richtig = (GUI_BUND["s1_master"], GUI_BUND["s2_master"], GUI_BUND["s3_master"], GUI_BUND["extra_text"])
+    antworten = [richtig[:3] + ("hex:" + "3d" * 64,), richtig]           # 1. Zusatzschlüssel falsch, 2. richtig
     gesehen = []
     def tippen():
         for t in root.winfo_children():
-            if isinstance(t, tk.Toplevel) and t.winfo_exists() and "entsperren" in t.title():
-                texte = [c.cget("text") for c in t.winfo_children() if c.winfo_class() == "TLabel"]
+            if isinstance(t, G.EntsperrDialog) and t.winfo_exists():
+                texte = [c.cget("text") for c in alle(t) if c.winfo_class() == "TLabel"]
                 gesehen.append(any("nicht richtig" in x for x in texte))
-                t.var.set(antworten.pop(0)); t._ok()
+                t.bw.wahl.set(G._t(G.BundWahl.VON_HAND)); t.bw._gewaehlt()
+                for var, x in zip(t.bw.vars, antworten.pop(0)): var.set(x)
+                t._ok()
                 break
         if antworten:
             root.after(100, tippen)
@@ -358,7 +503,57 @@ if root is not None:
         root.update(); time.sleep(0.02)
         if e5.eingebunden and not w.busy: break
     ok(gesehen == [False, True] and e5.eingebunden,
-       "falsches Passwort: gleich nochmal gefragt (rote Zeile), mit dem richtigen eingebunden")
+       "falscher Schlüsselbund (nur der Zusatzschlüssel falsch): gleich nochmal gefragt (rote Zeile), mit dem richtigen eingebunden")
+    w.v.trennen(e5); root.update()
+    # mit dem Wiederherstellungsschlüssel (512 Zeichen, eingefügt) statt des Schlüsselbunds
+    def einfuegen():
+        for t in root.winfo_children():
+            if isinstance(t, G.EntsperrDialog) and t.winfo_exists():
+                t.wh.insert("1.0", wh_gui); t._ok(); return
+        root.after(100, einfuegen)
+    root.after(100, einfuegen)
+    w.einbinden()
+    for _ in range(600):
+        root.update(); time.sleep(0.02)
+        if e5.eingebunden and not w.busy: break
+    ok(e5.eingebunden, "mit dem Wiederherstellungsschlüssel (512 Zeichen) entsperrt und eingebunden")
+    # alter Container (Format 1, Passwort): das Entsperr-Fenster fragt dort nach dem Passwort
+    e_alt = next(x for x in w.v.eintraege if x.name == "Box")
+    ed = G.EntsperrDialog(root, "Test", "x", w._fmt(e_alt)); root.update()
+    ok(w._fmt(e_alt) == 1 and hasattr(ed, "pw") and not hasattr(ed, "bw") and w._fmt(e5) == 2,
+       "alte Laufwerke (Format 1): Passwort-Feld – neue (Format 2): Schlüsselbund")
+    ed.destroy()
+    # „Laufwerk wird benutzt“ beim Umwandeln: zeigen, wer es offen hält – Explorer schließen, nochmal, übernehmen
+    G.WIN = True
+    STATE["calls"].clear()
+    aufrufe_u, fertig_u, klicks = [], [], ["Explorer-Fenster schließen und nochmal", "Trotzdem übernehmen"]
+    def umw(disk, part, name, schutz, inventar=None, fortschritt=None, mit_wh=True, erzwingen=False):
+        aufrufe_u.append(erzwingen)
+        if not erzwingen:
+            raise W.LaufwerkBenutzt("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster).", "")
+        return e5, "WH"
+    alt_umw, alt_nach = w.v.umwandeln, w._nach_anlegen
+    w.v.umwandeln = umw
+    w._nach_anlegen = lambda e, wh, opts: fertig_u.append((e.name, wh, opts))
+    gezeigt = []
+    def klicken():
+        for t in root.winfo_children():
+            if isinstance(t, tk.Toplevel) and t.winfo_exists() and t.title() == G._t("Laufwerk wird benutzt"):
+                gezeigt.append(" ".join(c.cget("text") for c in alle(t) if c.winfo_class() == "TLabel"))
+                knopf(t, G._t(klicks.pop(0))).invoke(); break
+        if klicks:
+            root.after(100, klicken)
+    root.after(100, klicken)
+    w._umwandeln(0, 2, "DATEN", GUI_BUND, True, "E:", {"auto": False, "bl": False})
+    for _ in range(600):
+        root.update(); time.sleep(0.02)
+        if fertig_u and not w.busy: break
+    ok(aufrufe_u == [False, False, True] and fertig_u == [("GuiBox", "WH", {"auto": False, "bl": False})]
+       and "explorer-zu:E:" in STATE["calls"] and gezeigt and "notepad" in gezeigt[0] and "PID 4711" in gezeigt[0]
+       and "chkdsk /X" in gezeigt[0],
+       "„wird benutzt“: zeigt Explorer-Fenster und Programme (mit PID), schließt Explorer-Fenster, dann „Trotzdem übernehmen“")
+    w.v.umwandeln, w._nach_anlegen = alt_umw, alt_nach
+    G.WIN = False
     ok("disabled" in w.btn["ein"].state() and "disabled" not in w.btn["aus"].state(), "Knöpfe passen zum Zustand (offen)")
     # „Mehr ▾“ und Rechtsklick: nur, was gerade geht
     w._knoepfe()
@@ -367,8 +562,20 @@ if root is not None:
        and zust["vergessen"] == "disabled", "„Mehr ▾“: eingebundener Container – Umbenennen/Kopf sichern ja, Einspielen/Vergessen nein")
     # Schlüssel-Fenster: „Dieser PC“ entfernen löscht auch das in Windows gemerkte Geheimnis
     G.WIN = True
-    Fake.dpapi = staticmethod(lambda b, schuetzen: b)
+    def _dpapi(b, schuetzen, entropie=b"Tropfen-Laufwerk"):          # wie Windows: ohne dieselbe Entropie kein Öffnen
+        if schuetzen: return entropie + b"\0" + b
+        if not b.startswith(entropie + b"\0"): raise OSError("DPAPI-Fehler 13")
+        return b[len(entropie) + 1:]
+    Fake.dpapi = staticmethod(_dpapi)
     w.v.auto_an(e5)
+    from tropfen.laufwerk import dienst as DI
+    cfg_ = DI.cfg_laden(); a_ = cfg_["auto"][e5.uuid]; g_ = w.v.auto_geheimnis(e5)
+    roh_ = base64.b64decode(a_["blob"])
+    ok(g_ and len(g_) == 32 and roh_.startswith(b"Tropfen-Laufwerk|" + e5.uuid.encode()), "automatisch entsperren: der Windows-Schutz ist an dieses eine Laufwerk gebunden")
+    cfg_["auto"]["f" * 32] = a_; cfg_["auto"]["e" * 32] = {"sid": "x", "blob": base64.b64encode(b"Tropfen-Laufwerk\0" + b"g" * 32).decode()}; DI.cfg_speichern(cfg_)
+    andere = types.SimpleNamespace(uuid="f" * 32); frueher = types.SimpleNamespace(uuid="e" * 32)
+    ok(w.v.auto_geheimnis(andere) is None and w.v.auto_geheimnis(frueher) == b"g" * 32, "… für ein anderes Laufwerk nicht brauchbar; Einträge von vorher gehen weiter")
+    cfg_ = DI.cfg_laden(); cfg_["auto"].pop("f" * 32); cfg_["auto"].pop("e" * 32); DI.cfg_speichern(cfg_)
     sd = G.SchluesselDialog(w, e5); root.update()
     auto_id = next(x["id"] for x in e5.lw.kopf["slots"] if x["art"] == "auto")
     ok(w.v.auto_hat(e5) and sd.auto.get(), "automatisch entsperren eingeschaltet (Platz + gemerktes Geheimnis)")
@@ -426,8 +633,9 @@ if root is not None:
         time.sleep(0.02)
     ok(w._zu and not e5.eingebunden, "Schließen: alles sicher getrennt, Fenster zu")
     prot = open(G.protokoll_pfad(), encoding="utf-8").read() if os.path.exists(G.protokoll_pfad()) else ""
-    ok("gestartet" in prot and "geschlossen" in prot and "Gui-Passwort1" not in prot and "Box-Passwort1" not in prot,
-       "Protokoll steht auch in einer Datei (Start, Schließen) – ohne Passwörter")
+    ok("gestartet" in prot and "geschlossen" in prot and "Box-Passwort1" not in prot
+       and not any(x in prot for x in richtig) and wh_gui not in prot,
+       "Protokoll steht auch in einer Datei (Start, Schließen) – ohne Passwörter, Schlüsselbund oder Wiederherstellungsschlüssel")
     G.messagebox.askyesnocancel, G.messagebox.showwarning = alt_ja, alt_warn
 shutil.rmtree(TMP, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

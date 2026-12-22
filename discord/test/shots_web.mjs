@@ -16,12 +16,13 @@ const b = await chromium.launch();
 // Web-App am PC: Text verschlüsselt, Dateien (mit Bild-Versteck)
 const ctx = await b.newContext({ locale: "de-DE", viewport: { width: 1100, height: 820 }, deviceScaleFactor: 2 });
 const p = await ctx.newPage(); await p.goto(base); await p.waitForTimeout(1500);
-await p.locator("textarea").first().fill("Treffen morgen um 8 am alten Bahnhof 🚉");
-await p.getByText("🔒 Verschlüsseln").first().click(); await p.waitForTimeout(6000);
+await p.locator("textarea").first().fill("Treffen morgen um 8 am alten Bahnhof");
+await p.getByRole("button", { name: "Verschlüsseln", exact: true }).click();
+await p.waitForFunction(() => document.querySelectorAll("section textarea")[1].value.length > 100, null, { timeout: 90000 }); await p.waitForTimeout(1500);
 await p.screenshot({ path: `${DST}/web_text.png` });
 await p.goto(base + "#datei"); await p.reload(); await p.waitForTimeout(1500);
 await p.screenshot({ path: `${DST}/web_datei.png`, fullPage: true });
-// Demo (Anna ↔ Bert)
+// Demo (Anna und Bert)
 await p.goto(base + "demo.html"); await p.waitForFunction(() => /Fingerabdruck/.test(document.getElementById("fp").textContent), null, { timeout: 20000 });
 await p.fill("#ai", "Treffen um 8 am Bahnhof?"); await p.click("#as");
 await p.waitForFunction(() => document.querySelectorAll("#b .bubble").length === 1, null, { timeout: 30000 }).catch(() => {});
@@ -35,25 +36,25 @@ await b.close();
 // (3.9.2) Live-Link und Hilfe in der Web-App: Fake-Mikrofon = Live-Funk-Sendung der Tropfen-App
 const ANNA = { id: "kA", name: "Anna", s1_master: "Anna-S1 ÄÖÜ", s2_master: "Kätzchen 2", s3_master: "drei×Drei", s3_zusatzschluessel: "Wolke 7", kalender: null, fingerabdruck: "B7E2-19C4-77A0-5D31" };
 const WAV = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "shot")), "funk.wav");
-execFileSync("python3", [path.join(D, "py_funkwav.py"), JSON.stringify(ANNA), "Bin in 10 Minuten am Bahnhof 🚉", WAV]);
+execFileSync("python3", [path.join(D, "py_funkwav.py"), JSON.stringify(ANNA), "Bin in 10 Minuten am Bahnhof", WAV]);
 const bl = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required"] });
 const lc = await bl.newContext({ locale: "de-DE", viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2 }); await lc.grantPermissions(["microphone"]);
 const lp = await lc.newPage();
 await lp.addInitScript(kr => { try { localStorage.setItem("tropfen.keyrings", JSON.stringify([kr])); } catch {} }, ANNA);
 await lp.goto(base + "#live"); await lp.waitForSelector(".trpf-live select", { timeout: 20000 }); await lp.waitForTimeout(600);
 await lp.locator(".trpf-live select").first().selectOption("kA");
-await lp.getByText("▶ Live starten").click();
+await lp.getByRole("button", { name: "Live starten" }).click();
 await lp.waitForFunction(() => document.querySelector(".trpf-live .trpf-log").innerText.includes("Bahnhof"), null, { timeout: 90000 }).catch(() => {});
 await lp.waitForTimeout(500);
 await lp.screenshot({ path: `${DST}/web_live.png`, fullPage: true });
 await lp.locator(".trpf-live").getByText("■ Stop").click(); await lp.waitForTimeout(800);
-await lp.getByText("❓ Hilfe", { exact: true }).click(); await lp.waitForSelector(".trpf-hl.h2");
+await lp.getByText("Hilfe", { exact: true }).click(); await lp.waitForSelector(".trpf-hl.h2");
 await lp.locator(".trpf-hilfe input").fill("Quantenrechner und neue Angriffe"); await lp.locator(".trpf-hilfe-bar button", { hasText: "Suchen" }).click();
 await lp.waitForTimeout(400);
 await lp.screenshot({ path: `${DST}/web_hilfe.png` });
 await bl.close(); ws.close();
 
-// Browser-Erweiterung auf einer Web-Seite (Chat-Attrappe): 🔓 beim Überfahren → entschlüsselt
+// Browser-Erweiterung auf einer Web-Seite (Chat-Attrappe): beim Überfahren → entschlüsselt
 const kr = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };
 const [m1, m2] = py([{ op: "enc", until: 2, text: "Wir treffen uns um 8 am alten Bahnhof.", kr }, { op: "enc", until: 2, text: "Alles klar, bis dann!", kr }]);
 const site = http.createServer((qq, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(`<!doctype html><html><head><meta charset="utf-8"><style>
@@ -73,9 +74,9 @@ const bc = await chromium.launchPersistentContext(udd, { headless: false, locale
 let [sw] = bc.serviceWorkers(); if (!sw) sw = await bc.waitForEvent("serviceworker", { timeout: 15000 });
 const pg = await bc.newPage(); await pg.goto(`http://127.0.0.1:${site.address().port}/`); await pg.waitForTimeout(800);
 await pg.hover("#m"); await pg.waitForTimeout(400);
-await pg.locator("button", { hasText: "🔓 Tropfen" }).click();
+await pg.locator("button", { hasText: /Tropfen: (entschlüsseln|decrypt)/ }).click();
 const fr = pg.frameLocator("iframe"); await fr.locator("nav button").first().waitFor({ timeout: 20000 });
-await fr.getByText("🔓 Entschlüsseln").click();
+await fr.getByRole("button", { name: "Entschlüsseln", exact: true }).click();
 for (let i = 0; i < 60 && !(await fr.locator("section textarea").nth(1).inputValue()).includes("Bahnhof"); i++) await pg.waitForTimeout(500);
 await pg.waitForTimeout(600);
 await pg.screenshot({ path: `${DST}/browser_ext.png` });

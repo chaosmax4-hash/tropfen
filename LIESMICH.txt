@@ -3,7 +3,7 @@ TROPFEN 3.9.7
 
 Verschlüsselung in drei Stufen (S1 · S2 · S3) für Text und Dateien (auch viele GB) – übertragbar als Text, Datei, unsichtbar
 in einem Foto, als Ton (BFSK oder OFDM-Funkmodem), live über Funkgerät, Kabel oder Sprach-Chat oder per Direktverbindung
-von Programm zu Programm (mit Schlüsseltausch und 🎙 Sprachnachrichten). Dieselben Formate gibt es auf Android, im
+von Programm zu Programm (mit Schlüsseltausch und Sprachnachrichten). Dieselben Formate gibt es auf Android, im
 Discord-Plugin, in der Web-App und in der Browser-Erweiterung.
 
 DIE HILFE IM PROGRAMM
@@ -19,7 +19,7 @@ ERSTE SCHRITTE
   1. „Alles neu erzeugen…“ – eigene Schlüssel würfeln und den Schlüsselbund speichern (die roten Standardwerte sind
      öffentlich und schützen nicht).
   2. „Aktuellen speichern als…“ – unter einem Namen merken (z. B. „Anna“).
-  3. Den Schlüsselbund persönlich, per USB-Stick, als ▦ Einmal-QR oder beim ersten „▶ Live verbinden“ weitergeben und
+  3. Den Schlüsselbund persönlich, per USB-Stick, als ▦ Einmal-QR oder beim ersten „Live verbinden“ weitergeben und
      den Fingerabdruck vergleichen.
   4. Text eingeben → „Encodieren“ → Geheimtext verschicken. Die Gegenseite: einfügen → „Decodieren“.
 
@@ -53,24 +53,35 @@ KOMMANDOZEILE (Beispiele)
   python Tropfen.pyw selbsttest
 
 ANDROID
-  Tropfen gibt es auch als Android-App (Android 7 bis 17, 64 Bit) – mit derselben Oberfläche, Live-Funk,
-  Direktverbindung und Hilfe, genau wie am PC (dieselben Dateien, Schlüsselbunde und Ton-Formate). Gebaut wird die APK
-  automatisch auf GitHub (Ordner .github), Anleitung und Einzelheiten: android/LIESMICH_ANDROID.txt.
+  Tropfen gibt es auch als Android-App (Android 7 bis 17; 64 Bit, für sehr alte Handys auch 32 Bit als
+  Tropfen-…-android-32bit.apk) – mit derselben Oberfläche, Live-Funk, Direktverbindung und Hilfe, genau wie am PC
+  (dieselben Dateien, Schlüsselbunde und Ton-Formate). Die APKs werden auf dem eigenen Windows-PC gebaut und mit dem
+  eigenen Tropfen-Schlüssel signiert (Paket „APK selbst bauen“ → APK_BAUEN.bat) – GitHub baut keine APKs. Anleitung
+  und Einzelheiten: android/LIESMICH_ANDROID.txt.
 
 NEU IN 3.9.7
-  • 💽 Laufwerke verschlüsseln wie BitLocker: ganze Festplatten, Partitionen, USB-Sticks oder Container-Dateien mit
-    XTS-AES-256. Vorhandene NTFS-Laufwerke OHNE Datenverlust – im Hintergrund, das Laufwerk bleibt benutzbar, Pause
-    möglich, sicher bei Stromausfall. Wiederherstellungsschlüssel (48 Ziffern), mehrere Passwörter, automatisch
-    entsperren, Tropfen wieder entfernen.
+  • Laufwerke und Ordner verschlüsseln wie BitLocker: ganze Festplatten, Partitionen, USB-Sticks, einzelne Ordner
+    (bleiben an ihrem Platz – entsperrt normal benutzbar, gesperrt leer) oder Container-Dateien. S1 → S2 → S3 wie bei
+    Nachrichten (das echte S1 mit 1a–1d je Sektor, dann zweimal XTS-AES-256), aufgeschlossen nur mit dem GANZEN
+    Schlüsselbund (Master S1, S2, S3 und Zusatzschlüssel). Vorhandene NTFS-Laufwerke OHNE Datenverlust – im
+    Hintergrund, das Laufwerk bleibt benutzbar, Pause möglich, sicher bei Stromausfall. Wiederherstellungsschlüssel
+    mit 512 Zeichen aus allen Tropfen-Alphabeten oder keiner. „Wird benutzt“: Tropfen zeigt, was das Laufwerk offen
+    hält, und kann es wie chkdsk /X übernehmen.
+    Automatisch entsperren, Tropfen wieder entfernen. Alte Laufwerke (Passwort, 48 Ziffern) gehen weiter auf.
   • Zusammen mit BitLocker: Tropfen ÜBER BitLocker (Container auf einem BitLocker-Laufwerk), UNTER BitLocker
     (BitLocker auf dem Tropfen-Laufwerk) oder beides. Kein fremder Treiber – Tropfen nutzt den iSCSI-Initiator, der in
-    Windows eingebaut ist. Knopf „💽 Laufwerke verschlüsseln…“ im Hauptfenster (Windows, Administratorrechte).
+    Windows eingebaut ist. Knopf „Laufwerke verschlüsseln…“ im Hauptfenster (Windows, Administratorrechte).
   • Selbsttest nur mit Testdateien: tools\laufwerk_selbsttest.bat. Hilfe: Kapitel 6.
-  • Discord-Plugin 1.4.8, Web-App und Erweiterung 1.0.8 (Hilfe auf dem neuen Stand).
+  • Immer sichtbar: neue Zeile ganz oben mit „Laufwerke verschlüsseln…“ und „Explorer / Rechtsklick…“.
+  • Sicherheit (Prüfung durch Grok/Sonnet, Stand 22.12.): Die Direktverbindung erkennt den Schlüsselbund mit CPace
+    (IETF) – ein Mithörer kann keine Passwörter mehr raten. Fingerabdruck aus der langsamen Ableitung (neue Werte).
+    Geräte-Sync-Tresor stärker. Für die Direktverbindung brauchen beide Seiten diesen Stand – wer 3.9.7 vom 21.12.
+    hat, installiert das neue Paket einmal von Hand (gleiche Nummer, deshalb kein automatisches Update).
+  • Discord-Plugin 1.4.9, Web-App und Erweiterung 1.0.9 (Hilfe auf dem neuen Stand).
 
 NEU IN 3.9.6
   • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – alles wie im Discord-Plugin
-    (🔒 im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord oder Vencord. Schlüsselbunde
+    (Schloss im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord oder Vencord. Schlüsselbunde
     gemeinsam mit dem Symbol-Fenster der Erweiterung.
   • Die Erweiterung liegt in einem festen Ordner „Browser-Erweiterung“ (Python-Fassung: neben Tropfen.pyw, sonst
     %LOCALAPPDATA%\Tropfen\Browser-Erweiterung), den Tropfen bei jeder Update-Prüfung aktuell hält. Einmal in
@@ -89,8 +100,8 @@ NEU IN 3.9.4
     Fassung. macOS, Vencord und die Browser-Erweiterung zeigen einen Hinweis mit Download. Hilfe, Kapitel 29.
 
 NEU IN 3.9.3
-  • Alle Plattformen haben alles, was es dort geben kann: Web-App und Browser-Erweiterung (1.0.4) mit 📡 Live (Chat,
-    Dateien, 🎙 Sprechtaste, quantensicherer Schlüsseltausch) und ❓ Hilfe; Discord-Plugin 1.4.4 mit „❓ Hilfe &
+  • Alle Plattformen haben alles, was es dort geben kann: Web-App und Browser-Erweiterung (1.0.4) mit Live (Chat,
+    Dateien, Sprechtaste, quantensicherer Schlüsseltausch) und Hilfe; Discord-Plugin 1.4.4 mit „Hilfe &
     Dokumentation“. Übersicht „Was gibt es wo?“ in der Hilfe, Kapitel 16, und auf der GitHub-Seite.
   • Texte überall durchgesehen und erweitert (Hilfe, LIESMICH, GitHub-Seite): neue häufige Fragen (Internet nötig?
     Wo liegen die Schlüssel? Schlüsselbund verloren?), saubere Tabellen, fehlende englische Übersetzungen ergänzt.
@@ -104,12 +115,12 @@ NEU IN 3.9.2
     Häufige Fragen, Android, Discord/Web, Spiele). Die englische Hilfe ist gleich aufgebaut.
   • Android: Kapitel-Auswahl springt an die richtige Stelle. Discord-Plugin 1.4.2: Live-Link-Eingabezeile immer sichtbar.
   • GitHub-Seite mit Bildern aller Plattformen.
-  • Web-App und Browser-Erweiterung 1.0.3: jetzt auch 📡 Live (Ton-Verbindung mit Chat, Dateien, 🎙 Sprechtaste,
-    quantensicherem Schlüsseltausch – versteht sich mit App und Plugin) und ❓ Hilfe. Discord-Plugin 1.4.3: ❓ Hilfe im
+  • Web-App und Browser-Erweiterung 1.0.3: jetzt auch Live (Ton-Verbindung mit Chat, Dateien, Sprechtaste,
+    quantensicherem Schlüsseltausch – versteht sich mit App und Plugin) und Hilfe. Discord-Plugin 1.4.3: Hilfe im
     Panel. Alle Plattformen zeigen dieselbe Hilfe.
 
 NEU IN 3.9.1
-  • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen =
+  • Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen =
     die Sprachnachricht geht verschlüsselt an die Gegenstelle (verbunden: Direktverbindung, sonst Live-Funk an alle); dort
     wird sie sofort abgespielt. Kurz antippen = Aufnahme an, nochmal antippen = senden (Handy).
   • Fehlerschutz 1/3: noch robuster als 1/2 (≈ 2 dB weniger Signal nötig). „Auto“ nimmt ihn bei sehr schwachem Signal.
@@ -141,19 +152,19 @@ NEU IN 3.9
     (tools/i18n_extract.py vorlage). Hilfe auf Englisch, wenn Englisch gewählt ist.
   • ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): Schlüsselbund als QR-Code – 5/15/60 Minuten gültig, je Gerät nur
     einmal annehmbar, auf Wunsch mit 8-stelligem Code. Handy-Kamera öffnet Tropfen Web; sonst den Link einfügen.
-  • 🖼 Im Bild verstecken: Datei verschlüsseln und unsichtbar in ein PNG einbauen; „Datei entschlüsseln…“ nimmt auch solche
+  • Im Bild verstecken: Datei verschlüsseln und unsichtbar in ein PNG einbauen; „Datei entschlüsseln…“ nimmt auch solche
     Bilder. Entschlüsselte Bilder bekommen eine Vorschau. Ergebnis aus dem Fenster ziehen oder im Ordner zeigen.
-  • 🧭 Einrichtungshilfe (Live-Leiste): Schleifentest über Kabel/Soundkarte mit Pegel, Störabstand, Verzögerung und Tipps.
+  • Einrichtungshilfe (Live-Leiste): Schleifentest über Kabel/Soundkarte mit Pegel, Störabstand, Verzögerung und Tipps.
   • Direktverbindung: abgebrochene Übertragungen gehen weiter (Teile bleiben im Empfangsordner unter .tropfen-teile, auch
     nach einem Neustart); nach dem Wiederverbinden sendet Tropfen Unfertiges automatisch weiter.
   • Live-Funk an alle: der Absender sammelt die Bestätigungen aller Empfänger („3 Empfänger haben bestätigt“).
-  • 🧩 Erweiterungen: Textbausteine, Ersetzungen und Sprachen als JSON-Datei – gleich in App, Plugin und Web (docs/ERWEITERUNGEN.md).
+  • Erweiterungen: Textbausteine, Ersetzungen und Sprachen als JSON-Datei – gleich in App, Plugin und Web (docs/ERWEITERUNGEN.md).
   • Web-App (installierbar, offline) und Browser-Erweiterung mit Text, Dateien, Schlüsselbunden, Sync, QR und Erweiterungen.
 
 NEU IN 3.8.6
   • Gespeicherte Schlüsselbunde: für jede Person einen eigenen Schlüsselbund unter einem Namen ablegen, mit einem
     Klick einsetzen; bleibt nach dem Beenden erhalten (PC und Handy). Getauschte Schlüsselbunde kommen automatisch
-    dazu. Ort: Einstellungsordner\schluesselbuende – unverschlüsselt wie jeder Schlüsselbund.
+    dazu. Ort: Einstellungsordner\schluesselbuende (seit 3.9.7 mit „Schützen…“ auf Wunsch verschlüsselt).
 
 NEU IN 3.8.5
   • Keine Funk-Arten mehr – die Verbindung passt Band und Tempo selbst an (Mikrofon oder Kabel).
@@ -236,11 +247,11 @@ EHRLICHE GRENZEN
   • Große Dateien über Funk dauern: 1 MB bei 10 kbit/s etwa 20 Minuten, 5 GB Wochen. Für sehr große Dateien die
     .trpf-Datei (Verschlüsseln mit Ausgabe Text/Binär) auf anderem Weg weitergeben. Ton-Dateien (WAV) bleiben auf
     4 MiB begrenzt.
-  • Der automatische Schlüsselbund (nach einem Schlüsseltausch) liegt wie jeder Schlüsselbund UNVERSCHLÜSSELT im
-    Einstellungsordner (Windows: %APPDATA%\Tropfen).
+  • Gespeicherte Schlüsselbunde und der automatische (nach einem Schlüsseltausch) liegen lesbar im Einstellungsordner
+    (Windows: %APPDATA%\Tropfen), solange „Schützen…“ aus ist – eingeschaltet liegen sie dort verschlüsselt.
   • ≥ 15 kbit/s gehen sicher nur mit ≈ 5 kHz Audio-Bandbreite (Datenbuchse, Kabel); über Mikrofon/Lautsprecher
     eines Walkie-Talkies realistisch 6–12 kbit/s.
-  • Der Schlüsselbund ist NICHT verschlüsselt. Die Standardwerte (A1B2C3D4, DULLUNGEN, DACHADUS, ÖLLERS55) sind
+  • Eine Schlüsselbund-Datei (.json, .wav) ist NICHT verschlüsselt. Die Standardwerte (A1B2C3D4, DULLUNGEN, DACHADUS, ÖLLERS55) sind
     öffentlich und schützen nicht.
   • Rechtliches: Im Amateurfunk sind verschlüsselte Aussendungen (in Deutschland und fast überall) verboten; auf
     PMR446, Freenet und CB sind Datenaussendungen je nach Land und Kanal eingeschränkt.

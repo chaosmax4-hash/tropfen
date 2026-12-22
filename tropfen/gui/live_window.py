@@ -10,12 +10,10 @@ import os, queue, time
 
 from tropfen import deps
 from tropfen.deps import SOUNDDEVICE_HINT
-from tropfen.app.jobs import encode_job
+from tropfen.app.jobs import encode_job, text_plan
 from tropfen.app.ofdm_settings import check_ofdm_settings, message_payload
 from tropfen.app.radio import file_radio_payload
 from tropfen.audio.channeltest import TEST_PLAN, ofdm_test_tx, report_rec, report_text
-from tropfen.audio.presets import FUNK_LEITERN
-from tropfen.audio.ofdm import ofdm_net_bps
 from tropfen.audio.live import LIVE_FS, PTT, LiveRunner, LiveSender, list_devices
 from tropfen.audio.session import ITYPE_FILE, ITYPE_NAMES
 from tropfen.data.filetypes import human_size
@@ -130,7 +128,7 @@ class LiveWindow:
         # Binär-Ein-/Ausgabe – beide Seiten gleich einstellen
         if hasattr(app, "bitInvert"):
             bo = ttk.Frame(o); bo.grid(row=2, column=0, columnspan=7, sticky="w", **pad)
-            ttk.Checkbutton(bo, text="Invertieren (1↔0)", variable=app.bitInvert).pack(side="left", padx=(0, 10))
+            ttk.Checkbutton(bo, text="Invertieren (0 und 1 tauschen)", variable=app.bitInvert).pack(side="left", padx=(0, 10))
             ttk.Checkbutton(bo, text="Rückwärts (Bits umkehren)", variable=app.bitReverse).pack(side="left")
             ttk.Label(bo, text="– für Live-Funk ohne Verbindung (Rundruf) und Binär; beide Seiten gleich einstellen",
                       foreground="#555555").pack(side="left", padx=8)
@@ -172,7 +170,7 @@ class LiveWindow:
         self.log(_t("Live-Funk: Geräte wählen, „Empfang starten“. Empfangene Nachrichten landen entschlüsselt in der Ausgabe "
                     "des Hauptfensters. Direktverbindung (unten): eine Seite „Empfang starten“, die andere „Verbinden“ – Chat und "
                     "Dateien in beide Richtungen. Verschlüsselte Funkübertragungen sind im Amateurfunk verboten – Hilfe, "
-                    "Kapitel 23.") + (f"  ⚠ {_t(why)}" if why else "") + (f"  ({_t(kex_note())})" if kex_note() else ""))
+                    "Kapitel 23.") + (f"  Achtung: {_t(why)}" if why else "") + (f"  ({_t(kex_note())})" if kex_note() else ""))
 
     # ---- Hilfen ----
     def alive(self) -> bool:
@@ -245,7 +243,7 @@ class LiveWindow:
             if rescan or not q.devices: q.refresh(rescan=rescan)
             self.devices = q.devices
             self.in_box.configure(values=q.in_box.cget("values")); self.out_box.configure(values=q.out_box.cget("values"))
-            self.dev_err.set(q.dev_txt.get() if q.dev_txt.get().startswith("⚠") else "")
+            self.dev_err.set(q.dev_txt.get() if q.dev_fehler else "")
             if rescan: self.dev_info.set(q.dev_txt.get())
             return
         try:
@@ -276,12 +274,13 @@ class LiveWindow:
             ar = bool(self.auto_reply.get())
             self.runner.call(lambda eng: setattr(eng, "auto_reply", ar))
 
-    def keys_changed(self, fp: str):
-        """Vom Hauptfenster bei jeder Schlüsseländerung: läuft die Verbindung noch mit dem alten Schlüsselbund?"""
+    def keys_changed(self, pw: str):
+        """Vom Hauptfenster bei jeder Schlüsseländerung (pw = interner Prüfwert): läuft die Verbindung noch mit dem
+           alten Schlüsselbund?"""
         if self._applying: return                            # getauschter Schlüsselbund wird gerade eingesetzt
-        if self.runner is not None and self.keys is not None and fp != self.keys.fingerprint:
+        if self.runner is not None and self.keys is not None and pw != self.keys.pruefwert:
             if not self._warned_keys:
-                self.chat.log("⚠ Schlüsselbund geändert – der laufende Empfang benutzt für die Direktverbindung noch den "
+                self.chat.log("Achtung: Schlüsselbund geändert – der laufende Empfang benutzt für die Direktverbindung noch den "
                               f"alten (Fingerabdruck {self.keys.fingerprint}). „Stopp“ und „Empfang starten“, damit der "
                               "neue gilt.", "err")
                 self._warned_keys = True
@@ -329,7 +328,7 @@ class LiveWindow:
                 self._fail_start(err); return
             self.keys = keys
             self._start_runner(keys, fs, o, st, then)
-        if self.keys is None or self.keys.fingerprint != self.app.fingerprint.get().replace("Fingerabdruck: ", ""):
+        if self.keys is None or self.keys.pruefwert != self.app.pruefwert():
             self.log("Leite die Schlüssel der Direktverbindung aus dem Schlüsselbund ab (≈ 2 s) …")
         derive_link_keys(self.app, self.keys, done)
 
@@ -354,7 +353,7 @@ class LiveWindow:
         self.log(f"Empfang gestartet: {fs} Hz, Decoder Schnell (Layered + Genau-Nachlauf), Sendepegel {o['level_db']:g} dB. "
                  f"Direktverbindung bereit (Schlüsselbund {keys.fingerprint}).", "ok")
         if keys.public:
-            self.chat.log("⚠ Standard-Schlüssel: jeder mit Tropfen kann mitlesen und sich verbinden – außer beide Seiten "
+            self.chat.log("Achtung: Standard-Schlüssel: jeder mit Tropfen kann mitlesen und sich verbinden – außer beide Seiten "
                           "erlauben den Schlüsseltausch.", "err")
         self._schedule_poll()
         if then is not None: then()
@@ -469,40 +468,40 @@ class LiveWindow:
         if self.chat.event(kind, d): return
         a = self.app
         if kind == "pegel":
-            self.level.set(max(0.0, 60.0 + d)); self.level_txt.set(_t(f"Pegel: {d:.0f} dBFS") + (_t(" ⚠ zu laut") if d > -3 else ""))
+            self.level.set(max(0.0, 60.0 + d)); self.level_txt.set(_t(f"Pegel: {d:.0f} dBFS") + (_t(" – zu laut!") if d > -3 else ""))
         elif kind == "log":
             self.log(d)
         elif kind == "senden":
-            self.log(f"▶ sende: {anzeige(d)}"); self.state_txt.set(f"SENDET: {anzeige(d)}")
+            self.log(f"→ sende: {anzeige(d)}"); self.state_txt.set(f"SENDET: {anzeige(d)}")
         elif kind == "gesendet":
             self.state_txt.set("Empfang läuft")
         elif kind == "fehler":
-            self.log(f"⚠ {d.get('error')}", "err")
+            self.log(f"Achtung: {d.get('error')}", "err")
         elif kind == "steuer":
             if d.get("typ") == "bericht":
-                self.log(f"◀ Bericht: {report_text(d)}")
+                self.log(f"← Bericht: {report_text(d)}")
                 if d.get("sid") and d.get("sid") == getattr(self, "_test_sid", None) and not getattr(self, "quick", False):
                     self._test_sid = None; self.apply_report(d)
             else:
                 typ = d.get("typ")
-                self.log(_t(f"◀ Steuerrahmen: {_t(STEUER_NAMEN.get(typ, str(typ)))}")
+                self.log(_t(f"← Steuerrahmen: {_t(STEUER_NAMEN.get(typ, str(typ)))}")
                          + (_t(f" (fehlen {d.get('fehlen')})") if typ == "nachschub" else ""))
         elif kind == "test":
             for tidx, m in d["test"]["frames"].items():
                 if (self.runner is None or self.runner.eng.probe is None) and 0 <= tidx < len(TEST_PLAN):
                     self.test_meas[tidx] = m; self.test_last = self.runner.eng.now() if self.runner else None
-                self.log(f"◀ Testrahmen P{m['pid']} {m['level_db']:g} dB: SNR {_de(m['snr_db'])} dB")
+                self.log(f"← Testrahmen P{m['pid']} {m['level_db']:g} dB: SNR {_de(m['snr_db'])} dB")
         elif kind == "sitzung_teil":
-            self.log("◀ " + d)
+            self.log("← " + d)
         elif kind == "sitzung":
-            self.log(f"◀ vollständig: {ITYPE_NAMES.get(d['itype'], '?')} ({human_size(len(d['payload']))}, "
+            self.log(f"← vollständig: {ITYPE_NAMES.get(d['itype'], '?')} ({human_size(len(d['payload']))}, "
                      f"{d['pakete']} Pakete, nötig {d['K']})", "ok")
             fr = {k: v for k, v in (d.get("info") or {}).items() if k != "payload"}
             pl = d["payload"] if d["itype"] == ITYPE_FILE else self._twist(d["payload"])
             a._handle_session(dict(itype=d["itype"], payload=pl, have=d["pakete"], K=d["K"], frame=fr))
             if d["itype"] != ITYPE_FILE: self._auto_decode()
         elif kind == "nachricht":
-            self.log(f"◀ Nachricht ({len(d['payload'])} Byte, SNR {_de(d.get('snr_db', 0))} dB)", "ok")
+            self.log(f"← Nachricht ({len(d['payload'])} Byte, SNR {_de(d.get('snr_db', 0))} dB)", "ok")
             a._apply_ofdm_message(dict(d, payload=self._twist(d["payload"])))
             self._auto_decode()
 
@@ -606,7 +605,8 @@ class LiveWindow:
             self.log(_t(f"Nachricht verschlüsselt (Stufe {p['until']}, {len(payload)} Byte) – sende ")
                      + (_t("mit Auto-Rate (erst Probe) …") if probe else _t("mit der eingestellten Einstellung …")))
             self._start_sender(payload, itype, probe, mode)
-        a._run_bg("Verschlüssele für Live-Funk …", lambda: encode_job(p), done, plan=a._plan(p["until"]))
+        a._run_bg("Verschlüssele für Live-Funk …", lambda: encode_job(p), done,
+                  plan=text_plan(p["until"], len(p["raw"]), True))
         return True
 
     def send_file(self, path: str = None):

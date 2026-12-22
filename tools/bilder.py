@@ -88,7 +88,7 @@ body{{margin:0;background:#f6f8fb;font:16px/1.4 "Noto Sans",Helvetica,Arial,sans
 .card img{{width:100%;border-radius:8px;display:block;image-rendering:auto}} .card b{{display:block;margin:10px 2px 2px}} .card span{{color:#5b6475;font-size:14px}}
 .z{{display:flex;gap:12px;margin-top:16px}} .z .card img{{image-rendering:pixelated}}
 </style></head><body><div class="wrap">
-<h1>🖼 Im Bild verstecken</h1>
+<h1>Im Bild verstecken</h1>
 <div class="sub">Tropfen verschlüsselt eine Datei (Stufe 3) und baut sie unsichtbar in ein Foto ein – nur das letzte Bit von Rot, Grün und Blau ändert sich.</div>
 <div class="row">
  <div class="card"><img src="{uri(foto)}"><b>Original</b><span>{w}×{h} Bildpunkte</span></div>
@@ -98,7 +98,7 @@ body{{margin:0;background:#f6f8fb;font:16px/1.4 "Noto Sans",Helvetica,Arial,sans
 <div class="z">
  <div class="card"><img src="{uri(zoom0)}"><b>Ausschnitt vorher (stark vergrößert)</b></div>
  <div class="card"><img src="{uri(zoom)}"><b>Ausschnitt nachher</b><span>kein Unterschied zu sehen</span></div>
- <div class="card" style="flex:1.2"><b>So geht's</b><span>PC/Handy: „🖼 Im Bild verstecken…“ → Datei → Foto (JPG, PNG …) → speichern.<br>Discord-Plugin/Web-App: „🖼 Im Bild verstecken“ → Datei → „Tarn-Bild wählen“.<br><br>Öffnen: „Datei entschlüsseln…“ und das Bild wählen.<br><br>Wichtig: Bild als Original-Datei verschicken – Dienste, die Bilder neu komprimieren, zerstören das Versteck.</span></div>
+ <div class="card" style="flex:1.2"><b>So geht's</b><span>PC/Handy: „Im Bild verstecken…“ → Datei → Foto (JPG, PNG …) → speichern.<br>Discord-Plugin/Web-App: „Im Bild verstecken“ → Datei → „Tarn-Bild wählen“.<br><br>Öffnen: „Datei entschlüsseln…“ und das Bild wählen.<br><br>Wichtig: Bild als Original-Datei verschicken – Dienste, die Bilder neu komprimieren, zerstören das Versteck.</span></div>
 </div></div></body></html>"""
     f = os.path.join(OUT, "bild_versteck.html"); open(f, "w", encoding="utf-8").write(html)
     html_shot(f, os.path.join(OUT, "bild_versteck.png"), 1240)

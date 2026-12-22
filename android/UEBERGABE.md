@@ -64,7 +64,7 @@ danach `TROPFEN-UI: gezeichnet …`. Ergebnisse als Artefakt „emulator-ergebni
 
 * Erstbau auf GitHub ist ungeprüft (hier gab es kein Android-SDK): AGP 9.5.1 + Chaquopy 17.2.0 + compileSdk 37,
   Name des Emulator-Abbilds für API 37 (das Skript sucht es per `sdkmanager --list`, sonst API 36).
-* Chaquopy: Umwandlung Java-`float[]` ↔ numpy über das Puffer-Protokoll, sonst langsamer Rückfall
+* Chaquopy: Umwandlung zwischen Java-`float[]` und numpy über das Puffer-Protokoll, sonst langsamer Rückfall
   (`sounddevice._to_np/_to_java`); der Selbsttest misst und meldet die Zeit.
 * Nicht auf echten Handys/USB-Soundkarten/USB-PTT-Adaptern geprüft.
 * tkweb deckt die von Tropfen benutzte tkinter-API ab; neue tkinter-Aufrufe in `tropfen/gui` ggf. in tkweb ergänzen

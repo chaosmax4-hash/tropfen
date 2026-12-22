@@ -4,6 +4,8 @@ import { LiveRunnerW } from "./funk/runner.js";
 import * as SY from "./sync.js";
 import * as IX from "./searchidx.js";
 import * as QB from "./qrbund.js";
+import * as ST from "./stego.js";
+import { RECHNEN } from "./tresor.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -17,7 +19,7 @@ function splitParts(text, kr, until, limit) {
   while (rest.length) {
     if (len(rest.join("")) <= limit) { parts.push(rest.join("")); break; }
     let lo = 1, hi = rest.length - 1;
-    if (len(rest[0]) > limit) throw new T.TropfenError("Zeichenlimit zu klein für Stufe " + until + ".", "input");
+    if (len(rest[0]) > limit) throw new T.TropfenError(`Zeichenlimit zu klein für Stufe ${until}.`, "input");
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (len(rest.slice(0, mid).join("")) <= limit) lo = mid; else hi = mid - 1; }
     let cut = lo;
     for (let k = lo; k > lo * 0.6; k--) if (/\s/.test(rest[k - 1])) { cut = k; break; }   // möglichst an einem Leerzeichen
@@ -34,7 +36,7 @@ export const OPS = {
   idxOpen(kr, box) { return IX.open(kr, box); },
   qrMake(kr, minutes, code) { return QB.make(JSON.parse(T.bundleToJson(kr)), minutes, code); },
   qrPeek(text) { const h = QB.peek(text); return { id: h.id, exp: h.exp, needsCode: h.needsCode }; },
-  qrOpen(text, code, used, name) { const r = QB.open(text, code, used || []); return { id: r.id, k: T.bundleParse(JSON.stringify(r.bund), name || r.bund.name || "") }; },
+  qrOpen(text, code, used, name) { const r = QB.open(text, code, used || []); return { id: r.id, k: T.bundleParse(JSON.stringify(r.bund), name || r.bund.name || "", true) }; },
   async encode(text, kr, until) { return T.encodeText(text, kr, until); },
   async encodeParts(text, kr, until, limit) {
     const parts = splitParts(text, kr, until, limit), out = [];
@@ -44,9 +46,12 @@ export const OPS = {
   async decode(s, kr, allowS1) { return T.decodeText(s, kr, allowS1); },
   async encryptFile(data, name, stage, kr, opts) { return T.encryptFile(data, name, stage, kr, opts || {}); },
   async decryptFile(data, kr) { return T.decryptFile(data, kr); },
-  fingerprint(kr) { return T.fingerprint(kr); },
+  // (3.9.7, Grok C-25) Bilder im Rechen-Thread: vorher stand Discord bzw. die Seite dabei still. img null = Farbbild
+  stegoEmbed(img, data) { return ST.embed(img || ST.cover(data.length), data); },
+  stegoExtract(png) { return ST.extract(png); },
+  fingerprint(kr) { return T.fingerprint(kr); },                     // (3.9.7, E4) langsam (Argon2id + scrypt) – hier im Worker
   bundleToJson(kr) { return T.bundleToJson(kr); },
-  bundleParse(text, name) { return T.bundleParse(text, name); },
+  bundleParse(text, name) { return T.bundleParse(text, name, true); },
   live_start(cfg) { LIVE = new LiveRunnerW((m, tr) => POST(m, tr)); return LIVE.start(cfg); },
   live_stop() { if (LIVE) LIVE.stop(); LIVE = null; return true; },
   live_audio(blk) { if (LIVE) LIVE.audio(blk); },
@@ -61,11 +66,13 @@ export const OPS = {
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },
   forget() { T.forgetKeys(); return true; },
+  tresor(was, ...a) { return RECHNEN[was](...a); },                  // (3.9.7) Schlüsselbunde auf dem Gerät verschlüsselt (tresor.js)
   tarBuild(files, dirs) { return T.tarBuild(files, dirs); },
-  // Geräte-Sync (Argon2id 64 MiB + Zusammenführen im Rechen-Thread)
+  // Geräte-Sync (Argon2id 256 MiB + Zusammenführen im Rechen-Thread)
   sync_run(keyrings, dev, blobs, pw) {
     dev = dev && dev.dev ? dev : SY.newDevice();
     const remote = blobs.map(b => SY.unseal(b, pw));
+    if (!remote.length) SY.checkNewPassword(pw);            // (3.9.7) hier entsteht ein neuer Tresor
     const merged = SY.merge(SY.localState(keyrings, dev), ...remote);
     const r = SY.applyState(merged, keyrings, dev);
     const upload = !remote.length || remote.length > 1 || remote.some(x => !SY.sameState(x, merged)) ? SY.seal(merged, pw) : null;
@@ -73,6 +80,7 @@ export const OPS = {
     return { keyrings: r.keyrings, stats: { ...r.stats, eintraege: count }, dev, upload };
   },
   sync_export(keyrings, dev, pw) {
+    SY.checkNewPassword(pw);                                 // (3.9.7) ein neuer Tresor
     dev = dev && dev.dev ? dev : SY.newDevice();
     const st = SY.localState(keyrings, dev); SY.applyState(st, keyrings, dev);
     return { blob: SY.seal(st, pw), dev };
@@ -82,7 +90,7 @@ export const OPS = {
 export function setLivePost(fn) { POST = fn; }
 export async function runOp(op, args) {
   const f = OPS[op];
-  if (!f) throw new Error("unbekannt: " + op);
+  if (!f) throw new Error(`unbekannte Aufgabe: ${op}`);
   return f(...args);
 }
 
@@ -90,7 +98,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && s
   POST = (m, tr) => self.postMessage({ live: m }, tr || []);
   self.onmessage = async ev => {
     const { id, op, args } = ev.data;
-    if (id == null) { try { await runOp(op, args); } catch (e) { POST(["ev", "log", "⚠ " + (e && e.message || e)]); } return; }
+    if (id == null) { try { await runOp(op, args); } catch (e) { POST(["ev", "log", "Achtung: " + (e && e.message || e)]); } return; }
     try {
       const r = await runOp(op, args);
       self.postMessage({ id, ok: true, r }, r && r.data instanceof Uint8Array ? [r.data.buffer] : r instanceof Uint8Array ? [r.buffer] : []);

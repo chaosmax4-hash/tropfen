@@ -4,10 +4,10 @@ sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + ""))
 from tropfen.audio.link import LinkEngine
 from tropfen.core.linkkeys import LinkKeys
 from tropfen.core.keys import parse_extra
-from tropfen.data.bundle import bundle_fingerprint
+from tropfen.data.bundle import bundle_pruefwert
 cfg = json.loads(sys.argv[1]); kr = cfg["kr"]
 ex = parse_extra(kr.get("s3_zusatzschluessel", ""))
-keys = LinkKeys(kr["s1_master"], kr["s2_master"], kr["s3_master"], ex, bundle_fingerprint(kr["s1_master"], kr["s2_master"], kr["s3_master"], ex), public=cfg.get("public", False))
+keys = LinkKeys(kr["s1_master"], kr["s2_master"], kr["s3_master"], ex, bundle_pruefwert(kr["s1_master"], kr["s2_master"], kr["s3_master"], ex), public=cfg.get("public", False))
 eng = LinkEngine(cfg["fs"], keys, kex=cfg.get("kex", False), stufen=cfg.get("stufen", "frei"), duplex=cfg.get("duplex", False))
 def enc(o):
     if isinstance(o, (bytes, bytearray)): return {"b64": base64.b64encode(bytes(o)).decode()}

@@ -26,7 +26,7 @@ def roundtrip(text, until):
 
 check(app.master3.get() == "DACHADUS" and app.extra3.get() == "ÖLLERS55", "Standardwerte Master S3 / Zusatzschlüssel")
 check("Standardwerte" in app._strength_lbl["S3"][0].kw["text"], "Stärkeanzeige warnt bei S3-Standardwerten")
-check(app.extra_lbl.kw["text"].startswith("Kennung "), f"Kennung des Zusatzschlüssels: {app.extra_lbl.kw['text']}")
+check(app.extra_lbl.kw["text"] == "gesetzt", f"Zusatzschlüssel: „{app.extra_lbl.kw['text']}“ (E4: kein Kurz-Hash mehr)")
 msg = "Hallo GUI 3.1!\nZweite Zeile   "
 for u in (1, 2, 3):
     enc, dec = roundtrip(msg, u); check(dec == msg, f"Stufe {u}: Roundtrip mit Standardwerten")
@@ -62,7 +62,9 @@ ex30 = os.urandom(64); b30 = V30.bundle_make("A", "B", "alte Passphrase", ex30)
 k30 = os.path.join(HERE, "_gui_b30.json"); open(k30, "w", encoding="utf-8").write(V30.bundle_to_json(b30))
 filedialog.NEXT["open"] = k30; btn["Schlüsselbund laden…"].invoke()
 check(app.master3.get() == "alte Passphrase" and app.extra3.get() == "hex:" + ex30.hex()
-      and app.fingerprint.get().endswith(b30["fingerabdruck"]), "3.0-Schlüsselbund: Passphrase -> Master S3, Zusatz als hex:")
+      and app.fingerprint.get().endswith(N.bundle_fingerprint("A", "B", "alte Passphrase", ex30))
+      and b30["fingerabdruck"] not in app.fingerprint.get(), "3.0-Schlüsselbund: Passphrase -> Master S3, Zusatz als hex:; "
+      "angezeigt wird der langsame Fingerabdruck, nie der schnelle Prüfwert aus der Datei (E4)")
 p30 = dict(raw="aus 3.0", in_fmt="auto", until=3, master1="A", master2="B", pass3="alte Passphrase", extra3=ex30,
            cal_active=False, cal_ts=None, inv=False, rev=False, out_fmt="text", sr=48000, bps=1000, f0=750.0, f1=2500.0)
 app.until.set(3); app._set_text(app.input, V30.encode_job(p30)["code"]); btn["Decodieren"].invoke()

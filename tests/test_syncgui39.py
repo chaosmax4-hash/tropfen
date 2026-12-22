@@ -56,7 +56,7 @@ for a in (pc, handy):
     dlg = syncdlg.SyncDialog(a, a._kontakt_dir())
     dlg.art.set(syncdlg.ARTEN[0][1]); dlg._show()
     filedialog.NEXT["dir"] = cloud; dlg._pick_dir()
-    dlg.pw.set("unser Sync-Passwort"); dlg.keep.set(True); dlg.auto.set(True)
+    dlg.pw.set("unser Sync-Passwort mit Treppe und Wolke"); dlg.keep.set(True); dlg.auto.set(True)
     dlg.run(); S.pump(lambda: not a._busy_flag)
     ok(dlg.status.get().startswith("✓"), f"{a is pc and 'PC' or 'Handy'}: „Jetzt abgleichen“ – {dlg.status.get()}")
     dlg.close()
@@ -65,7 +65,7 @@ ok(names(pc) == names(handy) == ["Anna", "Ben", "Carla"], f"beide Geräte: Anna,
 ok(os.listdir(cloud) == ["tropfen-sync.trps"] and b"A2x" not in open(os.path.join(cloud, "tropfen-sync.trps"), "rb").read(),
    "im Cloud-Ordner liegt nur der verschlüsselte Tresor")
 dev = sync.load_device(handy._kontakt_dir())
-ok(dev.get("pw") == "unser Sync-Passwort" and dev["ziele"] == {"art": "ordner", "ordner": cloud} and dev["auto"],
+ok(dev.get("pw") == "unser Sync-Passwort mit Treppe und Wolke" and dev["ziele"] == {"art": "ordner", "ordner": cloud} and dev["auto"],
    "Einstellungen gemerkt (Ort, Passwort auf Wunsch, automatisch)")
 
 # automatisch: Löschen auf dem Handy wandert ohne Klick zum PC (Abgleich nach Änderung + beim Start)
@@ -79,9 +79,9 @@ ok(names(pc2) == ["Anna", "Carla"], f"Löschung auf dem Handy -> automatisch auc
 # Export / Import (Gerät zu Gerät ohne Cloud)
 neu = new_app("neu")
 p = os.path.join(D, "mitnehmen.trps")
-d1 = syncdlg.SyncDialog(pc2, pc2._kontakt_dir()); d1.pw.set("einmalig"); filedialog.NEXT["save"] = p; d1.export()
+d1 = syncdlg.SyncDialog(pc2, pc2._kontakt_dir()); d1.pw.set("einmalig Tiger rennt schnell nach Hause"); filedialog.NEXT["save"] = p; d1.export()
 S.pump(lambda: not pc2._busy_flag)
-d2 = syncdlg.SyncDialog(neu, neu._kontakt_dir()); d2.pw.set("einmalig"); filedialog.NEXT["open"] = p; d2.import_()
+d2 = syncdlg.SyncDialog(neu, neu._kontakt_dir()); d2.pw.set("einmalig Tiger rennt schnell nach Hause"); filedialog.NEXT["open"] = p; d2.import_()
 S.pump(lambda: not neu._busy_flag)
 ok(names(neu) == ["Anna", "Carla"], f"Tresor exportieren/importieren: {names(neu)}")
 d2.pw.set("falsch"); d2.import_(); S.pump(lambda: not neu._busy_flag)

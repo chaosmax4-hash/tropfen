@@ -47,7 +47,7 @@ ok(len(ek) == 1568 and LK.kem_level(len(ek)) == 1024 and LK.kem_decaps(sk, ct, 1
 
 # ---- Direktverbindung: Aushandlung ----
 def keys(m1, m2):
-    return N.LinkKeys(m1, m2, "m3", b"\x05" * 16, N.bundle_fingerprint(m1, m2, "m3", b"\x05" * 16))
+    return N.LinkKeys(m1, m2, "m3", b"\x05" * 16, N.bundle_pruefwert(m1, m2, "m3", b"\x05" * 16))
 
 
 class Chan:

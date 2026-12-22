@@ -1,7 +1,7 @@
 """3.9.4 „immer aktuell“: Art der Installation erkennen, passendes Paket wählen, im Hintergrund laden + prüfen und
    einspielen – Python-Fassung (Ordner ersetzen), portabel (Zip entpacken), AppImage (Datei ersetzen), Android (APK
    beim nächsten Start). Nichts ohne Prüfsumme, nichts aus fremden Pfaden im Zip."""
-import hashlib, io, json, os, shutil, sys, tempfile, zipfile
+import hashlib, io, json, os, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 from tropfen.data import update
 from tropfen.version import VERSION
@@ -21,9 +21,9 @@ def get(url, limit=0, timeout=0):
     return WEB[url]
 def release(assets):
     WEB[update.API] = json.dumps({"tag_name": "v" + NEU, "html_url": "https://github.com/chaosmax4-hash/tropfen/releases/tag/v" + NEU,
-        "assets": [{"name": n, "browser_download_url": "https://github.com/x/" + n} for n in list(assets) + ["SHA256SUMS.txt"]]}).encode()
-    for n, d in assets.items(): WEB["https://github.com/x/" + n] = d
-    WEB["https://github.com/x/SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\n" for n, d in assets.items()).encode()
+        "assets": [{"name": n, "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n} for n in list(assets) + ["SHA256SUMS.txt"]]}).encode()
+    for n, d in assets.items(): WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n] = d
+    WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\n" for n, d in assets.items()).encode()
 
 # ---- Paketnamen je Art
 ok(update.asset_name("3.9.4", "portable").endswith("-windows-x64-portable.zip") or update.asset_name("3.9.4", "portable").endswith("-windows-x86-portable.zip"), "portabel → portable.zip")
@@ -48,7 +48,7 @@ ok(open(os.path.join(d, "Tropfen.pyw")).read() == "neu" and NEU in open(os.path.
    and open(os.path.join(d, "meins.txt")).read() == "bleibt", "beim Beenden: Programm ersetzt, eigene Dateien bleiben")
 
 # ---- manipuliertes Paket
-WEB[f"https://github.com/x/Tropfen_{NEU.replace('.', '_')}.zip"] += b"!"
+WEB[f"https://github.com/chaosmax4-hash/tropfen/releases/download/v9/Tropfen_{NEU.replace('.', '_')}.zip"] += b"!"
 try: update.download(info, get=get); ok(False, "Prüfsumme")
 except ValueError: ok(True, "veränderter Download wird nicht eingespielt")
 
@@ -79,4 +79,23 @@ release({f"Tropfen-{NEU}-android.apk": b"APK"})
 info = update.check({}, force=True, get=get, k="android")
 p = update.download(info, get=get, folder=os.path.join(ad, "x"))
 ok(os.path.basename(p) == f"Tropfen-{NEU}-android.apk" and update.prepare(p, "android") == p, "Android: APK in den App-Ordner geladen und geprüft")
+
+# ---- (3.9.7) 32-Bit-Handy: eigene APK (Python 3.11, armeabi-v7a/x86) – nie die 64-Bit-APK laden
+_arch = update.platform.architecture
+update.platform.architecture = lambda *a, **k: ("32bit", "ELF")
+try:
+    ok(update.asset_name("3.9.8", "android") == "Tropfen-3.9.8-android-32bit.apk", "32-Bit-Handy → …-android-32bit.apk")
+    release({f"Tropfen-{NEU}-android.apk": b"APK64", f"Tropfen-{NEU}-android-32bit.apk": b"APK32"})
+    info = update.check({}, force=True, get=get, k="android")
+    ok(info and info["asset"]["name"] == f"Tropfen-{NEU}-android-32bit.apk" and info["sha256"] == hashlib.sha256(b"APK32").hexdigest(),
+       "32-Bit-Handy: Release mit beiden APKs → die 32-Bit-APK samt eigener Prüfsumme")
+    ad32 = tempfile.mkdtemp()
+    p = update.download(info, get=get, folder=ad32)
+    ok(open(p, "rb").read() == b"APK32" and update.apk_pending(ad32) == p, "32-Bit-APK geladen und beim nächsten Start installiert")
+    release({f"Tropfen-{NEU}-android.apk": b"APK64"})
+    info = update.check({}, force=True, get=get, k="android")
+    ok(info and info["asset"] is None, "Release ohne 32-Bit-APK: nichts laden (nur Hinweis) – nie die 64-Bit-APK")
+finally:
+    update.platform.architecture = _arch
+ok(update.asset_name("3.9.8", "android") == "Tropfen-3.9.8-android.apk", "64-Bit-Handy → …-android.apk")
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

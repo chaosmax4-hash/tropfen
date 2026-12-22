@@ -1,7 +1,7 @@
 """OFDM-Funkmodem (Tropfen 3.3): Rundweg aller Modi, Grenzen, WAV-Formate, Takt, Funkstrecken-Simulation,
    Kanaltest -> Empfehlung -> echte Sendungen, Einbindung in Encodieren/Laden/Decodieren und Schlüsselbund.
    Aufruf: python3 test_ofdm33.py ../Tropfen_3_3.pyw [schnell]"""
-import sys, os, time, json, struct, zlib
+import sys, os, time, json, struct
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 try:
     import nacl.bindings  # noqa: F401

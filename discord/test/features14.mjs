@@ -34,7 +34,7 @@ ok(await page.evaluate(() => BdApi.Data.load("Tropfen", "settings").notice === 1
 await page.click(".trpf-btn:not(.trpf-livebtn)");
 await page.waitForTimeout(300);
 const rim = await page.evaluate(() => { const f = document.querySelector(".trpf-rim"); return f ? [f.className, f.dataset.trpfRim] : null; });
-ok(rim && /trpf-rim3/.test(rim[0]) && /S3/.test(rim[1]), "Schloss an: farbiger Rand ums Eingabefeld mit „🔒 S3 · Bund“ " + JSON.stringify(rim));
+ok(rim && /trpf-rim3/.test(rim[0]) && /S3/.test(rim[1]), "Schloss an: farbiger Rand ums Eingabefeld mit „S3 · Bund“ " + JSON.stringify(rim));
 await page.click(".trpf-btn:not(.trpf-livebtn)");
 await page.waitForTimeout(300);
 ok(await page.locator(".trpf-rim").count() === 0, "Schloss aus: Rand weg");
@@ -59,7 +59,7 @@ ok(n2000 >= 2 && n4000 * 2 <= n2000 + 1, `automatisch: ohne Nitro ${n2000} Nachr
 // Audiofilter beim Live-Start aus, beim Stopp zurück
 await page.click(".trpf-livebtn");
 await page.waitForSelector(".trpf-live select"); await page.waitForTimeout(500);
-await page.getByText("▶ Live starten").click();
+await page.getByRole("button", { name: "Live starten" }).click();
 await page.waitForFunction(() => document.querySelector(".trpf-live .trpf-log").innerText.includes("Live an –"), null, { timeout: 30000 });
 await page.waitForTimeout(300);
 const during = await page.evaluate(() => ({ ...AUD, log: document.querySelector(".trpf-live .trpf-log").innerText.slice(0, 400) }));
@@ -73,7 +73,7 @@ const sigRes = await page.evaluate(() => {
   [...document.querySelectorAll(".trpf-sigbox button")].find(b => /Details/.test(b.textContent)).click();
   return { txt, svg: document.querySelectorAll(".trpf-sigd svg").length, cv: document.querySelectorAll(".trpf-sigd canvas.trpf-const").length };
 });
-ok(/🟢 Signal gut/.test(sigRes.txt) && /Reserve 5,0 dB/.test(sigRes.txt), "Ampel: 🟢 Signal gut · Reserve – " + sigRes.txt.replace(/\n/g, " "));
+ok(/Signal gut/.test(sigRes.txt) && /Reserve 5,0 dB/.test(sigRes.txt), "Signalanzeige: Signal gut · Reserve – " + sigRes.txt.replace(/\n/g, " "));
 ok(sigRes.svg === 2 && sigRes.cv === 1, "Details: Kurven SNR + Tempo und Konstellation");
 await page.evaluate(() => plug.t._live._onLive(["ev", "link_fortschritt", { richtung: "aus", tid: 7, fertig: 0, gesamt: 100, name: "foto.jpg", art: "datei", groesse: 500000 }]));
 await page.waitForTimeout(300);

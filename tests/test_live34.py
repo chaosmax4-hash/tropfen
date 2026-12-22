@@ -3,7 +3,7 @@
    Antwort, Taktabweichung beider Soundkarten, Steuerrahmen mit Unsinn, PTT über serielle Leitungen (Ersatz-Modul) und
    der LiveRunner-Thread mit einer Ersatz-Soundkarte (beschleunigte Zeit).
    Aufruf: python3 test_live34.py ..  [schnell]"""
-import sys, os, time, threading, types, json, zlib
+import sys, os, time, threading, types
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 try:
     import nacl.bindings  # noqa: F401
@@ -228,7 +228,7 @@ except ValueError as ex:
     e = ex
 ok(e is not None and "Schnittstelle" in str(e), "PTT ohne Schnittstelle: klare Meldung")
 del sys.modules["serial"]
-import socket, socketserver
+import socketserver
 cmds_ = []
 
 
@@ -255,12 +255,16 @@ ok(e is not None and "rigctld" in str(e), "rigctld nicht erreichbar: klare Meldu
 class Air:
     """Gemeinsame „Luft“: ein Taktgeber-Thread liefert beiden Stationen 0,1-s-Blöcke – im Gleichschritt: der nächste
        Block kommt erst, wenn jede Station den vorigen verarbeitet hat (oder gerade sendet). So entspricht die
-       Simulation einem unendlich schnellen Rechner, prüft aber die echten Threads, Warteschlangen und Abläufe."""
+       Simulation einem unendlich schnellen Rechner, prüft aber die echten Threads, Warteschlangen und Abläufe.
+       (3.9.7) Die Zeit steht auch still, während der Funkkanal einer Sendung berechnet wird und am Ende der Sendung, bis
+       der Thread weitermacht. Vorher lief sie dabei weiter: die Antwort kam für die Gegenstelle Sekunden „zu spät“ (je
+       nach Auslastung des Rechners), und die Prüfung schlug manchmal fehl, obwohl das Programm richtig arbeitet."""
 
     def __init__(self):
         self.t = 0; self.cbs = {}; self.inc = {"A": [], "B": []}; self.lock = threading.Lock(); self.run = True
         self.chan = {"A": nfm(30, ppm=60, seed=11), "B": nfm(30, ppm=-60, seed=12)}
         self.rng = np.random.default_rng(13); self.processed = {}; self.tx_active = {"A": False, "B": False}
+        self.tx_end = {"A": 0, "B": 0}
         self.delivered = {"A": 0, "B": 0}
         self.th = threading.Thread(target=self._loop, daemon=True); self.th.start()
 
@@ -272,7 +276,8 @@ class Air:
         eng.step = step
 
     def _ready(self, name):
-        return self.tx_active[name] or self.processed.get(name, -1) >= self.delivered[name]
+        if self.tx_active[name]: return self.t < self.tx_end[name]
+        return self.processed.get(name, -1) >= self.delivered[name]
 
     def _loop(self):
         n = int(0.1 * FS)
@@ -293,11 +298,11 @@ class Air:
             time.sleep(0.0005)
 
     def play(self, src, sig):
-        self.tx_active[src] = True
+        y = self.chan[src](np.asarray(sig, dtype=np.float64)); y[:int(0.15 * FS)] = 0      # zuerst rechnen, dann senden
+        with self.lock:
+            other = "B" if src == "A" else "A"; self.inc[other].append((self.t, y)); end = self.t + len(sig)
+            self.tx_end[src] = end; self.tx_active[src] = True
         try:
-            y = self.chan[src](np.asarray(sig, dtype=np.float64)); y[:int(0.15 * FS)] = 0
-            with self.lock:
-                other = "B" if src == "A" else "A"; self.inc[other].append((self.t, y)); end = self.t + len(sig)
             while self.run and self.t < end: time.sleep(0.0005)
         finally:
             self.tx_active[src] = False

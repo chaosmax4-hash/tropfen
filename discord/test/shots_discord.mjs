@@ -6,7 +6,7 @@ const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/
 const OUT = process.argv[2] || "/tmp/tropfen-bilder"; fs.mkdirSync(OUT, { recursive: true });
 const py = jobs => JSON.parse(execFileSync("python3", [new URL("./pyref.py", import.meta.url).pathname], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString());
 const ANNA = { id: "kA", name: "Anna & Bert", s1_master: "kH7mQ-x2PzR-9tWvB", s2_master: "Rv4tN-mK8pX-2wZqH", s3_master: "Wb3nE-hQ7rT-4mZpK", s3_zusatzschluessel: "Zt8qW-3mHpL" };
-const fx = py([{ op: "enc", until: 3, text: "Treffen morgen um 8 am alten Bahnhof? 🚉", kr: ANNA },
+const fx = py([{ op: "enc", until: 3, text: "Treffen morgen um 8 am alten Bahnhof?", kr: ANNA },
   { op: "enc", until: 3, text: "Ja! Ich bringe die Karte mit.", kr: ANNA }]);
 const srv = await serve(); const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch();

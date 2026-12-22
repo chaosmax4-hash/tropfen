@@ -202,9 +202,3 @@ def encode(data, min_ver: int = 1):
         if best is None or pen < best[0]: best = (pen, q)
     return best[1].m
 
-
-def to_svg(m, scale: int = 6, border: int = 4) -> str:
-    n = len(m) + 2 * border
-    path = "".join(f"M{x + border},{y + border}h1v1h-1z" for y, row in enumerate(m) for x, v in enumerate(row) if v)
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" width="{n * scale}" height="{n * scale}" '
-            f'shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="{path}" fill="#000"/></svg>')

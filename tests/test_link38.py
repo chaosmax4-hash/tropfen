@@ -41,7 +41,7 @@ def link_texts(st):
     return [d["text"] for d in ev(st, "link")]
 
 
-K = N.LinkKeys("m1-38", "m2-38", "m3-38", b"\x07" * 16, N.bundle_fingerprint("m1-38", "m2-38", "m3-38", b"\x07" * 16))
+K = N.LinkKeys("m1-38", "m2-38", "m3-38", b"\x07" * 16, N.bundle_pruefwert("m1-38", "m2-38", "m3-38", b"\x07" * 16))
 rng = np.random.default_rng(3801)
 
 

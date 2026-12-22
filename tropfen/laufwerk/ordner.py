@@ -1,0 +1,416 @@
+"""(3.9.7) Ordner sperren wie BitLocker – der Ordner bleibt, wo er ist.
+
+So geht es:
+  • Neben dem Ordner liegt (versteckt) ein Tropfen-Container „<Name>.tropfen.tlw“ – mit dem ganzen Schlüsselbund
+    (S1 → S2 → S3), genau wie ein Tropfen-Laufwerk.
+  • ENTSPERRT: die Tropfen-Platte ist eingebunden und ihr NTFS-Laufwerk ist genau IN dem Ordner bereitgestellt
+    (NTFS-Bereitstellungspunkt – wie in der Datenträgerverwaltung „In folgendem leeren NTFS-Ordner bereitstellen“).
+    Explorer und alle Programme sehen ganz normal D:\\Privat\\…
+  • GESPERRT: die Platte ist getrennt. Im Ordner liegt nur ein Hinweis (GESPERRT … .txt) und ein Schloss-Symbol;
+    Schreiben ist dort verboten, damit nichts Unverschlüsseltes hineingerät.
+  • UMWANDELN: Inhalt in den Container kopieren, JEDE Datei vergleichen (SHA-256), erst dann die Originale löschen –
+    und nur die, die sich seit dem Kopieren nicht verändert haben. Danach liegen die alten Daten nur noch als „freier
+    Platz“ auf dem Laufwerk; auf Wunsch überschreibt „cipher /w“ diesen Platz.
+
+Windows macht alles selbst. Linux: Tropfen startet die Platte, eingehängt wird mit den angezeigten Befehlen (wie bei
+Tropfen-Laufwerken unter Linux). Diese Datei enthält nur die Teile, die überall gleich sind (prüfen, Bestand,
+kopieren, vergleichen, Originale löschen, Hinweis setzen); alles Windows-Eigene steht in windows.py."""
+import hashlib, os, shutil, stat, sys
+
+WIN = sys.platform.startswith("win")
+ENDUNG = ".tropfen.tlw"
+HINWEIS = "GESPERRT - mit Tropfen entsperren.txt"
+DESKTOP_INI = "desktop.ini"
+MARKE = "[Tropfen-Ordner]"                     # steht in beiden Hinweis-Dateien: nur EIGENE Dateien werden gelöscht
+MIN_GROESSE = 256 << 20
+FA_READONLY, FA_HIDDEN, FA_SYSTEM = 0x1, 0x2, 0x4
+FA_REPARSE, FA_OFFLINE = 0x400, 0x1000
+FA_RECALL = 0x40000 | 0x400000                  # OneDrive & Co.: Datei liegt nur in der Cloud (Platzhalter)
+
+
+class OrdnerFehler(Exception):
+    """Verständliche Meldung, warum es (noch) nicht geht. liste: betroffene Dateien/Ordner (relativ), höchstens 50."""
+    def __init__(self, msg: str, liste=None):
+        super().__init__(msg)
+        self.liste = list(liste or [])[:50]
+
+
+class OrdnerRest(OrdnerFehler):
+    """Alles ist sicher im Container – nur ein paar Originale ließen sich (noch) nicht löschen."""
+
+
+def normal(pfad: str) -> str:
+    """Absoluter Pfad ohne Schrägstrich am Ende (das Laufwerk selbst bleibt „D:\\“)."""
+    p = os.path.abspath(str(pfad))
+    while len(p) > 3 and p[-1] in "\\/":
+        p = p[:-1]
+    return p
+
+
+def _lang(p: str) -> str:
+    """Windows: Pfade über 260 Zeichen gehen nur mit „\\\\?\\“ davor."""
+    if WIN and not p.startswith("\\\\?\\"):
+        return "\\\\?\\UNC\\" + p[2:] if p.startswith("\\\\") else "\\\\?\\" + p
+    return p
+
+
+def container_fuer(ordner: str) -> str:
+    o = normal(ordner)
+    return os.path.join(os.path.dirname(o), os.path.basename(o) + ENDUNG)
+
+
+def _win() -> bool:
+    """Windows-Teile (NTFS-Prüfung, Schloss-Symbol, Schreibschutz) – so, wie das Windows-Modul es meldet."""
+    from tropfen.laufwerk import windows as W
+    return bool(W.WIN)
+
+
+def _attr(st) -> int:
+    return getattr(st, "st_file_attributes", 0) or 0
+
+
+def _geschuetzt(o: str) -> str:
+    """Ordner, die Windows selbst oder Tropfen braucht – nie sperren. Rückgabe: Grund oder ""."""
+    nc = os.path.normcase
+    tests = []
+    for var in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "APPDATA",
+                "LOCALAPPDATA"):
+        v = os.environ.get(var)
+        if v:
+            tests.append((normal(v), True))
+    home = os.path.expanduser("~")
+    if home and home != "~":
+        tests.append((normal(home), False))                # das Benutzerprofil selbst (nicht seine Unterordner)
+    try:
+        from tropfen.data.config import config_dir
+        tests.append((normal(config_dir()), True))
+    except Exception:
+        pass
+    prog = normal(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    tests.append((prog, True))
+    for g, unter in tests:
+        if nc(o) == nc(g) or (unter and nc(o).startswith(nc(g) + os.sep)) or nc(g).startswith(nc(o) + os.sep):
+            return g
+    return ""
+
+
+def _wolke(o: str) -> str:
+    """Liegt der Ordner in einem Cloud-Sync-Ordner (OneDrive, Dropbox, Google Drive, iCloud …)? Rückgabe: dieser."""
+    nc = os.path.normcase
+    for var in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        v = os.environ.get(var)
+        if v and (nc(o) == nc(normal(v)) or nc(o).startswith(nc(normal(v)) + os.sep)):
+            return normal(v)
+    teile = normal(o).split(os.sep)
+    for i, t in enumerate(teile[:-1] if len(teile) > 1 else []):
+        x = t.lower()
+        if x.startswith("onedrive") or x in ("dropbox", "google drive", "googledrive", "icloud drive", "iclouddrive",
+                                              "box", "pcloud drive", "megasync", "nextcloud", "owncloud"):
+            return os.sep.join(teile[:i + 1])
+    return ""
+
+
+def pruefen(ordner: str, bekannte=()) -> dict:
+    """Geht dieser Ordner? Wirft OrdnerFehler mit Grund. Rückgabe: {"pfad", "container", "dateien", "ordner",
+       "bytes"}. bekannte: Ordner, die schon Tropfen-Ordner sind."""
+    o = normal(ordner)
+    if not os.path.isdir(o):
+        raise OrdnerFehler("Diesen Ordner gibt es nicht.")
+    if os.path.dirname(o) == o:
+        raise OrdnerFehler("Ein ganzes Laufwerk geht hier nicht – dafür „Laufwerk verschlüsseln“ nehmen.")
+    st = os.lstat(o)
+    if os.path.islink(o) or _attr(st) & FA_REPARSE or (hasattr(os.path, "isjunction") and os.path.isjunction(o)):
+        raise OrdnerFehler("Dieser Ordner ist eine Verknüpfung (Junction, Link oder Bereitstellungspunkt) – bitte den "
+                           "echten Ordner wählen.")
+    g = _geschuetzt(o)
+    if g:
+        raise OrdnerFehler(f"Diesen Ordner braucht Windows oder Tropfen selbst ({g}) – er kann nicht gesperrt werden.")
+    w = _wolke(o)
+    if w:
+        raise OrdnerFehler(f"Der Ordner liegt in einem Cloud-Ordner ({w}). Beim Sperren sähe der Cloud-Dienst die Dateien "
+                           "verschwinden und würde sie auch in der Cloud löschen – bitte einen Ordner außerhalb nehmen "
+                           "(oder einen Tropfen-Container dort ablegen).")
+    nc = os.path.normcase
+    for b in bekannte:
+        b = normal(b)
+        if nc(b) == nc(o) or nc(o).startswith(nc(b) + os.sep) or nc(b).startswith(nc(o) + os.sep):
+            raise OrdnerFehler(f"Hier gibt es schon einen Tropfen-Ordner: {b}")
+    c = container_fuer(o)
+    if os.path.exists(c):
+        raise OrdnerFehler(f"Neben dem Ordner liegt schon {os.path.basename(c)} – der Ordner ist wohl schon gesperrt "
+                           "(im Fenster „Laufwerke“ mit „Container hinzufügen…“ einbinden).")
+    if _win():
+        from tropfen.laufwerk import windows as W
+        fs, typ = W.dateisystem_von(o)
+        if typ not in ("fest", "wechsel"):
+            raise OrdnerFehler("Das geht nur auf Laufwerken in diesem PC (Festplatte, SSD, USB) – nicht im Netzwerk.")
+        if fs.upper() != "NTFS":
+            raise OrdnerFehler(f"Das geht nur auf NTFS-Laufwerken (hier: {fs or 'unbekannt'}). Für FAT32/exFAT "
+                               "einen Container nehmen.")
+    n_dat, n_ord, groesse, links, wolke, unlesbar = 0, 0, 0, [], [], []
+
+    def fehler(ex):
+        unlesbar.append(_rel(o, getattr(ex, "filename", "") or ""))
+    for wurzel, dirs, files in os.walk(_lang(o), onerror=fehler, followlinks=False):
+        for name in list(dirs):
+            p = os.path.join(wurzel, name)
+            try:
+                a = os.lstat(p)
+            except OSError:
+                unlesbar.append(_rel(o, p)); dirs.remove(name); continue
+            if os.path.islink(p) or _attr(a) & FA_REPARSE:
+                links.append(_rel(o, p)); dirs.remove(name); continue
+            n_ord += 1
+        for name in files:
+            p = os.path.join(wurzel, name)
+            try:
+                a = os.lstat(p)
+            except OSError:
+                unlesbar.append(_rel(o, p)); continue
+            if os.path.islink(p) or _attr(a) & FA_REPARSE:
+                links.append(_rel(o, p)); continue
+            if _attr(a) & (FA_RECALL | FA_OFFLINE):
+                wolke.append(_rel(o, p)); continue
+            n_dat += 1
+            groesse += a.st_size
+    if links:
+        raise OrdnerFehler("Im Ordner liegen Verknüpfungen (Links/Junctions) – die könnten auf andere Orte zeigen. Bitte "
+                           "erst entfernen:", links)
+    if wolke:
+        raise OrdnerFehler("Im Ordner liegen Dateien, die nur in der Cloud sind (z. B. OneDrive „nur online“). Bitte "
+                           "erst „Immer auf diesem Gerät behalten“ wählen:", wolke)
+    if unlesbar:
+        raise OrdnerFehler("Diese Dateien/Ordner kann Tropfen nicht lesen (keine Rechte?):", unlesbar)
+    return {"pfad": o, "container": c, "dateien": n_dat, "ordner": n_ord, "bytes": groesse}
+
+
+def _rel(wurzel: str, p: str) -> str:
+    """Pfad relativ zum Ordner (auch mit „\\\\?\\“ davor)."""
+    w, p = normal(wurzel), str(p)
+    for x in (_lang(w), w):
+        if p.startswith(x + os.sep):
+            return p[len(x) + 1:]
+        if p == x:
+            return ""
+    return p
+
+
+def vorschlag_groesse(info: dict) -> int:
+    """Platz für den Inhalt + NTFS-Verwaltung + Luft für Neues (ein Container wächst nicht von selbst)."""
+    g = int(info["bytes"] * 1.25) + info["dateien"] * 8192 + info["ordner"] * 4096 + (128 << 20)
+    g = max(MIN_GROESSE, g)
+    return (g + (1 << 20) - 1) // (1 << 20) * (1 << 20)
+
+
+def bestand(wurzel: str) -> tuple:
+    """({rel_datei: (größe, mtime_ns)}, {rel_ordner}) – ohne Tropfens eigene Hinweis-Dateien."""
+    w = normal(wurzel)
+    dateien, ordner = {}, set()
+    for d, dirs, files in os.walk(_lang(w), followlinks=False):
+        for name in dirs:
+            ordner.add(_rel(w, os.path.join(d, name)))
+        for name in files:
+            p = os.path.join(d, name)
+            r = _rel(w, p)
+            if os.sep not in r and name in (HINWEIS, DESKTOP_INI) and eigene_datei(p):
+                continue
+            s = os.lstat(p)
+            dateien[r] = (s.st_size, s.st_mtime_ns)
+    return dateien, ordner
+
+
+def _hash(p: str) -> str:
+    h = hashlib.sha256()
+    with open(_lang(p), "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def kopieren(quelle: str, ziel: str, say=print):
+    """Alles aus quelle nach ziel (vorhandene, gleiche Dateien bleiben). Windows: robocopy (lange Pfade, Attribute,
+       Zeiten, Datenströme); sonst Python. Prüfen tut danach vergleichen()."""
+    q, z = normal(quelle), normal(ziel)
+    if WIN:
+        from tropfen.laufwerk import windows as W
+        W.robocopy(q, z, say)
+        return
+    for d, dirs, files in os.walk(q, followlinks=False):
+        r = _rel(q, d)
+        zd = os.path.join(z, r) if r else z
+        os.makedirs(zd, exist_ok=True)
+        for name in files:
+            if not r and name in (HINWEIS, DESKTOP_INI) and eigene_datei(os.path.join(d, name)):
+                continue
+            src, dst = os.path.join(d, name), os.path.join(zd, name)
+            s = os.lstat(src)
+            if os.path.exists(dst):
+                t = os.lstat(dst)
+                if t.st_size == s.st_size and t.st_mtime_ns == s.st_mtime_ns:
+                    continue
+            shutil.copy2(src, dst)
+
+
+def vergleichen(quelle: str, ziel: str, dateien: dict, ordner=(), say=None) -> list:
+    """Jede Datei aus dem Bestand: gibt es sie im Ziel, gleich groß, gleicher SHA-256? Rückgabe: [(rel, Grund)]."""
+    q, z = normal(quelle), normal(ziel)
+    falsch, n, gesamt = [], 0, max(1, sum(g for g, _m in dateien.values()))
+    fertig = 0
+    for r in sorted(ordner):
+        if not os.path.isdir(_lang(os.path.join(z, r))):
+            falsch.append((r, "Ordner fehlt"))
+    for r, (g, _m) in sorted(dateien.items()):
+        dst = os.path.join(z, r)
+        try:
+            if os.path.getsize(_lang(dst)) != g:
+                falsch.append((r, "Größe anders"))
+            elif _hash(os.path.join(q, r)) != _hash(dst):
+                falsch.append((r, "Inhalt anders"))
+        except OSError as ex:
+            falsch.append((r, f"nicht lesbar ({ex.strerror or ex})"))
+        n += 1
+        fertig += g
+        if say and n % 200 == 0:
+            say(f"Vergleichen … {n}/{len(dateien)} Dateien ({100 * fertig // gesamt} %)")
+    return falsch
+
+
+def originale_loeschen(wurzel: str, dateien: dict, say=None) -> list:
+    """Originale löschen – NUR Dateien, die noch genau so sind wie beim Kopieren (Größe + Änderungszeit). Neue oder
+       geänderte Dateien bleiben liegen. Rückgabe: was übrig blieb [(rel, Grund)]."""
+    w = normal(wurzel)
+    rest = []
+    for r, (g, m) in sorted(dateien.items()):
+        p = _lang(os.path.join(w, r))
+        try:
+            s = os.lstat(p)
+        except FileNotFoundError:
+            continue
+        except OSError as ex:
+            rest.append((r, f"nicht lesbar ({ex.strerror or ex})")); continue
+        if (s.st_size, s.st_mtime_ns) != (g, m):
+            rest.append((r, "seit dem Kopieren verändert")); continue
+        try:
+            if not s.st_mode & stat.S_IWRITE:
+                os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+            os.remove(p)
+        except OSError as ex:
+            rest.append((r, f"nicht löschbar ({ex.strerror or ex})"))
+    vorhanden, _o = bestand(w)                               # neu Hinzugekommenes bleibt ebenfalls
+    rest += [(r, "neu seit dem Kopieren") for r in sorted(vorhanden) if r not in dateien]
+    for d, dirs, _files in sorted(os.walk(_lang(w), topdown=False, followlinks=False), key=lambda x: -len(x[0])):
+        for name in dirs:
+            p = os.path.join(d, name)
+            try:
+                os.rmdir(p)
+            except OSError:
+                pass                                         # nicht leer: darin ist etwas übrig (steht schon in rest)
+    if say:
+        say(f"Originale gelöscht – übrig: {len(rest)}")
+    return rest
+
+
+def ist_leer(ordner: str) -> bool:
+    try:
+        return not os.listdir(_lang(normal(ordner)))
+    except FileNotFoundError:
+        return True
+
+
+def eigene_datei(p: str) -> bool:
+    """Ist das eine Hinweis-Datei von Tropfen (und nicht zufällig eine gleich benannte Datei der Person)?"""
+    try:
+        if os.path.getsize(p) > 8192:
+            return False
+        with open(_lang(p), "rb") as f:
+            raw = f.read()
+        for enc in ("utf-16", "utf-8-sig"):
+            try:
+                if MARKE in raw.decode(enc):
+                    return True
+            except UnicodeDecodeError:
+                pass
+    except OSError:
+        pass
+    return False
+
+
+def _hinweis_text(container: str) -> str:
+    return (f"{MARKE}\r\n"
+            "Dieser Ordner ist mit Tropfen gesperrt (verschlüsselt mit S1 → S2 → S3).\r\n"
+            "Zum Öffnen: Rechtsklick auf den Ordner → „Tropfen“ → „Ordner entsperren“ – oder im Tropfen-Fenster "
+            "„Laufwerke“ auf „Entsperren“. Dazu braucht es den Schlüsselbund oder den Wiederherstellungsschlüssel.\r\n"
+            f"Die Daten liegen verschlüsselt in: {container}\r\n"
+            "Diese Datei NICHT verschieben – solange der Ordner gesperrt ist, kann hier nichts gespeichert werden.\r\n\r\n"
+            "This folder is locked with Tropfen (encrypted S1 → S2 → S3). To open it: right-click the folder → "
+            "“Tropfen” → “Unlock folder”, or “Unlock” in the Tropfen “Drives” window.\r\n"
+            f"The data is stored encrypted in: {container}\r\n")
+
+
+def hinweis_setzen(ordner: str, container: str):
+    """Gesperrt: Hinweis-Datei + (Windows) Schloss-Symbol, Ordner schreibgeschützt. Den Ordner gibt es danach sicher."""
+    o = normal(ordner)
+    os.makedirs(_lang(o), exist_ok=True)
+    h = os.path.join(o, HINWEIS)
+    if not os.path.exists(h) or eigene_datei(h):
+        with open(_lang(h), "w", encoding="utf-8-sig", newline="") as f:
+            f.write(_hinweis_text(container))
+    if not _win():
+        return
+    from tropfen.laufwerk import windows as W
+    ini = os.path.join(o, DESKTOP_INI)
+    if not os.path.exists(ini) or eigene_datei(ini):
+        try:
+            W.attribute(ini, loeschen=FA_HIDDEN | FA_SYSTEM | FA_READONLY)
+        except OSError:
+            pass
+        with open(_lang(ini), "w", encoding="utf-16", newline="") as f:     # desktop.ini: Unicode = UTF-16
+            f.write(f"; {MARKE}\r\n[.ShellClassInfo]\r\nIconResource=%SystemRoot%\\System32\\shell32.dll,47\r\n"
+                    "InfoTip=Mit Tropfen gesperrt – Rechtsklick → Tropfen → Ordner entsperren\r\n")
+        W.attribute(ini, setzen=FA_HIDDEN | FA_SYSTEM)
+    W.attribute(o, setzen=FA_READONLY)                      # Ordner: „angepasst“ (Explorer liest dann desktop.ini)
+    W.schreibschutz(o, True)
+    W.shell_aktualisieren(o)
+
+
+def hinweis_entfernen(ordner: str):
+    """Vor dem Entsperren: Schreibschutz, Schloss-Symbol und eigene Hinweis-Dateien weg (fremde Dateien bleiben)."""
+    o = normal(ordner)
+    if not os.path.isdir(_lang(o)):
+        return
+    if _win():
+        from tropfen.laufwerk import windows as W
+        W.schreibschutz(o, False)
+        try:
+            W.attribute(o, loeschen=FA_READONLY)
+        except OSError:
+            pass
+    for name in (HINWEIS, DESKTOP_INI):
+        p = os.path.join(o, name)
+        if os.path.exists(_lang(p)) and eigene_datei(p):
+            if _win():
+                from tropfen.laufwerk import windows as W
+                try:
+                    W.attribute(p, loeschen=FA_HIDDEN | FA_SYSTEM | FA_READONLY)
+                except OSError:
+                    pass
+            os.remove(_lang(p))
+    if _win():
+        from tropfen.laufwerk import windows as W
+        W.shell_aktualisieren(o)
+
+
+def linux_befehle(ordner: str, teil: str, n: str, neu: bool, t=lambda s: s) -> list:
+    """Linux-Zeilen zum Einhängen IM Ordner (statt /mnt/tropfen). neu=True: erst den Inhalt hineinkopieren, vergleichen,
+       und nur wenn alles gleich ist, die Originale löschen (&& – bricht beim ersten Fehler ab)."""
+    q = "'" + normal(ordner).replace("'", "'\\''") + "'"
+    zeilen = []
+    if neu:
+        zeilen += [t("# Inhalt in den Tropfen-Ordner bringen – Originale werden NUR gelöscht, wenn alles gleich ist:"),
+                   f"mkdir -p /mnt/tropfen-neu && mount {teil} /mnt/tropfen-neu",
+                   f"rsync -a {q}/ /mnt/tropfen-neu/ && diff -r -q {q} /mnt/tropfen-neu && "
+                   f"find {q} -mindepth 1 -delete && umount /mnt/tropfen-neu"]
+    zeilen += [t("# Im Ordner einhängen (entsperrt):"), f"mount {teil} {q}", "",
+               t("# Sperren – zuerst hier, danach in Tropfen auf „Trennen“ klicken:"),
+               f"umount {q}", f"{n} --logout && {n} -o delete"]
+    return zeilen

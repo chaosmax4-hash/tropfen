@@ -1,321 +1,281 @@
-# 💧 Tropfen
+# Tropfen
 
-[![Neueste Version](https://img.shields.io/github/v/release/chaosmax4-hash/tropfen?label=Version)](../../releases/latest)
-[![Prüfungen](https://github.com/chaosmax4-hash/tropfen/actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
+[![Latest version](https://img.shields.io/github/v/release/chaosmax4-hash/tropfen?label=version)](../../releases/latest)
+[![Tests](https://github.com/chaosmax4-hash/tropfen/actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green.svg)](LICENSE)
+**Encryption for text, files, pictures and sound – on PC, phone, in Discord and in the browser.**
+Tropfen turns a message into secret text that only someone with the same keyring can read. Send it any way you like: as a
+chat message, as a file, invisibly inside a photo, as a sound file, or live over a radio, a cable or a voice chat – also as
+a voice message.
 
-**Verschlüsselung für Text, Dateien, Bilder und Ton – auf PC, Handy, in Discord und im Browser.**
-Tropfen macht aus einer Nachricht Geheimtext, den nur lesen kann, wer denselben Schlüsselbund hat. Verschicken kannst
-du ihn auf jedem Weg: als Chat-Nachricht, als Datei, unsichtbar in einem Foto, als Ton-Datei oder live über Funkgerät,
-Kabel oder Sprach-Chat – jetzt auch als 🎙 Sprachnachricht.
+**[Download](../../releases/latest)** · **[Open in the browser](https://chaosmax4-hash.github.io/tropfen/)** ·
+**[Watch the demo](https://chaosmax4-hash.github.io/tropfen/demo.html)** · **[Questions](#frequent-questions)** ·
+*[Deutsch](README.de.md)*
 
-**[⬇ Herunterladen](../../releases/latest)** · **[🌐 Im Browser öffnen](https://chaosmax4-hash.github.io/tropfen/)** ·
-**[▶ Demo ansehen](https://chaosmax4-hash.github.io/tropfen/demo.html)** · **[❓ Häufige Fragen](#häufige-fragen)** ·
-*[English](#english)*
-
-![So funktioniert Tropfen](docs/bilder/so-funktionierts.png)
+![Tropfen – main window](docs/bilder/app-main-window-en.png)
 
 ---
 
-## Was kann Tropfen?
+## What can Tropfen do?
 
 | | |
 |---|---|
-| 🔒 **Drei Stufen** | S1 Verschleierung · S2 XChaCha20-Poly1305 · S3 Hochsicherheit (SHAKE256 → XChaCha20 → AES-256, Argon2id 320 MiB + scrypt) |
-| 📄 **Dateien & Ordner** | jede Größe (auch viele GB, Videos, Fotos, Archive); Name, Größe und Datum werden mitverschlüsselt |
-| 💽 **Laufwerke (wie BitLocker)** | ganze Festplatten, USB-Sticks oder Container mit XTS-AES-256 – vorhandene Daten bleiben, läuft im Hintergrund; auch über oder unter BitLocker (Windows; Container auch unter Linux) |
-| 🖼 **Im Bild verstecken** | Datei verschlüsseln und unsichtbar in ein Foto einbauen – im Chat sieht man nur ein Bild |
-| 🔑 **Schlüsselbunde** | je Person ein Bund, Fingerabdruck zum Vergleichen, ▦ Einmal-QR, ⟳ Geräte-Sync (verschlüsselt) |
-| 📡 **Live-Funk** | Ton-Verbindung über Funkgerät, Kabel oder Discord-Voice: Chat, Dateien, Schlüsseltausch (X25519 + ML-KEM-1024, quantensicher) |
-| 🎙 **Sprechtaste** | halten, sprechen, loslassen – die Sprachnachricht kommt verschlüsselt an und wird sofort abgespielt |
-| 🔊 **Ton-Dateien** | OFDM-Funkmodem bis 29,7 kbit/s mit Kanaltest, Fehlerschutz 1/3 … 5/6, oder einfaches BFSK |
-| 💬 **Discord** | Plugin für BetterDiscord/Vencord: Nachrichten automatisch ver- und entschlüsseln, Live-Link, Hilfe |
-| 🌐 **Web & Browser** | Web-App (offline, installierbar) und Erweiterung für Chrome, Edge, Firefox – mit allem: Text, Dateien, Bild-Versteck, Live-Link, 🎙 Sprechtaste, Hilfe |
-| 🌍 **Sprachen** | Deutsch und Englisch, weitere per Sprachdatei; 🧩 Erweiterungen ohne Programmcode |
+| **Three stages** | S1 obfuscation · S2 XChaCha20-Poly1305 · S3 high security (SHAKE256 → XChaCha20 → AES-256, Argon2id 320 MiB + scrypt) |
+| **Files and folders** | any size (many GB, videos, photos, archives); name, size and date are encrypted too |
+| **Drives and folders (like BitLocker)** | whole disks, USB sticks, single folders (they stay where they are) or containers – S1 → S2 → S3 (the real S1 with 1a–1d per sector, then two XTS-AES-256 layers), opened only with the whole keyring; existing data stays, runs in the background; recovery key with 512 characters or none; also above or below BitLocker (Windows; containers and folders on Linux too) |
+| **Hide in a picture** | encrypt a file and put it invisibly into a photo – in the chat you only see a picture |
+| **Keyrings** | one keyring per person, fingerprint to compare, ▦ one-time QR, ⟳ device sync (encrypted) |
+| **Live radio** | sound connection over a radio, a cable or Discord voice: chat, files, key exchange (X25519 + ML-KEM-1024, quantum-safe) |
+| **Talk key** | hold, speak, release – the voice message arrives encrypted and is played at once |
+| **Sound files** | OFDM radio modem up to 29.7 kbit/s with channel test and error protection 1/3 … 5/6, or simple BFSK |
+| **Discord** | plugin for BetterDiscord/Vencord: encrypts and decrypts messages automatically, live link, help |
+| **Web and browser** | web app (offline, installable) and extension for Chrome, Edge, Firefox – with everything: text, files, pictures, live link, talk key, help |
+| **Languages** | German and English, more with language files; extensions without program code |
 
-Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen Handy, Plugin und Web-App.
+All versions understand each other – what the PC encrypts can be opened by the phone, the plugin and the web app.
 
-### Was gibt es wo?
+### What is available where?
 
-| | PC | Android | Discord (Plugin oder im Browser*) | Web-App | Browser-Erweiterung |
+| | PC | Android | Discord (plugin or in the browser*) | Web app | Browser extension |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Text S1 / S2 / S3 | ✅ | ✅ | ✅ automatisch im Chat | ✅ | ✅ in jedem Textfeld |
-| Dateien und Ordner (.trpf) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 🖼 Datei im Foto verstecken | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 🔑 Schlüsselbunde, Fingerabdruck, ▦ Einmal-QR | ✅ | ✅ | ✅ | ✅ | ✅ |
-| ⟳ Geräte-Sync (verschlüsselt) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 📡 Live-Funk / Direktverbindung, quantensicherer Schlüsseltausch | ✅ | ✅ | ✅ | ✅ | ✅ (eigener Tab) |
-| 🎙 Sprechtaste (Sprachnachrichten) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 🔊 Ton-Dateien (WAV, BFSK/OFDM), Kanaltest | ✅ | ✅ | – | – | – |
-| 💽 Laufwerke verschlüsseln (wie BitLocker, auch über/unter BitLocker) | ✅ Windows, Linux** | – | – | – | – |
-| ❓ Hilfe mit Kapiteln und Suche | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Deutsch / Englisch, 🧩 Erweiterungen | ✅ | ✅ | ✅ | ✅ | ✅ |
-| ⟳ Updates automatisch von GitHub (mit Prüfsumme) | ✅ (macOS: Hinweis) | ✅ | ✅ BetterDiscord, im Browser (Vencord: Hinweis) | ✅ | ✅ fester Ordner, von der App aktuell gehalten |
+| Text S1 / S2 / S3 | yes | yes | yes, automatic in the chat | yes | yes, in every text field |
+| Files and folders (.trpf) | yes | yes | yes | yes | yes |
+| Hide a file in a photo | yes | yes | yes | yes | yes |
+| Keyrings, fingerprint, ▦ one-time QR | yes | yes | yes | yes | yes |
+| ⟳ Device sync (encrypted) | yes | yes | yes | yes | yes |
+| Live radio / direct link, quantum-safe key exchange | yes | yes | yes | yes | yes (own tab) |
+| Talk key (voice messages) | yes | yes | yes | yes | yes |
+| Sound files (WAV, BFSK/OFDM), channel test | yes | yes | – | – | – |
+| Encrypt drives and folders (like BitLocker, also above/below BitLocker) | yes: Windows, Linux** | – | – | – | – |
+| Help with chapters and search | yes | yes | yes | yes | yes |
+| German / English, extensions | yes | yes | yes | yes | yes |
+| ⟳ Automatic updates from GitHub (with checksum) | yes (macOS: note) | yes | yes: BetterDiscord, in the browser (Vencord: note) | yes | yes: fixed folder, kept current by the app |
 
-\* **Discord im Browser** (discord.com): Die Browser-Erweiterung startet Tropfen dort von selbst – alles wie im
-Discord-Plugin, ohne BetterDiscord oder Vencord. Schlüsselbunde teilt sie mit dem Symbol-Fenster der Erweiterung.
+\* **Discord in the browser** (discord.com): the browser extension starts Tropfen there by itself – everything as in the
+Discord plugin, without BetterDiscord or Vencord. It shares its keyrings with the extension's popup window.
 
-\*\* **Laufwerke** brauchen direkten Zugriff auf Datenträger und Administratorrechte – das erlauben Android, Browser
-und Discord grundsätzlich nicht. Unter Windows bindet Tropfen sie über den eingebauten iSCSI-Initiator ein (kein
-fremder Treiber). Unter Linux (als root) gehen Container: Tropfen stellt die Platte bereit und zeigt die Befehle
-für open-iscsi zum Einbinden. Das Windows-Laufwerk C: selbst geht nicht – dafür BitLocker und Tropfen als Container
-obendrauf.
+\*\* **Drives** need direct access to disks and administrator rights – Android, browsers and Discord do not allow that at all.
+On Windows, Tropfen mounts them with the built-in iSCSI initiator (no third-party driver). On Linux (as root) containers and
+folders work: Tropfen provides the disk and shows the open-iscsi commands to mount it. macOS: no drives. The Windows drive C:
+itself is not possible – use BitLocker for it and a Tropfen container on top.
 
 ---
 
-## Herunterladen
+## Download
 
-Alles liegt unter **[Releases](../../releases/latest)** – mit `SHA256SUMS.txt` zum Prüfen.
+Everything is under **[Releases](../../releases/latest)** – with `SHA256SUMS.txt` to check it.
 
-| Plattform | Datei | Hinweis |
+| Platform | File | Note |
 |---|---|---|
-| **Windows** 10/11 | `Tropfen-…-windows-x64.msi` (Installer) oder `…-windows-x64-portable.zip` | 32-Bit-Windows: `…-windows-x86…`. SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“ |
-| **macOS** | `Tropfen-…-macos-arm64.dmg` (Apple Silicon) bzw. `…-macos-x64.dmg` (Intel) | öffnen, Tropfen nach „Programme“ ziehen; beim ersten Start Rechtsklick → „Öffnen“ |
-| **Linux** | `Tropfen-…-linux-x64.AppImage` oder `.tar.gz` | ausführbar machen und starten |
-| **Android** 7–17 | `Tropfen-…-android.apk` (auf dem PC gebaut, eigener Schlüssel) | aufs Handy kopieren und antippen; Updates z. B. mit [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) |
-| **Discord** (BetterDiscord) | `Tropfen.plugin.js` | oder `BD_INSTALLIEREN.bat` aus [`discord/`](discord/) |
-| **Discord** (Vencord) | `TropfenDiscord_1_4.zip` | `VENCORD_INSTALLIEREN.bat` baut Vencord mit dem Plugin |
-| **Web-App** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [Demo mit Anna & Bert](https://chaosmax4-hash.github.io/tropfen/demo.html) |
-| **Browser-Erweiterung** (auch für Discord im Browser) | `Tropfen-Browser-Erweiterung-…-chrome-edge.zip` / `…-firefox.zip` | Entwicklermodus → „Entpackte Erweiterung laden“ → am besten den Ordner `Browser-Erweiterung`, den die Tropfen-App aktuell hält (neben `Tropfen.pyw` bzw. `%LOCALAPPDATA%\Tropfen\Browser-Erweiterung`) |
-| **Python** (alle Systeme) | `Tropfen_…zip` (Quelltext mit `Tropfen.pyw`) | `pip install "git+https://github.com/chaosmax4-hash/tropfen"` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
+| **Windows** 10/11 | `Tropfen-…-windows-x64.msi` (installer) or `…-windows-x64-portable.zip` | 32-bit Windows: `…-windows-x86…`. SmartScreen: “More info” → “Run anyway” |
+| **macOS** | `Tropfen-…-macos-arm64.dmg` (Apple Silicon) or `…-macos-x64.dmg` (Intel) | open it, drag Tropfen to “Applications”; first start: right-click → “Open” |
+| **Linux** | `Tropfen-…-linux-x64.AppImage` or `.tar.gz` | make it executable and start it |
+| **Android** 7–17 | `Tropfen-…-android.apk` (built on the author's PC with the Tropfen key; very old 32-bit phones: `…-android-32bit.apk`) | copy it to the phone and tap it; updates for example with [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/chaosmax4-hash/tropfen) |
+| **Discord** (BetterDiscord) | `Tropfen.plugin.js` | or `BD_INSTALLIEREN.bat` from [`discord/`](discord/) |
+| **Discord** (Vencord) | `TropfenDiscord_1_4.zip` | `VENCORD_INSTALLIEREN.bat` builds Vencord with the plugin |
+| **Web app** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) · [demo with Anna & Bert](https://chaosmax4-hash.github.io/tropfen/demo.html) |
+| **Browser extension** (also for Discord in the browser) | `Tropfen-Browser-Erweiterung-…-chrome-edge.zip` / `…-firefox.zip` | developer mode → “Load unpacked” → best choose the folder `Browser-Erweiterung` that the Tropfen app keeps current (next to `Tropfen.pyw` or `%LOCALAPPDATA%\Tropfen\Browser-Erweiterung`) |
+| **Python** (all systems) | `Tropfen_…zip` (source with `Tropfen.pyw`) | `pip install "git+https://github.com/chaosmax4-hash/tropfen"` · Scoop: `scoop bucket add tropfen https://github.com/chaosmax4-hash/tropfen; scoop install tropfen` |
 
 ---
 
-## So sieht es aus
+## What it looks like
+
+The interface follows the language of your system (German or English). Most of the pictures below show the German version.
+
+![How Tropfen works](docs/bilder/so-funktionierts.png)
 
 ### PC (Windows, macOS, Linux)
 
-![Tropfen – Hauptfenster](docs/bilder/app-hauptfenster.png)
+The input is at the top, below it the **live bar** (sound connection in 1–3 clicks), the keyrings and the saved people.
+After “Encode” the secret text is in the output:
 
-Oben die Eingabe, darunter die **Live-Leiste** (Ton-Verbindung in 1–3 Klicks), die Schlüsselbunde und die gespeicherten
-Personen. Nach „Encodieren“ steht der Geheimtext in der Ausgabe:
-
-![Tropfen – verschlüsselter Text in der Ausgabe](docs/bilder/app-verschluesselt.png)
+![Tropfen – encrypted text in the output](docs/bilder/app-verschluesselt.png)
 
 <details>
-<summary><b>Das ganze Fenster ansehen</b></summary>
+<summary><b>See the whole window</b></summary>
 
-![Tropfen – ganzes Hauptfenster](docs/bilder/app-komplett.png)
+![Tropfen – the whole main window](docs/bilder/app-komplett.png)
 </details>
 
-**Live-Funk** („Mehr…“): Geräte, eigenes Nachrichtenfeld, Direktverbindung mit Chat, Dateien und 🎙 Sprechtaste.
+**Live radio** (“More…”): devices, its own message field, direct link with chat, files and talk key.
 
-![Tropfen – Fenster Live-Funk](docs/bilder/app-live-funk.png)
+![Tropfen – live radio window](docs/bilder/app-live-funk.png)
 
-**Hilfe & Dokumentation** – in fünf Teilen geordnet (Loslegen · So geht's · Probleme lösen · Sicherheit & Technik ·
-Neues), mit Kapitel-Auswahl und Suche:
+**Help and documentation** – in five parts (getting started · how to · when something does not work · security and technology ·
+what is new), with chapter selection and search:
 
-![Tropfen – Hilfe mit Kapiteln und Suche](docs/bilder/app-hilfe.png)
+![Tropfen – help with chapters and search](docs/bilder/app-help-en.png)
 
 ### Android
 
-Dieselbe Oberfläche auf dem Handy – Live-Funk über Mikrofon und Lautsprecher, „Teilen → Tropfen“ aus jeder App.
+The same interface on the phone – live radio over microphone and speaker, “Share → Tropfen” from any app.
 
-![Tropfen auf Android](docs/bilder/android.png)
+![Tropfen on Android](docs/bilder/android.png)
 
-| Live-Funk am Handy (Nachricht, 🎙 Sprechtaste) | Hilfe mit Kapitel-Sprung |
+| Live radio on the phone (message, talk key) | Help with chapters |
 |---|---|
-| ![Android – Live-Funk und Hilfe](docs/bilder/android-live-hilfe.png) | Die Hilfe ist auch am Handy in Teile und Kapitel geordnet: Kapitel antippen, Tropfen springt hin. |
+| ![Android – live radio and help](docs/bilder/android-live-hilfe.png) | The help has parts and chapters on the phone as well: tap a chapter and Tropfen jumps there. |
 
-### Discord-Plugin
+### Discord plugin
 
-Tropfen-Nachrichten werden direkt unter der Nachricht entschlüsselt – Discord selbst sieht nur Geheimtext.
+Tropfen messages are decrypted right below the message – Discord itself only sees secret text.
 
-![Discord – entschlüsselte Nachrichten](docs/bilder/discord-chat.png)
+![Discord – decrypted messages](docs/bilder/discord-chat.png)
 
-| Panel (🔒 je Kanal, Dateien, Bild-Versteck, Sync …) | 📡 Live-Link (Ton über ein virtuelles Kabel, 🎙 Sprechtaste) |
+| Panel (lock per channel, files, pictures, sync …) | Live link (sound over a virtual cable, talk key) |
 |---|---|
-| ![Discord – Tropfen-Panel](docs/bilder/discord-panel.png) | ![Discord – Live-Link](docs/bilder/discord-live-link.png) |
+| ![Discord – Tropfen panel](docs/bilder/discord-panel.png) | ![Discord – live link](docs/bilder/discord-live-link.png) |
 
-### Web-App und Browser-Erweiterung
+### Web app and browser extension
 
-| Am PC | Am Handy |
+| On the PC | On the phone |
 |---|---|
-| ![Tropfen Web](docs/bilder/web-app.png) | ![Tropfen Web am Handy](docs/bilder/web-app-handy.png) |
+| ![Tropfen web app](docs/bilder/web-app.png) | ![Tropfen web app on the phone](docs/bilder/web-app-handy.png) |
 
-Die Web-App läuft ganz im Browser (auch offline als App installierbar) – nichts geht an einen Server.
-Unter **Dateien** lassen sich Dateien verschlüsseln oder **in einem Foto verstecken**:
+The web app runs completely in the browser (can be installed as an app and works offline) – nothing goes to a server.
+Under **Files** you can encrypt files or **hide them in a photo**:
 
-![Tropfen Web – Dateien und Bild-Versteck](docs/bilder/web-app-dateien.png)
+![Tropfen web app – files and pictures](docs/bilder/web-app-dateien.png)
 
-**Ausprobieren ohne Installation:** die Demo zeigt zwei Personen (Anna ↔ Bert), die verschlüsselt schreiben –
-links Klartext, in der Mitte das, was ein Mitleser sieht, rechts wieder Klartext:
+**Try it without installing:** the demo shows two people (Anna and Bert) who write to each other encrypted – plain text on the
+left, in the middle what someone in between sees, plain text again on the right:
 
-![Tropfen Web – Demo Anna und Bert](docs/bilder/web-demo.png)
+![Tropfen web app – demo with Anna and Bert](docs/bilder/web-demo.png)
 
-**Browser-Erweiterung** (Chrome, Edge, Firefox): Auf jeder Web-Seite erscheint beim Überfahren eines Geheimtexts
-der Knopf „🔓 Tropfen“ – ein Klick, und die Nachricht steht im Klartext daneben. Die Seite selbst bekommt den Klartext nie.
-Im Symbol-Fenster gibt es alles wie in der Web-App.
+**Browser extension** (Chrome, Edge, Firefox): on every web page the button “Tropfen: decrypt” appears when you point at a
+secret text – one click and the message is shown next to it. The page itself never gets the plain text. The popup window has
+everything the web app has.
 
-**Discord im Browser:** Auf discord.com startet Tropfen mit der Erweiterung automatisch – 🔒 neben dem Chat-Feld,
-empfangene Nachrichten und `.trpf`-Anhänge werden von selbst entschlüsselt, Rechtsklick auf 🔒 öffnet das Panel,
-genau wie im Discord-Plugin. Das Rechenwerk läuft in der Erweiterung (Discords Sicherheitsregeln bremsen es nicht);
-Schlüsselbunde, die im Symbol-Fenster angelegt werden, sind sofort auch in Discord da.
+**Discord in the browser:** on discord.com Tropfen starts automatically with the extension – a lock next to the chat field,
+received messages and `.trpf` attachments are decrypted by themselves, a right-click on the lock opens the panel, exactly as in
+the Discord plugin. The calculations run inside the extension (Discord's security rules do not slow them down); keyrings made
+in the popup window are in Discord at once.
 
-**📡 Live und ❓ Hilfe auch im Browser:** Web-App und Erweiterung haben dieselbe Ton-Verbindung wie App und Plugin
-(Chat, Dateien, 🎙 Sprechtaste, Schlüsseltausch X25519 + ML-KEM-1024) – über Lautsprecher und Mikrofon oder ein
-virtuelles Kabel – und dieselbe Hilfe mit allen Kapiteln. Im Discord-Plugin steht die Hilfe im Panel.
+**Live and help in the browser too:** web app and extension have the same sound connection as app and plugin (chat, files, talk
+key, key exchange X25519 + ML-KEM-1024) – over speaker and microphone or a virtual cable – and the same help with all chapters.
+In the Discord plugin the help is in the panel.
 
-| 📡 Live in der Web-App (Nachricht der Tropfen-App empfangen) | ❓ Hilfe in der Web-App (Suche, Kapitel) |
+| Live in the web app (message received from the Tropfen app) | Help in the web app (search, chapters) |
 |---|---|
-| ![Web-App – Live-Link](docs/bilder/web-live.png) | ![Web-App – Hilfe](docs/bilder/web-hilfe.png) |
+| ![Web app – live link](docs/bilder/web-live.png) | ![Web app – help](docs/bilder/web-hilfe.png) |
 
-![Browser-Erweiterung entschlüsselt in einem Forum](docs/bilder/browser-erweiterung.png)
+![Browser extension decrypts in a forum](docs/bilder/browser-erweiterung.png)
 
-### Datei im Foto verstecken (alle Plattformen)
+### Hide a file in a photo (all platforms)
 
-Ein Foto rein, eine verschlüsselte Datei rein – heraus kommt ein Foto, das ganz normal aussieht. Nur wer den
-Schlüsselbund hat, holt die Datei wieder heraus. Geht am PC, am Handy, im Discord-Plugin und in der Web-App.
+A photo in, an encrypted file in – out comes a photo that looks completely normal. Only someone with the keyring gets the file
+back. Works on the PC, on the phone, in the Discord plugin and in the web app.
 
-![Datei im Foto verstecken](docs/bilder/bild-versteck.png)
+![Hide a file in a photo](docs/bilder/bild-versteck.png)
 
 ---
 
-## In 5 Minuten loslegen
+## Start in 5 minutes
 
-1. **Eigene Schlüssel:** „Alles neu erzeugen…“ – Tropfen würfelt alle Geheimnisse und speichert den Schlüsselbund.
-   Solange die roten Standardwerte drinstehen, ist nichts geheim.
-2. **Person anlegen:** „Aktuellen speichern als…“ (z. B. „Anna“).
-3. **Weitergeben:** persönlich, per USB-Stick, als ▦ Einmal-QR oder automatisch beim ersten „▶ Live verbinden“.
-   Danach den **Fingerabdruck** vergleichen.
-4. **Schreiben:** Text eingeben → „Encodieren“ → Geheimtext kopieren und verschicken.
-5. **Lesen:** Geheimtext einfügen (oder „Aus Zwischenablage entschlüsseln“) → „Decodieren“.
+1. **Your own keys:** “Generate everything new…” – Tropfen rolls all secrets and saves the keyring. As long as the red default
+   values are there, nothing is secret.
+2. **Add a person:** “Save current as…” (for example “Anna”).
+3. **Pass it on:** in person, on a USB stick, as ▦ one-time QR, or automatically at the first “Live connect”.
+   Then compare the **fingerprint**.
+4. **Write:** enter text → “Encode” → copy the secret text and send it.
+5. **Read:** paste the secret text (or “Decrypt from clipboard”) → “Decode”.
 
-Ausführlich: Knopf **„Hilfe / Dokumentation“** im Programm (oder F1) – vierzig Kapitel, mit Suche. Dieselbe Hilfe
-steht im Discord-Plugin („❓ Hilfe & Dokumentation“) und in Web-App und Erweiterung (Tab „❓ Hilfe“).
+More: button **“Help / documentation”** in the program (or F1), with search. The same help is in the Discord plugin
+(“Help & documentation”) and in the web app and extension (tab “Help”).
 
-## Live-Funk und Sprachnachrichten
+## Live radio and voice messages
 
-* **Live-Leiste:** „Hören von“ / „Senden an“ wählen → beide Seiten **„▶ Live verbinden“** → beim ersten Mal den
-  6-stelligen Vergleichscode vorlesen → schreiben, Dateien schicken, sprechen.
-* **🎙 Sprechtaste:** gedrückt halten und sprechen, loslassen = senden (am Handy: antippen, sprechen, nochmal antippen).
-  Die Gegenstelle spielt die Nachricht sofort ab (≈ 4 KB je Sekunde, bis 60 Sekunden).
-* **Über Discord oder Spiele:** „Als Spiel-Mikrofon…“ richtet ein virtuelles Kabel (VB-CABLE) ein; die
-  **🧭 Einrichtungshilfe** prüft den Weg mit Prüftönen. Das Discord-Plugin hat denselben Live-Link.
-* **Im Browser:** Web-App und Erweiterung haben den Tab **📡 Live** – über Lautsprecher und Mikrofon (z. B. Handy
-  daneben legen) oder ein virtuelles Kabel. Alle Versionen verbinden sich miteinander.
-* **Tempo und Fehlerschutz** passen sich je Richtung selbst an; „Qualitätstest“ misst neu. Fehlerschutz **1/3** ist der
-  robusteste (für sehr schwache Verbindungen).
+* **Live bar:** choose where to listen and where to send → both sides press **“Live connect”** → the first time, read the
+  6-digit comparison code to each other → write, send files, talk.
+* **Talk key:** hold it and speak, release = send (on the phone: tap, speak, tap again). The other side plays the message at
+  once (about 4 KB per second, up to 60 seconds).
+* **Over Discord or games:** “As game microphone…” sets up a virtual cable (VB-CABLE); the **setup help** checks the way with
+  test tones. The Discord plugin has the same live link.
+* **In the browser:** web app and extension have the tab **Live** – over speaker and microphone (for example with a phone next
+  to it) or a virtual cable. All versions connect to each other.
+* **Speed and error protection** adapt themselves in each direction; “Quality test” measures again. Error protection **1/3** is
+  the most robust one (for very weak connections).
 
-## Sicherheit in Kürze
+## Security in short
 
-| Stufe | Verfahren | Wofür |
+| Stage | Method | What for |
 |---|---|---|
-| S1 | Verschleierung (Lexikon, Permutation, Digraph, Feistel) | nur gegen neugierige Blicke |
-| S2 | XChaCha20-Poly1305, Schlüssel aus Argon2id + scrypt | echte Verschlüsselung, schnell |
-| S3 | SHAKE256 → XChaCha20-Poly1305 → AES-256, HMAC-SHA-512, zufälliges Salt | Hochsicherheit (empfohlen) |
+| S1 | obfuscation (lexicon, permutation, digraph, Feistel) | only against curious eyes |
+| S2 | XChaCha20-Poly1305, keys from Argon2id + scrypt | real encryption, fast |
+| S3 | SHAKE256 → XChaCha20-Poly1305 → AES-256, HMAC-SHA-512, random salt | high security (recommended) |
 
-* Schlüsseltausch der Direktverbindung: hybrid X25519 + ML-KEM-1024 (NIST-Stufe 5; mit älteren Gegenstellen ML-KEM-768),
-  mit Vergleichscode – sicher, solange eines von beiden hält.
-* **Quantenrechner** (NSA/CISA-Aufruf vom Dezember 2026): Text, Dateien, Bild-Versteck und Sync sind rein symmetrisch
-  (256-Bit-Schlüssel: XChaCha20, AES-256, SHAKE256) und nicht betroffen; der Schlüsseltausch ist post-quantensicher.
-  Am sichersten: Schlüsselbund persönlich weitergeben, Stufe 3, eigene gewürfelte Schlüssel. Hilfe, Kapitel 23.
-* Geräte-Sync: nur verschlüsselt (Argon2id + XChaCha20-Poly1305) – am Ablageort liegen keine lesbaren Schlüssel.
-* Alle Formate offen beschrieben: [docs/SPEC.md](docs/SPEC.md) mit Testvektoren; Builds reproduzierbar:
+* **S1 always runs first**, then S2 and (at stage 3) S3 – for messages, files, drives, the direct link, device sync and the
+  one-time QR.
+* Key exchange of the direct link: hybrid X25519 + ML-KEM-1024 (NIST level 5; ML-KEM-768 with older partners), with a comparison
+  code – secure as long as one of the two holds.
+* **Quantum computers:** text, files, pictures and sync are purely symmetric (256-bit keys: XChaCha20, AES-256, SHAKE256) and not
+  affected; the key exchange is post-quantum secure. Safest: pass on the keyring in person, use stage 3 and your own rolled keys.
+  Help, chapter 20.
+* Device sync: only encrypted (Argon2id, then S1 and XChaCha20-Poly1305) – there are no readable keys at the storage place.
+* All formats are described openly: [docs/SPEC.md](docs/SPEC.md) with test vectors; builds are reproducible:
   [docs/REPRODUZIERBAR.md](docs/REPRODUZIERBAR.md).
-* Ehrlich: geprüft gegen Testvektoren und zwischen allen Versionen, **nicht unabhängig auditiert**.
+* Honestly: tested against test vectors and between all versions, **not independently audited**.
 
-## Häufige Fragen
+## Frequent questions
 
-* **Entschlüsseln klappt nicht?** Beide brauchen denselben Schlüsselbund – Fingerabdruck vergleichen; Text vollständig kopiert?
-* **Live verbindet nicht?** Hat die Gegenstelle Live an? Richtige Geräte? 🧭 Einrichtungshilfe benutzen; in Discord/Spiel
-  Rauschunterdrückung, Echo und automatische Lautstärke aus.
-* **Bild-Versteck nicht gefunden?** Das Bild wurde unterwegs neu komprimiert – die Originaldatei schicken.
-* **Android „App nicht installiert“?** Andere Signatur: Schlüsselbunde exportieren, alte App deinstallieren, neue installieren.
-  Die APKs im Release sind auf dem PC mit dem Tropfen-Schlüssel gebaut – Updates installieren sich darüber.
-* **Ist Tropfen sicher gegen Quantenrechner?** Text, Dateien und Sync ja (256-Bit-Schlüssel, rein symmetrisch); der
-  Schlüsseltausch der Direktverbindung ist hybrid mit ML-KEM-1024. Am besten beide Seiten auf dem neuesten Stand.
-* **Brauche ich Internet?** Nein. Alles läuft auf deinem Gerät – auch die Web-App, wenn sie einmal geladen war.
-  Internet braucht nur der Geräte-Sync (und der schickt nur Verschlüsseltes).
-* **Wo liegen meine Schlüssel?** Nur auf deinem Gerät (PC/Android: Einstellungsordner, Browser: Speicher der Seite,
-  Discord: Plugin-Daten) – **unverschlüsselt**. Gerät mit Passwort/Bildschirmsperre schützen.
-* **Wie bleibt Tropfen aktuell?** Von selbst: beim Start und alle 6 Stunden schaut Tropfen nach dem neuesten Release,
-  lädt es im Hintergrund, prüft die Prüfsumme und spielt es still ein (Windows, Linux, Android, Python-Fassung,
-  BetterDiscord-Plugin, Web-App). Die Browser-Erweiterung (auch für Discord im Browser) liegt in einem festen Ordner,
-  den die Tropfen-App aktuell hält – Chrome/Edge übernimmt ihn beim nächsten Start. macOS und Vencord melden neue
-  Versionen mit Download-Link.
-* **Ich habe den Schlüsselbund verloren.** Dann lässt sich nichts mehr entschlüsseln – es gibt keine Hintertür.
-  Darum: Schlüsselbund als Datei sichern (z. B. USB-Stick) oder Geräte-Sync nutzen.
-* Mehr: Hilfe im Programm, Kapitel 19 „Häufige Fragen und Probleme lösen“.
+* **Decryption does not work?** Both sides need the same keyring – compare the fingerprint; was the whole text copied?
+* **Live does not connect?** Is live switched on at the other side? The right devices? Use the setup help; in Discord or a game
+  switch off noise suppression, echo cancellation and automatic volume.
+* **Nothing found in the picture?** The picture was compressed again on the way – send the original file.
+* **Android “App not installed”?** Different signature: export the keyrings, uninstall the old app, install the new one. The APKs
+  in the releases are built on the author's PC with the Tropfen key – updates install over them.
+* **Is Tropfen safe against quantum computers?** Text, files and sync: yes (256-bit keys, purely symmetric); the key exchange of
+  the direct link is hybrid with ML-KEM-1024. Best keep both sides up to date.
+* **Do I need the internet?** No. Everything runs on your device – also the web app once it has been loaded. Only device sync needs
+  the internet (and it only sends encrypted data).
+* **Where are my keys?** Only on your device (PC/Android: settings folder, browser: storage of the page, Discord: plugin data).
+  “Protect…” encrypts them there – with the user account (nothing to type) or a password, plus a recovery key. Without
+  “Protect…” they are **readable** on the device, and the app says so.
+* **How does Tropfen stay current?** By itself: at the start and every 6 hours Tropfen looks for the newest release, downloads it in
+  the background, checks the checksum and installs it silently (Windows, Linux, Android, Python version, BetterDiscord plugin, web
+  app). The browser extension (also for Discord in the browser) is in a fixed folder that the Tropfen app keeps current –
+  Chrome/Edge takes it over at the next start. macOS and Vencord show a note with a download link.
+* **I lost the keyring.** Then nothing can be decrypted any more – there is no back door. So keep the keyring as a file (for example
+  on a USB stick) or use device sync.
+* More: help in the program, chapter 18 “Frequent questions and fixes”.
 
-## Dokumentation
+## Documentation
 
 | | |
 |---|---|
-| [LIESMICH.txt](LIESMICH.txt) | Anleitung für die PC-App, alle Neuerungen |
-| [android/LIESMICH_ANDROID.txt](android/LIESMICH_ANDROID.txt) | Android-App (Installieren, Bauen) |
-| [discord/LIESMICH.txt](discord/LIESMICH.txt) | Discord-Plugin (BetterDiscord/Vencord), Live-Link |
-| [docs/](docs/README.md) | Spezifikation, Erweiterungen, Live-Link auf macOS/Linux, reproduzierbare Builds, Bilder |
+| [README.de.md](README.de.md) | this page in German |
+| [docs/SPEC.md](docs/SPEC.md) | all formats, with test vectors in `tests/vectors/` (English) |
+| [LIESMICH.txt](LIESMICH.txt) | guide for the PC app, all changes (German) |
+| [android/LIESMICH_ANDROID.txt](android/LIESMICH_ANDROID.txt) | Android app: installing, building (German) |
+| [discord/LIESMICH.txt](discord/LIESMICH.txt) | Discord plugin (BetterDiscord/Vencord), live link (German) |
+| [docs/](docs/README.md) | extensions, live link on macOS/Linux, reproducible builds, pictures (German) |
 
-## Für Entwickler
+The help inside the program is complete in both languages.
+
+## For developers
 
 ```bash
 python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow
-python Tropfen.pyw                     # PC-App starten (Python 3.9 oder neuer)
-python tests/run_all.py --schnell      # alle Python-Prüfungen
-cd discord && npm install && npm test  # Plugin, Web-App, Erweiterung bauen und alle JS-Prüfungen
+python Tropfen.pyw                     # start the PC app (Python 3.9 or newer)
+python tests/run_all.py --schnell      # all quick Python tests
+cd discord && npm install && npm test  # build plugin, web app, extension and run all JS tests
 ```
 
-`tropfen/` Kern und PC-App · `android/` Android (Chaquopy + tkweb) · `discord/` Plugin, Web-App, Erweiterung (Quellen) ·
-`web/`, `browser-extension/` gebaute Fassungen · `tests/`, `discord/test/` Prüfungen · `packaging/` Installer · `docs/` Dokumentation.
-Jede Version baut GitHub automatisch für PC, Web und Discord (Actions). Die Android-APK wird nur auf dem PC gebaut
-(Paket „APK selbst bauen“) und unverändert ans Release gehängt.
+`tropfen/` core and PC app · `android/` Android (Chaquopy + tkweb) · `discord/` plugin, web app, extension (sources) ·
+`web/`, `browser-extension/` built versions · `tests/`, `discord/test/` tests · `packaging/` installers · `docs/` documentation.
+GitHub builds every version for PC, web and Discord automatically (Actions). The Android APK is built only on the author's PC
+(package “APK selbst bauen”) and added to the release unchanged.
 
-## Rechtliches / Hinweise
+## Legal notes
 
-* **Lizenz:** [MIT](LICENSE) – frei nutzbar, veränderbar und weitergebbar, auch kommerziell.
-* **Keine Gewähr:** Tropfen wird ohne jede Garantie bereitgestellt. Die Verschlüsselung wurde gegen Testvektoren und
-  zwischen allen Versionen geprüft, aber **nicht von unabhängiger Seite auditiert**. Für Leib-und-Leben-Geheimnisse
-  bitte zusätzlich etablierte Werkzeuge (z. B. Signal) nutzen.
-* **Discord:** Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Discord-Nutzungsbedingungen. Nutzung auf eigenes Risiko.
-* **Funk:** Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind Datenaussendungen je nach
-  Land und Kanal eingeschränkt. Vor dem Senden die Regeln deines Landes prüfen.
-* **Export:** Tropfen ist frei veröffentlichte Open-Source-Kryptografie. Wer Tropfen in andere Länder weitergibt oder dort
-  nutzt, ist selbst für die Einhaltung der dortigen Gesetze verantwortlich.
-* **Standard-Schlüssel** (A1B2C3D4 / DULLUNGEN / DACHADUS / ÖLLERS55) sind öffentlich – nur Tarnung, keine Geheimhaltung.
-
----
-
-## English
-
-**Tropfen encrypts text, files, pictures and sound – on PC, phone, in Discord and in the browser.** Only someone with the
-same keyring can read the result. Send it any way you like: as a chat message, as a file, invisibly hidden in a photo,
-as a sound file or live through a radio, a cable or a voice chat – now also as a 🎙 voice message.
-
-![Tropfen – main window in English](docs/bilder/app-main-window-en.png)
-
-* **Three stages:** S1 obfuscation · S2 XChaCha20-Poly1305 · S3 high security (SHAKE256 → XChaCha20 → AES-256,
-  Argon2id 320 MiB + scrypt, HMAC-SHA-512).
-* **Encrypt drives like BitLocker** (Windows; containers on Linux via open-iscsi): whole disks, USB sticks or
-  containers with XTS-AES-256; existing NTFS drives without losing data, in the background; also above or below
-  BitLocker – no third-party driver.
-* **Files and folders** of any size, **hide a file in a picture**, **keyrings per person** with fingerprint, one-time QR
-  and encrypted device sync.
-* **Live radio / direct link** over a radio, an audio cable or Discord voice: chat, files, key exchange (X25519 +
-  ML-KEM-1024), **talk key** for voice messages, adaptive speed and error protection (1/3 … 5/6).
-* **Platforms:** PC (Windows, macOS, Linux), Android, Discord plugin (BetterDiscord / Vencord), web app
-  ([Tropfen Web](https://chaosmax4-hash.github.io/tropfen/)) and browser extension, which also brings the full plugin to
-  **Discord in the browser** (discord.com) automatically – all byte-compatible. Live link,
-  talk key and the full help are on every platform (sound files/WAV: PC and Android).
-* **Quantum computers:** text, files and sync are purely symmetric (256-bit keys) and not affected; the direct-link key
-  exchange is hybrid X25519 + ML-KEM-1024 (NIST level 5).
-* **Always up to date:** at start and every 6 hours Tropfen fetches the newest release in the background, checks the
-  checksum and installs it silently (Windows, Linux, Android, Python version, BetterDiscord plugin, web app, and the
-  browser extension in a fixed folder kept current by the app); macOS and Vencord show a download note.
-* **Offline:** everything runs on your device; only device sync uses the internet (and only sends encrypted data).
-* **Language:** German and English (automatic, like the system); more languages via language files.
-* **Help:** button “Help / documentation” (F1) – organised in parts with chapter selection and search; the same help is in
-  the Discord plugin and in the web app / browser extension:
-
-![Tropfen – help in English](docs/bilder/app-help-en.png)
-
-* **Downloads:** [Releases](../../releases/latest) – MSI/portable (Windows 64/32 bit), dmg (Apple Silicon/Intel), AppImage,
-  APK (built on the author's PC with the Tropfen key), plugin, web app, extension, with `SHA256SUMS.txt`.
-* **Spec:** [docs/SPEC.md](docs/SPEC.md) with test vectors in `tests/vectors/tropfen-vectors.json`.
-* **License:** [MIT](LICENSE). Provided "as is", without warranty. The cryptography is tested against test vectors and
-  across all versions but has **not been independently audited**.
-* **Discord:** client mods (BetterDiscord, Vencord) violate Discord's Terms of Service – use at your own risk.
-* **Radio:** encrypted transmissions are prohibited on amateur radio; data on PMR446/Freenet/CB is restricted depending on country.
-* **Export:** publicly available open-source cryptography; you are responsible for complying with the laws where you use or
-  distribute it.
+* **License:** [MIT](LICENSE) – free to use, change and pass on, also commercially.
+* **No warranty:** Tropfen comes without any guarantee. The encryption was tested against test vectors and between all versions, but
+  **not audited independently**. For secrets that lives depend on, please also use established tools (for example Signal).
+* **Discord:** client mods like BetterDiscord and Vencord violate Discord's terms of service. Use at your own risk.
+* **Radio:** encrypted transmissions are prohibited on amateur radio; on PMR446, Freenet and CB, data transmissions are restricted
+  depending on country and channel. Check the rules of your country before sending.
+* **Export:** Tropfen is freely published open-source cryptography. Whoever passes it on to other countries or uses it there is
+  responsible for complying with the laws there.
+* **Default keys** (A1B2C3D4 / DULLUNGEN / DACHADUS / ÖLLERS55) are public – camouflage only, no secrecy.

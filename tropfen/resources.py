@@ -4,7 +4,7 @@
    Aufträge (Encodieren, Decodieren, Dateien, Funk) laufen in einem Hintergrund-Thread. Er bekommt ein Job-Objekt
    (resources.running(job)); tief im Code melden checkpoint()/stage()/progress() Fortschritt und prüfen den Abbruch.
    Ohne laufenden Job sind diese Aufrufe wirkungslos – derselbe Code läuft also auch in Tests und Skripten."""
-import contextlib, os, sys, threading, time
+import contextlib, sys, threading, time
 
 from tropfen.errors import Cancelled
 
@@ -38,6 +38,7 @@ class Job:
     def __init__(self, plan=None, title: str = ""):
         self.title = title
         self.t0 = time.monotonic()
+        self.weit = 0.0                              # größter bisher gezeigter Anteil
         self._flag = threading.Event()
         self._lock = threading.Lock()
         self.plan = [(k, max(float(e), 0.01), t) for k, e, t in (plan or [])]
@@ -105,6 +106,9 @@ class Job:
                 key, start, exp = self.cur
                 part = exp * (self.frac if self.frac is not None else min(0.95, (now - start) / exp))
             f = min(1.0, (done + part) / total)
+            # (3.9.7) nie rückwärts: dauert eine Ableitung länger als gedacht (beschäftigter Rechner) oder kommt ein
+            # Abschnitt dazu, wächst der Plan – der Balken bleibt dann stehen, statt zurückzuspringen
+            f = self.weit = max(self.weit, f)
             elapsed = now - self.t0
             eta = None
             if f > 0.03:

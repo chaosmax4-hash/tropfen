@@ -55,10 +55,20 @@ os.environ["APPDATA"] = D; os.makedirs(os.path.join(D, "Microsoft", "Windows", "
 done = winshell.install('"C:\\Python\\pythonw.exe" "C:\\Tropfen\\Tropfen.pyw"')
 ok(REG[(r"Software\Classes\.trpf", "")] == "Tropfen.Datei" and '--oeffnen "%1"' in REG[(r"Software\Classes\Tropfen.Datei\shell\open\command", "")]
    and '--verschluesseln "%1"' in REG[(r"Software\Classes\*\shell\TropfenVerschluesseln\command", "")]
-   and (r"Software\Classes\Directory\shell\TropfenVerschluesseln\command", "") in REG
+   and (r"Software\Classes\Directory\shell\TropfenVerschluesseln\command", "") not in REG
    and os.path.exists(os.path.join(D, "Microsoft", "Windows", "SendTo", "Tropfen.cmd")), "Explorer-Einbindung: .trpf-Doppelklick, Rechtsklick Datei/Ordner, „Senden an“ (nur HKCU) – " + ", ".join(done))
 # (3.9.7) Laufwerke im Explorer: Rechtsklick auf ein Laufwerk → „Tropfen“ (Untermenü), .tlw-Container per Doppelklick
 C = r"Software\Classes"
+# (3.9.7) Ordner wie BitLocker: Rechtsklick auf einen Ordner → „Tropfen“ → verschlüsseln (bleibt an seinem Platz) …
+OM = rf"{C}\Directory\ContextMenus\Tropfen\shell"
+ok(REG.get((rf"{C}\Directory\shell\Tropfen", "ExtendedSubCommandsKey")) == r"Directory\ContextMenus\Tropfen"
+   and '--laufwerk-ordner "%1"' in REG[(rf"{OM}\1ordner\command", "")]
+   and '--laufwerk-ordner-auf "%1"' in REG[(rf"{OM}\2auf\command", "")]
+   and '--laufwerk-ordner-zu "%1"' in REG[(rf"{OM}\3zu\command", "")]
+   and '--verschluesseln "%1"' in REG[(rf"{OM}\4datei\command", "")]
+   and (rf"{OM}\1ordner", "HasLUAShield") in REG and (rf"{OM}\4datei", "HasLUAShield") not in REG,
+   "Ordner im Explorer: Untermenü „Tropfen“ – verschlüsseln an Ort und Stelle, entsperren, sperren (mit Schild), "
+   "als .trpf verschicken; der alte Einzel-Eintrag (nur .trpf) ist weg")
 ok(REG.get((rf"{C}\Drive\shell\Tropfen", "ExtendedSubCommandsKey")) == r"Drive\ContextMenus\Tropfen"
    and '--laufwerk-verschluesseln "%1"' in REG[(rf"{C}\Drive\ContextMenus\Tropfen\shell\1verschluesseln\command", "")]
    and '--laufwerk-sperren "%1"' in REG[(rf"{C}\Drive\ContextMenus\Tropfen\shell\2sperren\command", "")]
@@ -100,13 +110,13 @@ from tropfen.data import config as CF
 ok(CF.SCHEMA["explorer_dateien"](False) and CF.SCHEMA["explorer_laufwerke"](True), "Explorer-Schalter stehen im Schema (werden gespeichert)")
 gespeichert = []
 app.save_settings = lambda: gespeichert.append(dict(app._config))
-winshell.install(CMD); app.shell_toggle()
+winshell.install(CMD); app.explorer_apply(False, False)
 try: wert = N.App._settings_values(app).get("explorer_laufwerke")
 except Exception as ex: wert = f"Fehler: {ex}"
 ok(not winshell.drives_installed() and app._config.get("explorer_laufwerke") is False and gespeichert
    and gespeichert[-1].get("explorer_laufwerke") is False and wert is False,
-   f"„Explorer-Einbindung…“ ausschalten: alles weg, und die Wahl wird gespeichert (in den Einstellungen: {wert})")
-app.shell_toggle()
+   f"„Explorer / Rechtsklick…“ beides aus: alles weg, und die Wahl wird gespeichert (in den Einstellungen: {wert})")
+app.explorer_apply(True, True)
 ok(winshell.installed() and winshell.drives_installed() and app._config.get("explorer_laufwerke") is True,
    "wieder einschalten: Dateien UND Laufwerke im Explorer")
 appmod.sys, winshell.launch_command = alt_sys, alt_lc
@@ -123,9 +133,11 @@ i18n.set_language("de")
 import tropfen.gui.laufwerke as LW
 gesehen = []
 LW.auftrag_geben = lambda art, ziel="": gesehen.append((art, ziel)) or 0
-for argv in (["Tropfen.exe", "--laufwerk-verschluesseln", "E:\\"], ["Tropfen.exe", "--laufwerk-oeffnen", "D:\\a.tlw"]):
+for argv in (["Tropfen.exe", "--laufwerk-verschluesseln", "E:\\"], ["Tropfen.exe", "--laufwerk-oeffnen", "D:\\a.tlw"],
+             ["Tropfen.exe", "--laufwerk-ordner", "D:\\Privat"], ["Tropfen.exe", "--laufwerk-ordner-zu", "D:\\Privat"]):
     sys.argv = argv
     try: M.main()
     except SystemExit: pass
-ok(gesehen == [("verschluesseln", "E:\\"), ("oeffnen", "D:\\a.tlw")], f"Startargumente aus dem Explorer → Laufwerks-Auftrag {gesehen}")
+ok(gesehen == [("verschluesseln", "E:\\"), ("oeffnen", "D:\\a.tlw"), ("ordner", "D:\\Privat"), ("ordner-zu", "D:\\Privat")],
+   f"Startargumente aus dem Explorer → Laufwerks-/Ordner-Auftrag {gesehen}")
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

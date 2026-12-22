@@ -1,13 +1,32 @@
 // Tropfen für Android: Java-Hülle (WebView) + Python 3.13 über Chaquopy.
 // Der Tropfen-Kern (Ordner ../tropfen des Repositorys) wird beim Bauen hineinkopiert – EINE Quelle für PC und Handy.
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("com.chaquo.python")
 }
 
+// (3.9.7, Sicherheitsprüfung B2) Signatur-Passwort aus keystore/keystore.properties (liegt nur auf dem eigenen PC,
+// keystore/ steht in .gitignore). Bewusst HIER oben und mit importiertem „Properties“: innerhalb von android { }
+// zeigt „java“ auf die Java-Erweiterung von Gradle, „java.util.Properties“ ließ den Bau dort scheitern
+// („Unresolved reference 'util'“ – so passiert beim ersten APK-Bau mit 3.9.7 auf dem PC).
+val tropfenKsProps = Properties().apply {
+    val f = rootProject.file("keystore/keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 // (3.9) 32-Bit-Handys: gradle assembleRelease -Ptropfen32  → Python 3.11 (Chaquopy hat 32 Bit nur bis 3.11),
 // armeabi-v7a/x86, eigener versionCode (−1). Ohne den Schalter bleibt alles wie bisher (64 Bit, Python 3.13).
 val tropfen32 = project.hasProperty("tropfen32")
+
+// (3.9.7) Versionsnummer und Stand stehen an EINER Stelle: ../tropfen/version.py. Der Stand (JJJJMMTThh) ist der
+// versionCode – so ist jede neuere APK auch bei gleicher Versionsnummer für Android „neuer“. (Grenze 2100000000 = Jahr 2100.)
+val tropfenVersionPy = rootProject.file("../tropfen/version.py").readText(Charsets.UTF_8)
+val tropfenVersion: String = Regex("VERSION = \"([0-9.]+)\"").find(tropfenVersionPy)?.groupValues?.get(1)
+    ?: throw GradleException("VERSION fehlt in tropfen/version.py")
+val tropfenStand: Int = Regex("(?m)^STAND = (\\d{10})\\s*$").find(tropfenVersionPy)?.groupValues?.get(1)?.toInt()
+    ?: throw GradleException("STAND fehlt in tropfen/version.py")
 
 android {
     namespace = "de.tropfen.app"
@@ -17,8 +36,8 @@ android {
         applicationId = "de.tropfen.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = if (tropfen32) 3969 else 3970
-        versionName = "3.9.7"
+        versionCode = if (tropfen32) tropfenStand - 1 else tropfenStand
+        versionName = tropfenVersion
         ndk {
             // 64-Bit-Handys (arm64-v8a) und der Emulator (x86_64). Python 3.12+ gibt es nur für 64 Bit.
             abiFilters += if (tropfen32) listOf("armeabi-v7a", "x86") else listOf("arm64-v8a", "x86_64")
@@ -32,13 +51,24 @@ android {
     val tropfenKeystore = rootProject.file("keystore/tropfen.jks")
     val tropfenSigned = tropfenKeystore.exists()
     if (!tropfenSigned) logger.warn("Tropfen: keystore/tropfen.jks fehlt – APK wird mit dem Debug-Schlüssel signiert.")
+    // (3.9.7, Sicherheitsprüfung B2) Das Passwort steht nicht mehr hier im öffentlichen Quelltext: es kommt aus der
+    // Umgebung (TROPFEN_KEYSTORE_PASSWORD / TROPFEN_KEY_PASSWORD) oder aus keystore/keystore.properties – die Datei liegt
+    // nur auf dem eigenen PC (keystore/ steht in .gitignore). Übergang: fehlt beides, gilt noch das alte, öffentlich
+    // bekannte Passwort – mit Warnung. Ändern (gleicher Schlüssel, Updates installieren sich weiter): LIESMICH_ANDROID.txt.
+    val ksStorePassword: String = System.getenv("TROPFEN_KEYSTORE_PASSWORD")
+        ?: tropfenKsProps.getProperty("storePassword")
+        ?: "tropfen-android".also {
+            if (tropfenSigned) logger.warn("Tropfen: der Signaturschlüssel nutzt noch das alte, öffentlich bekannte Passwort – " +
+                                           "bitte ändern (LIESMICH_ANDROID.txt, „Signaturschlüssel“).")
+        }
+    val ksKeyPassword: String = System.getenv("TROPFEN_KEY_PASSWORD") ?: tropfenKsProps.getProperty("keyPassword") ?: ksStorePassword
 
     signingConfigs {
         create("tropfen") {
             storeFile = tropfenKeystore
-            storePassword = "tropfen-android"
+            storePassword = ksStorePassword
             keyAlias = "tropfen"
-            keyPassword = "tropfen-android"
+            keyPassword = ksKeyPassword
         }
     }
 

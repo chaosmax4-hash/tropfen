@@ -13,10 +13,10 @@
      tropfen benchmark | tropfen selbsttest
    Ohne --bund bzw. --master… gelten die öffentlich bekannten Standardwerte (Warnung auf stderr).
    Rückgabewert: 0 = OK, 1 = Fehler (Meldung auf stderr), 2 = falscher Aufruf, 130 = abgebrochen (Strg+C)."""
-import argparse, datetime, os, sys, threading, time
+import argparse, os, sys, threading, time
 
 from tropfen import deps, resources
-from tropfen.version import VERSION
+from tropfen.version import VERSION, stand_text
 from tropfen.errors import Cancelled
 
 DEF_M = {"master1": "A1B2C3D4", "master2": "DULLUNGEN", "master3": "DACHADUS", "zusatz": "ÖLLERS55"}
@@ -37,13 +37,25 @@ class _Parser(argparse.ArgumentParser):
         sys.exit(2)
 
 
+ENV_MASTER = {"master1": "TROPFEN_MASTER1", "master2": "TROPFEN_MASTER2", "master3": "TROPFEN_MASTER3", "zusatz": "TROPFEN_ZUSATZ"}
+
+
 def _keys(ap):
-    g = ap.add_argument_group("Schlüssel")
+    # (3.9.7, Grok C-20) --masterN steht in der Prozessliste und im Verlauf der Shell – darum gibt es sichere Wege:
+    # Schlüsselbund-Datei, Umgebungsvariablen, die ersten Zeilen von stdin oder eine verdeckte Abfrage. Die öffentlichen
+    # Standard-Schlüssel gibt es nur noch ausdrücklich mit --unsicher (vorher still mit einer Warnung).
+    g = ap.add_argument_group("Schlüssel", "Sicher: --bund DATEI, die Umgebungsvariablen TROPFEN_MASTER1/2/3 und TROPFEN_ZUSATZ, "
+                              "--master-stdin oder --fragen. --master1 … sind für jeden auf dem Rechner in der Prozessliste sichtbar.")
     g.add_argument("--bund", help="Schlüsselbund (.json oder .wav) laden")
-    g.add_argument("--master1", help="Master S1 (statt Bund)")
+    g.add_argument("--master1", help="Master S1 (statt Bund; sichtbar in der Prozessliste)")
     g.add_argument("--master2", help="Master S2")
     g.add_argument("--master3", help="Master S3")
     g.add_argument("--zusatz", help="Zusatzschlüssel (Text, hex:…, datei:…)")
+    g.add_argument("--master-stdin", action="store_true",
+                   help="die ersten Zeilen von stdin sind Master S1, S2, S3 und der Zusatzschlüssel (leer = keiner); der Rest von stdin ist die Eingabe")
+    g.add_argument("--fragen", action="store_true", help="fehlende Master verdeckt abfragen (ohne Anzeige, nicht im Verlauf)")
+    g.add_argument("--unsicher", action="store_true", help="öffentliche Standard-Schlüssel erlauben bzw. einen Schlüsselbund mit falscher "
+                   "Prüfsumme trotzdem nehmen – schützt NICHT (nur zum Ausprobieren)")
     g.add_argument("--kalender", metavar="DATUM", help="Kalender aktiv mit diesem Datum (YYYY-MM-DD oder DD.MM.YYYY)")
 
 
@@ -72,7 +84,7 @@ def build_parser():
                  formatter_class=argparse.RawDescriptionHelpFormatter,
                  epilog="Befehle mit „tropfen <befehl> --hilfe“ im Detail. Rückgabe: 0 OK, 1 Fehler, 2 Aufruf, 130 Abbruch.")
     ap._positionals.title = "Befehle"; ap._optionals.title = "Optionen"
-    ap.add_argument("--version", action="version", version=f"Tropfen {VERSION}", help="Versionsnummer zeigen")
+    ap.add_argument("--version", action="version", version=f"Tropfen {VERSION} (Stand {stand_text()})", help="Versionsnummer zeigen")
     ap.add_argument("--fortschritt", action="store_true", help="Fortschritt und Restzeit auf stderr anzeigen")
     sub = ap.add_subparsers(dest="befehl", metavar="BEFEHL", parser_class=_Parser)
 
@@ -185,18 +197,33 @@ def _secrets(a) -> dict:
     from tropfen.core.keys import parse_extra
     from tropfen.core.s1 import parse_human_date
     m = {"master1": a.master1, "master2": a.master2, "master3": a.master3, "zusatz": a.zusatz}
+    for k, v in zip(("master1", "master2", "master3", "zusatz"), getattr(a, "stdin_master", None) or ()):
+        if m[k] is None: m[k] = v                            # --master-stdin (vor dem Befehl gelesen, siehe main)
+    for k, env in ENV_MASTER.items():
+        if m[k] is None and os.environ.get(env): m[k] = os.environ[env]
     cal = (a.kalender is not None, a.kalender or "")
     if a.bund:
         from tropfen.data.bundle import bundle_load
         d, warn, how = bundle_load(a.bund, getattr(a, "bps", 1000), getattr(a, "f0", 750.0), getattr(a, "f1", 2500.0))
-        if warn: _say(f"⚠ Schlüsselbund: {warn}")
+        if warn and not getattr(a, "unsicher", False):         # (Grok C-30) verändert/beschädigt: nicht still benutzen
+            raise ValueError(f"Schlüsselbund: {warn} Nicht benutzt – mit --unsicher trotzdem.".replace("\n", " "))
+        if warn: _say(f"Achtung: Schlüsselbund: {warn}".replace("\n", " "))
         for k, b in (("master1", "s1_master"), ("master2", "s2_master"), ("master3", "s3_master"), ("zusatz", "extra_text")):
             if m[k] is None: m[k] = d[b]
         if a.kalender is None and d["calendar"] is not None: cal = d["calendar"]
+    if getattr(a, "fragen", False):
+        import getpass
+        for k, was in (("master1", "Master S1"), ("master2", "Master S2"), ("master3", "Master S3")):
+            if m[k] is None: m[k] = getpass.getpass(f"{was}: ") or None
+        if m["zusatz"] is None: m["zusatz"] = getpass.getpass("Zusatzschlüssel (leer = keiner): ")
+    fehlen = [k for k in ("master1", "master2", "master3") if m[k] is None]
+    if fehlen and not getattr(a, "unsicher", False):
+        raise ValueError("Schlüssel fehlen (" + ", ".join(fehlen) + "): --bund DATEI, TROPFEN_MASTER1/2/3, --master-stdin oder "
+                         "--fragen. Die öffentlichen Standard-Schlüssel nur ausdrücklich mit --unsicher – sie schützen NICHT.")
     used_default = [k for k in m if m[k] is None]
     for k in used_default: m[k] = DEF_M[k]
     if used_default:
-        _say("⚠ Standardwerte (öffentlich bekannt, schützen nicht) für: " + ", ".join(used_default))
+        _say("Achtung: Standardwerte (öffentlich bekannt, schützen nicht) für: " + ", ".join(used_default))
     ts = parse_human_date(cal[1]) if cal[0] else None
     if cal[0] and ts is None: raise ValueError("Kalender aktiv, aber ohne Datum.")
     return {"master1": m["master1"], "master2": m["master2"], "master3": m["master3"], "extra3": parse_extra(m["zusatz"]),
@@ -236,8 +263,9 @@ def cmd_verschluesseln(a):
             p["ofdm"] = _ofdm_opts(a); check_ofdm_settings(a.sr, p["ofdm"])
         else:
             check_audio_encodable(a.sr, a.bps, a.f0, a.f1)
-    from tropfen.app.jobs import kdf_plan
-    res = _run(a, lambda: encode_job(p), kdf_plan(a.stufe))
+    from tropfen.app.jobs import text_plan
+    res = _run(a, lambda: encode_job(p), text_plan(a.stufe, len(p["raw"]), True))
+    for h in ([res["note"]] if res["note"] else []) + res["hinweise"]: _say(f"Hinweis: {h}")
     if a.format == "wav":
         paths = wav_names(a.ausgabe, len(res["wavs"]))
         for path, data in zip(paths, res["wavs"]): _write(path, data)
@@ -250,11 +278,11 @@ def cmd_verschluesseln(a):
 
 
 def _decode_text(a, raw: str, until: int, extra=None) -> str:
-    from tropfen.app.jobs import decode_auto, decode_job, kdf_plan
+    from tropfen.app.jobs import decode_auto, decode_job, text_plan
     p = dict(_secrets(a), raw=raw, in_fmt="auto", until=until, inv=False, rev=False, out_fmt="text",
              auto_fix=not a.ohne_autokorrektur, sr=a.sr, bps=a.bps, f0=a.f0, f1=a.f1, audio_mode="bfsk", **(extra or {}))
     job = decode_job if a.stufe else decode_auto           # --stufe 0: passt die vermutete Stufe nicht, die andere probieren
-    res = _run(a, lambda: job(p), kdf_plan(until))
+    res = _run(a, lambda: job(p), text_plan(until, len(raw), False))
     _say(f"OK – {res['info']}" + ("  (Altformat 2.x)" if res.get("legacy") else ""))
     return res["plain"]
 
@@ -266,7 +294,6 @@ def _until_guess(raw: str, given: int) -> int:
 
 
 def cmd_entschluesseln(a):
-    from tropfen.audio.bits import clean_bits
     outs = []
     files = a.eingabe or []
     wavs = [f for f in files if f.lower().endswith(".wav")]
@@ -334,9 +361,10 @@ def _decode_wavs(a, wavs):
 def cmd_datei_verschluesseln(a):
     from tropfen.core.filecrypt import FILE_EXT, encrypt_file
     from tropfen.data.filetypes import detect_file, human_size
-    k = _secrets(a)
     dst = a.ziel or a.datei + FILE_EXT
-    if os.path.abspath(dst) == os.path.abspath(a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")
+    from tropfen.data.fileio import same_file
+    if same_file(dst, a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")   # vor dem (evtl. fragenden) Schlüssel
+    k = _secrets(a)
     from tropfen.app.jobs import file_plan
     kind = detect_file(a.datei)
     comp = None if a.kompression == "auto" else (a.kompression == "an")
@@ -373,6 +401,8 @@ def cmd_datei_entschluesseln(a):
     from tropfen.data.filetypes import human_size
     from tropfen.app.jobs import file_plan
     from tropfen.core.filecrypt import peek_file
+    from tropfen.data.fileio import same_file
+    if a.ziel and same_file(a.ziel, a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")
     k = _secrets(a)
     head = peek_file(a.datei)
     info = _run(a, lambda: decrypt_file(a.datei, a.ordner, k["master2"], k["master3"], k["extra3"], dst=a.ziel,
@@ -444,14 +474,16 @@ def cmd_kanaltest_auswerten(a):
 
 def cmd_bund_erzeugen(a):
     from tropfen.core.keys import GEN_GROUPS, generate_secret
-    from tropfen.data.bundle import bundle_make, bundle_to_json, bundle_to_wav
+    from tropfen.core.keys import parse_extra
+    from tropfen.data.bundle import bundle_fingerprint, bundle_make, bundle_to_json, bundle_to_wav
     if os.path.exists(a.ausgabe) and not a.ueberschreiben:
         raise ValueError(f"{a.ausgabe} gibt es schon (--ueberschreiben)")
     b = bundle_make(generate_secret(GEN_GROUPS["S1"]), generate_secret(GEN_GROUPS["S2"]), generate_secret(GEN_GROUPS["S3"]),
                     generate_secret(GEN_GROUPS["S3"]))
     data = bundle_to_wav(b, 48000, 1000, 750.0, 2500.0) if a.ausgabe.lower().endswith(".wav") else bundle_to_json(b).encode()
     _write(a.ausgabe, data)
-    _say(f"Schlüsselbund geschrieben: {a.ausgabe} – Fingerabdruck {b['fingerabdruck']}. NICHT verschlüsselt: gut verwahren.")
+    fp = bundle_fingerprint(b["s1_master"], b["s2_master"], b["s3_master"], parse_extra(b["s3_zusatzschluessel"]))   # (E4) langsam
+    _say(f"Schlüsselbund geschrieben: {a.ausgabe} – Fingerabdruck {fp}. NICHT verschlüsselt: gut verwahren.")
     return 0
 
 
@@ -506,7 +538,7 @@ def cmd_selbsttest(a):
         if not c: fails += 1
     base = dict(master1="selbst1", master2="selbst2", master3="selbst3", extra3=b"x" * 16, cal_active=False, cal_ts=None,
                 inv=False, rev=False, auto_fix=True, sr=48000, bps=1000, f0=750.0, f1=2500.0, audio_mode="bfsk", in_fmt="auto")
-    msg = f"Selbsttest Tropfen {VERSION} – äöü ß 😀"
+    msg = f"Selbsttest Tropfen {VERSION} – äöü ß \U0001F600"
     for u in (1, 2, 3):
         try:
             code = encode_job(dict(base, raw=msg, until=u, out_fmt="text"))["code"]
@@ -581,6 +613,12 @@ def main(argv=None) -> int:
     if not a.befehl:
         ap.print_help(); return 0
     try:
+        if getattr(a, "master_stdin", False):               # zuerst die Schlüssel-Zeilen, der Rest von stdin bleibt Eingabe
+            zeilen = [sys.stdin.readline() for _ in range(4)]
+            if not all(z.endswith("\n") for z in zeilen[:3]):
+                raise ValueError("--master-stdin: die ersten drei Zeilen von stdin müssen Master S1, S2 und S3 sein "
+                                 "(die vierte der Zusatzschlüssel, leer = keiner).")
+            a.stdin_master = [z.rstrip("\r\n") for z in zeilen]          # 4. Zeile leer = kein Zusatzschlüssel
         return COMMANDS[a.befehl](a)
     except BrokenPipeError:                               # z. B. „| head“: Ausgabe wurde nicht mehr gelesen
         try:

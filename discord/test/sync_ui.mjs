@@ -12,7 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 18765 + Math.floor(Math.random() * 1000);
 const srvp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
 await sleep(800);
-const URL_ = `http://127.0.0.1:${port}/derk`, PW = "gemeinsames Sync-Passwort";
+const URL_ = `http://127.0.0.1:${port}/derk`, PW = "gemeinsames Sync-Passwort mit Treppe und Wolke";
 const PC = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pc")), "schluesselbuende");
 const [, st0, listPC] = py([{ op: "save", dir: PC, bunde: [["Anna", "Anna-S1 Ä", "Kätzchen 2", "drei×Drei", "Wolke 7"], ["Bert", "B1x", "B2x", "B3x", ""]] },
   { op: "srvsync", dir: PC, url: URL_, token: "tok", pw: PW }, { op: "list", dir: PC }]);
@@ -47,9 +47,10 @@ await page.locator('.trpf-bg input[placeholder^="auf allen"]').fill(PW);
 const boxes = page.locator('.trpf-bg input[type=checkbox]');
 await boxes.nth(0).check(); await boxes.nth(1).check();
 await page.click("text=⟳ Jetzt abgleichen");
-await page.waitForFunction(() => /✓|⚠/.test(document.querySelector(".trpf-bg").innerText), null, { timeout: 60000 });
+await page.waitForFunction(() => /✓|Achtung/.test(document.querySelector(".trpf-bg").innerText), null, { timeout: 60000 });
 const txt = await page.locator(".trpf-bg").innerText();
-ok(/✓ 2 neu/.test(txt), "Plugin: „Jetzt abgleichen“ holt 2 Schlüsselbunde – " + (txt.match(/[✓⚠][^\n]*/) || [""])[0]);
+ok(/✓ 2 neu/.test(txt), "Plugin: „Jetzt abgleichen“ holt 2 Schlüsselbunde – " + (txt.match(/(✓|Achtung)[^\n]*/) || [""])[0]);
+await page.waitForFunction(() => plug.t._keyrings.length && plug.t._keyrings.every(k => k.fpv === 3), null, { timeout: 60000 });   // (E4) im Hintergrund
 const kp = await page.evaluate(() => plug.t._keyrings.map(k => [k.name, k.fingerabdruck]));
 ok(JSON.stringify(kp) === JSON.stringify(listPC), "Plugin hat dieselben Namen + Fingerabdrücke wie die App");
 

@@ -5,7 +5,7 @@ import { LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, OFDM_PEAK, PTYPE_LINK
 import { TEST_PLAN, OFDM_REQ_SNR, noiseSlope, ofdmRecommend, ofdmTestTx, inflateLimited } from "./channeltest.js";
 import { LiveEngine, probeSeconds } from "./live.js";
 import { FUNK_LEITERN, funkErlaubt, funkProfile, modeText } from "./presets.js";
-import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, SCHICHTEN, kemLevel, LinkSession, commitHash, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
+import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, PAKE, SCHICHTEN, kemLevel, LinkSession, commitHash, cpaceNew, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
 
 export const TROPFEN_VERSION = "3.9.7";
 const LINK_VERSION = 2;
@@ -293,11 +293,12 @@ export class LinkEngine extends LiveEngine {
     this.setOptions({ kex, duplex, stufen, txFix, rxFix, txCr, rxCr });
     this.state = "frei"; this.seq = 0; this.nextTid = 1; this.connectTries = 0; this.tConnect = null; this.txEnd = 0;
     this.jitter = Math.random() * 0.4; this.later = []; this.warnedOld = false;
+    this.forceKex = false;            // (3.9.7, E2) „psk“ passte nicht: nächster Ruf gleich mit Schlüsseltausch
     this._resetLink();
   }
   _resetLink() {
     Object.assign(this, { linkId: null, sess: null, sessPre: null, nonceA: null, nonceB: null, initiator: false, modus: null, modeKex: false, kemUsed: false, kemLvl: 768,
-      duplex: false, sessStufen: this.stufen, xPriv: null, xpubSelf: null, xpubPeer: null, dh: null, kemSk: null, ekSelf: new Uint8Array(0), ekPeer: new Uint8Array(0),
+      duplex: false, sessStufen: this.stufen, xPriv: null, xpubSelf: null, xpubPeer: null, dh: null, cpPriv: null, cpSelf: null, kemSk: null, ekSelf: new Uint8Array(0), ekPeer: new Uint8Array(0),
       confirmCt: new Uint8Array(0), na: null, nb: null, commit: null, sas: null, bund: null, connectSigned: null, th1: null, peerKennung: null,
       confirmBody: null, confirmPending: false, tConfirm: null, confirmTries: 0, txMode: { ...ROBUST }, peerMode: null, out: [], inc: new Map(),
       doneIn: new Map(), aborted: [], oweAck: false, expectEnd: 0, lastRx: 0, waiting: false, tWait: null, retries: 0, batchOut: 0, ackedBatch: 0,
@@ -356,12 +357,14 @@ export class LinkEngine extends LiveEngine {
     this._resetLink();
     this.linkId = randomBytes(4); this.nonceA = randomBytes(16); this.initiator = true;
     [this.xPriv, this.xpubSelf] = x25519New();
+    [this.cpPriv, this.cpSelf] = cpaceNew(this.keys.cpaceGenerator(cat(this.linkId, this.nonceA)));
     this.connectTries++;
     const tids = probeTids(this.stufen);
-    const meta = { v: TROPFEN_VERSION, p: LINK_VERSION, probe: tids, kex: this.kex, kem: HAS_KEM, kem1024: HAS_KEM, duplex: this.wantDuplex, stufen: this.stufen, pub: !!this.keys.public, schichten: SCHICHTEN };
-    const body = cat(this.nonceA, this.keys.fp, this.xpubSelf, js(meta));
+    const meta = { v: TROPFEN_VERSION, p: LINK_VERSION, probe: tids, kex: this.kex, kem: HAS_KEM, kem1024: HAS_KEM, duplex: this.wantDuplex, stufen: this.stufen, pub: !!this.keys.public, schichten: SCHICHTEN, pake: PAKE };
+    if (this.forceKex && this.kex) meta.modus = "kex";
+    const body = cat(this.nonceA, this.cpSelf, this.xpubSelf, js(meta));     // (3.9.7, E2) ohne Kennung, ohne Prüfwert
     const probe = ofdmTestTx(this.fs, 0, null, tids, this.levelDb);
-    const pkt = pack(K_CONNECT, FL_INIT, this.linkId, this._seq(), body, probe.length / this.fs, d => this.keys.tagStatic(d));
+    const pkt = pack(K_CONNECT, FL_INIT, this.linkId, this._seq(), body, probe.length / this.fs, null);
     this.connectSigned = pkt.slice(0, pkt.length - TAG_LEN);
     const sig = concatF([this._frames([pkt], ROBUST, this.leadS), probe]);
     this.send(sig, "Verbindungsruf + Probe");
@@ -395,7 +398,7 @@ export class LinkEngine extends LiveEngine {
     if (lostIn.length) text += ` ${lostIn.length} eingehende Übertragung(en) unvollständig – Fertiges bleibt aufgehoben, es geht beim nächsten Senden weiter.`;
     if (lost.length) text += " Nach dem Wiederverbinden sendet Tropfen sie automatisch weiter.";
     this._setState("getrennt", text);
-    this.sess = this.sessPre = null; this.linkId = null; this.connectTries = 0; this.confirmPending = false;
+    this.sess = this.sessPre = null; this.linkId = null; this.connectTries = 0; this.confirmPending = false; this.forceKex = false;
   }
   sendText(text) { return this._queue("text", "", "", utf8(text), true); }
   sendFile(name, data, typ = "", compress = false) { return this._queue("datei", name, typ, data, compress); }
@@ -462,7 +465,7 @@ export class LinkEngine extends LiveEngine {
     if (!this.linkId || hex(pk.link_id) !== hex(this.linkId)) return;
     if (pk.init === this.initiator) return;
     if (it.snr_db != null && Number.isFinite(+it.snr_db)) this.lastSnr = +it.snr_db;
-    if (k === K_REJECT) { if (this.state === "ruft") this._onReject(pk); return; }
+    if (k === K_REJECT) { if (this.state === "ruft" || (this.state === "antwortet" && !this.initiator)) this._onReject(pk); return; }
     if (k === K_ACCEPT) { this._onAccept(pk, it); return; }
     if (k === K_CONFIRM && !this.sess && this.sessPre) { if (!this._finalFromConfirm(pk)) return; }
     if (!this.sess) return;
@@ -479,47 +482,60 @@ export class LinkEngine extends LiveEngine {
   _connectedText() {
     if (this.modeKex) return `Verbunden ✓ – Schlüssel getauscht (${this.kemUsed ? `X25519 + ML-KEM-${this.kemLvl || 768}` : "X25519, ohne Post-Quanten-Schutz"}). Vergleichscode folgt – vorlesen und vergleichen!`;
     let txt = `Verbunden ✓ – gleicher Schlüsselbund (${this.keys.name || this.keys.fingerprint})`;
-    if (this.keys.public) txt += " – ⚠ Standard-Schlüssel: jeder mit Tropfen kann sich verbinden";
+    if (this.keys.public) txt += " – Achtung, Standard-Schlüssel: jeder mit Tropfen kann sich verbinden";
     return txt + `. Ich sende mit ${modeText(this.txMode)}.`;
   }
   _onReject(pk) {
-    const body = pk.body, fp = body.length >= 8 ? fingerprintText(body.slice(0, 8)) : "?", grund = safeJs(body.slice(8)).grund;
+    // Aufbau seit 3.0: 8 Byte (früher die Kennung, seit 3.9.7 Nullen – E2) + JSON
+    const info = safeJs(pk.body.slice(8)), grund = info.grund;
+    if (info.pake !== PAKE) { this._drop("Abgelehnt: die Gegenstelle hat eine ältere Tropfen-Version – dort bitte Tropfen aktualisieren."); return; }
     if (grund === "veraltet") { this._drop("Abgelehnt: die Gegenstelle braucht eine neuere Verschlüsselung (S1 → S2 → S3) – bitte Tropfen aktualisieren."); return; }
     let hint = { "kex-aus": " Dort ist „Schlüssel beim Verbinden tauschen“ aus.", "kex-gegenseite-aus": " Hier ist „Schlüssel beim Verbinden tauschen“ aus." }[grund] || "";
     if (!hint && !this.kex) hint = " Hier ist „Schlüssel beim Verbinden tauschen“ aus.";
-    this._drop(`Abgelehnt: die Gegenstelle hat einen ANDEREN Schlüsselbund (ihre Kennung ${fp}, meine ${this.keys.kennung}).${hint} Entweder beide denselben Schlüsselbund wählen oder auf beiden Seiten den Schlüsseltausch erlauben.`);
+    this._drop(this._mismatchText(hint));
+  }
+  _mismatchText(hint) {
+    return `Abgelehnt: die Gegenstelle hat einen ANDEREN Schlüsselbund.${hint} Entweder beide denselben Schlüsselbund laden (Fingerabdruck vergleichen – meiner: ${this.keys.fingerprint}) oder auf beiden Seiten den Schlüsseltausch erlauben.`;
+  }
+  /** Ablehnung senden, sobald die Gegenseite fertig ist (nach ihrer Probe) – ohne Kennung (E2) */
+  _rejectLater(pk, it, grund, what) {
+    const fl = this.initiator && pk.kind === K_ACCEPT ? FL_INIT : 0;
+    const sig = this._frames([pack(K_REJECT, fl, pk.link_id, this._seq(), cat(new Uint8Array(8), js({ grund, pake: PAKE })), 0, null)], ROBUST, this.leadS);
+    this.later.push([it.t_end + pk.rest_s + this.guardS, sig, what]);
   }
   _onConnect(pk, it) {
     const body = pk.body;
     if (!this.accept || body.length < 56 || !pk.init) return;
     if (this.state === "ruft" && hex(pk.link_id) >= hex(this.linkId || new Uint8Array(4).fill(255))) return;
     if (["verbunden", "verbindet", "antwortet"].includes(this.state) && this.linkId && hex(pk.link_id) === hex(this.linkId)) return;
-    const nonceA = body.slice(0, 16), kennungA = body.slice(16, 24), xpubA = body.slice(24, 56), meta = safeJs(body.slice(56));
-    if (meta.schichten !== SCHICHTEN) {                       // (3.9.7) alte Version ohne S1-Schicht: ablehnen
-      const sig = this._frames([pack(K_REJECT, 0, pk.link_id, this._seq(), cat(this.keys.fp, js({ grund: "veraltet" })), 0, null)], ROBUST, this.leadS);
-      this.later.push([it.t_end + pk.rest_s + this.guardS, sig, "Verbindung abgelehnt (alte Version)"]);
-      this._say(this.state, "Verbindungsruf von einer alten Tropfen-Version (ohne S1-Schicht) abgelehnt – die Gegenstelle muss Tropfen aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3.");
+    const nonceA = body.slice(0, 16), ya = body.slice(16, 48), xpubA = body.slice(48, 80), meta = body.length >= 80 ? safeJs(body.slice(80)) : {};
+    if (meta.schichten !== SCHICHTEN || meta.pake !== PAKE) {      // alte Version: ablehnen, beide sagen warum
+      this._rejectLater(pk, it, "veraltet", "Verbindung abgelehnt (alte Version)");
+      this._say(this.state, "Verbindungsruf von einer alten Tropfen-Version abgelehnt – die Gegenstelle muss Tropfen aktualisieren (3.9.7: S1 → S2 → S3 und Schlüsselbund-Prüfung ohne Rate-Möglichkeit).");
       return;
     }
-    const psk = this.keys.checkStatic(pk.signed, pk.tag), peerKex = meta.kex === true;
+    const peerKex = meta.kex === true, peerPub = meta.pub === true, willKex = meta.modus === "kex";
     let modus;
-    if (psk && !(this.keys.public && this.kex && peerKex)) modus = "psk";
-    else if (this.kex && peerKex) modus = "kex";
+    if (this.kex && peerKex && (willKex || this.keys.public || peerPub)) modus = "kex";       // (öffentlicher Schlüsselbund: lieber tauschen)
+    else if (!willKex && !!this.keys.public === peerPub) modus = "psk";                      // vorläufig – A prüft an der Annahme (CPace)
     else {
       const grund = peerKex ? "kex-aus" : this.kex ? "kex-gegenseite-aus" : "anderer";
-      const sig = this._frames([pack(K_REJECT, 0, pk.link_id, this._seq(), cat(this.keys.fp, js({ grund })), 0, null)], ROBUST, this.leadS);
-      this.later.push([it.t_end + pk.rest_s + this.guardS, sig, "Verbindung abgelehnt (anderer Schlüsselbund)"]);
+      this._rejectLater(pk, it, grund, "Verbindung abgelehnt (anderer Schlüsselbund)");
       this._say(this.state, peerKex && !this.kex
-        ? `Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der Gegenstelle ${fingerprintText(kennungA)}, meine ${this.keys.kennung}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.`
-        : `Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der Gegenstelle ${fingerprintText(kennungA)}, meine ${this.keys.kennung}).`);
+        ? `Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (mein Fingerabdruck ${this.keys.fingerprint}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.`
+        : `Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (mein Fingerabdruck ${this.keys.fingerprint}).`);
       return;
     }
     let xPriv, xpubB, dh;
-    try { [xPriv, xpubB] = x25519New(); dh = x25519Shared(xPriv, xpubA); } catch { return; }
+    try {
+      if (modus === "psk") { [xPriv, xpubB] = cpaceNew(this.keys.cpaceGenerator(cat(pk.link_id, nonceA))); dh = x25519Shared(xPriv, ya); }
+      else { [xPriv, xpubB] = x25519New(); dh = x25519Shared(xPriv, xpubA); }
+    } catch { return; }
     if (["verbunden", "verbindet", "antwortet"].includes(this.state)) this._cleanupTransfers();
     this.later = this.later.filter(x => !x[2].includes("trennen"));
     this._resetLink();
-    Object.assign(this, { linkId: pk.link_id, initiator: false, modus, nonceA, nonceB: randomBytes(16), xPriv, xpubSelf: xpubB, xpubPeer: xpubA, dh, connectSigned: pk.signed, peerKennung: kennungA });
+    Object.assign(this, { linkId: pk.link_id, initiator: false, modus, nonceA, nonceB: randomBytes(16), xPriv, xpubSelf: xpubB, xpubPeer: modus === "psk" ? ya : xpubA, dh,
+      connectSigned: pk.signed, peerKennung: modus === "psk" ? this.keys.fp : null });
     this.sessStufen = meta.stufen in FUNK_LEITERN ? meta.stufen : "frei";
     this.duplex = meta.duplex === true && this.wantDuplex;
     if (modus === "kex") {
@@ -531,13 +547,13 @@ export class LinkEngine extends LiveEngine {
     }
     const tids = (Array.isArray(meta.probe) ? meta.probe : []).filter(t => isInt(t) && t >= 0 && t < TEST_PLAN.length).slice(0, TEST_PLAN.length);
     this.handshake = { art: "annahme", tids: new Set(tids), t_end: it.t_end, deadline: it.t_end + probeSeconds(tids) + 3 };
-    this._setState("antwortet", "Verbindungsruf erkannt – " + (modus === "psk" ? "Schlüsselbund passt ✓" : "anderer Schlüsselbund: Schlüsseltausch") + ", messe die Strecke …");
+    this._setState("antwortet", modus === "psk" ? "Verbindungsruf erkannt – messe die Strecke, der Schlüsselbund wird dabei geprüft …" : "Verbindungsruf erkannt – Schlüsseltausch, messe die Strecke …");
   }
   _sendAccept(t) {
     const rep = this._report(true), tids = probeTids(this.sessStufen);
-    const meta = { bericht: rep, probe: tids, modus: this.modus, duplex: this.duplex, stufen: this.sessStufen, kem: this.ekSelf.length > 0, schichten: SCHICHTEN };
+    const meta = { bericht: rep, probe: tids, modus: this.modus, duplex: this.duplex, stufen: this.sessStufen, kem: this.ekSelf.length > 0, schichten: SCHICHTEN, pake: PAKE };
     if (this.modeKex) meta.commit = hex(this.commit);
-    const body = cat(this.nonceB, this.keys.fp, this.xpubSelf, withMeta(meta), this.ekSelf);
+    const body = cat(this.nonceB, this.xpubSelf, withMeta(meta), this.ekSelf);          // (3.9.7, E2) ohne Kennung
     const probe = ofdmTestTx(this.fs, 0, null, tids, this.levelDb);
     const full = pack(K_ACCEPT, 0, this.linkId, this._seq(), body, probe.length / this.fs, null), signed = full.slice(0, full.length - TAG_LEN);
     this.th1 = transcript(this.connectSigned, signed);
@@ -550,18 +566,25 @@ export class LinkEngine extends LiveEngine {
   }
   _onAccept(pk, it) {
     const body = pk.body;
-    if (this.state !== "ruft" || body.length < 58) return;
-    const nonceB = body.slice(0, 16), kennungB = body.slice(16, 24), xpubB = body.slice(24, 56);
-    let meta, ekB, dh;
-    try { [meta, ekB] = splitMeta(body, 56); dh = x25519Shared(this.xPriv, xpubB); } catch { return; }
+    if (this.state !== "ruft" || body.length < 50) return;
+    const nonceB = body.slice(0, 16), yB = body.slice(16, 48);
+    let meta = null, ekB = new Uint8Array(0), dh;
+    try { [meta, ekB] = splitMeta(body, 48); } catch { meta = null; }
+    if (!meta || meta.pake !== PAKE) {                              // alte Annahme (mit Kennung, ohne CPace)?
+      let alt; try { [alt] = splitMeta(body, 56); } catch { return; }
+      if (["psk", "kex"].includes(alt.modus)) this._drop("Die Gegenstelle hat eine alte Tropfen-Version – dort bitte aktualisieren. Tropfen 3.9.7 verbindet nur mit S1 → S2 → S3 und prüft den Schlüsselbund ohne Rate-Möglichkeit.");
+      return;
+    }
     const modus = meta.modus;
     if (!["psk", "kex"].includes(modus) || (modus === "kex" && !this.kex)) return;
-    if (meta.schichten !== SCHICHTEN) { this._drop("Die Gegenstelle hat eine alte Tropfen-Version (ohne S1-Schicht) – dort bitte aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3."); return; }
+    if (modus === "psk" && this.forceKex && this.kex) return;      // (veraltete Antwort auf den ersten Ruf)
+    if (meta.schichten !== SCHICHTEN) { this._drop("Die Gegenstelle hat eine alte Tropfen-Version (ohne das echte S1) – dort bitte aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3."); return; }
     if (ekB.length && (!kemLevel(ekB.length) || !HAS_KEM)) return;
-    if (ekB.length) this.kemLvl = kemLevel(ekB.length);
+    try { dh = x25519Shared(modus === "psk" ? this.cpPriv : this.xPriv, yB); } catch { return; }
     const th1 = transcript(this.connectSigned, pk.signed);
     const k1 = new LinkSession(sessionOkm(cat(modus === "psk" ? this.keys.root : new Uint8Array(0), dh), th1), true);
-    if (!k1.check(pk.signed, pk.tag)) return;
+    if (!k1.check(pk.signed, pk.tag)) { if (modus === "psk") this._pskMismatch(pk, it); return; }   // CPace: anderes G -> anderes K
+    if (ekB.length) this.kemLvl = kemLevel(ekB.length);
     let sess = k1, ct = new Uint8Array(0);
     if (modus === "kex") {
       let commit; try { commit = unhex(String(meta.commit ?? "")); if (!/^([0-9a-fA-F]{2})*$/.test(String(meta.commit ?? ""))) throw 0; } catch { return; }
@@ -572,7 +595,7 @@ export class LinkEngine extends LiveEngine {
       }
       this.modeKex = true; this.kemUsed = ekB.length > 0; this.commit = commit; this.na = randomBytes(16);
     }
-    Object.assign(this, { sess, nonceB, peerKennung: kennungB, modus, xpubPeer: xpubB, ekPeer: ekB, confirmCt: ct });
+    Object.assign(this, { sess, nonceB, peerKennung: modus === "psk" ? this.keys.fp : null, modus, xpubPeer: yB, ekPeer: ekB, confirmCt: ct });
     this.duplex = meta.duplex === true && this.wantDuplex;
     this.sessStufen = this.stufen;
     this._adopt(meta.bericht);
@@ -580,6 +603,18 @@ export class LinkEngine extends LiveEngine {
     this.meas = {}; this.hist = {};
     this.handshake = { art: "bestaetigung", tids: new Set(tids), t_end: it.t_end, deadline: it.t_end + probeSeconds(tids) + 3 };
     this._setState("verbindet", "Gegenstelle hat angenommen ✓ – " + (modus === "kex" ? "Schlüsseltausch, " : "") + "messe die Rückrichtung …");
+  }
+  /** Die Annahme passt nicht zu meinem Schlüsselbund (ANDERER – oder gefälscht: auch dann nie verbinden). Mit erlaubtem
+      Tausch gleich noch einmal rufen (jetzt „kex“ mit Vergleichscode), sonst ablehnen – beide Seiten sagen warum. */
+  _pskMismatch(pk, it) {
+    if (this.kex) {
+      this.forceKex = true; this.connectTries = 0;
+      this.tConnect = it.t_end + pk.rest_s + this.guardS;            // erst nach ihrer Probe
+      this._say("ruft", "Die Gegenstelle hat einen ANDEREN Schlüsselbund – rufe noch einmal, jetzt mit Schlüsseltausch …");
+      return;
+    }
+    this._rejectLater(pk, it, "kex-aus", "Verbindung abgelehnt (anderer Schlüsselbund)");
+    this._drop(this._mismatchText(" Hier ist „Schlüssel beim Verbinden tauschen“ aus."));
   }
   _finalFromConfirm(pk) {
     let ct, ss;
@@ -605,7 +640,7 @@ export class LinkEngine extends LiveEngine {
   _makeSas() {
     this.sas = sasCode(this.sess.root, this.na, this.nb);
     this.bund = exchangedBundle(this.sess.root, this.na, this.nb);
-    this.events.push(["link_sas", { code: this.sas, pq: this.kemUsed, kem: this.kemLvl || 768, bund: this.bund, kennung: fingerprintText(this.peerKennung || new Uint8Array(8)) }]);
+    this.events.push(["link_sas", { code: this.sas, pq: this.kemUsed, kem: this.kemLvl || 768, bund: this.bund }]);
   }
   _onData(pk, it) {
     let d; try { d = parseData(pk.body); } catch (e) { this.events.push(["fehler", { error: "Direktverbindung: " + e.message }]); return; }
@@ -704,7 +739,7 @@ export class LinkEngine extends LiveEngine {
     if (this.modeKex && this.initiator && this.sas == null && "nb" in obj) {
       const s = String(obj.nb), nb = /^[0-9a-fA-F]{32}$/.test(s) ? unhex(s) : new Uint8Array(0);
       if (nb.length !== 16 || hex(commitHash(nb, this.xpubPeer, this.ekPeer)) !== hex(this.commit)) {
-        this._drop("⚠ Schlüsseltausch: die Festlegung der Gegenstelle passt nicht – möglicher Angriff in der Mitte. Verbindung getrennt."); return;
+        this._drop("Achtung: Schlüsseltausch: die Festlegung der Gegenstelle passt nicht – möglicher Angriff in der Mitte. Verbindung getrennt."); return;
       }
       this.nb = nb; this._makeSas();
     }

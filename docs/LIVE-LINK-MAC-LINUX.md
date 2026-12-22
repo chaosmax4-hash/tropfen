@@ -1,6 +1,6 @@
 # Live-Link über Discord & Co. auf macOS und Linux
 
-Der Live-Link (Discord-Plugin 📡 oder Tropfen-App „Live“) braucht zwei Tonwege: **Tropfen → Discord-Mikrofon** und
+Der Live-Link (Discord-Plugin oder Tropfen-App „Live“) braucht zwei Tonwege: **Tropfen → Discord-Mikrofon** und
 **Discord-Ausgabe → Tropfen**. Unter Windows macht das VB-CABLE, hier die Gegenstücke.
 
 ## macOS – BlackHole (kostenlos)

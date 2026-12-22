@@ -13,6 +13,11 @@ MENU_ENC = "TropfenVerschluesseln"
 MENU_DEC = "TropfenEntschluesseln"
 MENU_LW = "Tropfen"                        # (3.9.7) Rechtsklick auf ein Laufwerk → Untermenü „Tropfen“
 LW_CLASS = "Tropfen.Laufwerk"              # Container-Dateien .tlw (Doppelklick = entsperren und einbinden)
+# (3.9.7) Ordner wie BitLocker: Rechtsklick auf einen Ordner → Untermenü „Tropfen“ (der Ordner bleibt an seinem Platz)
+ORDNER_VERBEN = (("1ordner", "Ordner verschlüsseln (bleibt an seinem Platz)…", "--laufwerk-ordner", True),
+                 ("2auf", "Tropfen-Ordner entsperren", "--laufwerk-ordner-auf", True),
+                 ("3zu", "Tropfen-Ordner sperren", "--laufwerk-ordner-zu", True),
+                 ("4datei", "Als Tropfen-Datei verschlüsseln (zum Verschicken)", "--verschluesseln", False))
 LW_VERBEN = (("1verschluesseln", "Mit Tropfen verschlüsseln…", "--laufwerk-verschluesseln"),
              ("2sperren", "Tropfen-Laufwerk sperren (trennen)", "--laufwerk-sperren"),
              ("3verwalten", "Tropfen-Laufwerke verwalten…", "--laufwerk-verwalten"))
@@ -54,12 +59,24 @@ def install_files(cmd: str = None) -> list:
     _set(winreg, rf"{C}\{APP_ID}", "Tropfen-Datei (verschlüsselt)")
     _set(winreg, rf"{C}\{APP_ID}\shell\open\command", f'{cmd} --oeffnen "%1"')
     from tropfen.i18n import LANG, t
+    icon = cmd.split('"')[1] if '"' in cmd else cmd
     for base, label, verb in ((rf"{C}\*\shell\{MENU_ENC}", "Mit Tropfen verschlüsseln", "--verschluesseln"),
-                              (rf"{C}\Directory\shell\{MENU_ENC}", "Ordner mit Tropfen verschlüsseln", "--verschluesseln"),
                               (rf"{C}\{APP_ID}\shell\{MENU_DEC}", "Mit Tropfen entschlüsseln", "--oeffnen")):
-        _set(winreg, base, t(label)); _set(winreg, base, cmd.split('"')[1] if '"' in cmd else cmd, "Icon")
+        _set(winreg, base, t(label)); _set(winreg, base, icon, "Icon")
         _set(winreg, base, LANG, "TropfenSprache")
         _set(winreg, base + r"\command", f'{cmd} {verb} "%1"')
+    # (3.9.7) Ordner: Untermenü „Tropfen“ – verschlüsseln wie BitLocker (bleibt an seinem Platz), entsperren, sperren,
+    # und wie bisher als .trpf-Datei zum Verschicken. Der alte Einzel-Eintrag (nur .trpf) fällt weg.
+    _rm(winreg, rf"{C}\Directory\shell\{MENU_ENC}")
+    base = rf"{C}\Directory\shell\{MENU_LW}"
+    _set(winreg, base, "Tropfen", "MUIVerb"); _set(winreg, base, icon, "Icon")
+    _set(winreg, base, rf"Directory\ContextMenus\{MENU_LW}", "ExtendedSubCommandsKey")
+    _set(winreg, base, LANG, "TropfenSprache")
+    for key, label, verb, schild in ORDNER_VERBEN:
+        k = rf"{C}\Directory\ContextMenus\{MENU_LW}\shell\{key}"
+        _set(winreg, k, t(label), "MUIVerb"); _set(winreg, k, icon, "Icon")
+        if schild: _set(winreg, k, "", "HasLUAShield")
+        _set(winreg, k + r"\command", f'{cmd} {verb} "%1"')
     sendto = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "SendTo", "Tropfen.cmd")
     try:
         with open(sendto, "w", encoding="ascii", errors="replace") as f:
@@ -67,7 +84,8 @@ def install_files(cmd: str = None) -> list:
     except OSError:
         sendto = None
     _notify()
-    return ["Doppelklick auf .trpf", "Rechtsklick → Mit Tropfen verschlüsseln/entschlüsseln"] + (["Senden an → Tropfen"] if sendto else [])
+    return ["Doppelklick auf .trpf", "Rechtsklick → Mit Tropfen verschlüsseln/entschlüsseln",
+            "Rechtsklick auf einen Ordner → Tropfen"] + (["Senden an → Tropfen"] if sendto else [])
 
 
 def install_drives(cmd: str = None) -> list:
@@ -139,7 +157,8 @@ def uninstall_files() -> None:
     if not sys.platform.startswith("win"): return
     import winreg
     C = r"Software\Classes"
-    for p in (rf"{C}\{APP_ID}", rf"{C}\*\shell\{MENU_ENC}", rf"{C}\Directory\shell\{MENU_ENC}"): _rm(winreg, p)
+    for p in (rf"{C}\{APP_ID}", rf"{C}\*\shell\{MENU_ENC}", rf"{C}\Directory\shell\{MENU_ENC}",
+              rf"{C}\Directory\shell\{MENU_LW}", rf"{C}\Directory\ContextMenus\{MENU_LW}"): _rm(winreg, p)
     _rm_ext(winreg, ".trpf", APP_ID)
     try: os.remove(os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "SendTo", "Tropfen.cmd"))
     except OSError: pass
@@ -222,6 +241,10 @@ def files_installed(cmd: str = None, lang: str = None) -> bool:
         if lang is not None:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\*\shell\{MENU_ENC}") as k:
                 if winreg.QueryValueEx(k, "TropfenSprache")[0] != lang: return False
+        # (3.9.7) Ordner-Untermenü vorhanden (sonst: ältere Einbindung mit nur „.trpf“ → neu eintragen)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            rf"Software\Classes\Directory\ContextMenus\{MENU_LW}\shell\1ordner\command") as k:
+            if cmd is not None and not winreg.QueryValueEx(k, "")[0].startswith(cmd + " "): return False
         return True
     except OSError:
         return False

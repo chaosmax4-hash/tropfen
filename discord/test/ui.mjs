@@ -31,19 +31,19 @@ await page.evaluate(async () => { const P = await loadBD(); window.plug = new P(
 await page.waitForSelector(LOCK, { timeout: 20000 });
 await page.waitForFunction(() => plug.t._engine.mode, null, { timeout: 20000 });
 ok(await page.evaluate(() => plug.t._engine.mode) === "worker", "Rechenwerk läuft im eigenen Thread (Web Worker)");
-ok(await page.locator(LOCK).count() === 1 && await page.locator(".buttons__x1 > .trpf-btn").count() === 2, "🔓-Knopf (und 📡 Live-Link) sitzen in der Chat-Leiste");
+ok(await page.locator(LOCK).count() === 1 && await page.locator(".buttons__x1 > .trpf-btn").count() === 2, "Schloss-Knopf (und Live-Link) sitzen in der Chat-Leiste");
 // unverschlüsselt bei AUS
 await page.evaluate(() => MessageActions.sendMessage("111", { content: "klartext aus" }));
 ok(await page.evaluate(() => LOG.sent.at(-1).content) === "klartext aus", "Schloss aus: Nachricht geht normal raus");
 // AN
 await page.click(LOCK);
 ok(await page.locator(".trpf-toast").innerText().then(t => t.includes("öffentlich")), "Schloss an ohne eigenen Bund: Warnung „Standard-Schlüssel öffentlich“");
-await page.evaluate(() => MessageActions.sendMessage("111", { content: "Hallo Welt – verschlüsselt 🔒", tts: false }, undefined, { messageReference: { message_id: "1" } }));
+await page.evaluate(() => MessageActions.sendMessage("111", { content: "Hallo Welt – verschlüsselt \u{1F512}", tts: false }, undefined, { messageReference: { message_id: "1" } }));
 await page.waitForFunction(() => LOG.sent.length === 2, null, { timeout: 30000 });
 const c1 = await page.evaluate(() => LOG.sent[1].content);
 ok(/^[qwertzuiopasdfghjklyxcvbnm234567]+$/.test(c1) && c1.length === 679 + 0 || /^[a-z2-7]+$/.test(c1), `Schloss an: gesendet wird nur der Geheimtext (${c1.length} Zeichen)`);
 const pyd = py([{ op: "dec", until: 3, code: c1, kr: { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" } }]);
-ok(pyd[0].ok && pyd[0].r === "Hallo Welt – verschlüsselt 🔒", "Tropfen-App (Python) entschlüsselt die gesendete Nachricht");
+ok(pyd[0].ok && pyd[0].r === "Hallo Welt – verschlüsselt \u{1F512}", "Tropfen-App (Python) entschlüsselt die gesendete Nachricht");
 await page.waitForFunction(() => [...document.querySelectorAll(".trpf-box")].some(b => b.innerText.includes("Hallo Welt – verschlüsselt")), null, { timeout: 15000 });
 ok(true, "Eigene Nachricht wird sofort lesbar angezeigt");
 // Nachricht von Anna (S3, eigener Bund) -> erst kein Schlüssel
@@ -84,13 +84,13 @@ ok(parts[0].opts && parts[0].opts.messageReference && parts.slice(1).every(p => 
 // Datei-Anhang (.trpf von der Tropfen-App)
 const midF = await page.evaluate(u => addMsg("111", "", "u2", [{ filename: "bild.png.trpf", url: u, size: 1 }]), base + "/att/bild.png.trpf");
 ok(await page.evaluate(m => !document.getElementById("message-content-" + m), midF), "(Attrappe: Nachricht nur mit Anhang, ohne Textfeld – wie in Discord)");
-await page.locator(`.trpf-box[data-mid="${midF}"] button`, { hasText: "bild.png.trpf entschlüsseln" }).click({ timeout: 10000 });
+await page.locator(`.trpf-box[data-mid="${midF}"] button`, { hasText: "Entschlüsseln: bild.png.trpf" }).click({ timeout: 10000 });
 await page.waitForSelector(`.trpf-box[data-mid="${midF}"] img`, { timeout: 40000 });
 const nat = await page.locator(`.trpf-box[data-mid="${midF}"] img`).evaluate(i => new Promise(r => i.complete ? r(i.naturalWidth) : (i.onload = () => r(i.naturalWidth))));
 ok(nat === 8, "Anhang bild.png.trpf (Tropfen-App, S3): entschlüsselt, Bild-Vorschau + Speichern-Knopf");
 // Datei verschlüsseln & senden
 await page.click(LOCK, { button: "right" });
-const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("📎 Datei verschlüsseln & senden …").click()]);
+const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Datei verschlüsseln & senden …").click()]);
 await fc.setFiles({ name: "notiz.txt", mimeType: "text/plain", buffer: Buffer.from("Datei aus Discord äöü\n".repeat(50)) });
 await page.waitForFunction(() => LOG.uploads.length === 1, null, { timeout: 60000 });
 const up = await page.evaluate(() => LOG.uploads[0]);
@@ -114,7 +114,7 @@ const ed2 = page.locator(".trpf-bg").last();
 await page.waitForTimeout(100);
 await page.keyboard.type("Bert");   // echtes Tippen (Fokus steht im Namensfeld)
 ok(await ed2.locator("input[type=text]").first().inputValue() === "Bert", "Tippen im Schlüsselbund-Editor kommt im Namensfeld an");
-await ed2.getByText("🎲 Alles zufällig erzeugen").click();
+await ed2.getByText("Alles zufällig erzeugen").click();
 await ed2.getByText("Speichern", { exact: true }).click();
 await page.waitForFunction(() => [...document.querySelectorAll(".trpf-row .n")].some(n => n.textContent === "Bert"), null, { timeout: 10000 });
 const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".trpf-row", { hasText: "Bert" }).getByText("Exportieren").click()]);
@@ -129,7 +129,7 @@ ok(sc1 - sc0 <= 2, `Leerlauf: keine Dauerschleife (${sc1 - sc0} Durchläufe in 2
 // Ersatz-Knopf, wenn Discord die Leiste umbaut
 await page.evaluate(() => { document.querySelector(".buttons__x1").className = "neu_x"; document.querySelectorAll(".trpf-btn").forEach(b => b.remove()); });
 await page.waitForSelector(".trpf-float", { timeout: 5000 });
-ok(true, "Leiste nicht gefunden: schwebender 🔒-Knopf als Ersatz");
+ok(true, "Leiste nicht gefunden: schwebender Schloss-Knopf als Ersatz");
 await page.evaluate(() => { document.querySelector(".trpf-float").remove(); document.querySelector(".neu_x").className = "buttons__x1"; });
 await page.waitForSelector(".buttons__x1 > .trpf-btn", { timeout: 5000 });
 // Plugin-Einstellungen in einem Discord-Dialog mit Fokusfalle (so verhalten sich BetterDiscord/Vencord-Einstellungen)
@@ -151,27 +151,27 @@ await page.locator("#fakesettings").getByText("Speichern", { exact: true }).clic
 await page.waitForFunction(() => [...document.querySelectorAll("#fakesettings .trpf-row .n")].some(n => n.textContent === "Clara"), null, { timeout: 10000 });
 ok(true, "Schlüsselbund „Clara“ in den Plugin-Einstellungen angelegt");
 // Datei entschlüsseln (lokale .trpf) im Einstellungs-Dialog
-await page.locator("#fakesettings").getByText("📂 Datei entschlüsseln / verschlüsseln …").click();
-const [fc2] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#fakesettings").getByText("📂 .trpf-Datei wählen & entschlüsseln …").click()]);
+await page.locator("#fakesettings").getByText("Datei entschlüsseln / verschlüsseln …").click();
+const [fc2] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#fakesettings").getByText(".trpf-Datei wählen & entschlüsseln …").click()]);
 await fc2.setFiles({ name: "bild.png.trpf", mimeType: "application/octet-stream", buffer: Buffer.from(fx[2].r, "base64") });
 await page.waitForSelector("#fakesettings .trpf-box img", { timeout: 40000 });
-const [dl2] = await Promise.all([page.waitForEvent("download"), page.locator("#fakesettings").getByText("💾 bild.png speichern").click()]);
+const [dl2] = await Promise.all([page.waitForEvent("download"), page.locator("#fakesettings").getByText("Speichern: bild.png").click()]);
 ok(require("fs").readFileSync(await dl2.path()).equals(PNG), "Datei entschlüsseln (Datei vom PC): Vorschau + Speichern liefert exakt das Original-PNG");
 // Text ver-/entschlüsseln
 await page.locator("#fakesettings").getByText("← Zurück").click();
-await page.locator("#fakesettings").getByText("📝 Text ver-/entschlüsseln …").click();
+await page.locator("#fakesettings").getByText("Text ver-/entschlüsseln …").click();
 await page.locator("#fakesettings textarea").first().click();
 await page.keyboard.type("Grüße per Hand");
 // Bund „Anna“ in der ersten Auswahlliste wählen (über den Wert – robust gegen Leerzeichen/Emojis im Text)
 await page.waitForFunction(() => [...document.querySelector("#fakesettings select").options].some(o => o.textContent.includes("Anna")), null, { timeout: 30000 });
 const annaVal = await page.evaluate(() => [...document.querySelector("#fakesettings select").options].find(o => o.textContent.includes("Anna")).value);
 await page.locator("#fakesettings select").first().selectOption(annaVal);
-await page.locator("#fakesettings").getByText("🔒 Verschlüsseln").click();
+await page.locator("#fakesettings").getByRole("button", { name: "Verschlüsseln", exact: true }).click();
 await page.waitForFunction(() => document.querySelectorAll("#fakesettings textarea")[1].value.length > 100, null, { timeout: 30000 });
 const handEnc = await page.locator("#fakesettings textarea").nth(1).inputValue();
 ok(py([{ op: "dec", until: 2, code: handEnc, kr: ANNA }])[0].r === "Grüße per Hand", "Text per Hand verschlüsselt (Bund Anna) – Tropfen-App entschlüsselt ihn");
 await page.locator("#fakesettings textarea").first().fill(fx[1].r);
-await page.locator("#fakesettings").getByText("🔓 Entschlüsseln").click();
+await page.locator("#fakesettings").getByRole("button", { name: "Entschlüsseln", exact: true }).click();
 await page.waitForFunction(() => document.querySelectorAll("#fakesettings textarea")[1].value === "Zweite (S2) von Anna", null, { timeout: 30000 });
 ok(true, "Text per Hand entschlüsselt (Tropfen-App-Text)");
 await page.evaluate(() => { document.removeEventListener("focusin", window.__trap); document.getElementById("fakesettings").remove(); });

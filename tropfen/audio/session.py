@@ -11,7 +11,7 @@ import math, os, struct, time
 from tropfen import resources
 from tropfen.deps import np, _need_numpy
 from tropfen.audio.fountain import FountainDecoder, encode_symbol
-from tropfen.audio.ofdm import (LDPC_N, OFDM_RATES, PTYPE_FOUNTAIN, _frame_dims, _prof_geom, ofdm_frame_seconds,
+from tropfen.audio.ofdm import (LDPC_N, OFDM_RATES, PTYPE_FOUNTAIN, _prof_geom, ofdm_frame_seconds,
                                 ofdm_tx_frames)
 
 SESSION_MAGIC = b"TF"

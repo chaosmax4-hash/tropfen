@@ -1,79 +1,144 @@
-// (3.9.6) Unsichtbarer Erweiterungs-Rahmen auf discord.com: Rechen-Threads (WebAssembly), Speicher und Downloads für Tropfen
-// in der Seite. Antwortet nur der Discord-Seite, in der er steckt. Schlüsselbunde liegen gemeinsam mit dem Erweiterungs-Panel
-// in chrome.storage.local („tropfen.keyrings“), alles andere unter „tropfen.dc.*“.
 (() => {
-  const OK = /^https:\/\/((ptb|canary)\.)?discord\.com$/;
-  const CDN = /^(cdn\.discordapp\.com|media\.discordapp\.net)$/;
-  const S = chrome.storage.local;
-  const KEY = k => (k === "keyrings" ? "tropfen.keyrings" : "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_"));
-  let peer = null, origin = "";
-  const workers = new Map();
-  const send = m => { if (peer) peer.postMessage(m, origin); };
-  const MAX = 600 * 1024 * 1024;
-  // Einmalig: Schlüsselbunde aus dem bisherigen Panel-Speicher dazunehmen (nur hinzufügen, nie löschen)
-  async function mergeLocal() {
-    try {
-      if (localStorage.getItem("tropfen.shared_ok")) return;
-      const loc = JSON.parse(localStorage.getItem("tropfen.keyrings") || "[]");
-      const cur = (await S.get("tropfen.keyrings"))["tropfen.keyrings"] || [];
-      const ids = new Set(cur.map(k => k && k.id));
-      await S.set({ "tropfen.keyrings": cur.concat(loc.filter(k => k && k.id && !ids.has(k.id))) });
-      localStorage.setItem("tropfen.shared_ok", "1");
-    } catch {}
+  // ext-src/ablage.js
+  var S = chrome.storage.local;
+  var SITZUNG = "tropfen.tresor_sitzung";
+  var GEMEINSAM = { keyrings: "tropfen.keyrings", keyrings_beschaedigt: "tropfen.keyrings_beschaedigt", tresor: "tropfen.tresor" };
+  var PANEL = { ...GEMEINSAM, sync: "tropfen.sync", sync_beschaedigt: "tropfen.sync_beschaedigt", dc_sync: "tropfen.dc.sync" };
+  var sauber = (k) => "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_");
+  var name = (seite, k) => seite === "panel" ? PANEL[k] || "tropfen." + k : k === "panel_sync" ? PANEL.sync : GEMEINSAM[k] || sauber(k);
+  async function laden(seite, k) {
+    const n = name(seite, k), v = await S.get(n);
+    return v[n] === void 0 ? null : v[n];
   }
-  const ops = {
-    async load(k) {
-      if (k === "keyrings") await mergeLocal();
-      const key = KEY(k), v = await S.get(key); return v[key] === undefined ? null : v[key];
+  async function speichern(seite, k, v) {
+    await S.set({ [name(seite, k)]: v });
+  }
+  var sitzung = chrome.storage.session ? {
+    async laden() {
+      return (await chrome.storage.session.get(SITZUNG))[SITZUNG] || null;
     },
-    async save(k, v) { await S.set({ [KEY(k)]: v }); return true; },
-    async fetch(url) {
-      const u = new URL(url);
-      if (u.protocol !== "https:" || !CDN.test(u.hostname)) throw new Error("Nur Anhänge von Discord");
-      const r = await fetch(u.toString());
-      if (!r.ok) throw new Error("Download fehlgeschlagen (" + r.status + ")");
-      const b = new Uint8Array(await r.arrayBuffer());
-      if (b.length > MAX) throw new Error("zu groß");
-      return b;
-    },
-    async http(method, url, headers, body) {                 // Geräte-Sync (GitHub/eigener Server), Inhalt immer verschlüsselt
-      const u = new URL(url);
-      if (!/^https?:$/.test(u.protocol)) throw new Error("Nur http(s)");
-      if (!["GET", "PUT", "PATCH", "POST"].includes(method)) throw new Error("Methode nicht erlaubt");
-      if (body && body.length > 8 * 1024 * 1024) throw new Error("zu groß");
-      const r = await fetch(u.toString(), { method, headers: headers || {}, body: body || undefined });
-      const b = new Uint8Array(await r.arrayBuffer());
-      if (b.length > 8 * 1024 * 1024) throw new Error("Antwort zu groß");
-      const h = {}; r.headers.forEach((v, k) => { h[k.toLowerCase()] = v; });
-      return { status: r.status, headers: h, body: b };
-    },
-  };
-  addEventListener("message", async e => {
-    const d = e.data;
-    if (!d || typeof d !== "object" || typeof d.trpf !== "string") return;
-    if (d.trpf === "hello") {
-      if (e.source !== parent || !OK.test(e.origin)) return;
-      peer = e.source; origin = e.origin; send({ trpf: "ready" }); return;
+    async speichern(v) {
+      if (v) await chrome.storage.session.set({ [SITZUNG]: v });
+      else await chrome.storage.session.remove(SITZUNG);
     }
-    if (!peer || e.source !== peer || e.origin !== origin) return;
-    if (d.trpf === "req") {
-      try {
-        if (!Object.prototype.hasOwnProperty.call(ops, d.op)) throw new Error("unbekannt: " + d.op);
-        send({ trpf: "res", id: d.id, ok: true, v: await ops[d.op](...(Array.isArray(d.a) ? d.a : [])) });
-      } catch (err) { send({ trpf: "res", id: d.id, ok: false, err: String((err && err.message) || err) }); }
-    } else if (d.trpf === "wstart") {
-      const w = new Worker("worker.js");
-      w.onmessage = ev => send({ trpf: "w", wid: d.wid, m: ev.data });
-      w.onerror = ev => send({ trpf: "werr", wid: d.wid, msg: ev.message || "Worker-Fehler" });
-      workers.set(d.wid, w);
-    } else if (d.trpf === "w") { const w = workers.get(d.wid); w && w.postMessage(d.m); }
-    else if (d.trpf === "wstop") { const w = workers.get(d.wid); if (w) { w.terminate(); workers.delete(d.wid); } }
-  });
-  chrome.storage.onChanged.addListener((ch, area) => {
-    if (area !== "local") return;
-    for (const k of Object.keys(ch)) {
-      if (k === "tropfen.keyrings") send({ trpf: "change", k: "keyrings" });
-      else if (k.startsWith("tropfen.dc.")) send({ trpf: "change", k: k.slice(11) });
+  } : null;
+  async function umzug() {
+    try {
+      const kr = localStorage.getItem("tropfen.keyrings"), sy = localStorage.getItem("tropfen.sync");
+      if (kr != null) {
+        const cur = await laden("panel", "keyrings");
+        if (!localStorage.getItem("tropfen.shared_ok")) {
+          if (cur && !Array.isArray(cur)) return;
+          const ids = new Set((cur || []).map((k) => k && k.id));
+          await speichern("panel", "keyrings", (cur || []).concat(JSON.parse(kr).filter((k) => k && k.id && !ids.has(k.id))));
+          localStorage.setItem("tropfen.shared_ok", "1");
+        }
+        localStorage.removeItem("tropfen.keyrings");
+      }
+      if (sy != null) {
+        if (await laden("panel", "sync") == null) await speichern("panel", "sync", JSON.parse(sy));
+        localStorage.removeItem("tropfen.sync");
+      }
+    } catch (e) {
+      console.warn("[Tropfen] Umzug der Schlüsselbunde:", e);
     }
-  });
+  }
+  function beobachten(seite, fn) {
+    chrome.storage.onChanged.addListener((ch, bereich) => {
+      for (const n of Object.keys(ch)) {
+        if (bereich === "session") {
+          if (n === SITZUNG) fn("tresor_sitzung");
+          continue;
+        }
+        if (bereich !== "local") continue;
+        const g = Object.keys(GEMEINSAM).find((k) => GEMEINSAM[k] === n);
+        if (g) fn(g);
+        else if (seite === "discord" && n.startsWith("tropfen.dc.")) fn(n.slice(11));
+        else if (seite === "panel" && n === PANEL.sync) fn("sync");
+      }
+    });
+  }
+
+  // ext-src/engine-frame.js
+  (() => {
+    const OK = /^https:\/\/((ptb|canary)\.)?discord\.com$/;
+    const CDN = /^(cdn\.discordapp\.com|media\.discordapp\.net)$/;
+    let peer = null, origin = "";
+    const workers = /* @__PURE__ */ new Map();
+    const send = (m) => {
+      if (peer) peer.postMessage(m, origin);
+    };
+    const MAX = 600 * 1024 * 1024;
+    const ops = {
+      async load(k) {
+        if (k === "tresor_sitzung") return sitzung ? sitzung.laden() : null;
+        if (k === "keyrings") await umzug();
+        return laden("discord", k);
+      },
+      async save(k, v) {
+        if (k === "tresor_sitzung") {
+          if (sitzung) await sitzung.speichern(v);
+        } else await speichern("discord", k, v);
+        return true;
+      },
+      async fetch(url) {
+        const u = new URL(url);
+        if (u.protocol !== "https:" || !CDN.test(u.hostname)) throw new Error("Nur Anhänge von Discord");
+        const r = await fetch(u.toString());
+        if (!r.ok) throw new Error(`Download fehlgeschlagen (${r.status})`);
+        const b = new Uint8Array(await r.arrayBuffer());
+        if (b.length > MAX) throw new Error("zu groß");
+        return b;
+      },
+      async http(method, url, headers, body) {
+        const u = new URL(url);
+        if (!/^https?:$/.test(u.protocol)) throw new Error("Nur http(s)");
+        if (!["GET", "PUT", "PATCH", "POST"].includes(method)) throw new Error("Methode nicht erlaubt");
+        if (body && body.length > 8 * 1024 * 1024) throw new Error("zu groß");
+        const r = await fetch(u.toString(), { method, headers: headers || {}, body: body || void 0 });
+        const b = new Uint8Array(await r.arrayBuffer());
+        if (b.length > 8 * 1024 * 1024) throw new Error("Antwort zu groß");
+        const h = {};
+        r.headers.forEach((v, k) => {
+          h[k.toLowerCase()] = v;
+        });
+        return { status: r.status, headers: h, body: b };
+      }
+    };
+    addEventListener("message", async (e) => {
+      const d = e.data;
+      if (!d || typeof d !== "object" || typeof d.trpf !== "string") return;
+      if (d.trpf === "hello") {
+        if (e.source !== parent || !OK.test(e.origin)) return;
+        peer = e.source;
+        origin = e.origin;
+        send({ trpf: "ready" });
+        return;
+      }
+      if (!peer || e.source !== peer || e.origin !== origin) return;
+      if (d.trpf === "req") {
+        try {
+          if (!Object.prototype.hasOwnProperty.call(ops, d.op)) throw new Error(`unbekannte Aufgabe: ${d.op}`);
+          send({ trpf: "res", id: d.id, ok: true, v: await ops[d.op](...Array.isArray(d.a) ? d.a : []) });
+        } catch (err) {
+          send({ trpf: "res", id: d.id, ok: false, err: String(err && err.message || err) });
+        }
+      } else if (d.trpf === "wstart") {
+        const w = new Worker("worker.js");
+        w.onmessage = (ev) => send({ trpf: "w", wid: d.wid, m: ev.data });
+        w.onerror = (ev) => send({ trpf: "werr", wid: d.wid, msg: ev.message || "Worker-Fehler" });
+        workers.set(d.wid, w);
+      } else if (d.trpf === "w") {
+        const w = workers.get(d.wid);
+        w && w.postMessage(d.m);
+      } else if (d.trpf === "wstop") {
+        const w = workers.get(d.wid);
+        if (w) {
+          w.terminate();
+          workers.delete(d.wid);
+        }
+      }
+    });
+    beobachten("discord", (k) => send({ trpf: "change", k }));
+  })();
 })();

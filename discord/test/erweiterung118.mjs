@@ -17,7 +17,7 @@ await page.waitForFunction(() => [...document.querySelectorAll(".trpf-box")].som
 const sent = await page.evaluate(() => LOG.sent[LOG.sent.length - 1].content);
 const box = await page.evaluate(() => [...document.querySelectorAll(".trpf-box")].map(b => b.textContent).find(t => /Funkrunde/.test(t)));
 ok(!/gruss|Funkrunde/.test(sent), "verschlüsselt gesendet (kein Klartext im Chat)");
-ok(/Viele Grüße aus der Funkrunde Nord, ruf DL1ABC 📻/.test(box), "Textbaustein ersetzt + Anzeige-Ersetzung: " + box);
+ok(/Viele Grüße aus der Funkrunde Nord, ruf DL1ABC \[Funk\]/.test(box), "Textbaustein ersetzt + Anzeige-Ersetzung: " + box);
 await page.evaluate(() => plug.t._openPanel(null));
 const opts = await page.$$eval(".trpf-panel select option", o => o.map(x => x.textContent));
 ok(opts.includes("Plattdüütsch") && (await page.$eval(".trpf-panel", p => p.innerText)).includes("Funkrunde Nord"), "Einstellungen: Erweiterung gelistet, Sprache wählbar");

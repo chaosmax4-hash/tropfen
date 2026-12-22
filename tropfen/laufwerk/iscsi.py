@@ -538,6 +538,9 @@ class _Verbindung:
                 self._r2t(t)
             return
         if write and t.edtl:                                         # anderer Befehl mit Daten (MODE SELECT …)
+            if t.edtl > MAX_XFER:                                    # (Grok B12/L-07) angekündigte Länge kommt vom
+                self._status(t, 0x02, INVALID_FIELD)                 # Gegenüber: nie 4 GiB Speicher dafür reservieren
+                return
             t.buf, t.recv, t.r2tsn, t.n, t.lba, t.fua = bytearray(t.edtl), len(data[:t.edtl]), 0, 0, 0, False
             t.buf[:t.recv] = data[:t.edtl]
             if t.recv >= t.edtl:

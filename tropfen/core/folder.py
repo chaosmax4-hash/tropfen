@@ -7,7 +7,7 @@
    Temp-Ordner, der erst nach vollständiger Prüfung umbenannt wird). Ältere Tropfen-Versionen, das Discord-Plugin und
    die Web-App liefern die .tar-Datei – mit jedem Packprogramm (7-Zip, tar) zu öffnen.
    Einzeln: jede Datei des Ordners wird für sich zu .trpf (gleiche Ordnerstruktur im Ziel)."""
-import os, queue, secrets, shutil, stat, tarfile, threading, time
+import os, queue, shutil, stat, tarfile, threading, time
 
 BLOCK = 512
 
@@ -105,14 +105,40 @@ class _Pipe:
         return out
 
 
-def _safe(member: tarfile.TarInfo, top_dir: str) -> str:
+_WIN = os.name == "nt"
+_WIN_RESERVIERT = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+
+
+def _teile(member: tarfile.TarInfo):
+    """Pfad-Teile eines Archiv-Eintrags. „..“ und absolute Pfade werden abgelehnt (sie zeigen aus dem Ziel heraus)."""
     name = member.name.replace("\\", "/")
     parts = [x for x in name.split("/") if x not in ("", ".")]
-    if not parts or any(x == ".." for x in parts) or name.startswith("/") or ":" in parts[0]:
+    if not parts or any(x == ".." for x in parts) or name.startswith("/"):
         raise FolderError(f"Unsicherer Pfad im Ordner-Archiv: {member.name!r}")
-    bad = '<>:"|?*' if os.name == "nt" else ""
-    parts = ["".join("_" if (c in bad or ord(c) < 32) else c for c in x) for x in parts]
-    return os.path.join(top_dir, *parts[1:]) if len(parts) > 1 else top_dir
+    return parts
+
+
+def _name_fuer_hier(x: str, win: bool = None) -> str:
+    """(3.9.7, Grok C-07) Ein Namens-Teil so, dass er auf DIESEM System genau so entsteht: Steuerzeichen -> „_“; unter
+       Windows außerdem < > : " | ? * -> „_“, Gerätenamen (CON, NUL, COM1 …, auch mit Endung) bekommen „_“ davor,
+       Punkte/Leerzeichen am Ende fallen weg (Windows würde sie still entfernen). Vorher wurde ein Ordner „a:b“ von
+       Linux überall abgelehnt und „NUL“ unter Windows still verschluckt."""
+    win = _WIN if win is None else win
+    x = "".join("_" if (ord(c) < 32 or (win and c in '<>:"|?*')) else c for c in x)
+    if win:
+        x = x.rstrip(". ") or "_"
+        if x.split(".")[0].upper() in _WIN_RESERVIERT: x = "_" + x
+    return x
+
+
+def _frei(pfad: str) -> str:
+    """Freier Name neben pfad: „name (2).ext“, „name (3).ext“ … – wenn das Dateisystem schon etwas dort hat (bei
+       Windows/macOS auch, wenn sich nur Groß/klein unterscheidet: „File.txt“ und „file.txt“ wären dieselbe Datei)."""
+    if not os.path.lexists(pfad): return pfad
+    stamm, ext = os.path.splitext(pfad)
+    n = 2
+    while os.path.lexists(f"{stamm} ({n}){ext}"): n += 1
+    return f"{stamm} ({n}){ext}"
 
 
 class FolderSink:
@@ -121,25 +147,47 @@ class FolderSink:
 
     def __init__(self, dst: str):
         self.dst = dst
-        self.tmp = os.path.join(os.path.dirname(os.path.abspath(dst)), f".{os.path.basename(dst)}.{secrets.token_hex(4)}.tmp")
+        from tropfen.data.fileio import temp_name
+        self.tmp = temp_name(dst)                             # (Grok C-10) kurz – auch bei sehr langen Namen
         os.makedirs(self.tmp)
         self.pipe, self.err, self.count = _Pipe(), None, 0
+        self.umbenannt = []                                   # (Archiv-Name, tatsächlicher Name) bei Namens-Doppeln
         self.th = threading.Thread(target=self._run, daemon=True); self.th.start()
+
+    def _ordner(self, teile) -> str:
+        """Tatsächlicher Ordner für die Archiv-Ordner teile (umbenannt, wenn dort schon eine DATEI gleichen Namens liegt)."""
+        aktuell = self.tmp
+        for i in range(1, len(teile) + 1):
+            key = tuple(teile[:i])
+            if key in self._ordnerkarte:
+                aktuell = self._ordnerkarte[key]; continue
+            ziel = os.path.join(aktuell, _name_fuer_hier(teile[i - 1]))
+            if os.path.lexists(ziel) and not os.path.isdir(ziel): ziel = _frei(ziel)
+            os.makedirs(ziel, exist_ok=True)
+            self._ordnerkarte[key] = aktuell = ziel
+        return aktuell
 
     def _run(self):
         try:
+            self._ordnerkarte = {}
             with tarfile.open(fileobj=self.pipe, mode="r|", encoding="utf-8", errors="surrogateescape") as tf:
                 for m in tf:
-                    path = _safe(m, self.tmp)
+                    teile = _teile(m)[1:]                     # erster Teil = Name des verschlüsselten Ordners
                     if m.isdir():
-                        os.makedirs(path, exist_ok=True)
+                        self._ordner(teile)
                     elif m.isreg():
-                        os.makedirs(os.path.dirname(path), exist_ok=True)
+                        if not teile: raise FolderError(f"Unsicherer Pfad im Ordner-Archiv: {m.name!r}")
+                        # (Grok C-07) nie still überschreiben: gibt es den Namen schon (auch nur in anderer Groß-/
+                        # Kleinschreibung auf Windows/macOS), bekommt die zweite Datei „ (2)“
+                        wunsch = os.path.join(self._ordner(teile[:-1]), _name_fuer_hier(teile[-1]))
+                        path = _frei(wunsch)
+                        if path != wunsch or os.path.basename(wunsch) != teile[-1]:
+                            self.umbenannt.append((m.name, os.path.relpath(path, self.tmp)))
                         src = tf.extractfile(m)
-                        with open(path, "wb") as out:
+                        with open(path, "xb") as out:
                             shutil.copyfileobj(src, out, 1 << 20)
                         try: os.utime(path, (time.time(), m.mtime))
-                        except OSError: pass
+                        except (OSError, OverflowError, ValueError): pass     # (Grok C-11) unmögliche Zeit: Datei bleibt
                         self.count += 1
             while self.pipe.read(1 << 20): pass                 # Rest (Auffüllung) verbrauchen
         except BaseException as e:
@@ -155,10 +203,17 @@ class FolderSink:
     def finish(self, ok: bool):
         self.pipe.put(None); self.th.join()
         if ok and self.err is None:
-            os.replace(self.tmp, self.dst)
-        else:
-            shutil.rmtree(self.tmp, ignore_errors=True)
-            if ok and self.err: raise FolderError(f"Ordner entpacken: {self.err}")
+            try:
+                os.replace(self.tmp, self.dst)
+                return
+            except OSError as e:
+                # (3.9.7, Grok C-06) Ziel gibt es inzwischen (nicht leer), keine Rechte …: der entpackte KLARTEXT-Ordner
+                # darf nicht liegen bleiben – entfernen, dann klar melden
+                shutil.rmtree(self.tmp, ignore_errors=True)
+                raise FolderError(f"Der Ordner konnte nicht an seinen Platz ({self.dst}): {getattr(e, 'strerror', None) or e} – "
+                                  "nichts gespeichert, der entpackte Inhalt wurde wieder entfernt.") from None
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        if ok and self.err: raise FolderError(f"Ordner entpacken: {self.err}")
 
 
 def encrypt_folder(folder: str, dst: str, stage: int, master2: str, master3: str = "", extra=None,

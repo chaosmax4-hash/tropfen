@@ -11,10 +11,21 @@ Der Datenbereich beginnt bei Sektor 0 – so kann ein vorhandenes NTFS ohne Date
 Windows sieht später eine virtuelle Platte:  [GPT-Anfang 1 MiB][Datenbereich][GPT-Ende 1 MiB]
 mit EINER normalen Partition genau über dem Datenbereich.
 
-Der Kopf (zwei Kopien, je 64 KiB) ist JSON. Der Hauptschlüssel (64 Byte) liegt darin nur verpackt
-(AES-256-GCM) in Schlüsselplätzen: Passwort (Argon2id + scrypt wie Tropfen S1/S2), Wiederherstellungs-
-schlüssel (48 Ziffern wie bei BitLocker) oder „auto“ (Geheimnis vom PC, Windows DPAPI). Nach dem Entsperren
-wird der ganze Kopf mit HMAC-SHA-256 geprüft."""
+Der Kopf (zwei Kopien, je 64 KiB) ist JSON. Der Hauptschlüssel liegt darin nur verpackt (AES-256-GCM) in
+Schlüsselplätzen. Nach dem Entsperren wird der ganze Kopf mit HMAC-SHA-256 geprüft.
+
+Format 2 (seit 3.9.7, neue Laufwerke): wie bei Nachrichten und Dateien S1 → S2 → S3. Jeder Sektor geht durch das
+ECHTE S1 (1a–1d mit Tropfens Alphabet, core/s1daten.py, je Sektor eigener Abschnitt) und danach durch zwei
+XTS-AES-256-Schichten (S2, S3) – drei unabhängige Zufallsschlüssel (Hauptschlüssel = 3 × 64 Byte). Aufgehen tut er nur
+mit dem GANZEN Schlüsselbund: Master S1, Master S2, Master S3 + Zusatzschlüssel – kein einzelnes Passwort.
+  Schlüsselplatz „bund“: k1 = Argon2id + scrypt(Master S1), k2 = … (Master S2), k3 = Argon2id 320 MiB + scrypt
+  (S3-Geheimnis aus Master S3 + Zusatzschlüssel) – jede Ableitung mit eigenem Salz aus dem Zufalls-Salz des Platzes;
+  KEK = HKDF(k1 | k2 | k3). EIN Schlüssel aus ALLEN drei: wer rät, muss alle drei Geheimnisse ZUSAMMEN raten (getrennt
+  verpackte Schichten ließen sich einzeln knacken – dann zählte nur das schwächste Geheimnis).
+  Dazu: Wiederherstellungsschlüssel „wiederherstellung2“ – 512 Zeichen aus allen Tropfen-Alphabeten (639 Zeichen,
+  ≈ 4 772 Bit) oder gar keiner, „auto“ (Windows DPAPI, nur wenn
+  gewünscht) und Schlüsseldatei. Ein Passwort-Platz und der 48-Ziffern-Schlüssel gehen bei Format 2 nicht.
+Format 1 (3.9.7 vom 21.12.): EINE XTS-Schicht, Passwort-Plätze – wird weiter geöffnet, neu angelegt nur noch für Tests."""
 import base64, binascii, datetime, hashlib, hmac, json, os, struct, unicodedata, uuid as _uuid
 
 from cryptography.hazmat.primitives import hashes
@@ -24,7 +35,11 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 MiB = 1 << 20
 MAGIC = b"TROPFEN-LAUFWERK"                 # 16 Byte
 JMAGIC = b"TROPFEN-JOURNAL\x00"            # 16 Byte
-FORMAT = 1
+FORMAT = 2                                  # neue Laufwerke: S1 → S2 → S3 mit Schlüsselbund
+FORMATE = (1, 2)                            # lesbar
+ALTFORMAT_ANLEGEN = False                   # (Grok B10/L-01) Format 1 (ein Passwort, eine Schicht) NEU anlegen: nur in
+                                            # Tests, die das alte Format prüfen – sonst nie (S1 → S2 → S3 immer)
+MASTER_LEN = {1: 64, 2: 192}                # Format 1: eine XTS-Schicht, Format 2: drei (S1, S2, S3)
 META = 32 * MiB                             # Verwaltungsbereich am Ende des Trägers
 HDR = 64 << 10                              # eine Kopf-Kopie
 OFF_HEAD = 1 * MiB                          # virtueller GPT-Anfang (1 MiB, verschlüsselt)
@@ -36,6 +51,7 @@ CHUNK = 16 * MiB                            # so viel wird pro Schritt umgewande
 VIRT_PAD = 1 * MiB                          # GPT-Anfang und -Ende der virtuellen Platte
 MIN_DATA = 16 * MiB
 CIPHER = "aes-256-xts"
+CIPHER2 = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"
 
 # Partitionstyp „Tropfen-Laufwerk“: Windows bindet ihn nicht ein (kein „Datenträger formatieren?“).
 GPT_TROPFEN = "045826eb-5fc4-44b8-b2ca-223fc7fb4a7b"
@@ -48,6 +64,8 @@ ZUSTAENDE = ("fertig", "verschluesseln", "entschluesseln", "klar")
 # Schlüsselableitung für Passwörter (wie Tropfen S1/S2: Argon2id 125 MiB, dann scrypt 128 MiB)
 KDF_A2 = (2, 128000, 4)
 KDF_SC = (1 << 17, 8, 1)
+KDF_A2_S3 = (4, 327680, 4)                  # (Format 2) S3-Geheimnis wie S3-Nachrichten: Argon2id 320 MiB
+STUFEN = ("S1", "S2", "S3")
 
 
 class KopfFehler(Exception):
@@ -99,9 +117,62 @@ def wh_lesen(text: str):
 
 
 def wh_aussehen(text: str) -> bool:
-    """Sieht die Eingabe nach einem Wiederherstellungsschlüssel aus (48 Ziffern)?"""
+    """Sieht die Eingabe nach einem Wiederherstellungsschlüssel aus (48 Ziffern – Format 1 – oder 512 Zeichen)?"""
     s = str(text).strip()
-    return sum(ch.isdigit() for ch in s) == 48 and all(ch.isdigit() or ch in "- " for ch in s)
+    return (sum(ch.isdigit() for ch in s) == 48 and all(ch.isdigit() or ch in "- " for ch in s)) or wh2_lesen(s) is not None
+
+
+# ======================================================================================================
+# (Format 2) Wiederherstellungsschlüssel mit 512 Zeichen aus ALLEN Alphabeten, die Tropfen hat: die Zeichen für erzeugte Geheimnisse, QWERTZ32, die S1-Symbole
+# (30 Buchstaben- und 10 Ziffern-Symbole), die Ziffern und die Zeichen-Vorräte der alten Stufen S1–S5 (Tropfen 2.x:
+# Deutsch, Hiragana, Katakana, Russisch, Chinesisch, Hebräisch, Hindi/Devanagari, Arabisch) – zusammen 639 Zeichen,
+# 512 × log2(639) ≈ 4 772 Bit Zufall. Keine kombinierenden oder unsichtbaren Zeichen; eingelesen wird NFC (nie NFKC:
+# das machte aus ① eine 1). Abtippen ist nicht gedacht: als Datei speichern, zum Entsperren laden oder einfügen.
+# Die Reihenfolge des Alphabets ist FEST (neue Zeichen nur hinten anhängen – sonst gelten alte Schlüssel als ungültig).
+# ======================================================================================================
+def _wh2_alphabet() -> str:
+    from tropfen.core.codec import QWERTZ32_ALPHABET
+    from tropfen.core.keys import GEN_ALPHABET
+    from tropfen.core.s1 import DIGIT_ALPHA, DIGIT_MAP, LETTER_ALPHA
+    from tropfen.legacy.legacy2x import POOL_ALL_S5
+    out, seen = [], set()
+    for ch in (GEN_ALPHABET + QWERTZ32_ALPHABET + "".join(LETTER_ALPHA) + "".join(DIGIT_ALPHA) + "".join(DIGIT_MAP)
+               + POOL_ALL_S5):
+        if ch not in seen:
+            seen.add(ch)
+            out.append(ch)
+    return "".join(out)
+
+
+WH2_ALPHABET = _wh2_alphabet()
+_WH2_SET = frozenset(WH2_ALPHABET)
+WH2_LAENGE = 512
+
+
+def wh2_neu() -> str:
+    """Neuer 512-Zeichen-Schlüssel, zum Lesen in 8 Zeilen à 64 Zeichen (Leerraum zählt beim Einlesen nicht)."""
+    import secrets as _sec
+    k = "".join(_sec.choice(WH2_ALPHABET) for _ in range(WH2_LAENGE))
+    return "\n".join(k[i:i + 64] for i in range(0, WH2_LAENGE, 64))
+
+
+def wh2_lesen(text: str):
+    """Text → die 512 Zeichen ohne Leerraum, oder None (falsche Länge oder fremde Zeichen)."""
+    k = "".join(ch for ch in unicodedata.normalize("NFC", str(text)) if not ch.isspace())
+    if len(k) != WH2_LAENGE or any(ch not in _WH2_SET for ch in k):
+        return None
+    return k
+
+
+def wh2_aus_text(text: str) -> str:
+    """Aus einer gespeicherten Datei (mit Überschrift und Hinweisen) die 512 Zeichen herausholen – oder ""."""
+    zeilen = [z.strip() for z in str(text).splitlines() if z.strip()]
+    for a in range(len(zeilen)):                      # die Schlüssel-Zeilen stehen zusammen (8 Zeilen à 64 Zeichen)
+        for b in range(a + 1, min(len(zeilen), a + 12) + 1):
+            k = wh2_lesen("".join(zeilen[a:b]))
+            if k:
+                return k
+    return ""
 
 
 # ======================================================================================================
@@ -123,6 +194,11 @@ def _kek(art: str, secret, salt: bytes, kdf: dict) -> bytes:
         if not raw or len(raw) != 16:
             raise KopfFehler("Wiederherstellungsschlüssel falsch eingegeben")
         return hkdf(bytes(raw), salt, b"Tropfen-LW/wiederherstellung")
+    if art == "wiederherstellung2":                 # (Format 2) 512 Zeichen ≈ 4 772 Bit – keine langsame Ableitung nötig
+        k = wh2_lesen(secret)
+        if k is None:
+            raise KopfFehler("Wiederherstellungsschlüssel falsch eingegeben (512 Zeichen erwartet)")
+        return hkdf(hashlib.sha512(k.encode("utf-8")).digest(), salt, b"Tropfen-LW/wiederherstellung2")
     if art in ("auto", "datei"):
         if not isinstance(secret, (bytes, bytearray)) or len(secret) < 16:
             raise KopfFehler("Schlüssel ungültig")
@@ -130,11 +206,59 @@ def _kek(art: str, secret, salt: bytes, kdf: dict) -> bytes:
     raise KopfFehler(f"Unbekannte Schlüsselart: {art}")
 
 
+def bund_teile(bund) -> list:
+    """(Format 2) Schlüsselbund → die drei Geheimnisse für S1, S2 und S3 (bytes). bund wie bundle_parse/kontakte.load
+       ihn liefern: s1_master, s2_master, s3_master (Text) und extra (Zusatzschlüssel als bytes oder None)."""
+    from tropfen.core.keys import s3_secret
+    from tropfen.core.primitives import nfkc
+    if not isinstance(bund, dict):
+        raise KopfFehler("Für dieses Laufwerk wird der Schlüsselbund gebraucht (Master S1, S2, S3 + Zusatzschlüssel)")
+    m1, m2, m3 = (str(bund.get(k) or "") for k in ("s1_master", "s2_master", "s3_master"))
+    if not (m1.strip() and m2.strip() and m3.strip()):
+        raise KopfFehler("Schlüsselbund unvollständig: Master S1, Master S2 und Master S3 werden alle gebraucht")
+    extra = bund.get("extra")
+    if extra is not None and not isinstance(extra, (bytes, bytearray)):
+        raise KopfFehler("Zusatzschlüssel ungültig")
+    return [nfkc(m1), nfkc(m2), s3_secret(m3, bytes(extra) if extra else None)]
+
+
+def _bund_kdf(kdf: dict = None) -> dict:
+    """Parameter der drei Ableitungen. Eigene Werte (Tests) gelten auch für S3, wenn dort nichts Eigenes steht."""
+    if not kdf:
+        return {"a2": list(KDF_A2), "a2s3": list(KDF_A2_S3), "sc": list(KDF_SC)}
+    k = {"a2": list(kdf["a2"]), "sc": list(kdf["sc"])}
+    k["a2s3"] = list(kdf.get("a2s3") or kdf["a2"])
+    return k
+
+
+def _bund_kek(bund, salt: bytes, kdf: dict) -> bytes:
+    """KEK aus ALLEN drei Geheimnissen: HKDF(k1 | k2 | k3). Jede Ableitung mit eigenem Salz (aus dem Platz-Salz) und
+       eigener Bezeichnung – ein Laufwerk hat nichts mit den Schlüsseln von Nachrichten gemeinsam."""
+    from tropfen.core.kdf import _kdf_chain
+    ks = []
+    for stufe, geheim in zip(STUFEN, bund_teile(bund)):
+        a2 = tuple(kdf["a2s3"] if stufe == "S3" else kdf["a2"])
+        s_i = hkdf(salt, b"", b"Tropfen-LW/bund/salz/" + stufe.encode())
+        ks.append(_kdf_chain(geheim, s_i[:16], b"Tropfen-LW/bund/" + stufe.encode(), a2, tuple(kdf["sc"])))
+    return hkdf(b"".join(ks), salt, b"Tropfen-LW/bund/kek")
+
+
 def slot_neu(vid: bytes, master: bytes, art: str, secret, name: str = "", kdf: dict = None) -> dict:
     sid = os.urandom(4).hex()
     salt = os.urandom(32)
-    kdf = dict(kdf or {"a2": list(KDF_A2), "sc": list(KDF_SC)}) if art == "passwort" else {}
-    kek = _kek(art, secret, salt, kdf)
+    if art == "passwort" and len(master) != MASTER_LEN[1]:
+        raise KopfFehler("Dieses Laufwerk (S1 → S2 → S3) geht nur mit dem ganzen Schlüsselbund auf – ein einzelnes "
+                         "Passwort gibt es dort nicht.")
+    if art == "wiederherstellung" and len(master) != MASTER_LEN[1]:
+        raise KopfFehler("Laufwerke mit S1 → S2 → S3 haben nur den Wiederherstellungsschlüssel mit 512 Zeichen")
+    if art == "bund":
+        if len(master) != MASTER_LEN[2]:
+            raise KopfFehler("Schlüsselbund-Plätze gibt es nur bei Laufwerken mit S1 → S2 → S3 (Format 2)")
+        kdf = _bund_kdf(kdf)
+        kek = _bund_kek(secret, salt, kdf)
+    else:
+        kdf = dict(kdf or {"a2": list(KDF_A2), "sc": list(KDF_SC)}) if art == "passwort" else {}
+        kek = _kek(art, secret, salt, kdf)
     nonce = os.urandom(12)
     ct = AESGCM(kek).encrypt(nonce, master, _aad(vid, sid, art))
     s = {"id": sid, "art": art, "name": str(name)[:60], "zeit": jetzt(), "salz": b64(salt),
@@ -144,17 +268,92 @@ def slot_neu(vid: bytes, master: bytes, art: str, secret, name: str = "", kdf: d
     return s
 
 
+# (3.9.7, Grok A7/L-05) Werte eines Schlüsselplatzes kommen vom Datenträger und sind vor dem Entsperren nicht
+# geschützt (die Echtheit des Kopfes zeigt erst der Hauptschlüssel). Darum wird JEDER Platz geprüft, BEVOR eine
+# Ableitung läuft: sonst ließe ein veränderter Kopf jedes Entsperren minutenlang rechnen oder Gigabytes belegen
+# (Argon2id t=40, scrypt N=2^22 …) oder mit KeyError/binascii.Error/OverflowError abstürzen. Tropfen selbst schreibt
+# immer Werte in diesen Grenzen – echte Laufwerke gehen also weiter auf.
+ARTEN = ("passwort", "wiederherstellung", "wiederherstellung2", "auto", "datei", "bund")
+A2_GRENZEN = {"t": (1, 10), "m": (8192, 1 << 20), "p": (1, 8)}      # Argon2id: Durchgänge, KiB, Fäden
+SC_N = (1 << 10, 1 << 20)                                          # scrypt N (Zweierpotenz), r = 8, p = 1
+
+
+def _ganz(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _a2_ok(v) -> bool:
+    return (isinstance(v, (list, tuple)) and len(v) == 3 and all(_ganz(x) for x in v)
+            and all(lo <= x <= hi for x, (lo, hi) in zip(v, A2_GRENZEN.values())))
+
+
+def _sc_ok(v) -> bool:
+    return (isinstance(v, (list, tuple)) and len(v) == 3 and all(_ganz(x) for x in v) and SC_N[0] <= v[0] <= SC_N[1]
+            and v[0] & (v[0] - 1) == 0 and v[1] == 8 and v[2] == 1)
+
+
+def slot_pruefen(slot) -> str:
+    """Leerer Text = Platz in Ordnung, sonst der Grund, warum er beschädigt ist. Läuft ohne jede Ableitung."""
+    if not isinstance(slot, dict): return "kein Eintrag"
+    sid, art = slot.get("id"), slot.get("art")
+    if not (isinstance(sid, str) and len(sid) == 8 and all(c in "0123456789abcdef" for c in sid)): return "Kennung ungültig"
+    if art not in ARTEN: return "unbekannte Art"
+    werte = {}
+    for feld, laenge in (("salz", 32), ("nonce", 12), ("ct", None)):
+        v = slot.get(feld)
+        if not isinstance(v, str) or len(v) > 400: return f"{feld} fehlt"
+        try:
+            werte[feld] = unb64(v)
+        except (binascii.Error, ValueError, UnicodeEncodeError):
+            return f"{feld} ist kein Base64"
+        if laenge is not None and len(werte[feld]) != laenge: return f"{feld} hat die falsche Länge"
+    erlaubt = {"bund": (MASTER_LEN[2],), "passwort": (MASTER_LEN[1],), "wiederherstellung": (MASTER_LEN[1],),
+               "wiederherstellung2": (MASTER_LEN[2],)}.get(art, tuple(MASTER_LEN.values()))
+    if len(werte["ct"]) - 16 not in erlaubt: return "verschlüsselter Schlüssel hat die falsche Länge"
+    kdf = slot.get("kdf")
+    if art == "passwort":
+        if not (isinstance(kdf, dict) and set(kdf) == {"a2", "sc"} and _a2_ok(kdf["a2"]) and _sc_ok(kdf["sc"])):
+            return "Ableitungs-Werte ungültig"
+    elif art == "bund":
+        if kdf is not None and not (isinstance(kdf, dict) and set(kdf) <= {"a2", "a2s3", "sc"} and {"a2", "sc"} <= set(kdf)
+                                    and _a2_ok(kdf["a2"]) and _sc_ok(kdf["sc"]) and (kdf.get("a2s3") is None or _a2_ok(kdf["a2s3"]))):
+            return "Ableitungs-Werte ungültig"
+    elif kdf not in (None, {}):
+        return "Ableitungs-Werte, wo keine hingehören"
+    if not isinstance(slot.get("name", ""), str) or not isinstance(slot.get("zeit", ""), str): return "Name oder Zeit ungültig"
+    return ""
+
+
 def slot_oeffnen(vid: bytes, slot: dict, secret):
-    """Hauptschlüssel oder None (falsches Geheimnis). Wirft nur bei kaputtem Platz."""
+    """Hauptschlüssel oder None (falsches Geheimnis). Wirft KopfFehler bei beschädigtem Platz – geprüft, bevor eine
+       Ableitung rechnet (slot_pruefen)."""
+    grund = slot_pruefen(slot)
+    if grund:
+        raise KopfFehler(f"Schlüsselplatz beschädigt ({grund})")
     try:
-        kek = _kek(slot["art"], secret, unb64(slot["salz"]), slot.get("kdf") or {})
+        if slot["art"] == "bund":
+            kek = _bund_kek(secret, unb64(slot["salz"]), _bund_kdf(slot.get("kdf")))
+        else:
+            kek = _kek(slot["art"], secret, unb64(slot["salz"]), slot.get("kdf") or {})
     except KopfFehler:
         return None
     try:
         m = AESGCM(kek).decrypt(unb64(slot["nonce"]), unb64(slot["ct"]), _aad(vid, slot["id"], slot["art"]))
     except Exception:
         return None
-    return m if len(m) == 64 else None
+    return m if len(m) in MASTER_LEN.values() else None
+
+
+def master_neu(fmt: int = FORMAT) -> bytes:
+    """Zufälliger Hauptschlüssel: Format 1 = 64 Byte (eine XTS-Schicht), Format 2 = 3 × 64 Byte (S1, S2, S3).
+       XTS verlangt zwei verschiedene Hälften je Schicht."""
+    teile = []
+    for _ in range(MASTER_LEN[fmt] // 64):
+        k = os.urandom(64)
+        while k[:32] == k[32:]:
+            k = os.urandom(64)
+        teile.append(k)
+    return b"".join(teile)
 
 
 # ======================================================================================================
@@ -171,7 +370,7 @@ def kopf_bytes(body: dict, master: bytes) -> bytes:
     raw = canon(b)
     if len(raw) > HDR - 64:
         raise KopfFehler("Kopf zu groß (zu viele Schlüsselplätze)")
-    head = MAGIC + struct.pack("<HHI", FORMAT, 0, len(raw)) + hashlib.sha256(raw).digest()
+    head = MAGIC + struct.pack("<HHI", int(b.get("v", FORMAT)), 0, len(raw)) + hashlib.sha256(raw).digest()
     return (head + b"\x00" * (64 - len(head)) + raw).ljust(HDR, b"\x00")
 
 
@@ -180,7 +379,7 @@ def kopf_parsen(blob: bytes):
     if len(blob) < 64 or blob[:16] != MAGIC:
         return None
     fmt, _flags, n = struct.unpack_from("<HHI", blob, 16)
-    if fmt != FORMAT or n > HDR - 64 or 64 + n > len(blob):
+    if fmt not in FORMATE or n > HDR - 64 or 64 + n > len(blob):
         return None
     raw = blob[64:64 + n]
     if hashlib.sha256(raw).digest() != blob[24:56]:
@@ -189,7 +388,23 @@ def kopf_parsen(blob: bytes):
         d = json.loads(raw.decode("utf-8"))
     except Exception:
         return None
-    return d if isinstance(d, dict) and d.get("v") == FORMAT else None
+    return d if isinstance(d, dict) and d.get("v") == fmt and _kopf_felder_ok(d) else None
+
+
+def _kopf_felder_ok(d: dict) -> bool:
+    """(3.9.7, Grok B11/L-06) Felder, die vor dem Entsperren benutzt werden, müssen die richtige Art haben – sonst
+       stürzten Aufrufer mit ValueError/TypeError/KeyError ab („Kein Tropfen-Laufwerk“ ist die richtige Antwort).
+       Die einzelnen Schlüsselplätze prüft slot_pruefen (ein beschädigter Platz macht das Laufwerk nicht unlesbar)."""
+    u = d.get("uuid")
+    if not (isinstance(u, str) and len(u) == 32 and all(c in "0123456789abcdef" for c in u)): return False
+    if not (_ganz(d.get("bs")) and d["bs"] in (512, 1024, 2048, 4096)): return False
+    if not (_ganz(d.get("sektoren")) and d["sektoren"] >= 0): return False
+    if not (_ganz(d.get("seq", 0)) and d.get("seq", 0) >= 0): return False
+    if d.get("zustand") not in ZUSTAENDE: return False
+    slots = d.get("slots", [])
+    if not isinstance(slots, list) or len(slots) > 64: return False
+    if not all(isinstance(x, dict) and isinstance(x.get("id"), str) and isinstance(x.get("art"), str) for x in slots): return False
+    return all(isinstance(d.get(k, ""), str) for k in ("name", "art", "ordner", "ordner_zustand", "erstellt", "buchstabe"))
 
 
 def kopf_echt(body: dict, master: bytes) -> bool:

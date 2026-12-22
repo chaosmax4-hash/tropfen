@@ -7,16 +7,15 @@ import os, shutil, sys, threading, time, traceback
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
-from tropfen.laufwerk import kopf as K
-from tropfen.laufwerk.dienst import Verwaltung, WIN, cfg_laden
+from tropfen.laufwerk.dienst import Verwaltung, WIN
 from tropfen.version import VERSION
 from tropfen.i18n import roh, t as _t
 
 ZUSTAND = {"fertig": "verschlüsselt", "verschluesseln": "wird verschlüsselt", "entschluesseln": "wird entschlüsselt",
            "klar": "entschlüsselt – Abschluss offen"}
 # gesperrt mitten in einer Umwandlung: sie ruht und geht beim nächsten Einbinden an derselben Stelle weiter
-RUHT = {"verschluesseln": "🔒 gesperrt – Verschlüsseln ruht", "entschluesseln": "🔒 gesperrt – Entschlüsseln ruht",
-        "klar": "🔒 gesperrt – Abschluss offen"}
+RUHT = {"verschluesseln": "gesperrt – Verschlüsseln ruht", "entschluesseln": "gesperrt – Entschlüsseln ruht",
+        "klar": "gesperrt – Abschluss offen"}
 # Zustand des iSCSI-Dienstes von Windows in Worten (der Dienst startet von selbst, wenn Tropfen ihn braucht)
 DIENST = {"Running": "läuft", "Stopped": "aus (startet bei Bedarf)", "StartPending": "startet …",
           "StopPending": "hält an …", "Disabled": "deaktiviert – in „Dienste“ auf „Manuell“ stellen",
@@ -105,7 +104,7 @@ class Fenster:
         f.pack(fill="both", expand=True)
         top = ttk.Frame(f)
         top.pack(fill="x")
-        ttk.Label(top, text="💽 Laufwerke verschlüsseln", font=("Segoe UI", 14, "bold")).pack(side="left")
+        ttk.Label(top, text="Laufwerke verschlüsseln", font=("Segoe UI", 14, "bold")).pack(side="left")
         self.status = ttk.Label(top, text="", foreground="#555555")
         self.status.pack(side="right")
         ttk.Label(f, wraplength=1000, justify="left", foreground="#444444", text=(
@@ -128,25 +127,27 @@ class Fenster:
         self.btn = {}
         for key, txt, cmd in (("neu", "＋ Neues Tropfen-Laufwerk…", self.neu),
                               ("hinzu", "Container-Datei öffnen…", self.container_oeffnen),
-                              ("ein", "🔓 Entsperren und einbinden…", self.einbinden),
-                              ("aus", "🔒 Trennen (sperren)", self.trennen),
-                              ("explorer", "📂 Im Explorer öffnen", self.explorer),
+                              ("ein", "Entsperren und einbinden…", self.einbinden),
+                              ("aus", "Trennen (sperren)", self.trennen),
+                              ("explorer", "Im Explorer öffnen", self.explorer),
                               ("neu_laden", "⟳ Aktualisieren", lambda: self.aktualisieren())):
             b = ttk.Button(b1, text=txt, command=cmd)
             b.pack(side="left", padx=(0, 6))
             self.btn[key] = b
         b2 = ttk.Frame(f)
         b2.pack(fill="x", pady=2)
-        for key, txt, cmd in (("schluessel", "🔑 Schlüssel verwalten…", self.schluessel),
+        for key, txt, cmd in (("schluessel", "Schlüssel verwalten…", self.schluessel),
                               ("bitlocker", "BitLocker darauf einschalten…", self.bitlocker_darauf),
-                              ("pause", "⏸ Umwandlung pausieren", self.pause),
+                              ("pause", "Umwandlung pausieren", self.pause),
                               ("entfernen", "Tropfen entfernen (entschlüsseln)…", self.entfernen)):
             b = ttk.Button(b2, text=txt, command=cmd)
             b.pack(side="left", padx=(0, 6))
             self.btn[key] = b
         # Seltenere Aktionen: Knopf „Mehr“ und Rechtsklick auf ein Laufwerk
         self.mehr = tk.Menu(self.w, tearoff=0)
-        self.MEHR = [("umbenennen", "Umbenennen…", self.umbenennen), ("sichern", "Kopf sichern…", self.kopf_sichern),
+        self.MEHR = [("ordner_fertig", "Ordner fertig sperren", self.ordner_fertig),
+                     ("ordner_zurueck", "Ordnerschutz entfernen (wieder normaler Ordner)…", self.ordner_zurueck), None,
+                     ("umbenennen", "Umbenennen…", self.umbenennen), ("sichern", "Kopf sichern…", self.kopf_sichern),
                      ("einspielen", "Kopf-Sicherung einspielen…", self.kopf_einspielen),
                      ("sichtbar", "Wieder als normales Laufwerk zeigen…", self.sichtbar_machen), None,
                      ("vergessen", "Aus der Liste nehmen (Datei bleibt)", self.vergessen),
@@ -249,7 +250,13 @@ class Fenster:
             if "err" in res:
                 self._log_bg("Fehler: " + str(res["err"]))
                 self._log_flush()
-                messagebox.showerror("Laufwerke", str(res["err"]) or res.get("tb", ""))
+                liste = getattr(res["err"], "liste", None)         # (3.9.7) Ordner: betroffene Dateien zeigen
+                text = _t(str(res["err"])) + ("\n\n" + "\n".join("• " + str(x) for x in liste[:20]) +
+                                              ("\n…" if len(liste) > 20 else "") if liste else "")
+                if type(res["err"]).__name__ == "OrdnerRest":     # nichts verloren – nur noch nicht fertig
+                    messagebox.showwarning("Laufwerke", text)
+                else:
+                    messagebox.showerror("Laufwerke", text or res.get("tb", ""))
             elif done:
                 try:
                     done(res.get("ok"))
@@ -276,14 +283,16 @@ class Fenster:
         """Was mit dem gewählten Laufwerk gerade geht (für Knöpfe, „Mehr“ und das Rechtsklick-Menü)."""
         lesbar = e is not None and e.lw is not None
         return {"ein": lesbar and not e.eingebunden, "aus": e is not None and e.eingebunden,
-                "explorer": e is not None and bool(e.buchstabe),
+                "explorer": e is not None and (bool(e.buchstabe) or bool(e.vordner)),
+                "ordner_fertig": lesbar and bool(e.ordner) and e.lw.kopf.get("ordner_zustand", "fertig") != "fertig",
+                "ordner_zurueck": lesbar and bool(e.ordner) and e.lw.kopf.get("ordner_zustand", "fertig") == "fertig",
                 "schluessel": lesbar, "bitlocker": lesbar and bool(e.buchstabe) and WIN and not self._bl_darauf(e),
                 "pause": lesbar and e.eingebunden and e.lw.wandelt,
                 "entfernen": lesbar and e.quelle == "partition",
                 "umbenennen": lesbar, "sichern": lesbar,
                 "einspielen": e is not None and not e.eingebunden and not lesbar and e.fehler_art == "kopf",
                 "sichtbar": e is not None and WIN and e.quelle == "partition" and e.fehler_art == "klartext",
-                "vergessen": e is not None and e.quelle == "container" and not e.eingebunden,
+                "vergessen": e is not None and e.quelle == "container" and not e.eingebunden and not e.ordner,
                 "fehler": e is not None and bool(e.fehler), "protokoll": True}
 
     def _knoepfe(self):
@@ -299,7 +308,7 @@ class Fenster:
             if m is not None:
                 self.mehr.entryconfigure(i, state="normal" if geht[m[0]] and not self.busy else "disabled")
         if e is not None:
-            self.btn["pause"].configure(text="▶ Umwandlung fortsetzen" if e.pause.is_set() else "⏸ Umwandlung pausieren")
+            self.btn["pause"].configure(text="Umwandlung fortsetzen" if e.pause.is_set() else "Umwandlung pausieren")
         if self.v.eintraege:
             self.leer.place_forget()
         else:
@@ -315,9 +324,9 @@ class Fenster:
         e = self._sel()
         geht = self._moeglich(e)
         m = tk.Menu(self.w, tearoff=0)
-        for k, txt, cmd in (("ein", "🔓 Entsperren und einbinden…", self.einbinden), ("aus", "🔒 Trennen (sperren)", self.trennen),
-                            ("explorer", "📂 Im Explorer öffnen", self.explorer),
-                            ("schluessel", "🔑 Schlüssel verwalten…", self.schluessel)):
+        for k, txt, cmd in (("ein", "Entsperren und einbinden…", self.einbinden), ("aus", "Trennen (sperren)", self.trennen),
+                            ("explorer", "Im Explorer öffnen", self.explorer),
+                            ("schluessel", "Schlüssel verwalten…", self.schluessel)):
             if geht[k]:
                 m.add_command(label=txt, command=cmd)
         if m.index("end") is not None:
@@ -334,24 +343,28 @@ class Fenster:
         for i, e in enumerate(self.v.eintraege):
             info = e.info or {}
             z = info.get("zustand", "?")
-            txt = _t(ZUSTAND.get(z, z))
+            txt, benannt = _t(ZUSTAND.get(z, z)), False       # benannt: der Fehler steht schon im Zustand
             if e.lw is None and e.fehler and not e.eingebunden:
-                txt = _t({"fehlt": "⚠ Datei nicht gefunden" if e.quelle == "container" else "⚠ nicht gefunden",
-                          "kopf": "⚠ Kopf beschädigt", "klartext": "⚠ schon entschlüsselt (versteckt)"}
-                         .get(e.fehler_art, "⚠ nicht lesbar"))
+                benannt = True
+                txt = _t({"fehlt": "Achtung: Datei nicht gefunden" if e.quelle == "container" else "Achtung: nicht gefunden",
+                          "kopf": "Achtung: Kopf beschädigt", "klartext": "Achtung: schon entschlüsselt (versteckt)"}
+                         .get(e.fehler_art, "Achtung: nicht lesbar"))
             elif e.lw is not None and e.lw.offen and e.lw.wandelt:
                 txt += f" – {self._erledigt(e) * 100:.1f} %"
             elif z == "fertig":
-                txt = _t("🔒 gesperrt") if not e.eingebunden else _t("🔓 offen")
+                txt = _t("gesperrt") if not e.eingebunden else _t("offen")
             elif not e.eingebunden and z in RUHT:
                 txt = _t(RUHT[z])
-            if e.fehler and not txt.startswith("⚠"):
-                txt += " ⚠"
-            ort = e.pfad if e.quelle == "container" else \
+            if e.fehler and not benannt:
+                txt += _t(" – Fehler, siehe unten")
+            ort = e.ordner if e.ordner else e.pfad if e.quelle == "container" else \
                 _t("Datenträger {0}, Partition {1}").replace("{0}", str(e.disk)).replace("{1}", str(e.part))
+            if e.ordner and e.lw is not None and e.lw.kopf.get("ordner_zustand", "fertig") != "fertig":
+                txt = _t("Achtung: Ordner noch nicht fertig gesperrt")
             gr = info.get("groesse") or (e.groesse if e.quelle == "partition" else 0)
             self.tree.insert("", "end", iid=str(i), values=(e.name, ort, groesse(gr) if gr else "–", txt,
-                                                            (e.buchstabe + ":") if e.buchstabe else "–",
+                                                            (e.buchstabe + ":") if e.buchstabe else
+                                                            (_t("Ordner") if e.vordner else "–"),
                                                             _t(schichten(self._bl_ueber(e), self._bl_darauf(e)))))
         if sel and self.tree.exists(sel[0]):
             self.tree.selection_set(sel[0])
@@ -398,7 +411,7 @@ class Fenster:
                                            "(ohne Tropfen)."):
                         self._abschliessen(e)
                 # nur Fehler einer laufenden Umwandlung melden – nicht gefundene oder kaputte Laufwerke stehen schon
-                # mit ⚠ in der Liste (sonst käme z. B. bei jedem Start eine Meldung für einen abgezogenen USB-Stick)
+                # in der Liste (sonst käme z. B. bei jedem Start eine Meldung für einen abgezogenen USB-Stick)
                 if e.fehler and e.lw is not None and not getattr(e, "_gemeldet", False):
                     e._gemeldet = True
                     messagebox.showwarning("Laufwerke", f"{e.name}: {e.fehler}")
@@ -451,6 +464,11 @@ class Fenster:
                 inv["autostart"] = W.autostart_an()
             self.inv = inv
             self.v.suchen(inv)
+            if erstes:
+                try:
+                    self.v.ordner_aufraeumen()           # (3.9.7) gesperrte Tropfen-Ordner nach einem Absturz
+                except Exception as ex:
+                    self._log_bg(f"Ordner aufräumen: {ex}")
             got = []
             if auto_einbinden:
                 for e in list(self.v.eintraege):
@@ -512,9 +530,7 @@ class Fenster:
             g = self.v.auto_geheimnis(e) if WIN and not hinweis else None
             auto = g is not None
             if g is None:
-                g = Eingabe.fragen(self.w, f"„{e.name}“ entsperren",
-                                   "Passwort – oder den Wiederherstellungsschlüssel (48 Ziffern):", geheim=True,
-                                   fehler=hinweis)
+                g = self._geheimnis_fragen(e, f"„{e.name}“ entsperren", "", fehler=hinweis)
                 if not g:
                     return
 
@@ -526,7 +542,7 @@ class Fenster:
         def done(l):
             if l is None:
                 self.einbinden(e, "Automatisch entsperren hat nicht geklappt – bitte von Hand entsperren." if auto
-                               else "❌ Das war nicht richtig – bitte nochmal.")
+                               else "Das war nicht richtig – bitte nochmal.")
                 return
             self._log_bg(f"{e.name}: eingebunden als {l}:" if l else f"{e.name}: Ziel läuft")
             if not l and not WIN:
@@ -570,7 +586,12 @@ class Fenster:
 
     def explorer(self):
         e = self._sel()
-        if e and e.buchstabe and WIN:
+        if e and e.vordner and WIN:
+            try:
+                os.startfile(e.vordner)
+            except OSError:
+                pass
+        elif e and e.buchstabe and WIN:
             from tropfen.laufwerk import windows as W
             W.explorer(e.buchstabe)
 
@@ -614,6 +635,24 @@ class Fenster:
                 self._waehlen(e)
                 if not e.eingebunden: self.einbinden(e)
             return
+        if art.startswith("ordner"):                    # (3.9.7) Rechtsklick auf einen Ordner
+            nc = os.path.normcase
+            e = next((x for x in self.v.eintraege if x.ordner and nc(x.ordner) == nc(ziel)), None)
+            if art == "ordner":
+                if e is not None:
+                    self._waehlen(e)
+                    messagebox.showinfo("Laufwerke", _t("{0} ist schon ein Tropfen-Ordner.").replace("{0}", ziel), parent=self.w)
+                    return
+                NeuDialog(self, ordner=ziel)
+            elif e is None:
+                messagebox.showinfo("Laufwerke", _t("{0} ist kein Tropfen-Ordner.").replace("{0}", ziel), parent=self.w)
+            else:
+                self._waehlen(e)
+                if art == "ordner-auf" and not e.eingebunden:
+                    self.einbinden(e)
+                elif art == "ordner-zu" and e.eingebunden:
+                    self.trennen()
+            return
         lw = ziel[:1].upper()
         e = next((x for x in self.v.eintraege if (x.buchstabe or "").upper().startswith(lw)), None) if lw else None
         if art == "sperren":
@@ -646,17 +685,39 @@ class Fenster:
         if e is None:
             return
         if not (e.lw and e.lw.offen):
-            g = Eingabe.fragen(self.w, "Schlüssel verwalten", "Zum Verwalten erst entsperren – Passwort oder "
-                               "Wiederherstellungsschlüssel:", geheim=True)
+            g = self._geheimnis_fragen(e, "Schlüssel verwalten", "Zum Verwalten erst entsperren.")
             if not g:
                 return
 
             def work():
                 if not self.v.entsperren(e, g):
-                    raise PermissionError("Passwort oder Wiederherstellungsschlüssel stimmt nicht.")
+                    raise PermissionError(self._falsch_text(e))
             self._bg("Entsperren …", work, lambda _r: SchluesselDialog(self, e))
             return
         SchluesselDialog(self, e)
+
+    @staticmethod
+    def _fmt(e) -> int:
+        """Format des Laufwerks: 2 = S1 → S2 → S3 mit Schlüsselbund, 1 = alte Laufwerke (eine Schicht, Passwort)."""
+        try:
+            return e.lw.format if e.lw is not None else 2
+        except Exception:
+            return 2
+
+    def _falsch_text(self, e) -> str:
+        return _t("Schlüsselbund oder Wiederherstellungsschlüssel stimmt nicht." if self._fmt(e) == 2
+                  else "Passwort oder Wiederherstellungsschlüssel stimmt nicht.")
+
+    def _geheimnis_fragen(self, e, titel: str, text: str = "", fehler: str = "", fmt: int = 0):
+        """(3.9.7) Fragt je nach Format nach Schlüsselbund/512-Zeichen-Schlüssel oder (alte Laufwerke) Passwort."""
+        fmt = fmt or self._fmt(e)
+        if fmt == 2:
+            text = (text + "\n" if text else "") + _t(
+                "Den Schlüsselbund wählen, mit dem das Laufwerk angelegt wurde (Master S1, S2, S3 und Zusatzschlüssel "
+                "– alle vier gehören dazu). Oder unten den Wiederherstellungsschlüssel (512 Zeichen) laden.")
+        else:
+            text = (text + "\n" if text else "") + _t("Altes Laufwerk (eine Schicht): Passwort oder Wiederherstellungsschlüssel.")
+        return EntsperrDialog.fragen(self.w, titel, text, fmt, fehler)
 
     def kopf_sichern(self):
         e = self._sel()
@@ -696,8 +757,13 @@ class Fenster:
         except OSError as ex:
             messagebox.showerror("Kopf-Sicherung einspielen", str(ex))
             return
-        g = Eingabe.fragen(self.w, "Kopf-Sicherung einspielen", "Passwort – oder den Wiederherstellungsschlüssel "
-                           "(48 Ziffern) – wie zur Zeit der Sicherung:", geheim=True)
+        from tropfen.laufwerk import kopf as K
+        d = K.kopf_parsen(blob)
+        if not d:
+            messagebox.showerror("Kopf-Sicherung einspielen", _t("Das ist keine gültige Kopf-Sicherung."))
+            return
+        g = self._geheimnis_fragen(e, "Kopf-Sicherung einspielen", _t("Wie zur Zeit der Sicherung."),
+                                   fmt=int(d.get("v", 1)))
         if not g:
             return
         self._bg("Kopf-Sicherung wird eingespielt …", lambda: self.v.kopf_wiederherstellen(e, blob, g),
@@ -720,14 +786,13 @@ class Fenster:
         if e.lw.offen:
             fragen()
             return
-        g = Eingabe.fragen(self.w, "Umbenennen", "Zum Umbenennen erst entsperren – Passwort oder "
-                           "Wiederherstellungsschlüssel:", geheim=True)
+        g = self._geheimnis_fragen(e, "Umbenennen", "Zum Umbenennen erst entsperren.")
         if not g:
             return
 
         def work():
             if not self.v.entsperren(e, g):
-                raise PermissionError("Passwort oder Wiederherstellungsschlüssel stimmt nicht.")
+                raise PermissionError(self._falsch_text(e))
         self._bg("Entsperren …", work, lambda _r: fragen())
 
     def sichtbar_machen(self):
@@ -894,6 +959,129 @@ class Fenster:
             pass
         self.w.destroy()
 
+    def _nach_anlegen(self, e, wh: str, opts: dict):
+        """Nach dem Anlegen: Wiederherstellungsschlüssel zeigen (falls einer), Optionen ausführen, Liste neu."""
+        v = self.v
+        if wh:
+            wh_zeigen(self.w, e.name, wh, e.buchstabe)
+        else:
+            messagebox.showinfo("Schlüsselbund", _t(
+                "„{0}“ ist eingerichtet – ohne Wiederherstellungsschlüssel. Es geht nur mit diesem Schlüsselbund auf: "
+                "ihn gut aufheben (z. B. im Hauptfenster gespeichert und als Datei auf einem USB-Stick).")
+                .replace("{0}", e.name))
+        if opts.get("auto") and WIN:
+            try:
+                v.auto_an(e)
+            except Exception as ex:
+                messagebox.showwarning("Automatisch entsperren", str(ex))
+        if opts.get("bl") and e.buchstabe:
+            from tropfen.laufwerk import windows as W
+            try:
+                W.bitlocker_assistent(e.buchstabe)
+            except Exception as ex:
+                messagebox.showwarning("BitLocker", str(ex))
+        if not WIN and e.eingebunden:
+            self._linux_befehle(e)
+        self.aktualisieren()
+
+    def _ordner_anlegen(self, ordner: str, name: str, bund: dict, groesse: int, mit_wh: bool, opts: dict,
+                        ueberschreiben: bool = False):
+        """(3.9.7) Ordner wie BitLocker verschlüsseln (Hintergrund). Danach: Wiederherstellungsschlüssel zeigen,
+           Linux: Befehle; auf Wunsch den freien Platz überschreiben (cipher /w, eigener Hintergrund-Thread)."""
+        v = self.v
+
+        def work():
+            return v.ordner_verschluesseln(ordner, name, bund, groesse, mit_wh, fortschritt=self._schritt_bg)
+
+        def done(r):
+            e, wh = r
+            self._nach_anlegen(e, wh, opts)
+            if ueberschreiben and WIN:
+                from tropfen.laufwerk import windows as W
+                threading.Thread(target=W.freien_platz_ueberschreiben, args=(ordner, self._log_bg),
+                                 name="tropfen-cipher", daemon=True).start()
+
+        self._bg("Ordner wird verschlüsselt …", work, done, danach=self._liste)
+
+    def ordner_fertig(self):
+        e = self._sel()
+        if e is None or not e.ordner:
+            return
+        if not (e.lw and e.lw.offen):
+            g = self._geheimnis_fragen(e, "Ordner fertig sperren", "Zum Weitermachen erst entsperren.")
+            if not g:
+                return
+        else:
+            g = None
+
+        def work():
+            if g is not None and not self.v.entsperren(e, g):
+                raise PermissionError(self._falsch_text(e))
+            self.v.ordner_fertig(e, self._schritt_bg)
+        self._bg("Ordner wird fertig gesperrt …", work, lambda _r: self._liste(), danach=self._liste)
+
+    def ordner_zurueck(self):
+        e = self._sel()
+        if e is None or not e.ordner:
+            return
+        if not messagebox.askyesno("Ordnerschutz entfernen", _t(
+                "„{0}“ wird wieder ein normaler, unverschlüsselter Ordner. Tropfen kopiert alles zurück, vergleicht jede "
+                "Datei und löscht ERST DANN den verschlüsselten Container.").replace("{0}", e.ordner) + "\n\n" +
+                _t("Weiter?")):
+            return
+        g = None
+        if not (e.lw and e.lw.offen):
+            g = self._geheimnis_fragen(e, "Ordnerschutz entfernen", "Dazu erst entsperren.")
+            if not g:
+                return
+
+        def work():
+            if g is not None and not self.v.entsperren(e, g):
+                raise PermissionError(self._falsch_text(e))
+            self.v.ordner_zurueck(e, self._schritt_bg)
+        self._bg("Ordnerschutz wird entfernt …", work, lambda _r: self._liste(), danach=self._liste)
+
+    def _umwandeln(self, disk: int, part: int, name: str, bund: dict, mit_wh: bool, lw: str, opts: dict,
+                   erzwingen: bool = False):
+        """(3.9.7) Ohne Datenverlust umwandeln. Lässt sich das Laufwerk nicht sperren (offene Fenster/Programme), wird
+           gezeigt, was es offen hält, und gefragt: Explorer-Fenster schließen, nochmal, oder wie chkdsk /X übernehmen."""
+        v = self.v
+
+        def work():
+            from tropfen.laufwerk import windows as W
+            try:
+                return ("ok", v.umwandeln(disk, part, name, bund, inventar=self.inv, fortschritt=self._schritt_bg,
+                                          mit_wh=mit_wh, erzwingen=erzwingen))
+            except W.LaufwerkBenutzt as ex:
+                ziel = lw or ex.pfad
+                try:
+                    wer = W.wer_benutzt(ziel) if ziel else []
+                except Exception as ex2:
+                    self._log_bg(f"Wer benutzt {ziel}? – {ex2}")
+                    wer = []
+                return ("benutzt", (str(ex), wer, ziel))
+
+        def done(r):
+            art, x = r
+            if art == "ok":
+                self._nach_anlegen(x[0], x[1], opts)
+                return
+            meldung, wer, ziel = x
+            self._log_bg(f"{ziel}: wird benutzt – {len(wer)} Programm(e)/Fenster gefunden")
+            wahl = benutzt_fragen(self.w, ziel or "?", meldung, wer)
+            if wahl == "schliessen":
+                from tropfen.laufwerk import windows as W
+                try:
+                    n = W.explorer_schliessen(ziel)
+                    self._log_bg(f"{n} Explorer-Fenster auf {ziel} geschlossen")
+                except Exception as ex:
+                    self._log_bg(f"Explorer-Fenster schließen: {ex}")
+            if wahl in ("schliessen", "nochmal", "erzwingen"):
+                self.w.after(300, lambda: self._umwandeln(disk, part, name, bund, mit_wh, lw, opts,
+                                                          erzwingen=(wahl == "erzwingen")))
+
+        self._bg("Laufwerk wird ohne Datenverlust verschlüsselt …", work, done)
+
     def _abmelden(self):
         self._log_bg("Windows meldet sich ab oder fährt herunter – alle Laufwerke werden getrennt")
         try:
@@ -1001,6 +1189,302 @@ class Eingabe(tk.Toplevel):
         return d.res
 
 
+MIN_BITS_LAUFWERK = 50          # (3.9.7) wie beim Sync-Tresor: darunter wird kein Laufwerk angelegt
+
+
+class BundWahl(ttk.Frame):
+    """(3.9.7) Schlüsselbund wählen – gespeicherte Schlüsselbunde, Datei (.json/.txt/.wav) oder von Hand: Master S1,
+       Master S2, Master S3 und Zusatzschlüssel. bund() → dict wie bundle_parse (s1_master, s2_master, s3_master,
+       extra, extra_text, name) oder ValueError mit verständlichem Text."""
+    VON_HAND = "– von Hand eingeben –"
+    AUTO = "– automatischer Schlüsselbund (Direktverbindung) –"
+
+    def __init__(self, parent, mit_staerke: bool = False):
+        super().__init__(parent)
+        werte = self._laden()
+        self.wahl = tk.StringVar()
+        ttk.Label(self, text=_t("Schlüsselbund:")).grid(row=0, column=0, sticky="w")
+        cb = ttk.Combobox(self, textvariable=self.wahl, values=werte, state="readonly", width=40)
+        cb.grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Button(self, text=_t("Aus Datei…"), command=self._datei).grid(row=0, column=2, sticky="w", padx=4)
+        self.cb = cb; self.auf = None
+        if self.gesperrt:                                 # (3.9.7) gespeicherte Schlüsselbunde sind mit einem Passwort verschlüsselt
+            self.auf = ttk.Button(self, text=_t("Gespeicherte entsperren…"), command=self._entsperren)
+            self.auf.grid(row=0, column=3, sticky="w", padx=4)
+        self.vars = [tk.StringVar() for _ in range(4)]
+        self.felder = []
+        for i, lab in enumerate(("Master S1:", "Master S2:", "Master S3:", "Zusatzschlüssel:")):
+            ttk.Label(self, text=_t(lab)).grid(row=1 + i, column=0, sticky="w")
+            ent = ttk.Entry(self, textvariable=self.vars[i], show="•", width=52)
+            ent.grid(row=1 + i, column=1, columnspan=2, sticky="w", padx=4, pady=1)
+            self.felder.append(ent)
+        self.zeigen = tk.BooleanVar(value=False)
+        ttk.Checkbutton(self, text=_t("Zeichen anzeigen"), variable=self.zeigen,
+                        command=lambda: [e.configure(show="" if self.zeigen.get() else "•") for e in self.felder]
+                        ).grid(row=5, column=1, sticky="w")
+        self.info = ttk.Label(self, text="", wraplength=560, justify="left")
+        self.info.grid(row=6, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.mit_staerke = mit_staerke
+        cb.bind("<<ComboboxSelected>>", lambda _e: self._gewaehlt())
+        for v in self.vars:
+            v.trace_add("write", lambda *_a: self._staerke())
+        self.wahl.set(werte[0])
+        self._gewaehlt()
+
+    def _laden(self) -> list:
+        """Gespeicherte Schlüsselbunde und den automatischen einlesen (verschlüsselt abgelegte öffnet das Benutzerkonto
+           von selbst, sonst „Gespeicherte entsperren…“). Rückgabe: Einträge der Auswahl."""
+        from tropfen.data import tresor
+        try:
+            tresor.oeffnen_konto(); self.gesperrt = tresor.zustand() == "zu"
+        except Exception:
+            self.gesperrt = False
+        try:
+            from tropfen.data import kontakte
+            self.liste = [n for n, _pw, _p in kontakte.list_all()]      # gespeicherte Schlüsselbunde (Hauptfenster)
+        except Exception:
+            self.liste = []
+        try:
+            from tropfen.data.autobund import auto_load
+            a = auto_load()
+            self.auto, self.auto_warn = (a[0], a[2]) if a else (None, None)
+        except Exception:
+            self.auto, self.auto_warn = None, None
+        return self.liste + ([_t(self.AUTO)] if self.auto else []) + [_t(self.VON_HAND)]
+
+    def _entsperren(self):
+        from tkinter import simpledialog
+        from tropfen.data import tresor
+        pw = simpledialog.askstring(_t("Gespeicherte Schlüsselbunde entsperren"), _t("Passwort:"), show="•", parent=self.winfo_toplevel())
+        if not pw: return
+        self.configure(cursor="watch"); self.update_idletasks()
+        try: gut = tresor.oeffnen(pw)
+        except ValueError as ex: messagebox.showerror(_t("Schlüsselbund"), str(ex), parent=self.winfo_toplevel()); return
+        finally: self.configure(cursor="")
+        if not gut:
+            messagebox.showerror(_t("Schlüsselbund"), _t("Das Passwort stimmt nicht."), parent=self.winfo_toplevel()); return
+        self.cb.configure(values=self._laden()); self.auf.grid_remove()
+
+    def _bestaetigt(self, warn) -> bool:
+        """(Grok C-30) Prüfsumme/Prüfwert passen nicht: nur nach „Ja“ benutzen – ein Laufwerk mit veränderten Schlüsseln
+           ginge später mit dem echten Schlüsselbund nicht mehr auf. Nein = Felder leer, Hinweis bleibt stehen."""
+        if not warn: return True
+        if messagebox.askyesno(_t("Schlüsselbund laden"), _t(warn) + "\n\n" + _t("Trotzdem übernehmen? (Nein = nichts ändern)"),
+                               parent=self.winfo_toplevel()):
+            return True
+        self._setzen({})
+        self.info.configure(text=_t("Schlüsselbund nicht übernommen (Prüfsumme passt nicht).") + " " + _t(warn).replace("\n", " "),
+                            foreground="#b00020")
+        return False
+
+    def _setzen(self, d: dict):
+        for v, k in zip(self.vars, ("s1_master", "s2_master", "s3_master", "extra_text")):
+            v.set(str(d.get(k) or ""))
+
+    def _gewaehlt(self):
+        name = self.wahl.get()
+        if self.auto and name == _t(self.AUTO):
+            if not self._bestaetigt(self.auto_warn): return
+            self._setzen(self.auto)
+        elif name in self.liste:
+            try:
+                from tropfen.data import kontakte
+                d, warn = kontakte.load(name)
+            except Exception as ex:
+                self.info.configure(text=_t("Schlüsselbund nicht lesbar: {0}").replace("{0}", str(ex)), foreground="#b00020")
+                return
+            if not self._bestaetigt(warn): return
+            self._setzen(d)
+        else:
+            self._setzen({})
+            if self.felder:
+                self.felder[0].focus_set()
+        self._staerke()
+
+    def _datei(self):
+        p = filedialog.askopenfilename(parent=self, title=_t("Schlüsselbund laden"),
+                                       filetypes=[(_t("Schlüsselbund"), "*.json *.txt *.wav *.trpk"), (_t("Alle Dateien"), "*.*")])
+        if not p:
+            return
+        try:
+            from tropfen.data.bundle import bundle_load
+            d, warn, _info = bundle_load(p, 1000, 750.0, 2500.0)
+        except Exception as ex:
+            messagebox.showerror(_t("Schlüsselbund laden"), str(ex), parent=self)
+            return
+        # (Grok C-30) verändert/beschädigt: ein Laufwerk damit ginge später mit dem echten Schlüsselbund nicht mehr auf
+        if not self._bestaetigt(warn): return
+        self.wahl.set(_t(self.VON_HAND))
+        self._setzen(d)
+        self._staerke()
+
+    def bits(self) -> float:
+        """Vorsichtige Schätzung für den ganzen Schlüsselbund. Werte des öffentlichen Standard-Schlüsselbunds zählen 0."""
+        from tropfen.app.jobs import DEFAULT_EXTRA3, DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3
+        from tropfen.core.keys import estimate_bits, s3_bits
+        m1, m2, m3, ex = (v.get() for v in self.vars)
+        b = (0.0 if m1 == DEFAULT_MASTER1 else estimate_bits(m1)) + (0.0 if m2 == DEFAULT_MASTER2 else estimate_bits(m2))
+        b3, _ = s3_bits("" if m3 == DEFAULT_MASTER3 else m3, "" if ex == DEFAULT_EXTRA3 else ex)
+        return b + b3
+
+    def _staerke(self):
+        if not self.mit_staerke:
+            self.info.configure(text="")
+            return
+        try:
+            b = self.bits()
+        except Exception:
+            b = 0.0
+        if b < MIN_BITS_LAUFWERK:
+            self.info.configure(foreground="#b00020", text=_t(
+                "≈{0} Bit – zu schwach für ein Laufwerk (mindestens {1} Bit; der öffentliche Standard-Schlüsselbund "
+                "zählt nicht).").replace("{0}", f"{b:.0f}").replace("{1}", str(MIN_BITS_LAUFWERK)))
+        else:
+            self.info.configure(foreground="#1b5e20", text=_t("≈{0} Bit – alle vier Teile zusammen.").replace("{0}", f"{b:.0f}"))
+
+    def bund(self) -> dict:
+        from tropfen.core.keys import parse_extra
+        m1, m2, m3, ex = (v.get() for v in self.vars)
+        if not (m1.strip() and m2.strip() and m3.strip()):
+            raise ValueError(_t("Bitte Master S1, Master S2 und Master S3 angeben – alle drei werden gebraucht."))
+        extra = parse_extra(ex)                       # ValueError mit Text, z. B. falsche hex:-Länge
+        name = self.wahl.get() if self.wahl.get() in self.liste else ("automatisch" if self.auto and self.wahl.get() == _t(self.AUTO) else "")
+        return {"s1_master": m1, "s2_master": m2, "s3_master": m3, "extra": extra, "extra_text": ex, "name": name}
+
+
+class EntsperrDialog(tk.Toplevel):
+    """(3.9.7) Entsperren: Format 2 mit dem Schlüsselbund ODER dem Wiederherstellungsschlüssel (512 Zeichen, Datei oder
+       einfügen); Format 1 (alte Laufwerke) mit Passwort oder 48 Ziffern. res: dict (Schlüsselbund) oder Text."""
+
+    def __init__(self, parent, titel: str, text: str, fmt: int = 2, fehler: str = ""):
+        super().__init__(parent)
+        self.title(_t(titel))
+        self.transient(parent)
+        self.res, self.fmt = None, fmt
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        if fehler:
+            ttk.Label(f, text=_t(fehler), foreground="#b00020", wraplength=560).pack(anchor="w")
+        ttk.Label(f, text=_t(text), wraplength=560, justify="left").pack(anchor="w", pady=(4, 6))
+        if fmt == 2:
+            self.bw = BundWahl(f)
+            self.bw.pack(anchor="w", fill="x")
+            ttk.Separator(f).pack(fill="x", pady=8)
+            zl = ttk.Frame(f)
+            zl.pack(anchor="w", fill="x")
+            ttk.Label(zl, text=_t("Oder der Wiederherstellungsschlüssel (512 Zeichen):")).pack(side="left")
+            ttk.Button(zl, text=_t("Aus Datei…"), command=self._wh_datei).pack(side="left", padx=6)
+            self.wh = tk.Text(f, height=4, width=70, wrap="char")
+            self.wh.pack(anchor="w", fill="x", pady=(4, 0))
+        else:
+            self.pw = tk.StringVar()
+            ttk.Label(f, text=_t("Passwort – oder den Wiederherstellungsschlüssel (48 Ziffern):")).pack(anchor="w")
+            ent = ttk.Entry(f, textvariable=self.pw, show="•", width=56)
+            ent.pack(anchor="w", pady=4)
+            ent.focus_set()
+        b = ttk.Frame(f)
+        b.pack(pady=(10, 0))
+        ttk.Button(b, text="OK", command=self._ok).pack(side="left", padx=4)
+        ttk.Button(b, text=_t("Abbrechen"), command=self.destroy).pack(side="left", padx=4)
+        self.bind("<Escape>", lambda _e: self.destroy())
+        mittig(self, parent)
+        self.grab_set()
+
+    def _wh_datei(self):
+        p = filedialog.askopenfilename(parent=self, title=_t("Wiederherstellungsschlüssel laden"),
+                                       filetypes=[(_t("Textdatei"), "*.txt"), (_t("Alle Dateien"), "*.*")])
+        if not p:
+            return
+        try:
+            with open(p, encoding="utf-8") as fh:
+                text = fh.read(1 << 16)
+        except (OSError, UnicodeDecodeError) as ex:
+            messagebox.showerror(_t("Wiederherstellungsschlüssel"), str(ex), parent=self)
+            return
+        from tropfen.laufwerk import kopf as K
+        k = wh_aus_text(text)
+        if not k:
+            messagebox.showerror(_t("Wiederherstellungsschlüssel"), _t(
+                "In der Datei steht kein Wiederherstellungsschlüssel mit 512 Zeichen."), parent=self)
+            return
+        self.wh.delete("1.0", "end")
+        self.wh.insert("1.0", K.wh2_lesen(k) or k)
+
+    def _ok(self):
+        if self.fmt == 2:
+            text = self.wh.get("1.0", "end").strip()
+            if text:
+                from tropfen.laufwerk import kopf as K
+                if K.wh2_lesen(text) is None:
+                    messagebox.showerror(_t("Wiederherstellungsschlüssel"), _t(
+                        "Das sind keine 512 gültigen Zeichen – bitte die Datei laden oder den Schlüssel ganz einfügen."),
+                        parent=self)
+                    return
+                self.res = text
+            else:
+                try:
+                    self.res = self.bw.bund()
+                except ValueError as ex:
+                    messagebox.showerror(_t("Schlüsselbund"), str(ex), parent=self)
+                    return
+        else:
+            self.res = self.pw.get() or None
+        self.destroy()
+
+    @classmethod
+    def fragen(cls, parent, titel: str, text: str, fmt: int = 2, fehler: str = ""):
+        d = cls(parent, titel, text, fmt, fehler)
+        parent.wait_window(d)
+        return d.res
+
+
+def wh_aus_text(text: str) -> str:
+    from tropfen.laufwerk import kopf as K
+    return K.wh2_aus_text(text)
+
+
+def benutzt_fragen(parent, laufwerk: str, meldung: str, wer: list):
+    """(3.9.7) Laufwerk lässt sich nicht sperren: zeigen, was es offen hält, und fragen. Rückgabe: "schliessen"
+       (Explorer-Fenster dort schließen, nochmal versuchen), "erzwingen" (wie chkdsk /X) oder None."""
+    d = tk.Toplevel(parent)
+    d.title(_t("Laufwerk wird benutzt"))
+    d.transient(parent)
+    res = {"r": None}
+    f = ttk.Frame(d, padding=12)
+    f.pack(fill="both", expand=True)
+    ttk.Label(f, text=_t(meldung), wraplength=600, justify="left").pack(anchor="w")
+    if wer:
+        ttk.Label(f, text=_t("Das hält {0} gerade offen:").replace("{0}", laufwerk), font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(8, 2))
+        art = {"programm": _t("Programm"), "dienst": _t("Dienst"), "explorer": _t("Explorer-Fenster")}
+        for x in wer[:14]:
+            ttk.Label(f, text=f"  • {art.get(x.get('art'), x.get('art'))}: {x.get('name', '')}"
+                              + (f" (PID {x['pid']})" if x.get("pid") else "") + f" – {x.get('pfad', '')}",
+                      wraplength=600, justify="left").pack(anchor="w")
+    else:
+        ttk.Label(f, wraplength=600, justify="left", text=_t(
+            "Tropfen findet kein Programm, das von dort läuft – meist sind es offene Dateien in einem Programm, der "
+            "Virenscanner oder die Windows-Suche.")).pack(anchor="w", pady=(8, 0))
+    ttk.Label(f, wraplength=600, justify="left", foreground="#8a4b00", text=_t(
+        "„Trotzdem übernehmen“ macht es wie chkdsk /X: Windows meldet das Laufwerk kurz ab, dann sperrt Tropfen es für sich. "
+        "Programme, die dort gerade Dateien offen haben, verlieren dabei ungespeicherte Änderungen. Danach ist das "
+        "Laufwerk sofort wieder da (über Tropfen).")).pack(anchor="w", pady=(10, 0))
+    b = ttk.Frame(f)
+    b.pack(pady=(12, 0))
+
+    def wahl(r):
+        res["r"] = r
+        d.destroy()
+    if any(x.get("art") == "explorer" for x in wer):
+        ttk.Button(b, text=_t("Explorer-Fenster schließen und nochmal"), command=lambda: wahl("schliessen")).pack(side="left", padx=4)
+    ttk.Button(b, text=_t("Nochmal versuchen"), command=lambda: wahl("nochmal")).pack(side="left", padx=4)
+    ttk.Button(b, text=_t("Trotzdem übernehmen"), command=lambda: wahl("erzwingen")).pack(side="left", padx=4)
+    ttk.Button(b, text=_t("Abbrechen"), command=d.destroy).pack(side="left", padx=4)
+    mittig(d, parent)
+    d.grab_set()
+    parent.wait_window(d)
+    return res["r"]
+
+
 def wh_zeigen(parent, name: str, wh: str, buchstabe: str = ""):
     """Wiederherstellungsschlüssel anzeigen – erst schließbar, wenn er gesichert wurde (wie bei BitLocker).
        buchstabe: Laufwerk, das der Schlüssel öffnet – dorthin darf er nicht gespeichert werden."""
@@ -1008,13 +1492,22 @@ def wh_zeigen(parent, name: str, wh: str, buchstabe: str = ""):
     d.title("Wiederherstellungsschlüssel – unbedingt sichern")
     d.transient(parent)
     ttk.Label(d, text=f"Wiederherstellungsschlüssel für „{name}“", font=("Segoe UI", 12, "bold")).pack(padx=14, pady=(12, 4))
-    ttk.Label(d, wraplength=560, justify="left", text=(
+    lang = len("".join(wh.split())) > 60                # (3.9.7) 512 Zeichen aus allen Tropfen-Alphabeten
+    ttk.Label(d, wraplength=620, justify="left", text=_t(
+        "Mit diesem Schlüssel kommst du an deine Daten, wenn der Schlüsselbund verloren geht. Ohne Schlüsselbund UND "
+        "ohne diesen Schlüssel sind die Daten für immer weg – auch Tropfen kann dann nicht helfen. Als Datei woanders "
+        "speichern (z. B. USB-Stick, nicht auf dem verschlüsselten Laufwerk) oder ausdrucken." if lang else
         "Mit diesem Schlüssel kommst du an deine Daten, wenn du das Passwort vergisst. Ohne Passwort UND ohne "
         "diesen Schlüssel sind die Daten für immer weg – auch Tropfen kann dann nicht helfen. Aufschreiben, "
         "ausdrucken oder als Datei woanders speichern (nicht auf dem verschlüsselten Laufwerk).")).pack(padx=14, pady=4)
-    e = ttk.Entry(d, font=("Consolas", 14), width=58, justify="center")
-    e.insert(0, wh)
-    e.configure(state="readonly")
+    if lang:
+        e = tk.Text(d, font=("Consolas", 11), width=66, height=9, wrap="char")
+        e.insert("1.0", wh)
+        e.configure(state="disabled")
+    else:
+        e = ttk.Entry(d, font=("Consolas", 14), width=58, justify="center")
+        e.insert(0, wh)
+        e.configure(state="readonly")
     e.pack(padx=14, pady=8)
     bf = ttk.Frame(d)
     bf.pack(pady=4)
@@ -1033,8 +1526,12 @@ def wh_zeigen(parent, name: str, wh: str, buchstabe: str = ""):
             return
         if p:
             with open(p, "w", encoding="utf-8") as f:
-                f.write(f"Tropfen-Laufwerk: {name}\nWiederherstellungsschlüssel:\n{wh}\n\n"
-                        "Beim Entsperren statt des Passworts eingeben.\n")
+                if lang:
+                    f.write(f"Tropfen-Laufwerk: {name}\nWiederherstellungsschlüssel (512 Zeichen):\n{wh}\n\n"
+                            "Zum Entsperren: Fenster „Laufwerke“ → Entsperren → „Aus Datei…“ und diese Datei wählen.\n")
+                else:
+                    f.write(f"Tropfen-Laufwerk: {name}\nWiederherstellungsschlüssel:\n{wh}\n\n"
+                            "Beim Entsperren statt des Passworts eingeben.\n")
             ok.set(True)
             fertig.state(["!disabled"])
 
@@ -1055,24 +1552,26 @@ def wh_zeigen(parent, name: str, wh: str, buchstabe: str = ""):
 
 class NeuDialog(tk.Toplevel):
     ARTEN = (("umwandeln", "Laufwerk verschlüsseln – Daten bleiben erhalten (wie BitLocker)"),
+             ("ordner", "Ordner verschlüsseln – bleibt an seinem Platz (wie BitLocker, nur für einen Ordner)"),
              ("container", "Container-Datei als Laufwerk – auch auf einem BitLocker-Laufwerk (= Tropfen über BitLocker)"),
              ("partition", "Partition neu einrichten – ALLES darauf wird gelöscht"),
              ("datentraeger", "Ganzer Datenträger neu (z. B. USB-Stick) – ALLES darauf wird gelöscht"))
 
-    def __init__(self, app: Fenster, vorwahl: str = None):
+    def __init__(self, app: Fenster, vorwahl: str = None, ordner: str = ""):
         super().__init__(app.w)
         self.app = app
         self.vorwahl = (vorwahl or "")[:1].upper()     # Laufwerksbuchstabe aus dem Explorer-Rechtsklick
+        self.o_vorwahl = ordner                        # (3.9.7) Ordner aus dem Explorer-Rechtsklick
         self.title("Neues Tropfen-Laufwerk")
         self.transient(app.w)
-        self.art = tk.StringVar(value="umwandeln" if WIN else "container")
+        self.art = tk.StringVar(value="ordner" if ordner else "umwandeln" if WIN else "container")
         f = ttk.Frame(self, padding=12)
         f.pack(fill="both", expand=True)
         ttk.Label(f, text="1. Was soll verschlüsselt werden?", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         for k, txt in self.ARTEN:
             rb = ttk.Radiobutton(f, text=txt, value=k, variable=self.art, command=self._ziele)
             rb.pack(anchor="w", padx=10)
-            if not WIN and k != "container":
+            if not WIN and k not in ("container", "ordner"):
                 rb.state(["disabled"])
         ttk.Label(f, text="2. Wo?", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
         self.ziel = tk.StringVar()
@@ -1092,23 +1591,42 @@ class NeuDialog(tk.Toplevel):
         ttk.Entry(gz, textvariable=self.c_groesse, width=10).pack(side="left")
         ttk.Button(gz, text="So groß wie möglich", command=self._max).pack(side="left", padx=(8, 0))
         self.c_frame = cf
+        of = ttk.Frame(f)                                # (3.9.7) Ordner wie BitLocker
+        self.o_pfad, self.o_groesse, self.o_info = tk.StringVar(value=ordner or ""), tk.StringVar(value=""), None
+        ttk.Label(of, text=_t("Ordner:")).grid(row=0, column=0, sticky="w")
+        ttk.Entry(of, textvariable=self.o_pfad, width=62).grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Button(of, text="…", width=3, command=self._ordner_waehlen).grid(row=0, column=2)
+        ttk.Label(of, text=_t("Platz (GB):")).grid(row=1, column=0, sticky="w")
+        oz = ttk.Frame(of)
+        oz.grid(row=1, column=1, sticky="w", padx=4, pady=(2, 0))
+        ttk.Entry(oz, textvariable=self.o_groesse, width=10).pack(side="left")
+        self.o_text = ttk.Label(oz, text="", foreground="#555555")
+        self.o_text.pack(side="left", padx=(8, 0))
+        self.cipher = tk.BooleanVar(value=False)
+        ttk.Checkbutton(of, variable=self.cipher, text=_t(
+            "Danach den freien Platz überschreiben (cipher /w) – die gelöschten Originale sind dann wirklich weg (dauert)")
+        ).grid(row=2, column=0, columnspan=3, sticky="w")
+        self.o_frame = of
         self.hinweis = ttk.Label(f, text="", foreground="#8a4b00", wraplength=760, justify="left")
         self.hinweis.pack(anchor="w", padx=10, pady=(4, 0))
-        ttk.Label(f, text="3. Name und Passwort", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
+        ttk.Label(f, text="3. Name und Schlüsselbund – S1 → S2 → S3 (alle vier Teile werden gebraucht)",
+                  font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
         g = ttk.Frame(f)
         g.pack(anchor="w", padx=10)
         self.name = tk.StringVar(value="Tropfen")
-        self.pw1, self.pw2 = tk.StringVar(), tk.StringVar()
         ttk.Label(g, text="Name:").grid(row=0, column=0, sticky="w")
         ttk.Entry(g, textvariable=self.name, width=30).grid(row=0, column=1, sticky="w", padx=4)
-        ttk.Label(g, text="Passwort:").grid(row=1, column=0, sticky="w")
-        ttk.Entry(g, textvariable=self.pw1, show="•", width=40).grid(row=1, column=1, sticky="w", padx=4)
-        ttk.Label(g, text="Wiederholen:").grid(row=2, column=0, sticky="w")
-        ttk.Entry(g, textvariable=self.pw2, show="•", width=40).grid(row=2, column=1, sticky="w", padx=4)
-        self.staerke = ttk.Label(g, text="")
-        self.staerke.grid(row=1, column=2, sticky="w", padx=6)
-        self.pw1.trace_add("write", lambda *a: self._staerke())
+        self.bundwahl = BundWahl(f, mit_staerke=True)
+        self.bundwahl.pack(anchor="w", padx=10, pady=(4, 0))
         ttk.Label(f, text="4. Optionen", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
+        self.wh_art = tk.StringVar(value="512")
+        whf = ttk.Frame(f)
+        whf.pack(anchor="w", padx=10)
+        ttk.Label(whf, text=_t("Wiederherstellungsschlüssel:")).pack(side="left")
+        ttk.Radiobutton(whf, text=_t("512 Zeichen aus allen Tropfen-Alphabeten (Notfall, als Datei sichern)"), value="512",
+                        variable=self.wh_art).pack(side="left", padx=(6, 0))
+        ttk.Radiobutton(whf, text=_t("keiner – nur der Schlüsselbund"), value="keiner",
+                        variable=self.wh_art).pack(side="left", padx=(6, 0))
         self.gruendlich = tk.BooleanVar(value=True)
         self.auto = tk.BooleanVar(value=False)
         self.bl = tk.BooleanVar(value=False)
@@ -1169,12 +1687,6 @@ class NeuDialog(tk.Toplevel):
         roh(self.c_pfad, f"{lw}:\\" + standard_datei())          # Pfad = Daten: nicht übersetzen
         self._ziele_hinweis()
 
-    def _staerke(self):
-        from tropfen.core.keys import estimate_bits, strength_text
-        txt, lvl = strength_text(estimate_bits(self.pw1.get()))
-        self.staerke.configure(text=txt if self.pw1.get() else "",
-                               foreground={"err": "#b00020", "warn": "#8a4b00"}.get(lvl, "#1b5e20"))
-
     def _datei(self):
         p = filedialog.asksaveasfilename(parent=self, title="Container-Datei", defaultextension=".tlw",
                                          initialfile=standard_datei(), filetypes=[("Tropfen-Laufwerk", "*.tlw")],
@@ -1220,13 +1732,22 @@ class NeuDialog(tk.Toplevel):
                       f"{p.get('FS') or _t('ohne Dateisystem')}, {groesse(p['Size'])} (" + \
                       _t("Datenträger {0}, Partition {1}").replace("{0}", str(d["Number"])).replace("{1}", str(p["Nr"])) + ")"
                 if (p.get("BitLocker") or {}).get("an"):
-                    lab += " 🔒 BitLocker"
+                    lab += " (BitLocker)"
                 out.append((lab, d, p))
         return out
 
     def _ziele(self):
         art = self.art.get()
-        if art == "container":
+        self.o_frame.pack_forget()
+        if art == "ordner":
+            self.ziel_box.pack_forget()
+            self.c_frame.pack_forget()
+            self.o_frame.pack(anchor="w", padx=10, fill="x", before=self.hinweis)
+            self.cb_gr.state(["disabled"])
+            self.gruendlich.set(False)
+            if self.o_pfad.get() and self.o_info is None:
+                self._ordner_pruefen()
+        elif art == "container":
             self.ziel_box.pack_forget()
             self.c_frame.pack(anchor="w", padx=10, fill="x", before=self.hinweis)
             self.cb_gr.configure(text="Gründlich: Container ganz mit verschlüsselten Daten füllen (belegt sofort den Platz)")
@@ -1248,6 +1769,35 @@ class NeuDialog(tk.Toplevel):
                 self.cb_gr.state(["!disabled"])
         self._ziele_hinweis()
 
+    def _ordner_waehlen(self):
+        p = filedialog.askdirectory(parent=self, title=_t("Welcher Ordner soll verschlüsselt werden?"), mustexist=True)
+        if p:
+            self.o_pfad.set(os.path.normpath(p))
+            self._ordner_pruefen()
+
+    def _ordner_pruefen(self):
+        """Ordner prüfen (Links? Cloud? NTFS?), Dateien zählen, Größe vorschlagen, Namen vorschlagen."""
+        from tropfen.laufwerk import ordner as O
+        self.o_info = None
+        try:
+            info = O.pruefen(self.o_pfad.get().strip(), [x.ordner for x in self.app.v.eintraege if x.ordner])
+        except O.OrdnerFehler as ex:
+            text = _t(str(ex)) + ("\n\n" + "\n".join("• " + x for x in ex.liste[:15]) if ex.liste else "")
+            messagebox.showerror("Ordner", text, parent=self)
+            self.o_text.configure(text="")
+            return
+        except OSError as ex:
+            messagebox.showerror("Ordner", str(ex), parent=self)
+            return
+        self.o_info = info
+        vor = O.vorschlag_groesse(info)
+        self.o_groesse.set(f"{vor / (1 << 30):.2f}".replace(".", ","))
+        self.o_text.configure(text=_t("{0} Dateien, {1} – vorgeschlagen mit Luft für Neues")
+                              .replace("{0}", str(info["dateien"])).replace("{1}", groesse(info["bytes"])))
+        if self.name.get() in ("Tropfen", getattr(self, "_vorschlag", "")):
+            self._vorschlag = os.path.basename(info["pfad"])[:30] or "Tropfen"
+            self.name.set(self._vorschlag)
+
     def _name_vorschlag(self, *_):
         """Name wie das Laufwerk (Bezeichnung), solange der Name nicht selbst geändert wurde."""
         k = next((k for k in getattr(self, "kand", []) if k[0] == self.ziel.get()), None)
@@ -1261,10 +1811,15 @@ class NeuDialog(tk.Toplevel):
         h = {"umwandeln": "Nur NTFS-Laufwerke ohne BitLocker. Tropfen verkleinert das Dateisystem um 32 MiB (dort liegen "
                           "Kopf und Schlüssel), dann wird im Hintergrund verschlüsselt. Vorher eine Sicherung zu machen "
                           "ist trotzdem klug.",
+             "ordner": "Der Ordner bleibt, wo er ist: entsperrt ganz normal benutzbar, gesperrt leer (nur ein Hinweis). "
+                       "Tropfen kopiert den Inhalt in einen verschlüsselten Container daneben, vergleicht JEDE Datei und "
+                       "löscht erst dann die Originale. Nur auf NTFS, ohne Links/Junctions und ohne „nur online“-Dateien."
+                       if WIN else "Linux: Tropfen legt den verschlüsselten Container an; kopiert und im Ordner "
+                       "eingehängt wird mit den angezeigten Befehlen (Originale werden erst nach dem Vergleich gelöscht).",
              "container": "Tropfen ÜBER BitLocker: einfach die Datei auf ein BitLocker-Laufwerk legen (z. B. C:).",
              "partition": "Achtung: alle Daten auf der Partition werden gelöscht.",
              "datentraeger": "Achtung: alle Partitionen und Daten auf dem Datenträger werden gelöscht."}[art]
-        if art != "container" and not getattr(self, "kand", None):
+        if art not in ("container", "ordner") and not getattr(self, "kand", None):
             h = {"umwandeln": "Kein passendes Laufwerk gefunden. Ohne Datenverlust geht es mit NTFS-Laufwerken ohne "
                               "BitLocker – nicht mit dem Windows-Laufwerk C:. Für BitLocker-Laufwerke: Container "
                               "darauf anlegen.",
@@ -1279,14 +1834,45 @@ class NeuDialog(tk.Toplevel):
 
     def _los(self):
         art, name = self.art.get(), self.name.get().strip() or "Tropfen"
-        pw = self.pw1.get()
-        if not pw or pw != self.pw2.get():
-            messagebox.showerror("Passwort", "Die beiden Passwörter sind leer oder nicht gleich.", parent=self)
+        try:
+            pw = self.bundwahl.bund()               # (3.9.7) der ganze Schlüsselbund – kein Einzel-Passwort mehr
+        except ValueError as ex:
+            messagebox.showerror("Schlüsselbund", str(ex), parent=self)
             return
-        if len(pw) < 8 and not messagebox.askyesno("Passwort", "Das Passwort ist sehr kurz. Trotzdem nehmen?", parent=self):
+        if self.bundwahl.bits() < MIN_BITS_LAUFWERK:
+            messagebox.showerror("Schlüsselbund", _t(
+                "Dieser Schlüsselbund ist zu schwach für ein Laufwerk (zusammen ≈{0} Bit, nötig sind {1}). Der öffentliche "
+                "Standard-Schlüsselbund geht nie – jeder kennt ihn. Im Hauptfenster „Neu würfeln“ nimmt sichere Werte.")
+                .replace("{0}", f"{self.bundwahl.bits():.0f}").replace("{1}", str(MIN_BITS_LAUFWERK)), parent=self)
+            return
+        mit_wh = self.wh_art.get() == "512"
+        if not mit_wh and not messagebox.askyesno("Ohne Wiederherstellungsschlüssel", _t(
+                "Ohne Wiederherstellungsschlüssel geht das Laufwerk NUR mit diesem Schlüsselbund auf. Geht er verloren, "
+                "sind die Daten für immer weg.") + "\n\n" + _t("Weiter?"), parent=self):
             return
         v, app = self.app.v, self.app
         opts = {"auto": self.auto.get(), "bl": self.bl.get()}
+        if art == "ordner":
+            o = self.o_pfad.get().strip()
+            if not o or self.o_info is None:
+                self._ordner_pruefen()
+                if self.o_info is None:
+                    return
+            try:
+                gb = float(self.o_groesse.get().replace(",", ".") or 0)
+            except ValueError:
+                gb = 0
+            info = self.o_info
+            if not messagebox.askyesno("Ordner verschlüsseln", _t(
+                    "„{0}“ wird jetzt verschlüsselt ({1} Dateien). Tropfen kopiert alles in den verschlüsselten "
+                    "Container daneben, vergleicht jede Datei und löscht ERST DANN die Originale. Bitte vorher Programme "
+                    "schließen, die dort Dateien offen haben.").replace("{0}", info["pfad"])
+                    .replace("{1}", str(info["dateien"])) + "\n\n" + _t("Weiter?"), parent=self):
+                return
+            uebersch = self.cipher.get()
+            self.destroy()
+            app._ordner_anlegen(info["pfad"], name, pw, int(gb * (1 << 30)), mit_wh, dict(opts), uebersch)
+            return
         if art == "container":
             pfad = self.c_pfad.get().strip()
             try:
@@ -1301,7 +1887,8 @@ class NeuDialog(tk.Toplevel):
                                      "bitte einen neuen Namen wählen.", parent=self)
                 return
             gr = self.gruendlich.get()
-            work = lambda: v.neu_container(pfad, int(gb * (1 << 30)), name, pw, gr, fortschritt=app._schritt_bg)
+            work = lambda: v.neu_container(pfad, int(gb * (1 << 30)), name, pw, gr, fortschritt=app._schritt_bg,
+                                           mit_wh=mit_wh)
         else:
             k = next((k for k in getattr(self, "kand", []) if k[0] == self.ziel.get()), None)
             if k is None:
@@ -1319,10 +1906,10 @@ class NeuDialog(tk.Toplevel):
                 gr = self.gruendlich.get()
                 if art == "partition":
                     work = lambda: v.neu_partition(d["Number"], p["Nr"], name, pw, gr, inventar=app.inv,
-                                                   fortschritt=app._schritt_bg)
+                                                   fortschritt=app._schritt_bg, mit_wh=mit_wh)
                 else:
                     work = lambda: v.neu_partition(d["Number"], None, name, pw, gr, inventar=app.inv,
-                                                   ganzer_datentraeger=True, fortschritt=app._schritt_bg)
+                                                   ganzer_datentraeger=True, fortschritt=app._schritt_bg, mit_wh=mit_wh)
             else:
                 was = f"{p['Letter']}:" if p.get("Letter") else _t("Partition {0} auf Datenträger {1}") \
                     .replace("{0}", str(p["Nr"])).replace("{1}", str(d["Number"]))
@@ -1331,33 +1918,23 @@ class NeuDialog(tk.Toplevel):
                         "Das Laufwerk ist danach sofort wieder da (über Tropfen), die Verschlüsselung läuft im "
                         "Hintergrund.") + "\n\n" + _t("Weiter?"), parent=self):
                     return
-                work = lambda: v.umwandeln(d["Number"], p["Nr"], name, pw, inventar=app.inv, fortschritt=app._schritt_bg)
+                lwb = f"{p['Letter']}:" if p.get("Letter") else ""
+                self.destroy()
+                app._umwandeln(d["Number"], p["Nr"], name, pw, mit_wh, lwb, dict(opts))
+                return
         self.destroy()
 
         def fertig(r):
             e, wh = r
-            wh_zeigen(app.w, e.name, wh, e.buchstabe)
-            if opts["auto"] and WIN:
-                try:
-                    v.auto_an(e)
-                except Exception as ex:
-                    messagebox.showwarning("Automatisch entsperren", str(ex))
-            if opts["bl"] and e.buchstabe:
-                from tropfen.laufwerk import windows as W
-                try:
-                    W.bitlocker_assistent(e.buchstabe)
-                except Exception as ex:
-                    messagebox.showwarning("BitLocker", str(ex))
-            if not WIN and e.eingebunden:
-                app._linux_befehle(e)
-            app.aktualisieren()
+            app._nach_anlegen(e, wh, opts)
 
         app._bg("Tropfen-Laufwerk wird eingerichtet …", work, fertig)
 
 
 class SchluesselDialog(tk.Toplevel):
     NAMEN = {"passwort": "Passwort", "wiederherstellung": "Wiederherstellungsschlüssel", "auto": "Dieser PC (automatisch)",
-             "datei": "Schlüsseldatei"}
+             "datei": "Schlüsseldatei", "bund": "Schlüsselbund (S1 + S2 + S3 + Zusatz)",
+             "wiederherstellung2": "Wiederherstellungsschlüssel (512 Zeichen)"}
 
     def __init__(self, app: Fenster, e):
         super().__init__(app.w)
@@ -1373,15 +1950,24 @@ class SchluesselDialog(tk.Toplevel):
         self.tree.pack(fill="both", expand=True)
         b = ttk.Frame(f)
         b.pack(fill="x", pady=(8, 0))
-        for txt, cmd in (("Passwort hinzufügen…", self.pw_neu), ("Passwort ändern…", self.pw_aendern),
-                         ("Neuer Wiederherstellungsschlüssel…", self.wh_neu), ("Entfernen", self.weg)):
-            ttk.Button(b, text=txt, command=cmd).pack(side="left", padx=(0, 6))
+        self.fmt = e.lw.format
+        if self.fmt == 2:                    # (3.9.7) S1 → S2 → S3: nur Schlüsselbunde und der 512-Zeichen-Schlüssel
+            knoepfe = (("Schlüsselbund hinzufügen…", self.bund_neu), ("Neuer Wiederherstellungsschlüssel (512)…", self.wh_neu),
+                       ("Wiederherstellungsschlüssel abschaffen", self.wh_weg), ("Entfernen", self.weg))
+        else:
+            knoepfe = (("Passwort hinzufügen…", self.pw_neu), ("Passwort ändern…", self.pw_aendern),
+                       ("Neuer Wiederherstellungsschlüssel…", self.wh_neu), ("Entfernen", self.weg))
+        for txt, cmd in knoepfe:
+            ttk.Button(b, text=_t(txt), command=cmd).pack(side="left", padx=(0, 6))
         self.auto = tk.BooleanVar(value=app.v.auto_hat(e) if WIN else False)
         cb = ttk.Checkbutton(f, text="Auf diesem PC automatisch entsperren", variable=self.auto, command=self.auto_set)
         cb.pack(anchor="w", pady=(8, 0))
         if not WIN:
             cb.state(["disabled"])
-        ttk.Label(f, foreground="#555555", wraplength=600, justify="left", text=(
+        ttk.Label(f, foreground="#555555", wraplength=600, justify="left", text=_t(
+            "Schlüsselbund verloren? Mit dem Wiederherstellungsschlüssel (512 Zeichen) entsperren, hier „Schlüsselbund "
+            "hinzufügen…“ mit einem neuen Schlüsselbund und danach den alten auswählen und „Entfernen“. Jeder "
+            "Schlüsselbund-Platz braucht immer alle vier Teile (S1, S2, S3, Zusatzschlüssel)." if self.fmt == 2 else
             "Passwort vergessen? Mit dem Wiederherstellungsschlüssel entsperren, hier „Passwort hinzufügen…“ und danach "
             "das alte Passwort auswählen und „Entfernen“.")).pack(anchor="w", pady=(8, 0))
         self._fuellen()
@@ -1414,6 +2000,51 @@ class SchluesselDialog(tk.Toplevel):
             return
         self._bg("Passwort wird hinzugefügt …", lambda: self.e.lw.slot_hinzufuegen("passwort", p1, "Passwort", self.app.v.kdf))
 
+    def bund_neu(self):
+        """(3.9.7) Weiteren Schlüsselbund-Platz anlegen (z. B. neuer Schlüsselbund, bevor der alte entfernt wird)."""
+        d = tk.Toplevel(self)
+        d.title(_t("Schlüsselbund hinzufügen"))
+        d.transient(self)
+        f = ttk.Frame(d, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, wraplength=560, justify="left", text=_t(
+            "Mit diesem Schlüsselbund geht das Laufwerk zusätzlich auf. Alle vier Teile werden gebraucht.")).pack(anchor="w")
+        bw = BundWahl(f, mit_staerke=True)
+        bw.pack(anchor="w", pady=6)
+        res = {}
+
+        def ok():
+            try:
+                res["b"] = bw.bund()
+            except ValueError as ex:
+                messagebox.showerror(_t("Schlüsselbund"), str(ex), parent=d)
+                return
+            if bw.bits() < MIN_BITS_LAUFWERK:
+                messagebox.showerror(_t("Schlüsselbund"), _t("Dieser Schlüsselbund ist zu schwach für ein Laufwerk."), parent=d)
+                res.pop("b", None)
+                return
+            d.destroy()
+        z = ttk.Frame(f)
+        z.pack(pady=(8, 0))
+        ttk.Button(z, text="OK", command=ok).pack(side="left", padx=4)
+        ttk.Button(z, text=_t("Abbrechen"), command=d.destroy).pack(side="left", padx=4)
+        mittig(d, self)
+        d.grab_set()
+        self.wait_window(d)
+        if "b" not in res:
+            return
+        b = res["b"]
+        name = ("Schlüsselbund " + b["name"]).strip() if b.get("name") else "Schlüsselbund"
+        self._bg("Schlüsselbund wird hinzugefügt …",
+                 lambda: self.e.lw.slot_hinzufuegen("bund", b, name, self.app.v.kdf))
+
+    def wh_weg(self):
+        if not messagebox.askyesno(_t("Wiederherstellungsschlüssel abschaffen"), _t(
+                "Danach geht das Laufwerk NUR noch mit einem Schlüsselbund auf. Geht er verloren, sind die Daten für "
+                "immer weg.") + "\n\n" + _t("Weiter?"), parent=self):
+            return
+        self._bg("Wiederherstellungsschlüssel wird abgeschafft …", self.e.lw.wh_entfernen)
+
     def pw_aendern(self):
         alt = Eingabe.fragen(self, "Passwort ändern", "Bisheriges Passwort:", geheim=True)
         if not alt:
@@ -1429,8 +2060,8 @@ class SchluesselDialog(tk.Toplevel):
         self._bg("Passwort wird geändert …", lambda: self.e.lw.passwort_aendern(alt, neu, self.app.v.kdf))
 
     def wh_neu(self):
-        if not messagebox.askyesno("Wiederherstellungsschlüssel", "Neuen Wiederherstellungsschlüssel erzeugen? Der alte "
-                                   "gilt danach nicht mehr.", parent=self):
+        if not messagebox.askyesno("Wiederherstellungsschlüssel", _t("Neuen Wiederherstellungsschlüssel erzeugen? Der alte "
+                                   "gilt danach nicht mehr."), parent=self):
             return
         self._bg("Neuer Wiederherstellungsschlüssel …", self.e.lw.wh_erneuern,
                  lambda wh: wh_zeigen(self, self.e.name, wh, self.e.buchstabe))
@@ -1525,7 +2156,7 @@ def standard_datei() -> str:
     return _t("Tropfen-Laufwerk").replace(" ", "-") + ".tlw"
 
 
-AUFTRAG_ARTEN = ("verschluesseln", "sperren", "verwalten", "oeffnen")
+AUFTRAG_ARTEN = ("verschluesseln", "sperren", "verwalten", "oeffnen", "ordner", "ordner-auf", "ordner-zu")
 AUFTRAG_MAX_S = 180                      # ältere Aufträge (z. B. Windows-Nachfrage abgelehnt) verfallen
 
 
@@ -1545,6 +2176,11 @@ def auftrag_geben(art: str, ziel: str = "") -> int:
     if art == "oeffnen":
         ziel = os.path.abspath(ziel) if ziel else ""
         if not ziel or not os.path.isfile(ziel):
+            return 2
+    elif art.startswith("ordner"):                      # (3.9.7) Rechtsklick auf einen Ordner
+        from tropfen.laufwerk.ordner import normal
+        ziel = normal(ziel) if ziel else ""
+        if not ziel or not os.path.isdir(ziel):
             return 2
     else:
         m = re.match(r"^\s*([A-Za-z]):", ziel or "")

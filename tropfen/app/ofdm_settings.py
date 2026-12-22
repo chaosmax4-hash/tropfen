@@ -1,9 +1,9 @@
 """Anwendungs-Schicht: OFDM-Einstellungen (Beschriftungen, Prüfung, Nachricht als OFDM-WAV)."""
 import math
 from tropfen import deps
-from tropfen.deps import NUMPY_HINT, _need_numpy, np
+from tropfen.deps import NUMPY_HINT
 from tropfen.audio.ofdm import (OFDM_LEVELS_DB, OFDM_MODS, OFDM_MOD_NAMES, OFDM_PROFILE_DEFS, OFDM_RATES,
-    OFDM_RATE_NAMES, PTYPE_RAW, PTYPE_TEXT, ofdm_net_bps, ofdm_profile_label, ofdm_rx, ofdm_tx)
+    OFDM_RATE_NAMES, ofdm_profile_label)
 from tropfen.audio.wavio import to_wav_bytes
 from tropfen.core.codec import b32_qwertz_decode
 from tropfen import resources
@@ -37,20 +37,6 @@ def check_ofdm_settings(sr, o: dict) -> None:
                          f"(jetzt {sr}) – üblich: 48000.")
 
 
-def ofdm_message_wav(code: str, until: int, sr: int, o: dict):
-    """Nachricht als OFDM-WAV: Stufe 2/3 als Rohbytes (QWERTZ32 zurückgerechnet – 5 statt 8 Bit je Zeichen),
-       Stufe 1 als UTF-8. Selbsttest: die fertige 16-Bit-WAV wird empfangen und muss exakt dieselben Bytes liefern."""
-    _need_numpy()
-    payload, ptype = (b32_qwertz_decode(code), PTYPE_RAW) if until >= 2 else (code.encode("utf-8"), PTYPE_TEXT)
-    x = ofdm_tx(payload, ptype, o["pid"], o["b"], o["ri"], fs_out=sr, lead_s=o["lead_s"], level_db=o["level_db"],
-                spitze=o.get("spitze", "leistung"))
-    wav = to_wav_bytes(x, sr)
-    r = ofdm_rx(np.frombuffer(wav, dtype="<i2", offset=44) / 32768.0, sr)
-    if r["payload"] != payload or r["ptype"] != ptype:
-        raise RuntimeError("Selbsttest OFDM fehlgeschlagen – die WAV wäre nicht exakt lesbar.")
-    return wav, dict(o, seconds=len(x) / sr, bytes=len(payload), kbps=ofdm_net_bps(o["pid"], o["b"], o["ri"]) / 1000)
-
-
 def ofdm_message_wavs(payload: bytes, itype: int, sr: int, o: dict):
     """Nutzlast als OFDM-WAV(s): kurz = ein Rahmen (wie 3.3), lang = Sitzung (Fountain-Code, ggf. mehrere WAVs).
        Rückgabe (Liste WAV-Bytes, Info, OutSession|None). Selbsttest inklusive."""
@@ -79,6 +65,6 @@ def ofdm_wav_text(w: dict) -> str:
         t += "; " + _t("Empfang braucht Tropfen 3.4")
     longest = max(w.get("part_seconds") or [w["seconds"]])
     if longest > 60:
-        t += " – " + _t("⚠ länger als 60 s am Stück: viele Funkgeräte beenden das Senden nach 60–180 s (Sendezeitbegrenzung/"
+        t += " – " + _t("Achtung: länger als 60 s am Stück: viele Funkgeräte beenden das Senden nach 60–180 s (Sendezeitbegrenzung/"
                         "TOT) – „WAV max.“ setzen, dann wird auf mehrere WAVs verteilt")
     return t

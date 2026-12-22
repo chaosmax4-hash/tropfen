@@ -1,0 +1,33 @@
+TROPFEN – WINDOWS-PAKETE SELBST BAUEN (MSI + portabel, 64 und 32 Bit)
+=====================================================================
+
+Wozu? Dasselbe wie der GitHub-Ablauf „PC-Pakete“ – nur auf diesem PC, ohne GitHub:
+  Tropfen-<Version>-windows-x64.msi            Installer für normale PCs (64 Bit)
+  Tropfen-<Version>-windows-x64-portable.zip   ohne Installation: entpacken, Tropfen.exe starten
+  Tropfen-<Version>-windows-x86.msi / -x86-portable.zip   für alte 32-Bit-Windows
+  SHA256SUMS-windows.txt                       Prüfsummen dieser Dateien
+
+So geht es:
+1. Neben PC_PAKETE_BAUEN.bat liegt src.zip (der Quelltext, aus dem gebaut wird).
+2. PC_PAKETE_BAUEN.bat doppelklicken. Nur 64 Bit: in der Eingabeaufforderung „PC_PAKETE_BAUEN.bat x64“.
+3. Warten (beim ersten Mal 10–20 Minuten, danach wenige Minuten). Am Ende liegen die Dateien hier, der Ordner geht
+   von selbst auf.
+
+Was beim ersten Mal geladen wird – alles nur in den Ordner „werkzeuge“ hier, nichts wird systemweit installiert:
+  • WiX 5.0.2 von nuget.org (macht das MSI). Läuft mit der .NET-Laufzeit von Windows; fehlt sie, kommt .NET 8 von
+    Microsoft in den Werkzeug-Ordner.
+  • Python-Pakete von PyPI (PyInstaller, PyNaCl, cryptography, argon2, numpy, Pillow …), je Bauart ein eigenes venv.
+  • 64 Bit nimmt ein vorhandenes Python ab 3.11 mit tkinter (z. B. das normale Python 3.14).
+  • 32 Bit: Gibt es kein 32-Bit-Python, wird Python 3.12.10 (32 Bit, python.org) für diesen Benutzer in
+    „werkzeuge\python312-32“ eingerichtet (ohne Adminrechte; erscheint unter Windows bei den Apps als
+    „Python 3.12.10 (32-bit)“ und lässt sich dort wieder entfernen).
+
+Jeder Bau prüft sich selbst: Das fertige Tropfen.exe macht seinen Selbsttest (Stufen 1–3, Datei-Container, Funk),
+ein MSI unter 10 MB gilt als kaputt. Geht etwas schief: das Protokoll steht in bau-log.txt – einfach Claude Bescheid
+sagen, Claude liest es selbst.
+
+Neuer Quelltext: eine neue src.zip hierher legen – sie wird beim nächsten Bau von selbst neu ausgepackt.
+Unsigniert (wie die GitHub-Pakete ohne Zertifikat): Windows SmartScreen fragt beim ersten Start einmal nach.
+
+Im Repository (packaging/windows/selbst-bauen) liegen nur diese drei Dateien. Zum Bauen kommt src.zip daneben
+(git archive --prefix=src/ -o src.zip HEAD).

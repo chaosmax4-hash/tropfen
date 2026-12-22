@@ -85,13 +85,6 @@ def _frame_dims(pid: int, b: int, ri: int, length: int) -> dict:
     return dict(k=k, Lb=Lb, ncw=ncw, H=H, nq=nq, D=D, S=H + D)
 
 
-def ofdm_duration(pid: int, b: int, ri: int, length: int, lead_s: float = 0.5) -> float:
-    """Dauer der WAV in Sekunden."""
-    fs, N, cp, *_ = _prof_geom(pid)
-    S = _frame_dims(pid, b, ri, length)["S"]
-    return lead_s + (2 * cp + 2 * N + S * (N + cp) + cp + N) / fs + 0.03 + 0.1
-
-
 class OFDMProfile:
     def __init__(self, pid: int):
         self.pid = pid
@@ -640,7 +633,7 @@ def _frame_demod(y, P, t0: float, hdr: dict, dims: dict, tag: bytes):
 
 def _decode_payload(dm, P, hdr: dict, dims: dict, tag: bytes, decoder: str = "sp"):
     """LLR -> Entschachteln -> LDPC -> CRC-32, bis zu 3 Durchgänge mit entscheidungsgestützter Nachschätzung."""
-    b, ri, k, ncw, H, S = hdr["b"], hdr["ri"], dims["k"], dims["ncw"], dims["H"], dims["S"]
+    b, k, ncw, H, S = hdr["b"], dims["k"], dims["ncw"], dims["H"], dims["S"]
     code = ldpc_code(LDPC_N, k)
     nbits = ncw * LDPC_N
     perm = _interleaver(tag, nbits)

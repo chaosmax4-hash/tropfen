@@ -265,7 +265,10 @@ def alt_cal_doy(active: bool, ts64: Optional[int]) -> int:
     if not active: return 0
     if ts64 is None:
         raise ValueError("Kalender ist aktiv, aber es ist kein Datum eingetragen.")
-    return datetime.datetime.fromtimestamp(int(ts64), tz=datetime.timezone.utc).timetuple().tm_yday
+    tag = datetime.date(1970, 1, 1).toordinal() + int(ts64) // 86400       # (3.9.7) wie s1.cal_day: auch vor 1970 unter Windows
+    if not 1 <= tag <= datetime.date(9999, 12, 31).toordinal():
+        raise ValueError("Kalender: Datum außerhalb von Jahr 1 bis 9999.")
+    return datetime.date.fromordinal(tag).timetuple().tm_yday
 
 
 def alt_rotated_qwertz(active: bool, ts64: Optional[int]) -> List[str]:

@@ -1,0 +1,32 @@
+TROPFEN-APK SELBST BAUEN (Windows)
+==================================
+
+1. APK_BAUEN.bat doppelklicken.
+2. Warten. Beim allerersten Mal lädt das Programm Java, Android-SDK und Gradle (≈ 6 GB) – wenn auf dem Desktop
+   schon der Ordner „TropfenAPK“ mit Werkzeugen liegt, werden die einfach mitbenutzt (dann dauert es nur Minuten).
+3. Am Ende stehen hier „Tropfen-<Version>-android.apk“ (64 Bit, fast alle Handys) und
+   „Tropfen-<Version>-android-32bit.apk“ (nur für sehr alte 32-Bit-Handys; dafür lädt es einmal Python 3.11 in den
+   Werkzeug-Ordner). Der Ordner geht von selbst auf. Nur 64 Bit bauen: in der Eingabeaufforderung „APK_BAUEN.bat 64“.
+   Handy per USB mit USB-Debugging angeschlossen? Dann wird die 64-Bit-APK gleich installiert.
+   Sonst: Datei aufs Handy kopieren und antippen („Aus dieser Quelle installieren“ erlauben).
+
+Die APK ist mit demselben Tropfen-Schlüssel signiert wie deine bisherige selbst gebaute APK (Ordner „keystore“) –
+sie installiert sich also einfach über die alte Version, Schlüsselbunde bleiben erhalten.
+
+Geht etwas schief: das Protokoll steht in bau-log.txt – einfach Claude Bescheid sagen.
+
+Neuer Quelltext: liegt hier eine neue src.zip, packt APK_BAUEN.bat sie beim nächsten Mal von selbst neu aus
+(seit 3.9.7 – vorher blieb nach dem ersten Bau der alte Stand liegen).
+
+Schlüssel-Passwort (ab 3.9.7): Das alte Passwort des Schlüssels stand öffentlich im Quelltext. Bis es geändert ist,
+baut APK_BAUEN.bat damit weiter (mit Warnung). Ändern: Claude oder Grok fragen – oder selbst, nach dem ersten Bau:
+   werkzeuge\jdk\bin\keytool.exe -storepasswd -keystore keystore\tropfen.jks        (altes Passwort: tropfen-android)
+   werkzeuge\jdk\bin\keytool.exe -keypasswd -alias tropfen -keystore keystore\tropfen.jks
+dann im Ordner „keystore“ eine Datei keystore.properties mit zwei Zeilen anlegen:
+   storePassword=NEUES-PASSWORT
+   keyPassword=NEUES-PASSWORT
+Der Schlüssel bleibt derselbe – die neue APK installiert sich weiter über die alte. Den Ordner „keystore“ nie
+weitergeben (wer ihn mit Passwort hat, kann gefälschte Updates bauen).
+
+Im Repository (android/selbst-bauen) liegen nur diese drei Dateien. Benutzt wird das Paket „APK selbst bauen“:
+derselbe Ordner plus src.zip (git archive --prefix=src/) und keystore\tropfen.jks.

@@ -80,9 +80,6 @@ class IRALDPC:
             out[a:a + 256, self.k:] = np.cumsum(t, axis=1) & 1        # Akkumulator: p_i = t_i xor p_{i-1}
         return out
 
-    def syndrome_ok(self, hard):
-        return ~np.any(np.add.reduceat(hard[:, self.e_var].astype(np.int64), self.c_start, axis=1) & 1, axis=1)
-
     # ---------- Dekodieren: dichte Darstellung (Prüfgleichung × Platz), float32 ----------
     def _dense(self):
         """Dichte Index-Tabellen (einmal je Code): rows (m, dc) Variablen je Prüfgleichung (n = Platzhalter),

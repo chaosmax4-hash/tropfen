@@ -62,8 +62,8 @@ class QuickLive:
         self.rescan_btn.pack(side="left", padx=6)
         self.game_btn = ttk.Button(r, text="Als Spiel-Mikrofon…", command=self.game_mic)
         self.game_btn.pack(side="left", padx=2)
-        ttk.Button(r, text="🧭 Einrichtungshilfe…", command=self.setup_help).pack(side="left", padx=2)
-        self.dev_txt = tk.StringVar(value="")
+        ttk.Button(r, text="Einrichtungshilfe…", command=self.setup_help).pack(side="left", padx=2)
+        self.dev_txt, self.dev_fehler = tk.StringVar(value=""), False
         ttk.Label(f, textvariable=self.dev_txt, foreground="#555555", wraplength=1040, justify="left").pack(anchor="w", padx=6)
         ttk.Label(f, text=CABLE_HINT, foreground="#555555", wraplength=1040, justify="left").pack(anchor="w", padx=6)
         # Zeile 2: Tempo und Fehlerschutz je Richtung (gemeinsam mit dem Fenster Live-Funk); das Band (schmal/breit)
@@ -75,7 +75,7 @@ class QuickLive:
             var.trace_add("write", lambda *a: self._tempo_changed())
         # Zeile 3: Bedienung
         r = ttk.Frame(f); r.pack(fill="x", padx=6, pady=2)
-        self.connect_btn = ttk.Button(r, text="▶ Live verbinden", command=self.connect)
+        self.connect_btn = ttk.Button(r, text="Live verbinden", command=self.connect)
         self.connect_btn.pack(side="left")
         self.sas_btn = ttk.Button(r, text="✓ Code stimmt", command=self.sas_ok)
         self.send_btn = ttk.Button(r, text="Senden (Eingabefeld)", command=self.send, state="disabled")
@@ -125,7 +125,8 @@ class QuickLive:
         if self.in_name.get() not in [STANDARD] + ins: self.in_name.set(STANDARD)
         if self.out_name.get() not in [STANDARD] + outs:
             self.out_name.set(self._guess_out(self.in_name.get(), outs))
-        if err: self.dev_txt.set(f"⚠ {err}")
+        self.dev_fehler = bool(err)
+        if err: self.dev_txt.set(f"Achtung: {err}")
         elif rescan:
             self.dev_txt.set(_t(f"{len(ins)} Eingänge, {len(outs)} Ausgänge gefunden")
                              + (_t(" (während Live läuft nicht neu – erst „Trennen / aus“)") if running else ""))
@@ -138,19 +139,12 @@ class QuickLive:
 
     @staticmethod
     def _guess_out(in_name: str, outs) -> str:
-        """Passender Ausgang zum Eingang (gleiche Soundkarte, z. B. „Mikrofon (USB Audio CODEC)“ ↔ „Lautsprecher (…)“)."""
+        """Passender Ausgang zum Eingang (gleiche Soundkarte, z. B. „Mikrofon (USB Audio CODEC)“ und „Lautsprecher (…)“)."""
         if in_name == STANDARD or not outs: return STANDARD
         if in_name in outs: return in_name
         tk_ = _tokens(in_name)
         best = max(outs, key=lambda o: len(tk_ & _tokens(o)), default=None)
         return best if best is not None and len(tk_ & _tokens(best)) >= 1 else STANDARD
-
-    def _label(self, name: str, inp: bool) -> str:
-        """Gerätename -> Beschriftung „i: Name“ wie im Fenster Live-Funk."""
-        if not name or name == STANDARD: return "(Standard)"
-        for i, n, ci, co, _sr in self.devices:
-            if n == name and (ci if inp else co) > 0: return f"{i}: {n}"
-        return "(Standard)"
 
     # ---------------------------------------------------------------- Tempo (3.8)
     def _tempo_changed(self):
@@ -207,7 +201,7 @@ class QuickLive:
             self._mic_busy = False
             self.game_btn.configure(state="normal")
             if err is not None:
-                self.last_txt.set(f"⚠ Spiel-Mikrofon: {err}")
+                self.last_txt.set(f"Achtung: Spiel-Mikrofon: {err}")
                 if kind == "windows" and messagebox.askyesno(
                         "Als Spiel-Mikrofon", f"{err}\n\nStattdessen die Herstellerseite öffnen und VB-CABLE von Hand "
                         "installieren (entpacken, Setup als Administrator starten, „Install Driver“)?", parent=self.app):
@@ -352,7 +346,7 @@ class QuickLive:
         if lw is None or lw.runner is None:
             messagebox.showinfo("Sprachnachricht", "Erst „Live verbinden“ – dann sprechen.", parent=self.app); return
         if lw.chat.send_voice(wav):
-            self.last_txt.set("🎙 Sprachnachricht wird gesendet – die Gegenstelle hört sie gleich automatisch.")
+            self.last_txt.set("Sprachnachricht wird gesendet – die Gegenstelle hört sie gleich automatisch.")
 
     def test(self):
         """Qualitätstest auf Knopfdruck: verbunden -> beide Richtungen neu messen; sonst Live-Funk-Kanaltest (startet Live
@@ -402,7 +396,7 @@ class QuickLive:
         elif kind == "link_datei" and d.get("path"):
             from tropfen.audio.voice import is_voice
             if is_voice(d["path"]):
-                roh(self.last_txt, _t("🔊 Sprachnachricht der Gegenstelle – wird abgespielt (gespeichert: {0})").replace("{0}", d["path"]))
+                roh(self.last_txt, _t("Sprachnachricht der Gegenstelle – wird abgespielt (gespeichert: {0})").replace("{0}", d["path"]))
             else:
                 self.last_txt.set(f"Datei empfangen: {d['path']}")
             a._set_status(f"Live: Datei empfangen – {d['path']}", "ok")

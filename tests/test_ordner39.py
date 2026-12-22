@@ -1,7 +1,7 @@
 """3.9 Ordner verschlüsseln (Punkt 64): Datenstrom (tar → .trpf → direkt entpackt), einzeln, Unicode/lange Namen,
    leere Ordner/Dateien, falscher Schlüssel/abgeschnitten = nichts bleibt liegen, Speicher bleibt klein bei großen Daten.
    Aufruf: python3 test_ordner39.py .. [gross]"""
-import os, sys, tempfile, hashlib, resource, filecmp
+import os, sys, tempfile, hashlib, resource
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
 from tropfen.core import filecrypt, folder
@@ -58,7 +58,7 @@ class Src:
 ev = os.path.join(T, "evil.trpf"); filecrypt.encrypt_file(None, ev, 2, "m2", source=Src(evil.getvalue()), meta_extra={"ordner": True}, master1="m1")
 o2 = tempfile.mkdtemp()
 try: filecrypt.decrypt_file(ev, o2, "m2", master1="m1"); ok(False, "Ausbruch")
-except Exception as e: ok(not os.path.exists(os.path.join(T, "boese.txt")) and os.listdir(o2) == [], "„../“ im Archiv: abgelehnt, nichts außerhalb geschrieben")
+except Exception: ok(not os.path.exists(os.path.join(T, "boese.txt")) and os.listdir(o2) == [], "„../“ im Archiv: abgelehnt, nichts außerhalb geschrieben")
 # groß: Speicher bleibt klein (dünn belegte Datei, standardmäßig 1,5 GB; „gross“: 6 GB)
 g = os.path.join(T, "gross"); os.makedirs(g)
 N = (6 if "gross" in sys.argv else 1.5) * (1 << 30)

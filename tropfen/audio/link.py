@@ -1,11 +1,15 @@
 """Übertragungs-Schicht: Direktverbindung (Tropfen 3.6) – zwei Tropfen-Programme verbinden sich per Ton (Funkgerät mit
-   PTT/VOX, Kabel, Lautsprecher ↔ Mikrofon) und tauschen verschlüsselt Nachrichten und Dateien in BEIDE Richtungen aus.
+   PTT/VOX, Kabel, Lautsprecher und Mikrofon) und tauschen verschlüsselt Nachrichten und Dateien in BEIDE Richtungen aus.
 
    Aufbau (Krypto siehe core/linkkeys.py):
-      A: RUF (Nonce_A, Kennung, X25519_A, Wünsche: Schlüsseltausch? Vollduplex? Funk-Art) + Probe  ──►  B
-         (HMAC mit dem statischen Schlüssel des Schlüsselbunds von A)
-      B: gleicher Schlüsselbund -> „psk“;  sonst, wenn beide den Schlüsseltausch erlauben -> „kex“;  sonst ABGELEHNT
-      B: ANNAHME (Nonce_B, Kennung, X25519_B, [ML-KEM-Schlüssel, Festlegung], Bericht A→B) + Probe  ◄──  A misst B→A
+      A: RUF (Nonce_A, CPace ya·G, X25519_A, Wünsche: Schlüsseltausch? Vollduplex? Funk-Art) + Probe  ──►  B
+         (3.9.7, E2: ohne Kennung und ohne Prüfwert aus dem Schlüsselbund – ein Mithörer hat nichts zum Raten)
+      B: beide Schlüsselbunde nicht öffentlich und kein Tausch verlangt -> „psk“ (CPace: G aus dem eigenen
+         Schlüsselbund – ob er passt, zeigt erst die Prüfsumme der Annahme bei A);  ist einer öffentlich oder will A
+         tauschen und beide erlauben den Tausch -> „kex“;  sonst ABGELEHNT
+      B: ANNAHME (Nonce_B, yb·G bzw. X25519_B, [ML-KEM-Schlüssel, Festlegung], Bericht A→B) + Probe  ◄──  A misst B→A
+         A: Prüfsumme falsch bei „psk“ -> ANDERER Schlüsselbund: mit erlaubtem Tausch noch einmal rufen (jetzt „kex“),
+            sonst ablehnen (beide Seiten sagen warum)
       A: BESTÄTIGUNG (Bericht B→A, [ML-KEM-Kapsel, Zufallszahl N_A]) [+ erste Daten]               ──►  verbunden
       B: erste Quittung (deckt bei „kex“ N_B auf)                                                   ◄──  Vergleichscode
    Bei „kex“ zeigen beide Seiten denselben 6-stelligen Vergleichscode: vorlesen und vergleichen. Stimmt er, merken sich
@@ -36,9 +40,8 @@ from tropfen.audio.ofdm import (LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES
 from tropfen.audio.channeltest import OFDM_REQ_SNR, TEST_PLAN, noise_slope, ofdm_recommend, ofdm_test_tx
 from tropfen.audio.live import LiveEngine, probe_seconds
 from tropfen.audio.presets import FUNK_LEITERN, funk_erlaubt, funk_profile
-from tropfen.core.linkkeys import (COMMIT_LEN, HAS_KEM, HAS_X25519, KEM_CT_LEN, KEM_EK_LEN, SCHICHTEN, TAG_LEN, X25519_LEN,
-                                   LinkSession, commit_hash, exchanged_bundle, fingerprint_text, kem_decaps, kem_encaps, kem_level,
-                                   kem_new, sas_code, session_okm, transcript, x25519_new, x25519_shared)
+from tropfen.core.linkkeys import (COMMIT_LEN, HAS_KEM, HAS_X25519, PAKE, SCHICHTEN, TAG_LEN, LinkSession, commit_hash, cpace_new, exchanged_bundle, fingerprint_text,
+                                   kem_decaps, kem_encaps, kem_level, kem_new, sas_code, session_okm, transcript, x25519_new, x25519_shared)
 from tropfen.version import VERSION
 
 LINK_MAGIC = b"TL"
@@ -658,7 +661,7 @@ class InTransfer:
 class LinkEngine(LiveEngine):
     """Live-Funk + Direktverbindung über ein Audio-Gerät (oder eine Simulation): feed() Audio rein, step() ->
        Ereignisse, self.tx -> Sendeaufträge. Ereignisse zusätzlich zu Live-Funk: ("link", {zustand, text}),
-       ("link_sas", {code, pq, bund, kennung}), ("link_text", {text, tid}), ("link_datei", {name, path|data, typ,
+       ("link_sas", {code, pq, kem, bund}), ("link_text", {text, tid}), ("link_datei", {name, path|data, typ,
        groesse, tid}), ("link_fortschritt", {…}), ("link_tempo", {…}), ("link_gesendet", {…}), ("link_rahmen", {…}).
        kex: Schlüsseltausch erlauben, wenn die Gegenstelle einen anderen Schlüsselbund hat; duplex: Vollduplex
        wünschen; stufen: "walkie" | "fm" | "am" (10 Stufen) | "frei"; recv_dir: Ordner für empfangene Dateien (None =
@@ -683,6 +686,7 @@ class LinkEngine(LiveEngine):
         self.jitter = random.uniform(0.0, 0.4)
         self.later = []                   # [(frühestens, Signal, Beschreibung)] – erst senden, wenn die Gegenseite fertig ist
         self.warned_old = False
+        self.force_kex = False            # (3.9.7, E2) „psk“ passte nicht: nächster Ruf gleich mit Schlüsseltausch
         self.resend = []                                             # (49) nach Trennung automatisch weitersenden
         self._reset_link()
 
@@ -691,6 +695,7 @@ class LinkEngine(LiveEngine):
         self.initiator = False; self.modus = None; self.mode_kex = False; self.kem_used = False; self.kem_level = 768
         self.duplex = False; self.sess_stufen = self.stufen
         self.x_priv = self.xpub_self = self.xpub_peer = self.dh = None
+        self.cp_priv = self.cp_self = None                         # CPace (A: ya, ya·G)
         self.kem_sk = None; self.ek_self = b""; self.ek_peer = b""; self.confirm_ct = b""
         self.na = self.nb = self.commit = self.sas = self.bund = None
         self.connect_signed = self.th1 = None; self.peer_kennung = None
@@ -836,13 +841,16 @@ class LinkEngine(LiveEngine):
         self._reset_link()
         self.link_id = os.urandom(4); self.nonce_a = os.urandom(16); self.initiator = True
         self.x_priv, self.xpub_self = x25519_new()
+        self.cp_priv, self.cp_self = cpace_new(self.keys.cpace_generator(self.link_id + self.nonce_a))
         self.connect_tries += 1
         tids = probe_tids(self.stufen)
         meta = {"v": VERSION, "p": LINK_VERSION, "probe": tids, "kex": self.kex, "kem": HAS_KEM, "kem1024": HAS_KEM,
-                "duplex": self.want_duplex, "stufen": self.stufen, "pub": bool(self.keys.public), "schichten": SCHICHTEN}
-        body = self.nonce_a + self.keys.fp + self.xpub_self + _js(meta)
+                "duplex": self.want_duplex, "stufen": self.stufen, "pub": bool(self.keys.public), "schichten": SCHICHTEN,
+                "pake": PAKE}
+        if self.force_kex and self.kex: meta["modus"] = "kex"
+        body = self.nonce_a + self.cp_self + self.xpub_self + _js(meta)
         probe = ofdm_test_tx(self.fs, 0.0, tids=tids, level_db=self.level_db)
-        pkt = pack(K_CONNECT, FL_INIT, self.link_id, self._seq(), body, len(probe) / self.fs, self.keys.tag_static)
+        pkt = pack(K_CONNECT, FL_INIT, self.link_id, self._seq(), body, len(probe) / self.fs, None)
         self.connect_signed = pkt[:-TAG_LEN]
         sig = np.concatenate([self._frames([pkt], ROBUST, self.lead_s), probe])
         self.send(sig, "Verbindungsruf + Probe")
@@ -887,6 +895,7 @@ class LinkEngine(LiveEngine):
         if lost: text += " Nach dem Wiederverbinden sendet Tropfen sie automatisch weiter."
         self._set_state("getrennt", text)
         self.sess = self.sess_pre = None; self.link_id = None; self.connect_tries = 0; self.confirm_pending = False
+        self.force_kex = False
 
     def send_text(self, text: str) -> int:
         return self._queue("text", "", "", data=text.encode("utf-8"), compress=True)
@@ -996,7 +1005,7 @@ class LinkEngine(LiveEngine):
             try: self.last_snr = float(it["snr_db"])
             except (TypeError, ValueError): pass
         if k == K_REJECT:
-            if self.state == "ruft": self._on_reject(pk)
+            if self.state == "ruft" or (self.state == "antwortet" and not self.initiator): self._on_reject(pk)
             return
         if k == K_ACCEPT: self._on_accept(pk, it); return
         if k == K_CONFIRM and self.sess is None and self.sess_pre is not None:
@@ -1032,62 +1041,72 @@ class LinkEngine(LiveEngine):
                         "vorlesen und vergleichen!")
             return "Verbunden ✓ – Schlüssel getauscht (X25519, ohne Post-Quanten-Schutz). Vergleichscode folgt – vorlesen und vergleichen!"
         if self.keys.public:
-            return (f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint}) – ⚠ Standard-Schlüssel: jeder mit Tropfen "
+            return (f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint}) – Achtung, Standard-Schlüssel: jeder mit Tropfen "
                     f"kann sich verbinden. Ich sende mit {mode_text(self.tx_mode)}.")
         return f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint}). Ich sende mit {mode_text(self.tx_mode)}."
 
     def _on_reject(self, pk):
-        body = pk["body"]
-        fp = fingerprint_text(body[:8]) if len(body) >= 8 else "?"
-        grund = _safe_js(body[8:]).get("grund")
+        """Ablehnung der Gegenstelle. Aufbau seit 3.0: 8 Byte (früher die Kennung, seit 3.9.7 Nullen – E2) + JSON."""
+        info = _safe_js(pk["body"][8:])
+        grund = info.get("grund")
+        if info.get("pake") != PAKE:                       # vor 3.9.7-E2: kann mit dieser Version nicht verbinden
+            self._drop("Abgelehnt: die Gegenstelle hat eine ältere Tropfen-Version – dort bitte Tropfen aktualisieren."); return
         if grund == "veraltet":
             self._drop("Abgelehnt: die Gegenstelle braucht eine neuere Verschlüsselung (S1 → S2 → S3) – bitte Tropfen "
                        "aktualisieren."); return
         hint = {"kex-aus": " Dort ist „Schlüssel beim Verbinden tauschen“ aus.",          # (Sicht der ablehnenden Seite)
                 "kex-gegenseite-aus": " Hier ist „Schlüssel beim Verbinden tauschen“ aus."}.get(grund, "")
         if not hint and not self.kex: hint = " Hier ist „Schlüssel beim Verbinden tauschen“ aus."
-        self._drop(f"Abgelehnt: die Gegenstelle hat einen ANDEREN Schlüsselbund (ihre Kennung {fp}, meine "
-                   f"{self.keys.kennung}).{hint} Entweder beide denselben Schlüsselbund laden (Fingerabdruck "
-                   f"vergleichen – meiner: {self.keys.fingerprint}) oder auf beiden Seiten den Schlüsseltausch erlauben.")
+        self._drop(self._mismatch_text(hint))
+
+    def _mismatch_text(self, hint: str) -> str:
+        return (f"Abgelehnt: die Gegenstelle hat einen ANDEREN Schlüsselbund.{hint} Entweder beide denselben Schlüsselbund "
+                f"laden (Fingerabdruck vergleichen – meiner: {self.keys.fingerprint}) oder auf beiden Seiten den "
+                f"Schlüsseltausch erlauben.")
+
+    def _reject_later(self, pk, it, grund: str, what: str):
+        """Ablehnung senden, sobald die Gegenseite fertig ist (nach ihrer Probe). Unverschlüsselt wie jede Ablehnung –
+           sie verrät nichts über den Schlüsselbund (keine Kennung, E2)."""
+        body = bytes(8) + _js({"grund": grund, "pake": PAKE})
+        fl = FL_INIT if self.initiator and pk["kind"] == K_ACCEPT else 0
+        sig = self._frames([pack(K_REJECT, fl, pk["link_id"], self._seq(), body, 0.0, None)], ROBUST, self.lead_s)
+        self.later.append((it["t_end"] + pk["rest_s"] + self.guard_s, sig, what))
 
     def _on_connect(self, pk, it):
         body = pk["body"]
         if not self.accept or len(body) < 56 or not pk["init"]: return
         if self.state == "ruft" and pk["link_id"] >= (self.link_id or b"\xff" * 4): return   # beide rufen: einer gewinnt
         if self.state in ("verbunden", "verbindet", "antwortet") and pk["link_id"] == self.link_id: return
-        nonce_a, kennung_a, xpub_a = body[:16], body[16:24], body[24:56]
-        meta = _safe_js(body[56:])
-        if meta.get("schichten") != SCHICHTEN:                 # (3.9.7) alte Version ohne S1-Schicht: ablehnen
-            body = self.keys.fp + _js({"grund": "veraltet"})
-            sig = self._frames([pack(K_REJECT, 0, pk["link_id"], self._seq(), body, 0.0, None)], ROBUST, self.lead_s)
-            self.later.append((it["t_end"] + pk["rest_s"] + self.guard_s, sig, "Verbindung abgelehnt (alte Version)"))
-            self._say(self.state, "Verbindungsruf von einer alten Tropfen-Version (ohne S1-Schicht) abgelehnt – die "
-                                  "Gegenstelle muss Tropfen aktualisieren. Tropfen verbindet nur mit S1 → S2 → S3.")
+        nonce_a, ya, xpub_a = body[:16], body[16:48], body[48:80]
+        meta = _safe_js(body[80:]) if len(body) >= 80 else {}
+        if meta.get("schichten") != SCHICHTEN or meta.get("pake") != PAKE:     # alte Version: ablehnen, beide sagen warum
+            self._reject_later(pk, it, "veraltet", "Verbindung abgelehnt (alte Version)")
+            self._say(self.state, "Verbindungsruf von einer alten Tropfen-Version abgelehnt – die Gegenstelle muss Tropfen "
+                                  "aktualisieren (3.9.7: S1 → S2 → S3 und Schlüsselbund-Prüfung ohne Rate-Möglichkeit).")
             return
-        psk = self.keys.check_static(pk["signed"], pk["tag"])
-        peer_kex = meta.get("kex") is True
-        if psk and not (self.keys.public and self.kex and peer_kex):
-            modus = "psk"
-        elif self.kex and peer_kex:
-            modus = "kex"
+        peer_kex, peer_pub = meta.get("kex") is True, meta.get("pub") is True
+        will_kex = meta.get("modus") == "kex"              # A: „psk“ passte nicht, jetzt Schlüsseltausch
+        if self.kex and peer_kex and (will_kex or self.keys.public or peer_pub):
+            modus = "kex"                                  # (öffentlicher Schlüsselbund: lieber frisch tauschen)
+        elif not will_kex and bool(self.keys.public) == peer_pub:
+            modus = "psk"                                  # vorläufig – ob er passt, prüft A an der Annahme (CPace)
         else:
             grund = "kex-aus" if peer_kex else ("kex-gegenseite-aus" if self.kex else "anderer")
-            body = self.keys.fp + _js({"grund": grund})
-            sig = self._frames([pack(K_REJECT, 0, pk["link_id"], self._seq(), body, 0.0, None)], ROBUST, self.lead_s)
-            self.later.append((it["t_end"] + pk["rest_s"] + self.guard_s, sig,           # erst nach seiner Probe
-                               "Verbindung abgelehnt (anderer Schlüsselbund)"))
+            self._reject_later(pk, it, grund, "Verbindung abgelehnt (anderer Schlüsselbund)")
             if peer_kex and not self.kex:
-                self._say(self.state, f"Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der "
-                                      f"Gegenstelle {fingerprint_text(kennung_a)}, meine {self.keys.kennung}; mein "
-                                      f"Fingerabdruck {self.keys.fingerprint}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.")
+                self._say(self.state, f"Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (mein Fingerabdruck "
+                                      f"{self.keys.fingerprint}). Hier ist „Schlüssel beim Verbinden tauschen“ aus.")
             else:
-                self._say(self.state, f"Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (Kennung der "
-                                      f"Gegenstelle {fingerprint_text(kennung_a)}, meine {self.keys.kennung}; mein "
-                                      f"Fingerabdruck {self.keys.fingerprint}).")
+                self._say(self.state, f"Verbindungsversuch mit einem ANDEREN Schlüsselbund abgelehnt (mein Fingerabdruck "
+                                      f"{self.keys.fingerprint}).")
             return
         try:
-            x_priv, xpub_b = x25519_new()
-            dh = x25519_shared(x_priv, xpub_a)
+            if modus == "psk":                             # CPace: G aus MEINEM Schlüsselbund, sid aus dem Ruf
+                x_priv, xpub_b = cpace_new(self.keys.cpace_generator(pk["link_id"] + nonce_a))
+                dh = x25519_shared(x_priv, ya)
+            else:
+                x_priv, xpub_b = x25519_new()
+                dh = x25519_shared(x_priv, xpub_a)
         except ValueError:
             return
         if self.state in ("verbunden", "verbindet", "antwortet"):
@@ -1096,8 +1115,9 @@ class LinkEngine(LiveEngine):
         self._reset_link()
         self.link_id, self.initiator, self.modus = pk["link_id"], False, modus
         self.nonce_a, self.nonce_b = nonce_a, os.urandom(16)
-        self.x_priv, self.xpub_self, self.xpub_peer, self.dh = x_priv, xpub_b, xpub_a, dh
-        self.connect_signed, self.peer_kennung = pk["signed"], kennung_a
+        self.x_priv, self.xpub_self, self.xpub_peer, self.dh = x_priv, xpub_b, ya if modus == "psk" else xpub_a, dh
+        self.connect_signed = pk["signed"]
+        self.peer_kennung = self.keys.fp if modus == "psk" else None     # (nur bei passender Prüfung „verbunden“)
         st = meta.get("stufen")
         self.sess_stufen = st if st in FUNK_LEITERN else "frei"
         self.duplex = meta.get("duplex") is True and self.want_duplex
@@ -1113,16 +1133,16 @@ class LinkEngine(LiveEngine):
                 and 0 <= t < len(TEST_PLAN)][:len(TEST_PLAN)]
         self.handshake = dict(art="annahme", tids=set(tids), t_end=it["t_end"],
                               deadline=it["t_end"] + probe_seconds(tids) + 3.0)
-        self._set_state("antwortet", "Verbindungsruf erkannt – Schlüsselbund passt ✓, messe die Strecke …" if modus == "psk"
-                        else "Verbindungsruf erkannt – anderer Schlüsselbund: Schlüsseltausch, messe die Strecke …")
+        self._set_state("antwortet", "Verbindungsruf erkannt – messe die Strecke, der Schlüsselbund wird dabei geprüft …"
+                        if modus == "psk" else "Verbindungsruf erkannt – Schlüsseltausch, messe die Strecke …")
 
     def _send_accept(self, t: float):
         rep = self._report(initial=True)
         tids = probe_tids(self.sess_stufen)
         meta = {"bericht": rep, "probe": tids, "modus": self.modus, "duplex": self.duplex, "stufen": self.sess_stufen,
-                "kem": bool(self.ek_self), "schichten": SCHICHTEN}
+                "kem": bool(self.ek_self), "schichten": SCHICHTEN, "pake": PAKE}
         if self.mode_kex: meta["commit"] = self.commit.hex()
-        body = self.nonce_b + self.keys.fp + self.xpub_self + _with_meta(meta) + self.ek_self
+        body = self.nonce_b + self.xpub_self + _with_meta(meta) + self.ek_self       # (3.9.7, E2) ohne Kennung
         probe = ofdm_test_tx(self.fs, 0.0, tids=tids, level_db=self.level_db)
         signed = pack(K_ACCEPT, 0, self.link_id, self._seq(), body, len(probe) / self.fs, None)[:-TAG_LEN]
         self.th1 = transcript(self.connect_signed, signed)
@@ -1136,23 +1156,38 @@ class LinkEngine(LiveEngine):
 
     def _on_accept(self, pk, it):
         body = pk["body"]
-        if self.state != "ruft" or len(body) < 58: return
-        nonce_b, kennung_b, xpub_b = body[:16], body[16:24], body[24:56]
+        if self.state != "ruft" or len(body) < 50: return
+        nonce_b, y_b = body[:16], body[16:48]
         try:
-            meta, ek_b = _split_meta(body, 56)
-            dh = x25519_shared(self.x_priv, xpub_b)
+            meta, ek_b = _split_meta(body, 48)
         except ValueError:
+            meta, ek_b = None, b""
+        if meta is None or meta.get("pake") != PAKE:           # alte Annahme (mit Kennung, ohne CPace)?
+            try:
+                alt, _rest = _split_meta(body, 56)
+            except ValueError:
+                return
+            if alt.get("modus") in ("psk", "kex"):
+                self._drop("Die Gegenstelle hat eine alte Tropfen-Version – dort bitte aktualisieren. Tropfen 3.9.7 "
+                           "verbindet nur mit S1 → S2 → S3 und prüft den Schlüsselbund ohne Rate-Möglichkeit.")
             return
         modus = meta.get("modus")
         if modus not in ("psk", "kex") or (modus == "kex" and not self.kex): return
+        if modus == "psk" and self.force_kex and self.kex: return        # (veraltete Antwort auf den ersten Ruf)
         if meta.get("schichten") != SCHICHTEN:                 # (3.9.7) S1 → S2 → S3 ist Pflicht
-            self._drop("Die Gegenstelle hat eine alte Tropfen-Version (ohne S1-Schicht) – dort bitte aktualisieren. "
+            self._drop("Die Gegenstelle hat eine alte Tropfen-Version (ohne das echte S1) – dort bitte aktualisieren. "
                        "Tropfen verbindet nur mit S1 → S2 → S3."); return
         if ek_b and (kem_level(len(ek_b)) is None or not HAS_KEM): return
-        if ek_b: self.kem_level = kem_level(len(ek_b))
+        try:
+            dh = x25519_shared(self.cp_priv if modus == "psk" else self.x_priv, y_b)
+        except ValueError:
+            return
         th1 = transcript(self.connect_signed, pk["signed"])
         k1 = LinkSession(session_okm((self.keys.root if modus == "psk" else b"") + dh, th1), True)
-        if not k1.check(pk["signed"], pk["tag"]): return
+        if not k1.check(pk["signed"], pk["tag"]):
+            if modus == "psk": self._psk_mismatch(pk, it)  # CPace: anderes G -> anderes K -> falsche Prüfsumme
+            return
+        if ek_b: self.kem_level = kem_level(len(ek_b))
         sess, ct = k1, b""
         if modus == "kex":
             try:
@@ -1167,8 +1202,9 @@ class LinkEngine(LiveEngine):
                     return
                 sess = LinkSession(session_okm(k1.root + ss, transcript(th1, ct)), True)
             self.mode_kex, self.kem_used, self.commit, self.na = True, bool(ek_b), commit, os.urandom(16)
-        self.sess, self.nonce_b, self.peer_kennung, self.modus = sess, nonce_b, kennung_b, modus
-        self.xpub_peer, self.ek_peer, self.confirm_ct = xpub_b, ek_b, ct
+        self.sess, self.nonce_b, self.modus = sess, nonce_b, modus
+        self.peer_kennung = self.keys.fp if modus == "psk" else None     # gleiche Wurzel bewiesen (CPace)
+        self.xpub_peer, self.ek_peer, self.confirm_ct = y_b, ek_b, ct
         self.duplex = meta.get("duplex") is True and self.want_duplex
         self.sess_stufen = self.stufen
         self._adopt(meta.get("bericht"))
@@ -1178,6 +1214,18 @@ class LinkEngine(LiveEngine):
                               deadline=it["t_end"] + probe_seconds(tids) + 3.0)
         self._set_state("verbindet", "Gegenstelle hat angenommen ✓ – Schlüsseltausch, messe die Rückrichtung …" if modus == "kex"
                         else "Gegenstelle hat angenommen ✓ – messe die Rückrichtung …")
+
+    def _psk_mismatch(self, pk, it):
+        """Die Annahme passt nicht zu meinem Schlüsselbund: die Gegenstelle hat einen ANDEREN (oder die Antwort ist
+           gefälscht – auch dann nie verbinden). Mit erlaubtem Tausch gleich noch einmal rufen (jetzt „kex“ mit
+           Vergleichscode), sonst ablehnen – beide Seiten sagen warum."""
+        if self.kex:
+            self.force_kex = True; self.connect_tries = 0
+            self.t_connect = it["t_end"] + pk["rest_s"] + self.guard_s          # erst nach ihrer Probe
+            self._say("ruft", "Die Gegenstelle hat einen ANDEREN Schlüsselbund – rufe noch einmal, jetzt mit Schlüsseltausch …")
+            return
+        self._reject_later(pk, it, "kex-aus", "Verbindung abgelehnt (anderer Schlüsselbund)")
+        self._drop(self._mismatch_text(" Hier ist „Schlüssel beim Verbinden tauschen“ aus."))
 
     def _final_from_confirm(self, pk) -> bool:
         """Antwortseite beim Tausch mit ML-KEM: erst die Kapsel in der Bestätigung ergibt die Sitzungsschlüssel."""
@@ -1216,8 +1264,7 @@ class LinkEngine(LiveEngine):
     def _make_sas(self):
         self.sas = sas_code(self.sess.root, self.na, self.nb)
         self.bund = exchanged_bundle(self.sess.root, self.na, self.nb)
-        self.events.append(("link_sas", {"code": self.sas, "pq": self.kem_used, "kem": self.kem_level, "bund": self.bund,
-                                         "kennung": fingerprint_text(self.peer_kennung or bytes(8))}))
+        self.events.append(("link_sas", {"code": self.sas, "pq": self.kem_used, "kem": self.kem_level, "bund": self.bund}))
 
     def _on_data(self, pk, it):
         try:
@@ -1384,7 +1431,7 @@ class LinkEngine(LiveEngine):
             except ValueError:
                 nb = b""
             if len(nb) != 16 or commit_hash(nb, self.xpub_peer, self.ek_peer) != self.commit:
-                self._drop("⚠ Schlüsseltausch: die Festlegung der Gegenstelle passt nicht – möglicher Angriff in der Mitte. "
+                self._drop("Achtung: Schlüsseltausch: die Festlegung der Gegenstelle passt nicht – möglicher Angriff in der Mitte. "
                            "Verbindung getrennt."); return
             self.nb = nb
             self._make_sas()

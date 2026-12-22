@@ -360,7 +360,7 @@ def ofdm_test_notes(meas: dict, rec: dict) -> List[str]:
     """Hinweise zur Messung in Klartext (Übersteuerung, fehlende Rahmen, Pegel, Takt, Knackser, 15-kbit/s-Ziel)."""
     fr, notes = meas["frames"], []
     if meas["clipped"] > 1e-4:
-        notes.append(_t(f"⚠ Aufnahme übersteuert ({_de(meas['clipped'] * 100, 2)} % der Samples am Anschlag): "
+        notes.append(_t(f"Achtung: Aufnahme übersteuert ({_de(meas['clipped'] * 100, 2)} % der Samples am Anschlag): "
                         "Aufnahmepegel am Empfänger senken und den Test wiederholen."))
     missing = list(dict.fromkeys(f"P{pid} {fmt_level(lvl)}" for i, (pid, lvl) in enumerate(TEST_PLAN) if i not in fr))
     if missing:
@@ -393,7 +393,7 @@ def ofdm_test_notes(meas: dict, rec: dict) -> List[str]:
         notes.append(_t(f"Der Empfang schwankte während des Tests um etwa {_de(rec['fluct'])} dB (Fading, Bewegung, wechselnde "
                         "Störungen) – das ist in der Empfehlung zusätzlich als Reserve eingerechnet."))
     ppm = [m["sco_ppm"] for m in fr.values()]
-    notes.append(_t(f"Takt-Abweichung Sender ↔ Empfänger: {int(round(float(np.median(ppm)))):+d} ppm (wird beim Empfang exakt "
+    notes.append(_t(f"Takt-Abweichung Sender/Empfänger: {int(round(float(np.median(ppm)))):+d} ppm (wird beim Empfang exakt "
                     "herausgerechnet)."))
     noisy = [m for m in fr.values() if m["snr_db"] < 30]
     if noisy and max(m["clicks"] for m in noisy) > 0.05:
