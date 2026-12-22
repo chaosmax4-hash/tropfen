@@ -1,13 +1,21 @@
 // Baut: dist/Tropfen.plugin.js (BetterDiscord) und dist/vencord/tropfen/ (Vencord-Userplugin)
-import { createRequire } from "module"; import fs from "fs"; import path from "path"; import { execFileSync } from "child_process";
+//   --repo  legt beide zusätzlich an ihren Platz im Repository (npm run build) – von dort nimmt sie das Release
+//   --kern  übersetzt vorher den Rechenkern wasm/tcore.c neu (nur nach einer Änderung daran nötig; clang 18)
+import { createRequire } from "module"; import fs from "fs"; import path from "path"; import { execFileSync } from "child_process"; import { createHash } from "crypto";
 import { modul, uebernehmen } from "./build-sprachen.mjs";
 const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const VERSION = "1.4.10";
 uebernehmen(D);
-execFileSync("clang", ["--target=wasm32", "-O3", "-nostdlib", "-mbulk-memory", "-Wl,--no-entry", "-Wl,--export-dynamic",
-  "-Wl,--initial-memory=1048576", "-Wl,--max-memory=1073741824", "-Wl,-z,stack-size=262144", "-o", `${D}/wasm/tcore.wasm`, `${D}/wasm/tcore.c`]);
+// Der Rechenkern liegt fertig im Repository: Andere clang-Fassungen ergeben andere Bytes, dann wäre kein Paket mehr nachprüfbar. Dass er
+// genau aus tcore.c kommt, prüft GitHub (repro.yml, clang 18.1.3); dass niemand das Übersetzen vergisst, die Prüfsumme daneben.
+const kernSumme = createHash("sha256").update(fs.readFileSync(`${D}/wasm/tcore.c`, "utf8").replace(/\r\n/g, "\n")).digest("hex") + "  tcore.c\n";
+if (process.argv.includes("--kern")) {
+  execFileSync("clang", ["--target=wasm32", "-O3", "-nostdlib", "-mbulk-memory", "-Wl,--no-entry", "-Wl,--export-dynamic",
+    "-Wl,--initial-memory=1048576", "-Wl,--max-memory=1073741824", "-Wl,-z,stack-size=262144", "-o", `${D}/wasm/tcore.wasm`, `${D}/wasm/tcore.c`]);
+  fs.chmodSync(`${D}/wasm/tcore.wasm`, 0o644); fs.writeFileSync(`${D}/wasm/tcore.c.sha256`, kernSumme);
+} else if (fs.readFileSync(`${D}/wasm/tcore.c.sha256`, "utf8").replace(/\r\n/g, "\n") !== kernSumme) throw new Error("wasm/tcore.c ist geändert – bitte einmal „node build.mjs --kern“ ausführen (clang 18)");
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
 const WASM = { __TROPFEN_WASM__: JSON.stringify(wasmB64) };          // Rechenkern fest im Rechen-Teil (src/worker.js kern())
 const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], define: WASM, bundle: true, format: "iife", write: false, target: "es2020", legalComments: "none", minify: true });
@@ -33,4 +41,5 @@ await esbuild.build({ entryPoints: [`${D}/src/plugin.js`], bundle: true, format:
   define: { ...WASM, __TROPFEN_PLUGIN_VERSION__: JSON.stringify(VERSION) },
   banner: { js: `// Tropfen ${VERSION} – gebaut aus tropfen-discord/src (core.js, plugin.js …); WebAssembly aus wasm/tcore.c\n` } });
 for (const f of ["index.ts", "native.ts"]) fs.copyFileSync(`${D}/vencord/tropfen/${f}`, `${D}/dist/vencord/tropfen/${f}`);
+if (process.argv.includes("--repo")) for (const f of ["Tropfen.plugin.js", "vencord/tropfen/tropfen.js"]) fs.copyFileSync(`${D}/dist/${f}`, `${D}/${f}`);
 for (const f of ["dist/Tropfen.plugin.js", "dist/vencord/tropfen/tropfen.js"]) console.log(f, (fs.statSync(`${D}/${f}`).size / 1024).toFixed(0), "KiB");

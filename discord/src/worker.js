@@ -9,12 +9,7 @@ import { RECHNEN } from "./tresor.js";
 
 let LIVE = null;
 let POST = () => {};
-/** eigene Funktion o[k] – oder Fehler (nie etwas Geerbtes wie „constructor“) */
-function eigene(o, k) {
-  const f = Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
-  if (typeof f !== "function") throw new Error(`unbekannte Aufgabe: ${k}`);
-  return f;
-}
+const TRESOR = new Map(Object.entries(RECHNEN));             // feste Listen erlaubter Aufgaben – nie etwas Geerbtes wie „constructor“
 /** Rechenkern (wasm/tcore.wasm): beim Bauen fest eingesetzt (build.mjs) – er kommt nie von außen */
 function kern() {
   const bin = atob(typeof __TROPFEN_WASM__ === "string" ? __TROPFEN_WASM__ : ""), o = new Uint8Array(bin.length);
@@ -78,7 +73,11 @@ export const OPS = {
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },
   forget() { T.forgetKeys(); return true; },
-  tresor(was, ...a) { return eigene(RECHNEN, was)(...a); },                  // (3.9.7) Schlüsselbunde auf dem Gerät verschlüsselt (tresor.js)
+  tresor(was, ...a) {                                        // (3.9.7) Schlüsselbunde auf dem Gerät verschlüsselt (tresor.js)
+    const f = TRESOR.get(was);
+    if (typeof f !== "function") throw new Error(`unbekannte Aufgabe: ${was}`);
+    return f(...a);
+  },
   tarBuild(files, dirs) { return T.tarBuild(files, dirs); },
   // Geräte-Sync (Argon2id 256 MiB + Zusammenführen im Rechen-Thread)
   sync_run(keyrings, dev, blobs, pw) {
@@ -100,8 +99,11 @@ export const OPS = {
 };
 
 export function setLivePost(fn) { POST = fn; }
+const AUFGABEN = new Map(Object.entries(OPS));
 export async function runOp(op, args) {
-  return eigene(OPS, op)(...args);
+  const f = AUFGABEN.get(op);
+  if (typeof f !== "function") throw new Error(`unbekannte Aufgabe: ${op}`);
+  return f(...args);
 }
 
 if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) {
