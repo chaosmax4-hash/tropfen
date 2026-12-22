@@ -182,15 +182,17 @@ for sn in (4.2, 4.6, 5.0):                                     # Rate 3/4, BPSK-
     sig = 10 ** (-sn / 20)
     llr = (1 - 2.0 * cw) * 2.0 / sig ** 2 + rng.normal(0, 2.0 / sig, cw.shape)
     for m in ("sp", "layered"):
-        dt = 1e9
-        for _wdh in range(3):                                 # Rechenzeit, nicht Uhrzeit – und die beste von drei: läuft daneben etwas, schwankt sie
-            t = time.process_time(); hard, okk, _p = code.decode(llr, method=m); dt = min(dt, time.process_time() - t)
-        res[(sn, m)] = (int(np.sum(np.any(hard[:, :info.shape[1]] != info, axis=1))), dt)
+        falsch = lambda hard: int(np.sum(np.any(hard[:, :info.shape[1]] != info, axis=1)))
+        t = time.process_time(); hard, okk, _p = code.decode(llr, method=m); dt = time.process_time() - t
+        # Wie weit kommt es mit 10 Durchläufen? Das ist auf jedem Rechner gleich – die Rechenzeit schwankt, wenn daneben etwas läuft
+        res[(sn, m)] = (falsch(hard), dt, falsch(code.decode(llr, iters=10, method=m)[0]))
 ok(all(res[(sn, "layered")][0] <= res[(sn, "sp")][0] + 1 for sn in (4.2, 4.6, 5.0)),
    "LDPC „schnell“ mindestens so gut wie „genau“: " + ", ".join(f"{sn} dB: {res[(sn, 'sp')][0]}/{res[(sn, 'layered')][0]} Fehler"
                                                               for sn in (4.2, 4.6, 5.0)))
 sp_t = sum(res[(sn, "sp")][1] for sn in (4.2, 4.6, 5.0)); la_t = sum(res[(sn, "layered")][1] for sn in (4.2, 4.6, 5.0))
-ok(la_t < sp_t, f"LDPC „schnell“ {sp_t / max(la_t, 1e-9):.1f}× schneller ({sp_t:.2f} s -> {la_t:.2f} s für 3×96 Codewörter)")
+sp_n, la_n = (sum(res[(sn, m)][2] for sn in (4.2, 4.6, 5.0)) for m in ("sp", "layered"))
+ok(sp_n >= 20 and la_n <= 0.6 * sp_n, "LDPC „schnell“ braucht viel weniger Durchläufe – nach 10 noch falsch (genau/schnell): " + ", ".join(f"{sn} dB: {res[(sn, 'sp')][2]}/{res[(sn, 'layered')][2]} Fehler" for sn in (4.2, 4.6, 5.0))
+   + f" (Rechenzeit hier: {sp_t:.2f} s -> {la_t:.2f} s)")
 
 # ---------------------------------------------------------------- 6. Datei per Funk
 src = os.path.join(D, "bild.jpg")
