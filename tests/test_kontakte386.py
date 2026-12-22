@@ -29,8 +29,14 @@ simpledialog.askstring = lambda *a, **k: simpledialog.NEXT.pop(0)
 simpledialog.NEXT = []
 app = N.App(); app.after = lambda ms, fn: None
 ok(app.kontakt_box.kw.get("values") == [] and "noch keine" in app.kontakt_txt.get(), "am Anfang: keine gespeicherten Schlüsselbunde")
+# (3.9.7, E4) der Fingerabdruck kommt aus der langsamen Ableitung und wird sonst im Hintergrund (after) berechnet – hier
+# ist after() abgeschaltet, also vorab rechnen: danach zeigt das Fenster ihn sofort (Zwischenspeicher)
+N.bundle_fingerprint("Anna-S1-xyz", "Anna-S2-xyz", "Anna-S3-xyz", N.parse_extra("anna-zusatz"))
+N.bundle_fingerprint("Ben-S1", "Ben-S2", "Ben-S3", None)
 app.master1.set("Anna-S1-xyz"); app.master2.set("Anna-S2-xyz"); app.master3.set("Anna-S3-xyz"); app.extra3.set("anna-zusatz")
 fp_anna = app.fingerprint.get()
+ok(not fp_anna.endswith("…") and N.bundle_pruefwert("Anna-S1-xyz", "Anna-S2-xyz", "Anna-S3-xyz", N.parse_extra("anna-zusatz"))
+   not in fp_anna, "Fingerabdruck (langsam, aus dem Zwischenspeicher) – nie der schnelle Prüfwert")
 simpledialog.NEXT = ["  Anna  "]; app.kontakt_save()
 app.master1.set("Ben-S1"); app.master2.set("Ben-S2"); app.master3.set("Ben-S3"); app.extra3.set("")
 fp_ben = app.fingerprint.get()
@@ -80,5 +86,22 @@ ok([kontakte.name_from_label(v) for v in app2.kontakt_box.kw.get("values")] == [
 # kaputte Datei wird übersprungen
 with open(os.path.join(app2._kontakt_dir(), "kaputt.json"), "w") as f: f.write("{kein json")
 ok([n for n, _f, _p in kontakte.list_all(app2._kontakt_dir())] == ["Ben"], "kaputte Datei im Ordner: übersprungen, kein Absturz")
+app2.kontakte_refresh()
+ok("nicht lesbar" in app2.kontakt_txt.get() and "kaputt.json" in app2.kontakt_txt.get(),
+   f"(3.9.7) … aber nicht still: das Fenster nennt sie ({app2.kontakt_txt.get()[:70]}…)")
+os.remove(os.path.join(app2._kontakt_dir(), "kaputt.json"))
+# (3.9.7, Grok C-30) veränderte Datei: nur nach „Ja“ einsetzen
+bp = kontakte.list_all(app2._kontakt_dir())[0][2]
+bt = open(bp, encoding="utf-8").read().replace("Ben-S2-neu", "Ben-S2-falsch")       # erst lesen, dann schreiben
+open(bp, "w", encoding="utf-8").write(bt)
+app2.master2.set("vorher")
+messagebox.ANSWER["yesno"] = False
+n = len(messagebox.LOG)
+app2.kontakte_refresh(); app2.kontakt.set(app2.kontakt_box.kw.get("values")[0]); app2.kontakt_use()
+ok(app2.master2.get() == "vorher" and len(messagebox.LOG) > n and messagebox.LOG[-1][0] == "ask" and "Prüfsumme" in messagebox.LOG[-1][2],
+   "C3: veränderter Schlüsselbund, Rückfrage „Nein“: nichts eingesetzt")
+messagebox.ANSWER["yesno"] = True
+app2.kontakt_use()
+ok(app2.master2.get() == "Ben-S2-falsch", "C3: Rückfrage „Ja“: trotzdem eingesetzt (bewusste Entscheidung)")
 print(f"\nGespeicherte Schlüsselbunde: {'ALLE OK' if not fails else f'{fails} FEHLER'}")
 sys.exit(1 if fails else 0)

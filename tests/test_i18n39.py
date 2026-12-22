@@ -44,12 +44,12 @@ if not sys.platform.startswith("win"): ok(i18n.set_language("auto") == "en", "au
 # genaueres Muster gewinnt (mehr fester Text), egal in welcher Reihenfolge die Datei sie hat
 SPEZ = {"Partition {0} auf Datenträger {1}": "Partition {0} on disk {1}",
         "Partition {0} auf Datenträger {1} ist wieder ein normales Laufwerk ({2}:)": "Partition {0} on disk {1} is normal again ({2}:)"}
-_tab, _pat, _pref = i18n._compile(SPEZ)
-_alt = (i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF)
-i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF = "xy", _tab, _pat, _pref; i18n._CACHE.clear()
+_neu = i18n._compile(SPEZ)
+_alt = (i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF, i18n._WORT, i18n._GLEICH)
+i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF, i18n._WORT, i18n._GLEICH = "xy", *_neu; i18n._CACHE.clear()
 ok(i18n.t("Partition 2 auf Datenträger 5 ist wieder ein normales Laufwerk (G:)") == "Partition 2 on disk 5 is normal again (G:)"
    and i18n.t("Partition 2 auf Datenträger 5") == "Partition 2 on disk 5", "genaueres Übersetzungsmuster gewinnt vor dem kürzeren")
-i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF = _alt; i18n._CACHE.clear()
+i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF, i18n._WORT, i18n._GLEICH = _alt; i18n._CACHE.clear()
 
 # gleiche Ergebnisse in JavaScript (discord/src/i18n.js) – nur im Gesamt-Repo
 js_dir = os.path.join(ROOT, "discord")

@@ -1,8 +1,20 @@
 """Krypto-Schicht: S1-Verschleierung (1a Lexikon, 1b Permutation, 1c Digraph/Kalender, 1d Feistel/Transposition/Maske)."""
 import datetime, string
 from typing import Optional
+from tropfen import resources
 from tropfen.core.primitives import KeyStream, _lp, _secret_cache, hkdf_sha512
 from tropfen.errors import IntegrityError
+
+
+TAKT = 4096                   # (3.9.7, Grok C-23) nach so vielen Schritten prüft jede Schleife, ob abgebrochen wurde
+
+
+def _geprueft(folge):
+    """Reicht folge durch und meldet alle TAKT Elemente resources.checkpoint(): „Abbrechen“ wirkt auch mitten in einem
+       langen Text (16 Mio. Zeichen rechnen Minuten) innerhalb von Bruchteilen einer Sekunde."""
+    for i, x in enumerate(folge):
+        if not i % TAKT: resources.checkpoint()
+        yield x
 
 
 # =====================================================================================================
@@ -38,7 +50,7 @@ def lex_encode(text: str) -> str:
         raise ValueError(f"Der Text enthält reservierte Tropfen-Symbole, die beim Decodieren nicht von "
                          f"verschlüsselten Zeichen unterscheidbar wären: {' '.join(bad)}")
     out = []
-    for ch in text:
+    for ch in _geprueft(text):
         lo = ch.lower()
         if lo in ENCODE_LET:
             if ch == lo:
@@ -55,8 +67,9 @@ def lex_encode(text: str) -> str:
 
 
 def lex_decode(code: str) -> str:
-    out = []; i = 0; n = len(code)
+    out = []; i = 0; n = len(code); pruefen = 0
     while i < n:
+        if i >= pruefen: resources.checkpoint(); pruefen = i + TAKT
         c = code[i]
         if c == SHIFT and i + 1 < n and code[i + 1] in DECODE_LET:
             out.append(_upper1(DECODE_LET[code[i + 1]])); i += 2; continue
@@ -91,7 +104,17 @@ def cal_day(active: bool, ts64: Optional[int]) -> int:
     if not active: return 0
     if ts64 is None:
         raise ValueError("Kalender ist aktiv, aber es ist kein Datum eingetragen.")
-    return datetime.datetime.fromtimestamp(int(ts64), tz=datetime.timezone.utc).date().toordinal()
+    # (3.9.7, Grok C-04) reine Rechnung statt datetime.fromtimestamp: das wirft unter Windows für Daten vor 1970
+    # (OSError) – ein Text mit so einem Kalender ließ sich auf dem Handy schreiben, am PC aber nicht lesen.
+    # Ergebnis für alle Daten, die schon gingen, unverändert (719163 = Tagesnummer des 1.1.1970).
+    tag = _EPOCHE_TAG + int(ts64) // 86400
+    if not 1 <= tag <= _LETZTER_TAG:
+        raise ValueError("Kalender: Datum außerhalb von Jahr 1 bis 9999.")
+    return tag
+
+
+_EPOCHE_TAG = datetime.date(1970, 1, 1).toordinal()            # 719163
+_LETZTER_TAG = datetime.date(9999, 12, 31).toordinal()
 
 
 _LETTER_SYMS = frozenset(LETTER_ALPHA)
@@ -100,7 +123,7 @@ _LETTER_SYMS = frozenset(LETTER_ALPHA)
 def split_letter_chunks(text: str):
     """Zerlegt in (ist_buchstabenfolge, segment); Buchstaben = nur ASCII a–z/A–Z."""
     buf = []; is_letters = None
-    for ch in text:
+    for ch in _geprueft(text):
         cur = ch in _ASCII_LETTERS
         if is_letters is None: is_letters = cur
         if cur == is_letters:
@@ -113,7 +136,7 @@ def split_letter_chunks(text: str):
 def chunk_to_pairs(seg: str):
     """[(a, b|None, a_upper, b_upper)] – b None = einzelnes Restzeichen."""
     res = [(seg[i].lower(), seg[i + 1].lower(), seg[i].isupper(), seg[i + 1].isupper())
-           for i in range(0, len(seg) - 1, 2)]
+           for i in _geprueft(range(0, len(seg) - 1, 2))]
     if len(seg) % 2:
         res.append((seg[-1].lower(), None, seg[-1].isupper(), False))
     return res
@@ -121,7 +144,7 @@ def chunk_to_pairs(seg: str):
 
 def pairs_to_text(pairs) -> str:
     out = []
-    for a, b, au, bu in pairs:
+    for a, b, au, bu in _geprueft(pairs):
         out.append(a.upper() if au else a)
         if b is not None: out.append(b.upper() if bu else b)
     return "".join(out)
@@ -167,8 +190,9 @@ def s1_keys(root: bytes, day: int) -> S1Keys:
 
 
 def _digraph_apply(code: str, enc: dict) -> str:
-    out = []; i = 0; n = len(code)
+    out = []; i = 0; n = len(code); pruefen = 0
     while i < n:
+        if i >= pruefen: resources.checkpoint(); pruefen = i + TAKT
         c = code[i]
         if c == SHIFT and i + 1 < n and code[i + 1] in _LETTER_SYMS:
             pair = enc[code[i + 1]]
@@ -178,8 +202,9 @@ def _digraph_apply(code: str, enc: dict) -> str:
 
 
 def _digraph_revert(text: str, dec: dict, strict: bool) -> str:
-    out = []; i = 0; n = len(text)
+    out = []; i = 0; n = len(text); pruefen = 0
     while i < n:
+        if i >= pruefen: resources.checkpoint(); pruefen = i + TAKT
         ch = text[i]
         if ch in _ASCII_LETTERS:
             if i + 1 < n and text[i + 1] in _ASCII_LETTERS:
@@ -208,7 +233,7 @@ def _1d_apply(text: str, K: S1Keys) -> str:
     for is_letters, seg in split_letter_chunks(text):
         if not is_letters: out.append(seg); continue
         real = []; tail = []
-        for a, b, au, bu in chunk_to_pairs(seg):
+        for a, b, au, bu in _geprueft(chunk_to_pairs(seg)):
             if b is None: tail.append((a, b, au, bu)); continue
             L, R = L2I[a], L2I[b]
             for Fr in F:                                         # Feistel über Z_26
@@ -220,7 +245,7 @@ def _1d_apply(text: str, K: S1Keys) -> str:
             real = [real[r * cols + c] for c in perm for r in range(heights[c])]
         ks = KeyStream(K.k_mask, f"chunk={ci}")                  # Maske + Füllpaare – pro Abschnitt neu (2.x: wiederholt!)
         expanded = []
-        for a, b, au, _bu in real:
+        for a, b, au, _bu in _geprueft(real):
             k = 3 if ks.randbelow(2) else 2
             mA = ks.randbelow(26); mB = ks.randbelow(26)
             expanded.append((alph[(L2I[a] + mA) % 26], alph[(L2I[b] + mB) % 26], au, k == 3))
@@ -237,8 +262,9 @@ def _1d_revert(text: str, K: S1Keys, strict: bool) -> str:
         if not is_letters: out.append(seg); continue
         pairs = chunk_to_pairs(seg)
         ks = KeyStream(K.k_mask, f"chunk={ci}")
-        rec = []; tail = []; i = 0
+        rec = []; tail = []; i = 0; pruefen = 0
         while i < len(pairs):
+            if i >= pruefen: resources.checkpoint(); pruefen = i + TAKT
             a, b, au, bu = pairs[i]
             if b is None: tail.append(pairs[i]); i += 1; continue
             k_ks = 3 if ks.randbelow(2) else 2
@@ -261,7 +287,7 @@ def _1d_revert(text: str, K: S1Keys, strict: bool) -> str:
                 columns[c] = rec[pos:pos + heights[c]]; pos += heights[c]
             rec = [columns[c][r] for r in range(rows) for c in range(cols if r < rows - 1 else full_cols)]
         final = []
-        for a, b, au, bu in rec:
+        for a, b, au, bu in _geprueft(rec):
             L, R = L2I[a], L2I[b]
             for Fr in reversed(F):
                 L, R = (R - Fr[L]) % 26, L
@@ -272,7 +298,7 @@ def _1d_revert(text: str, K: S1Keys, strict: bool) -> str:
 
 def s1_encode(text: str, K: S1Keys) -> str:
     c = lex_encode(text)                                            # 1a
-    c = "".join(K.perm_enc.get(ch, ch) for ch in c)                # 1b
+    c = "".join(K.perm_enc.get(ch, ch) for ch in _geprueft(c))     # 1b
     c = _digraph_apply(c, K.dig_enc)                               # 1c
     return _1d_apply(c, K)                                         # 1d
 
@@ -281,5 +307,5 @@ def s1_decode(code: str, K: S1Keys, *, strict: bool = False) -> str:
     """strict=True: jede deterministische Eigenschaft wird geprüft -> IntegrityError bei falschem Master/Datum."""
     c = _1d_revert(code, K, strict)
     c = _digraph_revert(c, K.dig_dec, strict)
-    c = "".join(K.perm_dec.get(ch, ch) for ch in c)
+    c = "".join(K.perm_dec.get(ch, ch) for ch in _geprueft(c))
     return lex_decode(c)

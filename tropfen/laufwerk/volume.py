@@ -15,7 +15,7 @@ offene Schritt beim nächsten Entsperren aus dem Journal wiederholt."""
 import os, threading, time, uuid as _uuid
 
 from tropfen.laufwerk import kopf as K
-from tropfen.laufwerk.xts import XTS
+from tropfen.laufwerk.xts import XTS, Kaskade
 
 
 class Laufwerk:
@@ -67,6 +67,7 @@ class Laufwerk:
         return {"uuid": k["uuid"], "name": k.get("name", ""), "zustand": k.get("zustand"), "bs": self.bs,
                 "groesse": self.lay["daten"] * self.bs, "art": k.get("art", ""), "erstellt": k.get("erstellt", ""),
                 "buchstabe": k.get("buchstabe", ""), "fortschritt": self.fortschritt() if self.offen else None,
+                "ordner": k.get("ordner", ""), "ordner_zustand": k.get("ordner_zustand", ""),
                 "slots": [{"id": s["id"], "art": s["art"], "name": s.get("name", ""), "zeit": s.get("zeit", "")}
                           for s in k.get("slots", [])],
                 "offen": self.offen}
@@ -94,35 +95,57 @@ class Laufwerk:
             self.kopien = [(self.meta_off, d), (self.t.size - K.HDR, d)]
 
     # ------------------------------------------------------------------ Entsperren
+    @property
+    def format(self) -> int:
+        return int(self.kopf.get("v", 1))
+
     def entsperren(self, geheimnis) -> bool:
-        """Passwort, Wiederherstellungsschlüssel (Text) oder Schlüssel-Bytes (auto/datei). True = offen."""
+        """Schlüsselbund (dict, Format 2), Wiederherstellungsschlüssel (Text: 512 Zeichen bzw. 48 Ziffern bei
+           Format 1), Schlüssel-Bytes (auto/datei) oder – nur Format 1 – Passwort. True = offen."""
         if self.offen:
             return True
-        if isinstance(geheimnis, (bytes, bytearray)):
+        if isinstance(geheimnis, dict):
+            arten = ("bund",)
+        elif isinstance(geheimnis, (bytes, bytearray)):
             arten = ("auto", "datei")
+        elif K.wh2_lesen(geheimnis) is not None:
+            arten = ("wiederherstellung2",)
         elif K.wh_aussehen(geheimnis):
             arten = ("wiederherstellung",)
         else:
             arten = ("passwort",)
         gesehen = set()                       # beide Kopien haben meist dieselben Plätze: jeden nur einmal probieren
+        kaputt = []                           # (Grok A7) beschädigte Plätze überspringen – die anderen gehen weiter
         for _pos, d in sorted(self.kopien, key=lambda pd: -pd[1].get("seq", 0)):
             for s in d.get("slots", []):
-                key = (s.get("id"), s.get("salz"))
+                key = K.canon(s) if isinstance(s, dict) else repr(s)   # ganzer Inhalt: ein beschädigter Platz in Kopie A
+                                                                        # darf den heilen gleichen Platz in Kopie B nicht verdecken
                 if s.get("art") in arten and key not in gesehen:
                     gesehen.add(key)
-                    m = K.slot_oeffnen(bytes.fromhex(d["uuid"]), s, geheimnis)
+                    try:
+                        m = K.slot_oeffnen(bytes.fromhex(d["uuid"]), s, geheimnis)
+                    except K.KopfFehler as e:
+                        kaputt.append(str(e)); continue
                     if m:
                         self._mit_master(m)
                         return True
+        if kaputt:
+            raise K.KopfFehler(f"Kein passender Schlüsselplatz – {len(kaputt)} Platz/Plätze dafür sind beschädigt und wurden "
+                               f"übersprungen ({kaputt[0]}). Mit einem anderen Schlüssel (z. B. dem Wiederherstellungsschlüssel) "
+                               "versuchen.")
         return False
 
     def _mit_master(self, m: bytes):
         echt = [(p, d) for p, d in self.kopien if K.kopf_echt(d, m)]
         if not echt:
             raise K.KopfFehler("Kopf ist nicht echt (wurde verändert oder ist beschädigt)")
-        self.kopf = max(echt, key=lambda pd: pd[1].get("seq", 0))[1]
+        kopf = max(echt, key=lambda pd: pd[1].get("seq", 0))[1]
+        fmt = int(kopf.get("v", 1))
+        if len(m) != K.MASTER_LEN.get(fmt, -1):          # Format 2 = drei Schichten (S1, S2, S3), Format 1 = eine
+            raise K.KopfFehler("Hauptschlüssel passt nicht zum Laufwerk-Format")
+        self.kopf = kopf
         self.master = m
-        self.xts = XTS(m, self.bs)
+        self.xts = Kaskade(m, self.bs) if fmt == 2 else XTS(m, self.bs)
         self._journal_laden()
 
     def mit_schluessel(self, master: bytes):
@@ -183,29 +206,42 @@ class Laufwerk:
 
     # ------------------------------------------------------------------ Anlegen
     @classmethod
-    def anlegen(cls, traeger, name: str, schutz, zustand: str = "fertig", extra: dict = None, kdf: dict = None):
-        """Neues Tropfen-Laufwerk auf dem Träger. schutz = [(art, geheimnis, bezeichnung), …].
-           zustand „fertig“ (Inhalt egal, z. B. neuer Container) oder „verschluesseln“ (vorhandene Daten bleiben,
-           werden im Hintergrund verschlüsselt). Gibt (Laufwerk, Wiederherstellungsschlüssel-Text) zurück.
+    def anlegen(cls, traeger, name: str, schutz, zustand: str = "fertig", extra: dict = None, kdf: dict = None,
+                mit_wh: bool = True, fmt: int = K.FORMAT):
+        """Neues Tropfen-Laufwerk auf dem Träger. schutz = [(art, geheimnis, bezeichnung), …] – bei Format 2
+           („bund“, Schlüsselbund S1/S2/S3 + Zusatzschlüssel). zustand „fertig“ (Inhalt egal, z. B. neuer Container)
+           oder „verschluesseln“ (vorhandene Daten bleiben, werden im Hintergrund verschlüsselt).
+           mit_wh: Wiederherstellungsschlüssel anlegen (Format 2: 512 Zeichen, Format 1: 48 Ziffern).
+           Gibt (Laufwerk, Wiederherstellungsschlüssel-Text oder "") zurück.
            Schreibt NUR in den Verwaltungsbereich (letzte 32 MiB) – der Datenbereich bleibt unberührt."""
         if zustand not in ("fertig", "verschluesseln"):
             raise ValueError(zustand)
+        if fmt not in K.FORMATE:
+            raise ValueError(fmt)
+        if fmt == 1 and not K.ALTFORMAT_ANLEGEN:
+            raise K.KopfFehler("Neue Laufwerke gibt es nur mit S1 → S2 → S3 und dem ganzen Schlüsselbund. Das alte Format "
+                               "(ein Passwort, eine Schicht) wird nur noch geöffnet, nicht mehr angelegt.")
+        if not schutz and not mit_wh:
+            raise K.KopfFehler("Ohne Schlüssel ginge das Laufwerk nie wieder auf")
         bs = traeger.bs
         lay = K.aufteilung(traeger.size, bs)
         meta_off, meta_sec = lay["meta_start"] * bs, lay["meta_start"]
-        master, vid = os.urandom(64), os.urandom(16)
-        while master[:32] == master[32:]:
-            master = os.urandom(64)
-        wh_raw, wh_txt = K.wh_neu()
+        master, vid = K.master_neu(fmt), os.urandom(16)
         slots = [K.slot_neu(vid, master, art, g, bez, kdf) for art, g, bez in schutz]
-        wh = K.slot_neu(vid, master, "wiederherstellung", wh_raw, "Wiederherstellungsschlüssel")
-        slots.append(wh)
-        body = {"v": K.FORMAT, "uuid": vid.hex(), "name": str(name)[:60] or "Tropfen", "bs": bs,
-                "sektoren": lay["sektoren"], "daten": lay["daten"], "meta": K.META, "chiffre": K.CIPHER,
+        wh_txt = ""
+        if mit_wh and fmt == 2:
+            wh_txt = K.wh2_neu()
+            slots.append(K.slot_neu(vid, master, "wiederherstellung2", wh_txt, "Wiederherstellungsschlüssel"))
+        elif mit_wh:
+            wh_raw, wh_txt = K.wh_neu()
+            slots.append(K.slot_neu(vid, master, "wiederherstellung", wh_raw, "Wiederherstellungsschlüssel"))
+        body = {"v": fmt, "uuid": vid.hex(), "name": str(name)[:60] or "Tropfen", "bs": bs,
+                "sektoren": lay["sektoren"], "daten": lay["daten"], "meta": K.META,
+                "chiffre": K.CIPHER2 if fmt == 2 else K.CIPHER,
                 "zustand": zustand, "seq": 0, "erstellt": K.jetzt(), "slots": slots,
                 "disk_guid": str(_uuid.uuid4()), "part_guid": str(_uuid.uuid4())}
         body.update(extra or {})
-        x = XTS(master, bs)
+        x = Kaskade(master, bs) if fmt == 2 else XTS(master, bs)
         head, tail = K.gpt_bauen(bs, lay["virt"], lay["pad"], lay["pad"] + lay["daten"] - 1,
                                  body["disk_guid"], body["part_guid"], body["name"])
         traeger.write(meta_off + K.OFF_HEAD, x.encrypt(head, meta_sec + K.OFF_HEAD // bs))
@@ -354,11 +390,6 @@ class Laufwerk:
             raise K.KopfFehler("Rückwandlung geht nur, wenn das Laufwerk fertig verschlüsselt ist")
         self._umwandlung_beginnen("entschluesseln")
 
-    def verschluesseln_starten(self):
-        if self.kopf.get("zustand") != "klar":
-            raise K.KopfFehler("Verschlüsseln geht nur aus dem Zustand „klar“")
-        self._umwandlung_beginnen("verschluesseln")
-
     def _umwandlung_beginnen(self, z: str):
         with self._cv:
             self._busy = (0, self.lay["daten"])
@@ -447,14 +478,11 @@ class Laufwerk:
             rest = [s for s in self.kopf["slots"] if s["id"] != sid]
             if len(rest) == len(self.kopf["slots"]):
                 raise K.KopfFehler("Schlüsselplatz nicht gefunden")
-            if not any(s["art"] in ("passwort", "wiederherstellung") for s in rest):
-                raise K.KopfFehler("Mindestens ein Passwort oder Wiederherstellungsschlüssel muss bleiben")
+            if not any(s["art"] in ("passwort", "wiederherstellung", "wiederherstellung2", "bund") for s in rest):
+                raise K.KopfFehler("Mindestens ein Schlüsselbund (bzw. Passwort) oder Wiederherstellungsschlüssel muss "
+                                   "bleiben – sonst ginge das Laufwerk nie wieder auf")
             self.kopf["slots"] = rest
             self._kopf_schreiben()
-
-    def passwort_pruefen(self, pw: str) -> bool:
-        self._offen_pruefen()
-        return any(K.slot_oeffnen(self.vid, s, pw) == self.master for s in self.kopf["slots"] if s["art"] == "passwort")
 
     def passwort_aendern(self, alt: str, neu: str, kdf: dict = None):
         """Ersetzt den Passwort-Platz, der zum alten Passwort passt."""
@@ -469,14 +497,30 @@ class Laufwerk:
         raise K.KopfFehler("Altes Passwort stimmt nicht")
 
     def wh_erneuern(self) -> str:
-        """Neuen Wiederherstellungsschlüssel erzeugen (der alte gilt danach nicht mehr)."""
+        """Neuen Wiederherstellungsschlüssel erzeugen (der alte gilt danach nicht mehr). Format 2: 512 Zeichen."""
         self._offen_pruefen()
-        raw, txt = K.wh_neu()
-        s = K.slot_neu(self.vid, self.master, "wiederherstellung", raw, "Wiederherstellungsschlüssel")
+        if self.format == 2:
+            txt = K.wh2_neu()
+            s = K.slot_neu(self.vid, self.master, "wiederherstellung2", txt, "Wiederherstellungsschlüssel")
+        else:
+            raw, txt = K.wh_neu()
+            s = K.slot_neu(self.vid, self.master, "wiederherstellung", raw, "Wiederherstellungsschlüssel")
         with self._cv:
-            self.kopf["slots"] = [x for x in self.kopf["slots"] if x["art"] != "wiederherstellung"] + [s]
+            self.kopf["slots"] = [x for x in self.kopf["slots"]
+                                  if x["art"] not in ("wiederherstellung", "wiederherstellung2")] + [s]
             self._kopf_schreiben()
         return txt
+
+    def wh_entfernen(self):
+        """(3.9.7) Wiederherstellungsschlüssel ganz abschaffen (entweder keiner oder 512 Zeichen) – geht nur,
+           wenn ein Schlüsselbund-Platz bleibt."""
+        self._offen_pruefen()
+        with self._cv:
+            rest = [x for x in self.kopf["slots"] if x["art"] not in ("wiederherstellung", "wiederherstellung2")]
+            if not any(x["art"] in ("bund", "passwort") for x in rest):
+                raise K.KopfFehler("Ohne Wiederherstellungsschlüssel muss ein Schlüsselbund bleiben")
+            self.kopf["slots"] = rest
+            self._kopf_schreiben()
 
     def umbenennen(self, name: str):
         self._offen_pruefen()
@@ -537,9 +581,14 @@ def kopf_einspielen(traeger, blob: bytes, geheimnis) -> bool:
     vid = bytes.fromhex(d["uuid"])
     m = None
     for s in d.get("slots", []):
-        art_ok = (isinstance(geheimnis, (bytes, bytearray)) and s["art"] in ("auto", "datei")) or \
-                 (not isinstance(geheimnis, (bytes, bytearray)) and
-                  s["art"] == ("wiederherstellung" if K.wh_aussehen(geheimnis) else "passwort"))
+        if isinstance(geheimnis, dict):
+            art_ok = s["art"] == "bund"
+        elif isinstance(geheimnis, (bytes, bytearray)):
+            art_ok = s["art"] in ("auto", "datei")
+        elif K.wh2_lesen(geheimnis) is not None:
+            art_ok = s["art"] == "wiederherstellung2"
+        else:
+            art_ok = s["art"] == ("wiederherstellung" if K.wh_aussehen(geheimnis) else "passwort")
         if art_ok:
             m = K.slot_oeffnen(vid, s, geheimnis)
             if m:

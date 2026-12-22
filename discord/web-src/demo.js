@@ -12,12 +12,12 @@ export async function startDemo() {
   async function send(from, to, inp) {
     const t = document.getElementById(inp); const text = t.value.trim(); if (!text) return; t.value = "";
     const st = +document.getElementById("st").value;
-    add(from, "me", "⏳ verschlüssele (S" + st + ") …");
+    add(from, "me", "verschlüssele (S" + st + ") …");
     const code = await e.call("encode", text, kr, st);
     document.getElementById(from).lastChild.replaceChildren("Ich: " + text);
     document.getElementById("w").textContent = code;
     const r = await e.call("decode", code, kr, true);
-    add(to, "", (from === "a" ? "Anna: " : "Bert: ") + r.plain + "  🔓 S" + r.stage, code);
+    add(to, "", (from === "a" ? "Anna: " : "Bert: ") + r.plain + "  (S" + r.stage + ")", code);
   }
   document.getElementById("as").onclick = () => send("a", "b", "ai"); document.getElementById("bs").onclick = () => send("b", "a", "bi");
   for (const [i, f] of [["ai", "as"], ["bi", "bs"]]) document.getElementById(i).onkeydown = ev => { if (ev.key === "Enter") document.getElementById(f).click(); };

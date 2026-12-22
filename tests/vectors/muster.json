@@ -1,0 +1,3029 @@
+{
+ "format": "tropfen-muster-vektoren",
+ "v": 1,
+ "faelle": [
+  {
+   "muster": "\\s+$",
+   "ic": false,
+   "text": "Hallo   ",
+   "vorlage": "",
+   "ergebnis": "Hallo"
+  },
+  {
+   "muster": "\\s+$",
+   "ic": false,
+   "text": "a \n",
+   "vorlage": "",
+   "ergebnis": "a"
+  },
+  {
+   "muster": "$",
+   "ic": false,
+   "text": "a\n",
+   "vorlage": "-",
+   "ergebnis": "a\n-"
+  },
+  {
+   "muster": "x*",
+   "ic": false,
+   "text": "abxd",
+   "vorlage": "-",
+   "ergebnis": "-a-b--d-"
+  },
+  {
+   "muster": "|b",
+   "ic": false,
+   "text": "b",
+   "vorlage": "-",
+   "ergebnis": "-b-"
+  },
+  {
+   "muster": "a*?",
+   "ic": false,
+   "text": "aa",
+   "vorlage": "-",
+   "ergebnis": "-a-a-"
+  },
+  {
+   "muster": "\\bfoo\\b",
+   "ic": false,
+   "text": "foo foobar Füße foo",
+   "vorlage": "[\\0]",
+   "ergebnis": "[foo] foobar Füße [foo]"
+  },
+  {
+   "muster": "\\b\\w+\\b",
+   "ic": false,
+   "text": "Grüße aus Köln",
+   "vorlage": "<\\0>",
+   "ergebnis": "<Grüße> <aus> <Köln>"
+  },
+  {
+   "muster": "(\\w+) (\\w+)",
+   "ic": false,
+   "text": "hallo welt grüße dich",
+   "vorlage": "\\2 \\1",
+   "ergebnis": "welt hallo dich grüße"
+  },
+  {
+   "muster": "straße",
+   "ic": true,
+   "text": "STRASSE Straße STRAẞE",
+   "vorlage": "X",
+   "ergebnis": "STRASSE X X"
+  },
+  {
+   "muster": "[a-z]+",
+   "ic": true,
+   "text": "ÄBC abc ABC",
+   "vorlage": "_",
+   "ergebnis": "Ä_ _ _"
+  },
+  {
+   "muster": ".",
+   "ic": false,
+   "text": "a😀b",
+   "vorlage": "<\\0>",
+   "ergebnis": "<a><😀><b>"
+  },
+  {
+   "muster": "😀+",
+   "ic": false,
+   "text": "x😀😀y",
+   "vorlage": "!",
+   "ergebnis": "x!y"
+  },
+  {
+   "muster": "\\d{2,3}",
+   "ic": false,
+   "text": "1 12 1234 98765",
+   "vorlage": "#",
+   "ergebnis": "1 # #4 ##"
+  },
+  {
+   "muster": "(a)|(b)",
+   "ic": false,
+   "text": "ab",
+   "vorlage": "[\\1|\\2]",
+   "ergebnis": "[a|][|b]"
+  },
+  {
+   "muster": "(?:(a)|b)+",
+   "ic": false,
+   "text": "ab",
+   "vorlage": "<\\1>",
+   "ergebnis": "<a>"
+  },
+  {
+   "muster": "\\u00e4\\x41",
+   "ic": false,
+   "text": "äA ä",
+   "vorlage": "ok",
+   "ergebnis": "ok ä"
+  },
+  {
+   "muster": "\\B",
+   "ic": false,
+   "text": "",
+   "vorlage": "!",
+   "ergebnis": "!"
+  },
+  {
+   "muster": "\\B",
+   "ic": false,
+   "text": "ab",
+   "vorlage": "|",
+   "ergebnis": "a|b"
+  },
+  {
+   "muster": "[\\]\\-]+",
+   "ic": false,
+   "text": "a]-]b",
+   "vorlage": "_",
+   "ergebnis": "a_b"
+  },
+  {
+   "muster": "\\.\\*\\(\\)\\[\\]\\{\\}\\|\\?\\+\\^\\$\\\\",
+   "ic": false,
+   "text": "x.*()[]{}|?+^$\\y",
+   "vorlage": "!",
+   "ergebnis": "x!y"
+  },
+  {
+   "muster": "[\\s\\d]+",
+   "ic": false,
+   "text": "a 1  2b",
+   "vorlage": "_",
+   "ergebnis": "a_b"
+  },
+  {
+   "muster": "\\S+",
+   "ic": false,
+   "text": "　eins zwei﻿",
+   "vorlage": "<\\0>",
+   "ergebnis": "　<eins> <zwei>﻿"
+  },
+  {
+   "muster": "(dl|do|db)(\\d)([a-z]{2,3})\\b",
+   "ic": true,
+   "text": "Gruß an DL1ABC und do2xy, nicht db3abcd",
+   "vorlage": "\\1\\2\\3 (Rufzeichen)",
+   "ergebnis": "Gruß an DL1ABC (Rufzeichen) und do2xy (Rufzeichen), nicht db3abcd"
+  }
+ ],
+ "fehler": [
+  "(a",
+  "a)",
+  "[",
+  "[]",
+  "a**",
+  "*a",
+  "(?=a)",
+  "(?<=a)b",
+  "(?P<n>a)",
+  "(?i)a",
+  "\\1",
+  "a{3,2}",
+  "a{",
+  "\\q",
+  "\\p{L}",
+  "a{1001}",
+  "x{1000}{2}",
+  "^*",
+  "\\xZZ",
+  "\\ud800",
+  "(((((((((())))))))))",
+  "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)",
+  "[z-a]",
+  "[a-\\d]",
+  "]",
+  "}",
+  "a{2,1001}",
+  "(?:a{1000}){5}",
+  "b\\"
+ ],
+ "grenze": [
+  {
+   "muster": "[ab]{0,40}c",
+   "text": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+   "budget": 20000,
+   "zu_aufwendig": true
+  },
+  {
+   "muster": "(a|b|ab)*c",
+   "text": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+   "budget": 50000,
+   "ergebnis": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+   "rest": 16995
+  },
+  {
+   "muster": "x*y",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "budget": 50000,
+   "ergebnis": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "rest": 46997
+  }
+ ],
+ "zufall": [
+  {
+   "muster": "\\s+b+?|(\\ ){1,3}?\\ *1\\w{2,}",
+   "ic": false,
+   "text": "ß b1 cä😀cÄÄäb _ ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß< b|>1 cä😀cÄÄäb _ "
+  },
+  {
+   "muster": "\\ ?(?:_b|\\ *?(1*?[_1])??[^ _]{1,3}1)|\\w{2}?|c1",
+   "ic": false,
+   "text": "ß😀😀aẞ äa1_b ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß😀😀<aẞ|>< äa1|><_b|> "
+  },
+  {
+   "muster": "_*1",
+   "ic": false,
+   "text": "b ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b "
+  },
+  {
+   "muster": "_+?c+?|_*[^a]|(?:ba(?:[^ _]??)|ac{2,}?c|b1)?c{2,}?a",
+   "ic": true,
+   "text": " ßC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "< |><ß|><C|>"
+  },
+  {
+   "muster": "b",
+   "ic": true,
+   "text": "1bAäẞbAAẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1<b|>Aäẞ<b|>AAẞ"
+  },
+  {
+   "muster": "\\ {2,}\\ +",
+   "ic": false,
+   "text": "😀_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀_"
+  },
+  {
+   "muster": "(\\ {0,2}_[^ _].??){1,3}|c|c*\\B",
+   "ic": false,
+   "text": " Äaa1ß1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|> Ä<|>a<|>a<|>1<|>ß<|>1"
+  },
+  {
+   "muster": "(1*?(1{2}){1,3})a{2,}?",
+   "ic": false,
+   "text": "äÄäcb😀 ẞẞA_BAb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äÄäcb😀 ẞẞA_BAb"
+  },
+  {
+   "muster": "b*",
+   "ic": false,
+   "text": "😀bCccß b 1aẞaa_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>😀<b|><|>C<|>c<|>c<|>ß<|> <b|><|> <|>1<|>a<|>ẞ<|>a<|>a<|>_<|>"
+  },
+  {
+   "muster": "_(1(?:\\ {0,2}?c1b*?)+c|^a^)_b{2}|\\Db*",
+   "ic": false,
+   "text": "_A  aC Äaẞa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<_|><A|>< |>< |><a|><C|>< |><Ä|><a|><ẞ|><a|>"
+  },
+  {
+   "muster": "c\\ +a|b",
+   "ic": false,
+   "text": "_ẞc BACaÄCccß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_ẞc BACaÄCccß"
+  },
+  {
+   "muster": "([^ _]{1,3}_|[_1].)*(1?[ab]\\Bc{2,})ac|[^ _]a??",
+   "ic": true,
+   "text": "ẞäAB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ẞ|><ä|><A|><B|>"
+  },
+  {
+   "muster": "(\\S^\\D|\\ a.|1{2,}[_1])+?|(?:1+_{0,2}[^a]([^ _]_{2})|\\ {2}?\\ _)b{2}b|_(?:c[^a]\\W*|b{0,2}(a{1,3}?c[^a]{1,3}?a{1,3}?)[ab])\\d{2,}",
+   "ic": false,
+   "text": "ac",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ac"
+  },
+  {
+   "muster": "c|(a{2})[_1]\\sa{1,3}|b{1,3}c{2,}a?((?:$abb)1$[_1]*)",
+   "ic": false,
+   "text": "B😀ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B😀ä"
+  },
+  {
+   "muster": "(?:1*(?:_*?)1*|\\ +?\\b(a\\s?1a)\\b)[_1]\\B1{2,}",
+   "ic": true,
+   "text": "c _bCBßbẞẞ😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c _bCBßbẞẞ😀"
+  },
+  {
+   "muster": "[_1]((?:[a-c1]b*?[_1]){2}b{2}?|[a-c1]*\\w{0,2}|[a-c1]??([_1]*?[_1]{1,3}[ab]+){1,3}?)\\B|a\\S",
+   "ic": false,
+   "text": "cc11 _bb 1bäa ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "cc<1|>1 <_b|b>b <1bä|bä>a "
+  },
+  {
+   "muster": "[^a]+?cb|([^a]{2}[a-c1]?1{1,3})a|ba",
+   "ic": false,
+   "text": " ẞ_1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ẞ_1"
+  },
+  {
+   "muster": "a?cb{2}[_1]|a{2}(a{2}|_?b{1,3}?c{2,}|\\D)\\db",
+   "ic": true,
+   "text": " 😀_😀11AbßbäbäBb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " 😀_😀11AbßbäbäBb"
+  },
+  {
+   "muster": "[a-c1]+b1?",
+   "ic": false,
+   "text": "ßbCCäAÄaä_ßbca1Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßbCCäAÄaä_ßbca1Ä"
+  },
+  {
+   "muster": "^\\D(?:[^a](?:[^ _]){0,2}\\d(?:.{0,2}?[^a][^ _]{1,3}?\\w){1,3}?|a*(c[ab]1?[^ _])|_{1,3}b.)",
+   "ic": true,
+   "text": "1ACcBB😀BAc_äcbÄc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1ACcBB😀BAc_äcbÄc"
+  },
+  {
+   "muster": "b|a{0,2}[_1]_a",
+   "ic": false,
+   "text": "ẞ Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞ Ä"
+  },
+  {
+   "muster": "\\s*(?:b{2}c{2}?a[a-c1]{0,2}|b{2,}?c??|a[a-c1]_{2,}1)b\\ |b{0,2}?\\w{2}?(b1+|\\ (?:[ab]c{2,}?\\ ??))1",
+   "ic": false,
+   "text": "ßBc_ Cä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßBc_ Cä"
+  },
+  {
+   "muster": "\\ {0,2}|[_1]+?a{1,3}(b*c|[^a])?[_1]|$.[^ _]?",
+   "ic": true,
+   "text": "1ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>1<|>ß<|>"
+  },
+  {
+   "muster": "[_1][_1]+?c+[^ _]{0,2}?|_{2}$|c*?c",
+   "ic": false,
+   "text": "Ää1B 1ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ää1B 1ẞ"
+  },
+  {
+   "muster": "\\ +",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "(?:^\\ +?\\ 1+?)??",
+   "ic": false,
+   "text": "_C_b 1C😀b_ b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>_<|>C<|>_<|>b<|> <|>1<|>C<|>😀<|>b<|>_<|> <|>b<|>"
+  },
+  {
+   "muster": "_|\\ 1[^a]|\\ +\\Da{2}_",
+   "ic": false,
+   "text": "a_äBcẞcẞabẞ😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "a<_|>äBcẞcẞabẞ😀"
+  },
+  {
+   "muster": "(1[_1][ab]+)((\\ b)c*?|(?:\\s{1,3}.{1,3}[^ _]b?)*_c)*[^ _]|a{2,}?",
+   "ic": false,
+   "text": "1äACCẞ😀Ää ßb1AC ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1äACCẞ😀Ää ßb1AC "
+  },
+  {
+   "muster": "c{0,2}_|([^ _]{2}\\b|(c)a([_1]_{1,3}a?1*)+?|b+)?(1{2,}_+?|_1{2,}|c\\d_*)\\b[_1]",
+   "ic": false,
+   "text": "äbäAäßaÄẞ1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äbäAäßaÄẞ1"
+  },
+  {
+   "muster": "$b[^ _].",
+   "ic": false,
+   "text": "b  b1ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b  b1ä"
+  },
+  {
+   "muster": "1(?:a(a{2}^$_*){0,2}|[a-c1]|c[_1]\\ *?[ab])|b1((?:\\w\\D{0,2}1{0,2}?){2,}|\\ \\Baa|\\W(a){2,}){1,3}?|\\D((ac[a-c1]*[_1]))+\\b",
+   "ic": true,
+   "text": "  CäA cäB_ẞÄÄ😀 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "  CäA cäB_ẞÄÄ😀 "
+  },
+  {
+   "muster": "1*1|(?:\\ 1\\ c|1b){2}(?:1\\w{2}(?:c{2}?b*a){2}(\\W{2}[a-c1]1\\ )*)^.",
+   "ic": true,
+   "text": " ß1ä a😀 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ß<1|>ä a😀 "
+  },
+  {
+   "muster": "__|_?1{1,3}?(^1*|a(?:[^ _]{2}?b{2})[^a]{2,})_+?|c^_?",
+   "ic": false,
+   "text": " CßcA_Bß C",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " CßcA_Bß C"
+  },
+  {
+   "muster": "a[^a]",
+   "ic": false,
+   "text": "b_cÄää",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b_cÄää"
+  },
+  {
+   "muster": "cb{1,3}?(?:b?(?:\\ 1[^ _]){2}a|b{1,3}c*)",
+   "ic": false,
+   "text": "_ä_ba😀😀C",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_ä_ba😀😀C"
+  },
+  {
+   "muster": "cca{0,2}.",
+   "ic": true,
+   "text": "_ÄÄAä A B1acÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_ÄÄAä A B1acÄ"
+  },
+  {
+   "muster": "1{1,3}[_1]{1,3}?\\ {2,}?\\s|1[^a]|b{1,3}[^a]{1,3}?\\S?b",
+   "ic": false,
+   "text": "  aßbc  aB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "  aßbc  aB"
+  },
+  {
+   "muster": "1[^a]*(cc{2,}?_[^a]{2}?)?|a_+([ab]|(?:\\S){0,2}?[ab]c|a*(bc+?1{2})+?)\\D{2}|a{2}(_)cb",
+   "ic": false,
+   "text": "BAA😀C_AäCc😀a",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BAA😀C_AäCc😀a"
+  },
+  {
+   "muster": "(_([ab]+)|\\d?\\ )a{1,3}|(_(c){1,3}\\s|[^a]c+?)*1\\ {2}?|_{0,2}?b\\w",
+   "ic": true,
+   "text": " A ääB 1CaA  a😀 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "< A| > ääB 1CaA  a😀 "
+  },
+  {
+   "muster": "\\S*|\\D?|[^ _]{1,3}?",
+   "ic": false,
+   "text": "c😀1ẞÄ1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<c😀1ẞÄ1|><|>"
+  },
+  {
+   "muster": "a",
+   "ic": false,
+   "text": "😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀"
+  },
+  {
+   "muster": "1[^a]\\D|[_1]1[_1]a*?",
+   "ic": false,
+   "text": "1c_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<1c_|>"
+  },
+  {
+   "muster": "\\b|_{0,2}b(_{0,2}|[^ _]?_c)|(?:11){2,}[a-c1]_+?",
+   "ic": false,
+   "text": "ä Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ä<|> <|>Ä<|>"
+  },
+  {
+   "muster": "_{2}|.(?:\\ \\ _{2,}c|[_1]1{2}a{1,3}1?|_\\D\\ )*?",
+   "ic": false,
+   "text": "ßc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ß|><c|>"
+  },
+  {
+   "muster": "(_)+a|1+[^a]|_{0,2}[^ _][^ _]{1,3}",
+   "ic": false,
+   "text": "aÄß😀Bßẞ_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<aÄß😀|><Bßẞ|>_"
+  },
+  {
+   "muster": "_*b|_?",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>"
+  },
+  {
+   "muster": "a+c",
+   "ic": false,
+   "text": " 😀Cb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " 😀Cb"
+  },
+  {
+   "muster": "(1{2})[ab]{2}\\W",
+   "ic": false,
+   "text": "AAÄÄCC😀ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "AAÄÄCC😀ß"
+  },
+  {
+   "muster": "\\ +?[a-c1]|((?:\\B[a-c1]_{2,})(a\\w[^ _])|b){1,3}c[^a]",
+   "ic": false,
+   "text": "_ _BÄ_b😀Aa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_ _BÄ_b😀Aa"
+  },
+  {
+   "muster": "b",
+   "ic": true,
+   "text": "C😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "C😀"
+  },
+  {
+   "muster": "\\w|^\\S{2,}^\\W+?",
+   "ic": false,
+   "text": "c😀ẞCäAa_ ß Cäẞ😀A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<c|>😀<ẞ|><C|><ä|><A|><a|><_|> <ß|> <C|><ä|><ẞ|>😀<A|>"
+  },
+  {
+   "muster": "1|a{2,}_\\ +",
+   "ic": false,
+   "text": "CÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "CÄ"
+  },
+  {
+   "muster": "c\\B((?:c{1,3}){2,}a{2,}?a_+?)|(?:\\s+?)\\w",
+   "ic": true,
+   "text": "😀_😀Bc_bBẞC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀_😀Bc_bBẞC"
+  },
+  {
+   "muster": "((\\ _[^ _]+?[a-c1])\\ [ab]*|1(?:[ab][ab]a){0,2}a+?)",
+   "ic": true,
+   "text": "B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B"
+  },
+  {
+   "muster": "[a-c1]|_(?:(?:a*[a-c1]{1,3}[_1]*a)|\\ c)+a_",
+   "ic": false,
+   "text": "accÄb1C1CA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<a|><c|><c|>Ä<b|><1|>C<1|>CA"
+  },
+  {
+   "muster": "c{2,}\\D\\d",
+   "ic": true,
+   "text": "ßcÄ aẞB _",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßcÄ aẞB _"
+  },
+  {
+   "muster": "_*?|\\W{0,2}_b|^",
+   "ic": false,
+   "text": "ẞ A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ẞ<|> <|>A<|>"
+  },
+  {
+   "muster": "1\\s[a-c1]*|b(?:\\W??cc1*?|^_\\b|[^ _]a.^){2}?",
+   "ic": false,
+   "text": "CÄ __äÄcẞAa1cCä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "CÄ __äÄcẞAa1cCä"
+  },
+  {
+   "muster": "^|c",
+   "ic": false,
+   "text": "Äaß1äẞẞÄB__😀CCc1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Äaß1äẞẞÄB__😀CC<c|>1"
+  },
+  {
+   "muster": ".{2}(?:[^ _]1+)aa+|a..{2,}",
+   "ic": false,
+   "text": "ßa 1a😀_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß<a 1a😀_|>"
+  },
+  {
+   "muster": "\\ {0,2}c{2}?|^([^ _](c*b?))+?\\s*?((?:\\ +[^ _]?1)1\\s\\b)",
+   "ic": false,
+   "text": " BBC__ßÄBäẞ😀b😀Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " BBC__ßÄBäẞ😀b😀Ä"
+  },
+  {
+   "muster": "(_[^ _]|_+|b[_1]1{1,3}?)\\S[^ _]{2,}?1+|_+_([^a])|_{2}__(a{2}[^ _]|(?:a{1,3}?[^ _]_1)?[a-c1]{0,2}\\b^|1*?a(?:c??))",
+   "ic": true,
+   "text": "ẞ AßB😀a😀_Aß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞ AßB😀a😀_Aß"
+  },
+  {
+   "muster": "\\B[^ _]{2,}c",
+   "ic": false,
+   "text": "😀  _ßÄc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀  _<ßÄc|>"
+  },
+  {
+   "muster": "c1c{1,3}^|[^ _]{1,3}?a*?|1$",
+   "ic": false,
+   "text": "C",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<C|>"
+  },
+  {
+   "muster": "(?:(ac*?a{1,3})*?c*?|\\d{2,}?1|^[ab]+(a{1,3}?)[ab]{0,2})(?:[a-c1]+|[ab].)|_b|c?a",
+   "ic": true,
+   "text": "CÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<C|>Ä"
+  },
+  {
+   "muster": "^",
+   "ic": false,
+   "text": "cÄbA  Äc11Ä1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>cÄbA  Äc11Ä1"
+  },
+  {
+   "muster": "_+",
+   "ic": false,
+   "text": "😀BA ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀BA "
+  },
+  {
+   "muster": "c[_1]b{2,}((aa{1,3}?b{2,}\\B)b{2,}a|1\\s+bb)?|1_a1{2,}?",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "c_?",
+   "ic": false,
+   "text": "AẞbẞÄÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "AẞbẞÄÄ"
+  },
+  {
+   "muster": "a{0,2}?1{2}b*|b?",
+   "ic": false,
+   "text": "ääÄc😀CaCẞbcb 1 Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ä<|>ä<|>Ä<|>c<|>😀<|>C<|>a<|>C<|>ẞ<b|><|>c<b|><|> <|>1<|> <|>Ä<|>"
+  },
+  {
+   "muster": "1{2,}?\\w?|([_1]{2,}_{0,2}|_)?\\b",
+   "ic": false,
+   "text": "bc😀 ẞa ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>bc<|>😀 <|>ẞa<|> <|>ẞ<|>"
+  },
+  {
+   "muster": "(\\s{2,}c)|1b+(?:(?:_cb??\\b)??a\\w{2}|[^ _]_a1{1,3}?|\\bbc)*b",
+   "ic": true,
+   "text": "Bß bä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Bß bä"
+  },
+  {
+   "muster": "[a-c1]1{2}b?1|\\ (\\S?a?)(?:c_|1+?\\d\\w\\ |\\ _^[^ _])+[^a]|1b",
+   "ic": false,
+   "text": " b😀aßCA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " b😀aßCA"
+  },
+  {
+   "muster": "__??1+|a?[^a]",
+   "ic": true,
+   "text": "ßccaßcC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ß|><c|><c|><aß|><c|><C|>"
+  },
+  {
+   "muster": "a*?",
+   "ic": false,
+   "text": "_AÄBß_ßẞß_ 1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>_<|>A<|>Ä<|>B<|>ß<|>_<|>ß<|>ẞ<|>ß<|>_<|> <|>1<|>"
+  },
+  {
+   "muster": "[^a]|b|(?:c\\b|(_)b{0,2}?)b[^ _]",
+   "ic": false,
+   "text": "ẞB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ẞ|><B|>"
+  },
+  {
+   "muster": "$c(b*\\W*c|[^ _]|\\d_b1)c{1,3}",
+   "ic": false,
+   "text": "CCaÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "CCaÄ"
+  },
+  {
+   "muster": "[ab]+|c{0,2}c{0,2}(b{0,2}1a{2,})|1^",
+   "ic": true,
+   "text": "11😀1Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "11😀1Ä"
+  },
+  {
+   "muster": "b??",
+   "ic": false,
+   "text": "___",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>_<|>_<|>_<|>"
+  },
+  {
+   "muster": "b",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "[a-c1]$(?:\\d\\ {2,}(?:[^a][^ _][a-c1]1)^|a|bc1*?1{2})+",
+   "ic": false,
+   "text": "AaaCA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "AaaCA"
+  },
+  {
+   "muster": "(\\D[_1]{2,}|b{2}?.|^(?:b{1,3}?\\ )+(_\\ )\\B){0,2}[_1]b?a",
+   "ic": true,
+   "text": " C1 äAä1CÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " C1 äAä1CÄ"
+  },
+  {
+   "muster": "[_1]1{1,3}(?:c1c|[ab]{0,2}?(a+_{2,}[a-c1]+[ab])a\\ {2,}?)|((?:1)c){2,}_*[a-c1]{1,3}",
+   "ic": false,
+   "text": "Bbßc😀😀CC _",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Bbßc😀😀CC _"
+  },
+  {
+   "muster": "(a{1,3}?\\ |(?:1)(?:\\ba*[a-c1]){0,2}1\\S+|_{0,2}?1{1,3}?$b*)?(?:\\ {0,2}1*|\\s\\ba?|[^ _]{0,2}(?:\\ [^ _]??[a-c1][^ _])?\\w(a{2}?1[^a]{2,}))",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>"
+  },
+  {
+   "muster": "1\\W+",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "c[ab](?:1{1,3}a+?|1c*?c*\\ ?|\\ )c+?|a{2,}?",
+   "ic": true,
+   "text": "ÄC_ cßb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ÄC_ cßb"
+  },
+  {
+   "muster": "c{1,3}?ab*",
+   "ic": true,
+   "text": "ẞCc ßäAä😀AbÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞCc ßäAä😀AbÄ"
+  },
+  {
+   "muster": "_[a-c1]|([^ _]){2,}",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "[a-c1]{0,2}",
+   "ic": false,
+   "text": "Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Ä<|>"
+  },
+  {
+   "muster": "c?1??\\ {1,3}\\ ?|b{0,2}\\ *b",
+   "ic": false,
+   "text": "😀AA😀_AÄ ß ẞß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀AA😀_AÄ ß< |>ẞß"
+  },
+  {
+   "muster": "\\W{2}[^ _]{0,2}?_?[a-c1]|\\s[_1]\\ (b{1,3}?(.ab)ac?)",
+   "ic": true,
+   "text": "c😀a😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c😀a😀"
+  },
+  {
+   "muster": "1_\\s*(c\\S{1,3}a\\w|bbb|(?:a{1,3}){2,})??|ba?",
+   "ic": false,
+   "text": "ß1C1CCbB_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß1C1CC<b|>B_"
+  },
+  {
+   "muster": "a+?(b?|(?:b?\\ ){1,3}([ab]{2}?\\d{2,}a{2,})c)_{2}b|_(1{0,2}?|\\Sa?b{1,3}|_+?(?:c{2}?){2,}?)",
+   "ic": true,
+   "text": "Aßß_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Aßß<_|>"
+  },
+  {
+   "muster": "\\ {0,2}(b{1,3}?1(?:c1+a?1{0,2})[^a]{0,2}|[^a]1ca|[_1]+?c(?:b){0,2}?){0,2}.{0,2}\\ ",
+   "ic": false,
+   "text": "aääCßc😀😀_1bẞß_😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aääCßc😀😀_1bẞß_😀"
+  },
+  {
+   "muster": "[^a]|\\ (_a[^ _]|(?:[a-c1]$[a-c1])|b*?)|b([^ _]\\ 1?c{0,2}?|([ab]a)*?(?:a)|1b+(?:c*c{2})*?){1,3}",
+   "ic": true,
+   "text": "ßcBẞ😀_BÄ_1_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ß|><c|><B|><ẞ|><😀|><_|><B|><Ä|><_|><1|><_|>"
+  },
+  {
+   "muster": "b*a+?1{2,}(\\dc)?",
+   "ic": true,
+   "text": "c_ẞC😀1A😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c_ẞC😀1A😀"
+  },
+  {
+   "muster": "_{0,2}((?:\\w{0,2}?[a-c1]{2}?1)|a\\D1)?[^ _](?:[a-c1]|1*b+|(?:1\\ ?c{2}1){2}(?:[^a]*\\s__{0,2})_\\d)?|\\ |[_1]c+",
+   "ic": false,
+   "text": " Ab c1Ä äAäẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "< |><Ab|>< c|><1|><Ä|>< |><ä|><A|><ä|><ẞ|>"
+  },
+  {
+   "muster": "_{0,2}?c{1,3}1|b{0,2}?b_{0,2}(b{2,}(?:[^a][^ _]*[_1]b)c[a-c1]{2}|[a-c1]*)|^cc{2,}?\\B",
+   "ic": true,
+   "text": "acb😀ẞAä1ÄB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ac<b|>😀ẞAä1Ä<B|>"
+  },
+  {
+   "muster": "[^a]a{1,3}c(?:(\\D{0,2}?_{2,}[_1]{2}c)\\ ^){2,}|c1$a{2,}?|_{2,}?c{2}?",
+   "ic": true,
+   "text": "_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_"
+  },
+  {
+   "muster": "1a|(a|\\w_(b?)(bc1{2}?)|(?:a{0,2}?)(\\ 1[_1]{2,}\\W)c_{0,2})",
+   "ic": false,
+   "text": "bcc😀Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "bcc😀Ä"
+  },
+  {
+   "muster": "c*c*|(_+[a-c1]{2,}__|b+[a-c1](c[ab]){1,3}?a|(\\w+_{1,3}?\\ \\W)ba)",
+   "ic": false,
+   "text": "AaC_b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>A<|>a<|>C<|>_<|>b<|>"
+  },
+  {
+   "muster": "b?_",
+   "ic": false,
+   "text": "1Baä A b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1Baä A b"
+  },
+  {
+   "muster": "b1{1,3}",
+   "ic": false,
+   "text": "ẞAbC😀ÄCÄäb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞAbC😀ÄCÄäb"
+  },
+  {
+   "muster": "_^([_1]{2}_*?|c{0,2}(?:c{0,2})\\D{1,3}|(?:\\ [ab]*?a+a))(a?\\ {1,3}|_)",
+   "ic": false,
+   "text": "ẞBBä1ß😀ẞA😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞBBä1ß😀ẞA😀"
+  },
+  {
+   "muster": "\\db{2}?[^a]1{2,}?|(?:a)a{1,3}",
+   "ic": false,
+   "text": "a1 _ 😀a ẞABCa ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "a1 _ 😀a ẞABCa "
+  },
+  {
+   "muster": "(b*b??|\\s^|a+)[ab].{0,2}?|a??\\ {0,2}?|_*c?(c{0,2}?1|\\s)$",
+   "ic": false,
+   "text": "c",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>c<|>"
+  },
+  {
+   "muster": "[^a]c{1,3}?c{2}|[a-c1]{1,3}?",
+   "ic": false,
+   "text": "😀cB_c_ß_c",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀<c|>B_<c|>_ß_<c|>"
+  },
+  {
+   "muster": "aa1_+|(?:(_?[_1]{0,2})(a_)a*|(?:.){0,2}\\ {2}\\S{0,2}a?)b^c+|b+?",
+   "ic": false,
+   "text": " cA ßßc b😀CäẞÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " cA ßßc <b|>😀CäẞÄ"
+  },
+  {
+   "muster": "[_1]*(?:\\s{2}c\\B|(?:a{1,3}a*)|(a?1{2,}[^ _]{2,})+([_1]{0,2}?_1)*){1,3}?[ab]|1?b+?",
+   "ic": false,
+   "text": "bßCÄb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<b|>ßCÄ<b|>"
+  },
+  {
+   "muster": "c+(?:(cc{2}){2}b{0,2}|b_\\Sc|_{0,2}c{1,3}?(?:c\\wca?)*?b){1,3}?\\B",
+   "ic": false,
+   "text": "AbCÄcaaA cßAcBB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "AbCÄcaaA cßAcBB"
+  },
+  {
+   "muster": "a(a*_{1,3}){2}?c[^a]|c|_a+.?[ab]",
+   "ic": false,
+   "text": "ẞäc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞä<c|>"
+  },
+  {
+   "muster": "[^ _]\\S|(?:[^ _]+?|b{0,2}b??_($)|1a_){0,2}\\ \\w|[_1]{2}",
+   "ic": true,
+   "text": " _1Ä b_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "< _|><1Ä|>< b|>_"
+  },
+  {
+   "muster": "\\W{1,3}[_1]1{0,2}\\ |1([a-c1]c|_{2}.{1,3})",
+   "ic": true,
+   "text": "1cbßÄ😀😀ẞ11😀b_Bß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1cbßÄ😀😀ẞ11😀b_Bß"
+  },
+  {
+   "muster": "\\s+^(1{2}a?_{2,})b{2}|a",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "\\B(?:\\W{2,}\\ |[a-c1]{2,}?(?:bbb+)a){0,2}?",
+   "ic": false,
+   "text": "Äaä😀_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ä<|>a<|>ä😀_"
+  },
+  {
+   "muster": "c{0,2}a",
+   "ic": false,
+   "text": "BAc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BAc"
+  },
+  {
+   "muster": "\\D",
+   "ic": false,
+   "text": "C😀C1ß1AA1_ÄäB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<C|><😀|><C|>1<ß|>1<A|><A|>1<_|><Ä|><ä|><B|>"
+  },
+  {
+   "muster": "c{1,3}|_+\\w",
+   "ic": false,
+   "text": "_AßßAẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<_A|>ßßAẞ"
+  },
+  {
+   "muster": ".{2,}[a-c1]{0,2}?_|11??\\bb|([^ _](\\ +bc)(c))+[^a]",
+   "ic": true,
+   "text": "ßẞ Ä😀ß1BBa__ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ßẞ Ä😀ß1BBa__|>ẞ"
+  },
+  {
+   "muster": "_(1(?:[_1]{1,3})c)[^a]|b_??b",
+   "ic": false,
+   "text": "😀ÄCẞ😀ÄÄ😀_😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀ÄCẞ😀ÄÄ😀_😀"
+  },
+  {
+   "muster": "a",
+   "ic": false,
+   "text": "_1bßB a_A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_1bßB <a|>_A"
+  },
+  {
+   "muster": "(\\ {2,}?)[ab]\\D[ab]|[a-c1]{0,2}?_\\Bb*",
+   "ic": false,
+   "text": "b B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b B"
+  },
+  {
+   "muster": "\\d{2,}|(b{2,})\\ ([ab]\\ [a-c1]|a{2,}a{1,3}?)",
+   "ic": false,
+   "text": "Ä1A😀11",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ä1A😀<11|>"
+  },
+  {
+   "muster": "c+b{1,3}?((b+?[a-c1]b{0,2}){1,3}a.{0,2}|_*)",
+   "ic": false,
+   "text": "ab _ ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ab _ "
+  },
+  {
+   "muster": "1{2,}a\\w|\\d+1{0,2}",
+   "ic": false,
+   "text": "ß cBäẞß ac_ää😀ä😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß cBäẞß ac_ää😀ä😀"
+  },
+  {
+   "muster": "a?|1_{1,3}?b{0,2}|c[_1]a",
+   "ic": true,
+   "text": "ẞ ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ẞ<|> <|>"
+  },
+  {
+   "muster": "__\\ |ca{2}?($|1[^ _]|_??b\\ {0,2}?)|^(?:c|(\\ )c_+_{2})b{2,}b{0,2}?",
+   "ic": true,
+   "text": "😀ACäB1AbÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀ACäB1AbÄ"
+  },
+  {
+   "muster": "(c{2,}|_c){2}_{2,}c{2,}?|\\s[^a]b+?",
+   "ic": false,
+   "text": "😀_ BcAcäcẞÄ 😀😀😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀_ BcAcäcẞÄ 😀😀😀"
+  },
+  {
+   "muster": "\\B^",
+   "ic": true,
+   "text": "b A_ẞbabẞẞßcẞ1C",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b A_ẞbabẞẞßcẞ1C"
+  },
+  {
+   "muster": "_[^ _]+?|bc|a[^ _]",
+   "ic": false,
+   "text": "c😀ẞä 1😀ßẞ_  äCẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c😀ẞä 1😀ßẞ_  äCẞ"
+  },
+  {
+   "muster": "(?:_[a-c1]|1{2,}|c1)a1|b+([_1](?:[^ _]a{2,}){1,3}?c*(?:[^a]{0,2}?[a-c1][_1]?))*(?:1[a-c1][^a]|(?:[_1][_1])[^ _]{2}\\d[_1]){2,}?|((^[_1])(?:[_1])(?:[^a]c\\s)|b)[^a]",
+   "ic": false,
+   "text": "ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß"
+  },
+  {
+   "muster": "\\s|(?:.[a-c1]|cbc{2}){0,2}$|1+?\\d\\ {0,2}",
+   "ic": false,
+   "text": "B_ẞ😀a_ 1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B_ẞ😀a_< |>1<|>"
+  },
+  {
+   "muster": "_\\ ",
+   "ic": false,
+   "text": "_ẞ1CÄ ÄCä_ẞä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_ẞ1CÄ ÄCä_ẞä"
+  },
+  {
+   "muster": "[^ _]|_??[ab]_",
+   "ic": false,
+   "text": "Ca1  ßc😀ẞ  1aa_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<C|><a|><1|>  <ß|><c|><😀|><ẞ|>  <1|><a|><a|>_"
+  },
+  {
+   "muster": "[_1]b*|$(\\ \\b__|(?:[^a]{2,}_{0,2}[_1])a{1,3}1{2,}(\\ {2,}[ab]+[ab]?\\w??)|c*?$)|\\s{2,}a",
+   "ic": false,
+   "text": "cb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "cb<|>"
+  },
+  {
+   "muster": "b1",
+   "ic": true,
+   "text": "Cä bbßcẞ b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Cä bbßcẞ b"
+  },
+  {
+   "muster": "c?(\\ {0,2}?\\ *|(?:\\ [^ _]{2,}c+)|11{1,3}\\s{2,}_)[a-c1]",
+   "ic": false,
+   "text": "äb cäBbA  ß Bc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ä<b|> <c|>äB<b|>A  ß B<c|>"
+  },
+  {
+   "muster": "(b*|c+[^ _]c)",
+   "ic": false,
+   "text": "ß c1ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ß<|> <|>c<|>1<|>ẞ<|>"
+  },
+  {
+   "muster": "11(b)??[ab]|c{1,3}1{0,2}|[_1]??\\B",
+   "ic": true,
+   "text": "1 bC 1c ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1 b<C|> <1|><c|> ä"
+  },
+  {
+   "muster": "c{1,3}?^1+\\w",
+   "ic": false,
+   "text": "ßA _ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßA _ẞ"
+  },
+  {
+   "muster": "ba?|.*\\D{0,2}\\S(?:[a-c1]{2,}\\b|[_1]{0,2}_)",
+   "ic": false,
+   "text": " ä😀1ẞAA b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ä😀1ẞAA <b|>"
+  },
+  {
+   "muster": "\\W{2,}a",
+   "ic": false,
+   "text": "CC 1 aä1ẞ Aaa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "CC 1 aä1ẞ Aaa"
+  },
+  {
+   "muster": "_b(b|(1{0,2}a+c{0,2}\\d)+)|[_1]|\\b[ab]\\D\\ {0,2}",
+   "ic": true,
+   "text": "b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b"
+  },
+  {
+   "muster": "bb+c{2,}|1c",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "a??[a-c1].",
+   "ic": false,
+   "text": "Bẞ😀_äb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Bẞ😀_äb"
+  },
+  {
+   "muster": "1|a_{1,3}?",
+   "ic": false,
+   "text": " ß11 ẞBßa_c_ßa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ß<1|><1|> ẞBß<a_|>c_ßa"
+  },
+  {
+   "muster": "(?:.\\W*a|c|[^a])\\ c{2}",
+   "ic": false,
+   "text": "1AaaA😀Cä😀aA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1AaaA😀Cä😀aA"
+  },
+  {
+   "muster": "[^a]a|\\ \\ [a-c1]",
+   "ic": false,
+   "text": "B😀ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B😀ß"
+  },
+  {
+   "muster": "_{2}\\S*1a+",
+   "ic": false,
+   "text": "BB_BCcAß CBẞB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BB_BCcAß CBẞB"
+  },
+  {
+   "muster": "_{2,}_|ac{0,2}?",
+   "ic": true,
+   "text": "äẞẞ11 ßAc111",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äẞẞ11 ß<A|>c111"
+  },
+  {
+   "muster": "a?|(a\\s(1))+\\ c??1|[^a]{2,}a{2,}[^ _]{0,2}",
+   "ic": false,
+   "text": "Bẞ_Ccẞa1ä1_Aa __",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>B<|>ẞ<|>_<|>C<|>c<|>ẞ<a|><|>1<|>ä<|>1<|>_<|>A<a|><|> <|>_<|>_<|>"
+  },
+  {
+   "muster": "\\S+?1{0,2}[a-c1]a",
+   "ic": false,
+   "text": "aẞcAẞcC😀 abBẞ ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aẞcAẞcC😀 abBẞ ä"
+  },
+  {
+   "muster": "_(b[^a]{1,3}[^ _]{1,3}a|[a-c1]+a{2,}a{2})c{0,2}",
+   "ic": false,
+   "text": "C 😀 😀 Ä1 ẞ1 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "C 😀 😀 Ä1 ẞ1 "
+  },
+  {
+   "muster": "\\S",
+   "ic": true,
+   "text": " Cß😀aB c ß   a",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " <C|><ß|><😀|><a|><B|> <c|> <ß|>   <a|>"
+  },
+  {
+   "muster": "^\\D{2}?$[a-c1]{2}|\\d?\\b",
+   "ic": false,
+   "text": "cßßÄ1ẞ😀Cc11",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>cßßÄ1ẞ<|>😀<|>Cc1<1|><|>"
+  },
+  {
+   "muster": "bc(?:\\w?)b|[^a]_{2,}a",
+   "ic": false,
+   "text": "Ä_😀ẞ ä_😀aaa ÄA😀ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ä_😀ẞ ä_😀aaa ÄA😀ß"
+  },
+  {
+   "muster": "1{0,2}\\D*(?:_(\\ a[a-c1]){2,}(a*)(a{2}){1,3}?|b{0,2})c*?|1[a-c1]1[a-c1]",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>"
+  },
+  {
+   "muster": "_c{2}|a?",
+   "ic": false,
+   "text": "äẞCcBA😀abßc_1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ä<|>ẞ<|>C<|>c<|>B<|>A<|>😀<a|><|>b<|>ß<|>c<|>_<|>1<|>"
+  },
+  {
+   "muster": "[ab]|c",
+   "ic": false,
+   "text": " _b cäC_ä_1😀ää",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " _<b|> <c|>äC_ä_1😀ää"
+  },
+  {
+   "muster": "^$[^a]{2,}|^|c{0,2}",
+   "ic": false,
+   "text": "😀ß bÄ😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>😀<|>ß<|> <|>b<|>Ä<|>😀<|>"
+  },
+  {
+   "muster": "a1(a)^",
+   "ic": true,
+   "text": "1B ßäcẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1B ßäcẞ"
+  },
+  {
+   "muster": "1(baa*a|\\s(?:1*)_{2,}b{2,})+(_|(?:[^ _])){2,}?|1((b+[ab]){2,}|([^ _]\\w??){0,2})(([^ _]a*?c??)[^ _]{2,}?b_|1+?c)\\S??|_??.{1,3}[^ _]",
+   "ic": true,
+   "text": "cCCbAÄÄaaA😀Aẞc1ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<cCCb|><AÄÄa|><aA😀A|><ẞc1ẞ|>"
+  },
+  {
+   "muster": "b[^a]^(?:[ab][_1]??){0,2}|_([_1](?:[^a]*?)([^a]1??){2,}c*){1,3}?",
+   "ic": false,
+   "text": " AÄ_😀1__ cccb_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " AÄ_😀1<__ cccb_|_ cccb_>"
+  },
+  {
+   "muster": "((?:[ab]{2}.*\\sb))c{1,3}",
+   "ic": false,
+   "text": "Ba B ca",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ba B ca"
+  },
+  {
+   "muster": "1*[_1]b{0,2}b*",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "(b[_1]{0,2}\\D)|\\B|[^a]",
+   "ic": true,
+   "text": "ä_ẞbACb ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ä|><|>_<|>ẞ<bA|bA><|>C<b |b ><|>"
+  },
+  {
+   "muster": "(?:\\ c\\B(?:[^a]*?b_)|^b*a{1,3}_|^[^a]??a+(?:1a)){1,3}",
+   "ic": true,
+   "text": "Ä_bäẞÄ😀b😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ä_bäẞÄ😀b😀"
+  },
+  {
+   "muster": "\\ +_?1{0,2}|c?",
+   "ic": true,
+   "text": "ß1acä Äc1C Ä1Äcä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ß<|>1<|>a<c|><|>ä<|> <|>Ä<c|><|>1<C|><|> <|>Ä<|>1<|>Ä<c|><|>ä<|>"
+  },
+  {
+   "muster": "\\s?([a-c1]{2}?\\S|(?:b[_1]{0,2}b{2,}1)(a{1,3}\\B^[^ _])+?)|1(?:c[_1]?\\D){2,}",
+   "ic": false,
+   "text": "ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞ"
+  },
+  {
+   "muster": "c\\ ((a+b[^a]{1,3}[_1]{2,})a{0,2}?[a-c1]*)*?1|1c{2,}\\Da{0,2}|([a-c1]a{1,3}(c{1,3})b?|a{0,2}?1*?)",
+   "ic": true,
+   "text": "baÄẞÄÄ_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>b<|>a<|>Ä<|>ẞ<|>Ä<|>Ä<|>_<|>"
+  },
+  {
+   "muster": "(\\ +)|.((1[_1]{2})+\\ {2,}([ab]\\ [^ _])b)[_1]|1+\\w?\\ a",
+   "ic": false,
+   "text": "ABBb cbÄä1_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ABBb< | >cbÄä1_"
+  },
+  {
+   "muster": "b1+(c){2,}[_1]|^(b{2}?[_1]{0,2}\\d)c(?:\\ +b{0,2}|[_1]cb{2}|(\\ {1,3}?\\dc{1,3})_){1,3}|^1_\\w",
+   "ic": true,
+   "text": "ßäaAbc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßäaAbc"
+  },
+  {
+   "muster": "_bc$|1\\W{2}c\\D??",
+   "ic": true,
+   "text": " cßcß😀bb😀ÄBa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " cßcß😀bb😀ÄBa"
+  },
+  {
+   "muster": "\\B\\ {2,}1{2}?\\B|b[ab]+a{2,}",
+   "ic": true,
+   "text": "ä A😀 c1😀1cẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ä A😀 c1😀1cẞ"
+  },
+  {
+   "muster": "(?:\\w[^a]??(b+[^a])){2}",
+   "ic": false,
+   "text": "_Äca 1ẞB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_Äca 1ẞB"
+  },
+  {
+   "muster": "c?[^ _]|_\\B1+|(bb{0,2}?\\ c)_a",
+   "ic": false,
+   "text": "cABB😀B😀😀aA   a1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<cA|><B|><B|><😀|><B|><😀|><😀|><a|><A|>   <a|><1|>"
+  },
+  {
+   "muster": "\\ ??a{1,3}|(\\S{2}^_*|1?.)*\\D1*c|a*?c",
+   "ic": false,
+   "text": " AẞBBa😀A1BBAßCßß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " AẞBB<a|>😀A1BBAßCßß"
+  },
+  {
+   "muster": "[^a]+?1",
+   "ic": false,
+   "text": " 😀ẞä cca ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " 😀ẞä cca "
+  },
+  {
+   "muster": "b\\S|_a|1",
+   "ic": false,
+   "text": "_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_"
+  },
+  {
+   "muster": "(.{2})|1|$$",
+   "ic": true,
+   "text": "Äbẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<Äb|Äb>ẞ<|>"
+  },
+  {
+   "muster": "$\\W{2,}_{2,}",
+   "ic": true,
+   "text": "C1ßBaBAÄA1ẞÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "C1ßBaBAÄA1ẞÄ"
+  },
+  {
+   "muster": "[_1]_+|\\W^\\d",
+   "ic": true,
+   "text": "Aaẞä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Aaẞä"
+  },
+  {
+   "muster": "a|__{1,3}?_|a{1,3}?1+?",
+   "ic": false,
+   "text": "b1😀1Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b1😀1Ä"
+  },
+  {
+   "muster": "\\S[^a]{2,}",
+   "ic": false,
+   "text": "B_Bẞ BB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<B_Bẞ BB|>"
+  },
+  {
+   "muster": "1\\ |1[^ _]{2}|b?",
+   "ic": true,
+   "text": "C 1😀😀_A B c1Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>C<|> <1😀😀|><|>_<|>A<|> <B|><|> <|>c<|>1<|>Ä<|>"
+  },
+  {
+   "muster": "_{2}?(?:(c+b)|(?:[ab]_1?){1,3}){0,2}a1",
+   "ic": false,
+   "text": " ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " "
+  },
+  {
+   "muster": "b??",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>"
+  },
+  {
+   "muster": "1|(a|(a?\\ _)1)|a{1,3}?a{2}\\b",
+   "ic": false,
+   "text": "ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ä"
+  },
+  {
+   "muster": "\\b(?:c+|$|(\\d_\\ \\ ){2}([_1]?[^a]a{2}){1,3})c\\D|\\ba*?",
+   "ic": true,
+   "text": "Cß😀ẞAA😀bB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Cß<|>😀<|>ẞAA<|>😀<|>bB<|>"
+  },
+  {
+   "muster": "c[^a]{1,3}.[a-c1]?",
+   "ic": false,
+   "text": "b😀Cä  baääca",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b😀Cä  baääca"
+  },
+  {
+   "muster": "^_{2,}[_1]{1,3}|.{2}ca{0,2}?(?:(c{2,})*(?:ac{2,}\\ )\\b)|1{0,2}?_{1,3}?.",
+   "ic": true,
+   "text": "1Äß_A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1Äß<_A|>"
+  },
+  {
+   "muster": "1*\\ {2,}[^a]{0,2}?\\ |b.*?((?:\\D)\\S?1??^|\\ba{2}){1,3}?c?|\\ (?:a^[^a])\\s\\ ",
+   "ic": true,
+   "text": "Acẞ_A_  AÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Acẞ_A_  AÄ"
+  },
+  {
+   "muster": "ac{0,2}",
+   "ic": false,
+   "text": "😀caCä_1äAßÄäẞäÄb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀c<a|>Cä_1äAßÄäẞäÄb"
+  },
+  {
+   "muster": "a|[_1]{0,2}?|((a)c|c*)$_(_c|\\B|1{2,}?)",
+   "ic": true,
+   "text": "cẞ ẞcCCaA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>c<|>ẞ<|> <|>ẞ<|>c<|>C<|>C<a|><A|><|>"
+  },
+  {
+   "muster": "(\\D?(?:$\\B))1\\B[a-c1]??",
+   "ic": false,
+   "text": "B1Cab",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B1Cab"
+  },
+  {
+   "muster": "_+?a{2}($b)c",
+   "ic": false,
+   "text": " ÄB_ß_bẞ 11a Acb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ÄB_ß_bẞ 11a Acb"
+  },
+  {
+   "muster": "_|\\ {0,2}",
+   "ic": true,
+   "text": " ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|> <|>"
+  },
+  {
+   "muster": "__{2}|\\W",
+   "ic": false,
+   "text": "1ÄB😀BäẞAb  ßäAc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1ÄB<😀|>BäẞAb< |>< |>ßäAc"
+  },
+  {
+   "muster": "a1|aac[ab]",
+   "ic": true,
+   "text": "_ß1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_ß1"
+  },
+  {
+   "muster": "(?:(?:[^ _]_)*1*c[a-c1]|\\ |[^ _]*ac{2}?1)([^ _])1{2,}?|([^ _]{2}?\\B){2,}|_1(b\\d(?:1){2}?a+|c[_1]_{2}\\ ){2}?[ab]",
+   "ic": false,
+   "text": "BB b  aCßcßß_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BB <b  aCßcß|>ß_"
+  },
+  {
+   "muster": "_\\ \\S",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "(1+c){2,}(?:[_1]{0,2}\\w+){2,}?",
+   "ic": false,
+   "text": "ca äßä_1Ä CäẞCä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ca äßä_1Ä CäẞCä"
+  },
+  {
+   "muster": "[_1]b(?:[ab]a{1,3}$(_{2,}?1*)?|a{1,3}\\w|[^a]_{1,3}\\D{0,2}){2,}c|_|[_1]_?\\B",
+   "ic": false,
+   "text": "abßc1A Aẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "abßc<1|>A Aẞ"
+  },
+  {
+   "muster": "a+|[a-c1]{1,3}a[ab]?_+",
+   "ic": false,
+   "text": " Ä1a_ä_bä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " Ä<1a_|>ä_bä"
+  },
+  {
+   "muster": "1|aca|\\D_",
+   "ic": false,
+   "text": "BAäb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BAäb"
+  },
+  {
+   "muster": "[_1][ab]?|[_1]_\\b|$b{2,}?[a-c1]*?1{0,2}?",
+   "ic": false,
+   "text": "😀_äcB ÄB_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀<_|>äcB ÄB<_|>"
+  },
+  {
+   "muster": "\\ {1,3}(\\ {1,3}c*a{0,2}\\b|(_){1,3}?)*[^a]|\\sa[^ _]*_{0,2}|(b|(?:c\\ [^a])){1,3}[_1]+\\ {1,3}",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "b{2}",
+   "ic": true,
+   "text": "ßCÄß😀ẞB_ä  ß aB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßCÄß😀ẞB_ä  ß aB"
+  },
+  {
+   "muster": "c+",
+   "ic": false,
+   "text": "A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "A"
+  },
+  {
+   "muster": "\\ +?[a-c1]([^ _]ab*|c){0,2}",
+   "ic": false,
+   "text": " _",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " _"
+  },
+  {
+   "muster": "\\ {0,2}^a$",
+   "ic": true,
+   "text": " ßAÄä 1A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ßAÄä 1A"
+  },
+  {
+   "muster": "bcb",
+   "ic": false,
+   "text": "ÄCẞ_BA_ẞßBac😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ÄCẞ_BA_ẞßBac😀"
+  },
+  {
+   "muster": "([a-c1]{0,2}a[a-c1]_*?|\\S_|\\ (b[ab])([^ _]?))1{2}?_\\W|a{2,}((c){0,2}[ab]+\\ b|c{2}c{2,}a1{2})",
+   "ic": false,
+   "text": "  b1cÄaÄBCAa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "  b1cÄaÄBCAa"
+  },
+  {
+   "muster": "(\\bcca|a_{0,2}?)|[a-c1]|b{1,3}?",
+   "ic": true,
+   "text": "äÄ_bÄAa😀Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äÄ_<b|>Ä<A|A><a|a>😀Ä"
+  },
+  {
+   "muster": "[ab]|\\w|.{0,2}[^ _]?a",
+   "ic": true,
+   "text": "cẞ _",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<c|><ẞ|> <_|>"
+  },
+  {
+   "muster": "(a{0,2}b{2}|1{2,}|\\D{2}c{0,2}c\\ )\\B(?:(?:[ab]_{0,2}[ab]){1,3}ca)\\w{0,2}?",
+   "ic": false,
+   "text": "11cCBßßÄ_ _cB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "11cCBßßÄ_ _cB"
+  },
+  {
+   "muster": "1{2}?b(\\ [^a]|(b){2}_b|11)|[_1]{1,3}?\\b(?:c*?[ab]{2}b*_+?|c{0,2}_*b+|c{2}?)_?|a??^",
+   "ic": false,
+   "text": "Ä😀cÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Ä😀cÄ"
+  },
+  {
+   "muster": "(a?|\\B\\S{2,})",
+   "ic": false,
+   "text": "_😀AC ẞcAbBa1CaC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>_<|>😀<|>A<|>C<|> <|>ẞ<|>c<|>A<|>b<|>B<a|a><|>1<|>C<a|a><|>C<|>"
+  },
+  {
+   "muster": "1?(?:1{1,3}?(?:1[a-c1])*?[^a]{0,2}?)b",
+   "ic": false,
+   "text": "CCbCÄ😀B 😀aAB1BÄ ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "CCbCÄ😀B 😀aAB1BÄ "
+  },
+  {
+   "muster": "1[ab]",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "b\\b[^ _]+\\ *?",
+   "ic": false,
+   "text": "A😀ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "A😀ß"
+  },
+  {
+   "muster": ".((?:\\B[_1]??[_1]{1,3}$)b1{0,2}|1{2,}($c{2,}a){1,3}[^ _])?",
+   "ic": false,
+   "text": "a ä_ B😀11ß1bB_B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<a|>< |><ä|><_|>< |><B|><😀|><1|><1|><ß|><1|><b|><B|><_|><B|>"
+  },
+  {
+   "muster": "(_b{2,}c[a-c1]{2}|([a-c1]*?\\D{2})|1a{0,2})\\ \\w??|(c??\\W{2,})",
+   "ic": true,
+   "text": "b  ä ÄẞäB  Abäẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<b  |b >ä ÄẞäB<  |>Abäẞ"
+  },
+  {
+   "muster": "[a-c1]|ca{0,2}[^ _]|b\\W[ab]",
+   "ic": true,
+   "text": "😀ÄÄ_ß A _Ä Ä😀äB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀ÄÄ_ß <A|> _Ä Ä😀ä<B|>"
+  },
+  {
+   "muster": "1\\ {0,2}?",
+   "ic": true,
+   "text": "ÄÄä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ÄÄä"
+  },
+  {
+   "muster": "((?:a)*(a\\d{2}\\S{1,3}?b+){0,2}?_a+|c{1,3})*(a*|c?\\sb{0,2}[^a]?|\\D{2}([a-c1]\\s\\b)1a)|(?:_a(?:\\s+[ab]*[^a]c?)_|(b){0,2}.*c)\\ a",
+   "ic": false,
+   "text": "ẞ 😀_ßÄCCÄbaä ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ẞ<|> <|>😀<|>_<|>ß<|>Ä<|>C<|>C<|>Ä<|>b<a|><|>ä<|> <|>ẞ<|>"
+  },
+  {
+   "muster": "c??c{2,}?|a1+?[_1]c{0,2}|b?a{1,3}b[^a]{0,2}",
+   "ic": false,
+   "text": "BbBß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BbBß"
+  },
+  {
+   "muster": "[^a]?(?:(?:_)([a-c1]a[ab])?c{1,3}|\\Wb(?:b){2}\\D){0,2}",
+   "ic": false,
+   "text": "b1bẞCÄä 1ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<b|><1|><b|><ẞ|><C|><Ä|><ä|>< |><1|><ẞ|><|>"
+  },
+  {
+   "muster": "[^a]+a|1{2}?|[_1]",
+   "ic": false,
+   "text": "  😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "  😀"
+  },
+  {
+   "muster": "c{1,3}",
+   "ic": false,
+   "text": "C1bA😀1b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "C1bA😀1b"
+  },
+  {
+   "muster": "\\ {1,3}_?|[^a]|\\ c{2}?",
+   "ic": true,
+   "text": "ẞ_ ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ẞ|><_|>< |>"
+  },
+  {
+   "muster": "[a-c1]_*?\\w*?",
+   "ic": false,
+   "text": "a",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<a|>"
+  },
+  {
+   "muster": "\\S*1??|([_1]*_??b\\W{2})\\b\\b_{2,}",
+   "ic": false,
+   "text": " ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|> <|>"
+  },
+  {
+   "muster": "\\bc1|_a*?a?|\\w{0,2}c{1,3}[ab]",
+   "ic": false,
+   "text": "1Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1Ä"
+  },
+  {
+   "muster": "_{1,3}\\ |[ab]?a{1,3}?",
+   "ic": false,
+   "text": " aABä ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " <a|>ABä ä"
+  },
+  {
+   "muster": "1+\\W{2,}?.1|c?[_1]{2}\\ {0,2}?c{0,2}|b",
+   "ic": false,
+   "text": " Ä c_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " Ä c_"
+  },
+  {
+   "muster": "\\ ",
+   "ic": false,
+   "text": "Ba1ß1Äaa_😀😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ba1ß1Äaa_😀😀"
+  },
+  {
+   "muster": "(?:c{2}c+(^_\\w1{2})a{2,}|c{1,3}|([a-c1])b{0,2}?)a{2,}[^ _]a{2}|\\ {2}?(aa)(_\\ *){2}_",
+   "ic": false,
+   "text": "ä😀 B c1ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ä😀 B c1ß"
+  },
+  {
+   "muster": "b|\\ ",
+   "ic": false,
+   "text": "aAẞCẞAacbÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aAẞCẞAac<b|>Ä"
+  },
+  {
+   "muster": "cc|[ab]*?|b\\ c{2}",
+   "ic": true,
+   "text": "ACcA_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>A<Cc|><|>A<|>_<|>"
+  },
+  {
+   "muster": "c|(?:[a-c1]?a([^a]_)[a-c1]?)aa+b|\\ba",
+   "ic": false,
+   "text": " 1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " 1"
+  },
+  {
+   "muster": "\\S+|b+?[^ _]{2}?a{2,}|\\wc{2,}?[a-c1]+?",
+   "ic": false,
+   "text": "aBA_ß1A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<aBA_ß1A|>"
+  },
+  {
+   "muster": "b_*^c|[ab]{2}?|\\ ??",
+   "ic": true,
+   "text": "ä ẞAbC😀äb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ä<|> <|>ẞ<Ab|><|>C<|>😀<|>ä<|>b<|>"
+  },
+  {
+   "muster": "\\w\\D{0,2}?|\\ _\\ (?:ab(\\ ){0,2}1|_(?:^b$)*[a-c1])",
+   "ic": false,
+   "text": "_C b😀ccbaAÄcc😀1ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<_|><C|> <b|>😀<c|><c|><b|><a|><A|><Ä|><c|><c|>😀<1|><ß|>"
+  },
+  {
+   "muster": "[^ _]{2,}?|.\\w{2,}|\\S(a[a-c1]c|b{1,3}a*(?:1a{2}?)){2,}?\\s1",
+   "ic": false,
+   "text": "1CbÄC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<1C|><bÄ|>C"
+  },
+  {
+   "muster": "1{2,}(c|(\\ \\ b){2}(\\d\\B[ab]{2,}_)\\S[ab])",
+   "ic": false,
+   "text": "Aẞ ẞAC_CßBB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Aẞ ẞAC_CßBB"
+  },
+  {
+   "muster": "_{2}",
+   "ic": false,
+   "text": "😀_A1aaÄaB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀_A1aaÄaB"
+  },
+  {
+   "muster": "\\w{2,}a",
+   "ic": false,
+   "text": "cßaßß aA ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<cßa|>ßß aA "
+  },
+  {
+   "muster": "1{2}?\\D*?\\W",
+   "ic": true,
+   "text": "1😀CBÄÄ1Äa ää😀 ẞA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1😀CBÄÄ1Äa ää😀 ẞA"
+  },
+  {
+   "muster": "((b1+)1[_1]{2,}[^ _]|_?([_1]b1a){2}?\\d*)(?:a|a1+(b?)[^ _]+|(?:\\ 1{2}_)\\S*[_1]){2}|[^ _]*?1{0,2}?b\\W{1,3}",
+   "ic": true,
+   "text": "äbÄßa😀a",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äbÄßa😀a"
+  },
+  {
+   "muster": "a(?:a?|c?(?:[^ _]{0,2}?\\Bb{2,}[a-c1]){0,2}?11+|_1)(?:1[^ _]??|\\s_)",
+   "ic": false,
+   "text": "Ä ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ä "
+  },
+  {
+   "muster": "((?:\\d{2})\\B|[^ _]{0,2}?\\d{2,}\\W|[ab]){2,}?|c[ab]c",
+   "ic": true,
+   "text": "BẞCBbẞÄÄCÄ Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BẞC<Bb|b>ẞÄÄCÄ Ä"
+  },
+  {
+   "muster": "[ab]{2,}?|aa(?:b){1,3}",
+   "ic": false,
+   "text": "c😀_Bca 1Ä😀 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c😀_Bca 1Ä😀 "
+  },
+  {
+   "muster": "c\\ \\D\\S{2}|(_|aa{2})\\w",
+   "ic": false,
+   "text": " baÄß_ä_äÄ😀b ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " baÄß<_ä|_><_ä|_>Ä😀b "
+  },
+  {
+   "muster": "b1c.??|b|_{1,3}(c[^a]{1,3}|bc[^a][a-c1]+)",
+   "ic": false,
+   "text": "😀😀aÄä  cA 😀aää A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀😀aÄä  cA 😀aää A"
+  },
+  {
+   "muster": "c{1,3}",
+   "ic": true,
+   "text": "AÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "AÄ"
+  },
+  {
+   "muster": "_*|[_1]{2,}([_1]|a?[ab](\\B1+?c)|(b)+)+?|(?:[a-c1]b{2,}|_b)*a\\S",
+   "ic": false,
+   "text": "b😀acÄ1ä_aÄCß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>b<|>😀<|>a<|>c<|>Ä<|>1<|>ä<_|><|>a<|>Ä<|>C<|>ß<|>"
+  },
+  {
+   "muster": "[ab]{2,}b{0,2}",
+   "ic": true,
+   "text": "1bA😀a_😀_Bcä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1<bA|>😀a_😀_Bcä"
+  },
+  {
+   "muster": "ac*|[^a]{1,3}|ca[^a]*c",
+   "ic": true,
+   "text": "aC😀aa 😀1 BÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<aC|><😀|><a|><a|>< 😀1|>< BÄ|>"
+  },
+  {
+   "muster": "\\ (a[^ _]|[ab]\\ *)(?:11{2}_\\ |\\w{2,}|1*b)_{1,3}?",
+   "ic": true,
+   "text": "BC_aßBBßaäB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BC_aßBBßaäB"
+  },
+  {
+   "muster": "(?:a?[a-c1]1|[_1]\\B(a{0,2}?1))ab",
+   "ic": true,
+   "text": "ßßbäß1c😀Bbc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßßbäß1c😀Bbc"
+  },
+  {
+   "muster": "(?:b*a_{2,}[ab]|b)+",
+   "ic": false,
+   "text": "b  1BÄ1AA  cßAB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<b|>  1BÄ1AA  cßAB"
+  },
+  {
+   "muster": "\\B",
+   "ic": false,
+   "text": "😀bbcCbÄ1ẞcBß1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>😀b<|>b<|>c<|>C<|>b<|>Ä<|>1<|>ẞ<|>c<|>B<|>ß<|>1"
+  },
+  {
+   "muster": "\\ (?:\\s{0,2}?\\ *|\\ {2}?a*c{2,}a+|\\ {0,2}($ca*_{2})1{2,}b)_|(?:[^ _]{0,2}_{2,})b1+",
+   "ic": false,
+   "text": "😀äẞc B1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀äẞc B1"
+  },
+  {
+   "muster": "_\\ {0,2}?c{1,3}b*",
+   "ic": true,
+   "text": "Bẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Bẞ"
+  },
+  {
+   "muster": "c",
+   "ic": true,
+   "text": "c_äAẞ😀bbb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<c|>_äAẞ😀bbb"
+  },
+  {
+   "muster": "\\d11{2,}|a{2,}[^ _]|\\S",
+   "ic": false,
+   "text": " 😀B1😀B 1C  😀😀cäc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " <😀|><B|><1|><😀|><B|> <1|><C|>  <😀|><😀|><c|><ä|><c|>"
+  },
+  {
+   "muster": "(?:[^a]{2,})1{0,2}?c{2,}[^ _]{2,}?|_{2}?[ab]c+?b+|_b{0,2}",
+   "ic": false,
+   "text": "cAÄcB ßC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "cAÄcB ßC"
+  },
+  {
+   "muster": "c",
+   "ic": false,
+   "text": " AÄßC1ßAÄ ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " AÄßC1ßAÄ "
+  },
+  {
+   "muster": "(c{0,2}|(?:[ab]{2,}[ab]{0,2}a??)*\\S{1,3}?(c[ab]){2})([_1]{2,}){2,}|b??\\w(b(?:c*))|.{2,}c{1,3}",
+   "ic": false,
+   "text": "Bẞc1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<Bẞc|>1"
+  },
+  {
+   "muster": "(a{0,2}?\\ c+a|b|\\ +)(?:(\\W{2}?c*[ab])($b[^a])?\\W\\ {1,3}?)",
+   "ic": true,
+   "text": "ä ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ä "
+  },
+  {
+   "muster": "ab[ab]",
+   "ic": false,
+   "text": "_A 😀bßẞẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_A 😀bßẞẞ"
+  },
+  {
+   "muster": "1\\D1??c",
+   "ic": false,
+   "text": "bẞA äC  cA 😀b1B_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "bẞA äC  cA 😀b1B_"
+  },
+  {
+   "muster": "(?:(a\\d{2,}[ab][ab]){0,2}?)(?:([^ _]c{2}){2}$[ab]??\\W+|a*?c|^c[_1])_?[ab]|ca*\\s|\\D1",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "a|\\ ?[a-c1]*|$",
+   "ic": false,
+   "text": "😀AẞÄẞ1b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>😀<|>A<|>ẞ<|>Ä<|>ẞ<1b|><|>"
+  },
+  {
+   "muster": "[_1]b*?|b(1+?_|[^ _]{2})|b{0,2}__([^a]?|(?:[^a]{1,3}?[ab]){0,2}?(_)??|c([^a]{2,}[^ _]{1,3})(?:\\ b)??)",
+   "ic": false,
+   "text": "ẞCẞß Ä😀ẞC1b Ä ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞCẞß Ä😀ẞC<1|>b Ä "
+  },
+  {
+   "muster": "(?:a{2,}?b|1{2}?bb\\ |_{2,}b[^ _]{2,})(?:1{0,2}c|\\ *?c+\\D|a(1){2,}?_)(?:[a-c1]_$)\\w|a{0,2}|(?:[^ _]c{2}\\B|c+?\\B|(c{0,2}))_?",
+   "ic": false,
+   "text": "   äß😀111 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|> <|> <|> <|>ä<|>ß<|>😀<|>1<|>1<|>1<|> <|>"
+  },
+  {
+   "muster": "_b\\db",
+   "ic": true,
+   "text": "äßC😀cbäab",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äßC😀cbäab"
+  },
+  {
+   "muster": "(?:c_[_1]a{2,}|(\\D{1,3}?1){0,2}_(?:.{2,}?){2}.|c)_",
+   "ic": false,
+   "text": "C b1ẞaÄA 1CBß1ßc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "C b1ẞaÄA 1CBß1ßc"
+  },
+  {
+   "muster": "bc??|(1{2,}?)|\\ ",
+   "ic": true,
+   "text": "äBcBC ẞ ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ä<B|>c<B|>C< |>ẞ< |>"
+  },
+  {
+   "muster": "\\w\\w??\\w{1,3}?|(?:[a-c1]\\ |(b[_1]b)cbb{0,2}|_a{1,3}1*(?:[^a]{1,3}?b?){1,3}?)a[^ _]|(cba\\s|a_*b{2,}?|_){0,2}_?",
+   "ic": false,
+   "text": "ẞc cäC B_BcÄ 😀Ba",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ẞc|><|> <cä|><|>C<|> <B_|><Bc|><|>Ä<|> <|>😀<Ba|><|>"
+  },
+  {
+   "muster": "(?:(?:b{2}?a{1,3})[^ _][_1]([_1]+^){1,3})[^a]{0,2}|_{2}^",
+   "ic": false,
+   "text": "😀1ßbA Bä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀1ßbA Bä"
+  },
+  {
+   "muster": "1{1,3}|\\b(b|(_){0,2}_1($1*[a-c1]{1,3}?)*|\\ )[^ _]+",
+   "ic": false,
+   "text": "AäẞbäBa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "AäẞbäBa"
+  },
+  {
+   "muster": "\\ +?_{2,}|((c{2}_)*b{0,2}|a_{2}(c?[^a]b)+?)",
+   "ic": true,
+   "text": "Äa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Ä<|>a<|>"
+  },
+  {
+   "muster": "b{2}b|c|ca[_1]{2,}?([^ _]1(?:[^ _]+){2,}(ca{2}1)){1,3}?",
+   "ic": false,
+   "text": "1_Ä_CÄ1BßA1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1_Ä_CÄ1BßA1"
+  },
+  {
+   "muster": "((bab[a-c1])c*([ab]{1,3}?1{2,}_+)*?|b|1\\W+?[a-c1])\\B1\\s",
+   "ic": true,
+   "text": "1CCẞÄBccä1CÄcC ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1CCẞÄBccä1CÄcC ß"
+  },
+  {
+   "muster": "(\\D*_$)(cc(?:[^ _])+_{2,}|__a)1{2}_*?|c|[ab]a*?^",
+   "ic": true,
+   "text": "aäb1ääa😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aäb1ääa😀"
+  },
+  {
+   "muster": "^^",
+   "ic": false,
+   "text": "ßßẞaÄa_ßA_😀1ẞ1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ßßẞaÄa_ßA_😀1ẞ1"
+  },
+  {
+   "muster": "[ab]b$|b*",
+   "ic": false,
+   "text": "cbB1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>c<b|><|>B<|>1<|>"
+  },
+  {
+   "muster": "c{1,3}?.|\\ $1c|\\ ",
+   "ic": false,
+   "text": "ß Cä ccÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß Cä <cc|>Ä"
+  },
+  {
+   "muster": "\\ +a1|[_1]+$",
+   "ic": false,
+   "text": "a  _1C",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "a  _1C"
+  },
+  {
+   "muster": "\\b\\ _c*|c\\W{2}",
+   "ic": false,
+   "text": " ß  b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ß  b"
+  },
+  {
+   "muster": "$c[^a]_|\\S1+a|1bc",
+   "ic": true,
+   "text": "CÄÄä _ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "CÄÄä _ä"
+  },
+  {
+   "muster": "\\ *a+\\ *?",
+   "ic": false,
+   "text": "ẞbCÄ😀bCÄ😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞbCÄ😀bCÄ😀"
+  },
+  {
+   "muster": "$(\\d*(_*c[_1])?\\w){2,}|a*|(\\B_{1,3}\\D??|a?1?[_1]{2,}a){2,}\\b1{2,}a??",
+   "ic": false,
+   "text": "cÄa😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>c<|>Ä<a|><|>😀<|>"
+  },
+  {
+   "muster": "$.1{2,}",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "b(?:(?:[ab]*?[ab][a-c1])a|[_1][a-c1].){2,}_",
+   "ic": false,
+   "text": "Ä ä1äßẞAẞ1ß_c ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ä ä1äßẞAẞ1ß_c "
+  },
+  {
+   "muster": "(c_(c*a1a*)|[_1]*?(.))_\\ _*",
+   "ic": true,
+   "text": "b_äÄ😀a1CÄcẞẞaßCB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b_äÄ😀a1CÄcẞẞaßCB"
+  },
+  {
+   "muster": "c{2}(?:ab?(?:1[a-c1])?a+?){2,}?(?:[ab])+|_{2}1c{2,}|\\Sb{2,}[a-c1]",
+   "ic": false,
+   "text": "cÄ_AcbAaä1cCa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "cÄ_AcbAaä1cCa"
+  },
+  {
+   "muster": "[ab]{0,2}|(?:c[ab][_1]{2,}?\\ {2}|[^ _]+a{0,2})\\ (?:_{2,}|[ab]*?)\\w{1,3}|_*_??",
+   "ic": false,
+   "text": "Äßẞ1B Ä _Äa😀_b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Ä<|>ß<|>ẞ<|>1<|>B<|> <|>Ä<|> <|>_<|>Ä<a|><|>😀<|>_<b|><|>"
+  },
+  {
+   "muster": "[a-c1]1",
+   "ic": false,
+   "text": "ẞä äß1_ AbB",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞä äß1_ AbB"
+  },
+  {
+   "muster": "\\W[^a]{0,2}?\\B",
+   "ic": false,
+   "text": "bÄßbÄ ßÄ_Aß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "bÄßbÄ< ß|>Ä_Aß"
+  },
+  {
+   "muster": "(c[a-c1]+(?:1\\b)|[a-c1](?:a{1,3}\\w{0,2}b[a-c1])b{2}(\\sa{0,2}c{2}?)|\\b)\\Db{2}",
+   "ic": false,
+   "text": "CÄ😀c A😀 CAc😀bä ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "CÄ😀c A😀 CAc😀bä "
+  },
+  {
+   "muster": "a|(_{1,3}_1^|ab\\D(\\b\\ {1,3}[ab]{0,2}[ab]{2})|\\d1{2,}a+?)",
+   "ic": true,
+   "text": "__😀bẞäB Bäßẞb cß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "__😀bẞäB Bäßẞb cß"
+  },
+  {
+   "muster": "(c?(?:[_1]*c){1,3}aa)1c{2,}?_|((c[a-c1])){0,2}c{0,2}a[_1]{0,2}",
+   "ic": true,
+   "text": "BäBC😀baa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BäBC😀b<a|><a|>"
+  },
+  {
+   "muster": "\\D+",
+   "ic": false,
+   "text": "b_cßÄÄbß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<b_cßÄÄbß|>"
+  },
+  {
+   "muster": "[^a]\\ {1,3}?\\b",
+   "ic": true,
+   "text": "1c B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1<c |>B"
+  },
+  {
+   "muster": "c+\\D+c??1|b{2,}|c?",
+   "ic": false,
+   "text": "Ä😀C1 A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Ä<|>😀<|>C<|>1<|> <|>A<|>"
+  },
+  {
+   "muster": "a{1,3}?a{2,}",
+   "ic": false,
+   "text": "c äBA😀ẞẞäääÄBc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c äBA😀ẞẞäääÄBc"
+  },
+  {
+   "muster": "_[^a]*[^ _]|\\ {0,2}(1*[_1]{1,3}?c|1{2}?[ab]?)?\\w{0,2}\\ ",
+   "ic": true,
+   "text": "😀ẞcc😀ÄßBÄb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀ẞcc😀ÄßBÄb"
+  },
+  {
+   "muster": "c{0,2}?[_1]|(bb{0,2}b+?a|([^ _]{2})\\ (?:_{1,3}_)(\\d\\s1)){2,}",
+   "ic": false,
+   "text": "c",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c"
+  },
+  {
+   "muster": "c1_|[a-c1]*",
+   "ic": false,
+   "text": " Cäß1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|> <|>C<|>ä<|>ß<1|><|>"
+  },
+  {
+   "muster": "[^a]\\s|(([a-c1]{2}?b[ab]\\ ??)\\ {2,}?)\\bb_{2}|((.[a-c1][^a]^)([_1]\\S+?bc)?1*)a[_1]",
+   "ic": false,
+   "text": "1AẞcÄCb😀_ä ß1ß😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1AẞcÄCb😀_<ä |>ß1ß😀"
+  },
+  {
+   "muster": "[^a]b|a?([ab]\\Sa([^ _]{2}\\B)|c(?:1+)+?)|11",
+   "ic": false,
+   "text": "b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b"
+  },
+  {
+   "muster": "_+?.(\\S|(?:[^a]{2}?){0,2})|1ba{1,3}?\\W{1,3}?|\\ *\\Bc{2}",
+   "ic": false,
+   "text": "😀 A1  cßb😀C1C",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀 A1  cßb😀C1C"
+  },
+  {
+   "muster": "[^a]c{2,}_+?|[ab]+$b",
+   "ic": false,
+   "text": "1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1"
+  },
+  {
+   "muster": "_cc{0,2}?\\D+",
+   "ic": true,
+   "text": "1c1aẞÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1c1aẞÄ"
+  },
+  {
+   "muster": "c{0,2}?|\\s+",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>"
+  },
+  {
+   "muster": "1|\\Wa?_c|_(1){1,3}((ac??a)|$1|a?)",
+   "ic": true,
+   "text": "_Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_Ä"
+  },
+  {
+   "muster": "(?:\\s+_|bc{1,3}\\d{2}1|\\b)",
+   "ic": false,
+   "text": "ẞ_Ä  1Äaß_A C1 A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ẞ_Ä<|>  <|>1Äaß_A<|> <|>C1<|> <|>A<|>"
+  },
+  {
+   "muster": "c?\\b\\ba|ac*|_(?:c|(1)b|\\ *?)_",
+   "ic": false,
+   "text": "Acb😀bbBC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Acb😀bbBC"
+  },
+  {
+   "muster": "a{0,2}[_1]??c\\W",
+   "ic": false,
+   "text": "A ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "A "
+  },
+  {
+   "muster": "ca(?:([a-c1]1_*1){0,2}\\ ?)",
+   "ic": true,
+   "text": "_c1BC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_c1BC"
+  },
+  {
+   "muster": "1{1,3}[ab](?:(?:[a-c1]a{1,3}?[a-c1][_1]{1,3}?)[^ _](?:1[^a]{2,}[^a]{2}c??){2}a|11b{2,}_|_{2,}a{0,2})+\\s",
+   "ic": false,
+   "text": "B😀bbẞä_1äCc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B😀bbẞä_1äCc"
+  },
+  {
+   "muster": "b{0,2}?_c",
+   "ic": false,
+   "text": " ẞßß1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " ẞßß1"
+  },
+  {
+   "muster": "1c|a{0,2}(?:([^a])+)1|[^ _]",
+   "ic": true,
+   "text": " ẞa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "< |><ẞ|><a|>"
+  },
+  {
+   "muster": "(.[ab])+[ab]?1+",
+   "ic": false,
+   "text": "aäC😀b😀bß😀  aAẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aäC😀b😀bß😀  aAẞ"
+  },
+  {
+   "muster": "\\S[ab]|[^ _]*?c|c?_*c\\D",
+   "ic": false,
+   "text": "1 _B_ ab A  CAäÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1 _B_ <ab|> A  CAäÄ"
+  },
+  {
+   "muster": "(([ab]?)(b\\S)?[_1]{2}\\s{0,2}?|(?:c[_1]b{2,})[^ _]\\s?){0,2}?$|b?",
+   "ic": false,
+   "text": "C c1C1 _",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>C<|> <|>c<|>1<|>C<|>1<|> <|>_<|>"
+  },
+  {
+   "muster": "\\D|(?:^c{2}(\\ *c{0,2}?^)(b{0,2})|\\Db?a{2,})1?\\bb",
+   "ic": false,
+   "text": "bẞ😀_A__ß😀1ß_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<b|><ẞ|><😀|><_|><A|><_|><_|><ß|><😀|>1<ß|><_|>"
+  },
+  {
+   "muster": "1{1,3}c*c+$|\\ ",
+   "ic": false,
+   "text": "b_ßc1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "b_ßc1"
+  },
+  {
+   "muster": "_\\s|_|(a|[^a]+$(1[_1]*?\\w*c{0,2}){2}[a-c1]??)*1(_a)*(?:[^a](\\ \\ )[_1]a|[^a]|_+)*",
+   "ic": false,
+   "text": "Bß_CBBAc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Bß<_|>CBBAc"
+  },
+  {
+   "muster": "[a-c1]",
+   "ic": false,
+   "text": " acbBẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " <a|><c|><b|>Bẞ"
+  },
+  {
+   "muster": "c{1,3}|1(?:\\ \\B\\D|(?:\\w\\S)+|\\Dc){2}\\ *?",
+   "ic": false,
+   "text": "C_ß1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "C_ß1"
+  },
+  {
+   "muster": "[_1]b{1,3}1(?:c(\\ +[^a]){1,3}?\\d.|(?:[_1])a+[a-c1]){2,}|1|1a",
+   "ic": false,
+   "text": "c",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c"
+  },
+  {
+   "muster": "_{2}[_1]{2}|c[a-c1]{2}1{2,}\\ |(?:a1_|[_1]\\B(?:1)c{2}?)\\W{1,3}",
+   "ic": false,
+   "text": "_Aä A bßc😀😀ßßb ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_Aä A bßc😀😀ßßb "
+  },
+  {
+   "muster": "_[ab]a\\B",
+   "ic": true,
+   "text": "äßßBßa😀ÄbBÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äßßBßa😀ÄbBÄ"
+  },
+  {
+   "muster": "(b)+|b{0,2}([ab]*\\W)(?:[^a]{2}c|\\ |[_1]bb*){2,}[_1]|ca?",
+   "ic": false,
+   "text": "aBẞß1BAAAcẞ😀cäC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aBẞß1BAAA<c|>ẞ😀<c|>äC"
+  },
+  {
+   "muster": "1{2}[^ _]{0,2}(?:a(?:1+_{2})\\s)c{1,3}|1(?:\\ |b)_([a-c1]{2}a?|a{1,3}?c1+?|_*c)*",
+   "ic": false,
+   "text": "c_Cä A_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c_Cä A_"
+  },
+  {
+   "muster": "(a[^a]{0,2}?|c[^ _]+?.[a-c1]|(?:\\w))[ab]{0,2}|c[ab](?:\\d+|_b{1,3}b{2,}?){2,}a|cc{1,3}(\\D$)(?:(__*_)+([^a][^a]c)+)",
+   "ic": false,
+   "text": "ẞÄbÄc_ 1 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<ẞ|ẞ><Äb|Ä><Ä|Ä><c|c><_|_> <1|1> "
+  },
+  {
+   "muster": "c|1ab(b{0,2}c{2}\\B_){0,2}",
+   "ic": true,
+   "text": "1AB_ßÄßä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<1AB|>_ßÄßä"
+  },
+  {
+   "muster": "a{2,}\\W(_+)",
+   "ic": true,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "(?:\\s)c1{1,3}(\\ {2,}1{2,}1?[^ _]{2,}|\\ (ba{2,}1\\ )){1,3}|(?:_|1b)*\\s?\\s",
+   "ic": false,
+   "text": "B 😀 ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B< |>😀< |>ẞ"
+  },
+  {
+   "muster": "a|c{0,2}(\\ *a\\ b{2}|b{0,2}?_*bb|1)b|\\ (_{0,2}a)?[^a]{1,3}?",
+   "ic": false,
+   "text": "aßÄẞẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<a|>ßÄẞẞ"
+  },
+  {
+   "muster": "\\ ",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "a(?:a1|_|[^a]{0,2})|(1)|\\ .(c1_b{2}?|$)1{0,2}",
+   "ic": false,
+   "text": "BCäc😀😀ä1😀B 😀_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "BCäc😀😀ä<1|1>😀B 😀_"
+  },
+  {
+   "muster": "_b{2,}",
+   "ic": false,
+   "text": "😀aßB😀1ẞ  ccA 1A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀aßB😀1ẞ  ccA 1A"
+  },
+  {
+   "muster": "c\\W*",
+   "ic": true,
+   "text": "aẞCacß Ä1a ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aẞ<C|>a<c|>ß Ä1a "
+  },
+  {
+   "muster": "[a-c1]{1,3}|(a?(?:b{2}?[^a]{2}?)[a-c1]){2,}(?:(?:\\S{2,}a[^ _]c){0,2}_c(c[ab]a{2}?a{2}?)|(?:^\\ *?[^ _]){0,2}|.{2}c[a-c1]{0,2}$)|_{1,3}?",
+   "ic": false,
+   "text": "äCacC1Cß_bẞ_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äC<ac|>C<1|>Cß<_|><b|>ẞ<_|>"
+  },
+  {
+   "muster": "c{2}\\D",
+   "ic": false,
+   "text": "1ẞcbABb",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1ẞcbABb"
+  },
+  {
+   "muster": "a{2,}|_*\\ b{0,2}?",
+   "ic": false,
+   "text": "ßßb ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ßßb< |>"
+  },
+  {
+   "muster": "ba{2}\\D{0,2}?",
+   "ic": false,
+   "text": "Ä😀Ä_ baäbß ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ä😀Ä_ baäbß "
+  },
+  {
+   "muster": "\\ \\B(?:\\B1{2}.|1a*1+?){0,2}$|\\D\\b",
+   "ic": false,
+   "text": " Aäa_😀A ẞß__B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "< |>Aäa<_|><😀|><A|>< |>ẞß__<B|>"
+  },
+  {
+   "muster": "b(?:(?:_a_[^ _]{2,}){2,}\\B(\\d[a-c1])_){2}\\Bc",
+   "ic": false,
+   "text": " c  B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " c  B"
+  },
+  {
+   "muster": "1((?:a)1)?\\dc",
+   "ic": false,
+   "text": " 1cAbÄca1ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " 1cAbÄca1ẞ"
+  },
+  {
+   "muster": "b",
+   "ic": false,
+   "text": "B_ßCB1 ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B_ßCB1 "
+  },
+  {
+   "muster": "\\S{0,2}(\\w*)\\b(a??\\sc){2,}|a*?",
+   "ic": true,
+   "text": "ẞÄ😀ẞBẞc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ẞ<|>Ä<|>😀<|>ẞ<|>B<|>ẞ<|>c<|>"
+  },
+  {
+   "muster": "1a{1,3}?|1{1,3}c$",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "$c|a",
+   "ic": false,
+   "text": " cA1äCẞaßÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " cA1äCẞ<a|>ßÄ"
+  },
+  {
+   "muster": ".{2}?(?:([_1]1)*\\b1?(?:b{2,}cc{1,3}?\\w{1,3}){0,2}|1??(\\Wb\\B)a)|([^a]{0,2}?a*?\\ b|(?:1{2,}a)*?[_1]+c{2,}|c_{1,3})*|([^a]*?b\\S{2,}_{0,2}?|(b??[^ _][^a]*)?|1{0,2})1^",
+   "ic": true,
+   "text": "1c",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<1c|><|>"
+  },
+  {
+   "muster": "b[ab]??\\S|a[^ _]??[_1](\\W)",
+   "ic": false,
+   "text": " ÄabCBẞẞßc_ẞ  ßä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " Äa<bC|>Bẞẞßc_ẞ  ßä"
+  },
+  {
+   "muster": "c{2}\\B",
+   "ic": false,
+   "text": " Bß111",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " Bß111"
+  },
+  {
+   "muster": "1|$ab{0,2}",
+   "ic": true,
+   "text": "😀_ AßcßA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀_ AßcßA"
+  },
+  {
+   "muster": "a{2,}",
+   "ic": false,
+   "text": "äbc1B b _ßä1ß_b",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äbc1B b _ßä1ß_b"
+  },
+  {
+   "muster": "\\w{2}$\\B",
+   "ic": false,
+   "text": "ä😀cä Cc😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ä😀cä Cc😀"
+  },
+  {
+   "muster": "1{2,}?(\\ [ab](?:[ab]){1,3}(?:[^ _]c{2,}){2,}|\\ {2,}?a{2}?|bc1b)1{1,3}",
+   "ic": true,
+   "text": "ẞAaABCc1aßä ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞAaABCc1aßä "
+  },
+  {
+   "muster": "[a-c1][_1]",
+   "ic": false,
+   "text": "_AC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_AC"
+  },
+  {
+   "muster": "_{2}_1(?:\\W[^ _]|(c[ab]*){1,3}?_*|b)",
+   "ic": false,
+   "text": "cbÄÄßa1äAA ẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "cbÄÄßa1äAA ẞ"
+  },
+  {
+   "muster": "c1b*1+|\\ {1,3}1b\\ {1,3}",
+   "ic": false,
+   "text": "1a BẞaCccc😀C A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1a BẞaCccc😀C A"
+  },
+  {
+   "muster": "1{0,2}?|(?:(?:^\\ [a-c1])aa{0,2}?|c{2,}[_1]+)[ab]?_{2}_",
+   "ic": false,
+   "text": "😀 BßÄCC_aẞ  😀ẞA",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>😀<|> <|>B<|>ß<|>Ä<|>C<|>C<|>_<|>a<|>ẞ<|> <|> <|>😀<|>ẞ<|>A<|>"
+  },
+  {
+   "muster": "(ca|[_1](?:b)(\\D\\b)*a+)??c??_{1,3}?b",
+   "ic": true,
+   "text": "😀äaaCäAcaa_Ä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "😀äaaCäAcaa_Ä"
+  },
+  {
+   "muster": "(?:[ab]\\ (?:[ab]+)+1|c{1,3}$a{2,}a)($|b)_|b{1,3}[_1]c_",
+   "ic": false,
+   "text": "A",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "A"
+  },
+  {
+   "muster": "\\ ?[^a]+?|_+?b+?([^a]1a{0,2}b*|1(?:a{2}_?))",
+   "ic": false,
+   "text": "c bbC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<c|>< b|><b|><C|>"
+  },
+  {
+   "muster": "c([_1])??|(?:b|_*\\ )",
+   "ic": true,
+   "text": "bb c",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<b|><b|> <c|>"
+  },
+  {
+   "muster": "\\ ",
+   "ic": false,
+   "text": "B_ CBßC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "B_ CBßC"
+  },
+  {
+   "muster": "a\\ a{2}_",
+   "ic": false,
+   "text": "Ba _äCa _",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Ba _äCa _"
+  },
+  {
+   "muster": "(?:([^a]{0,2}_){1,3}\\b|([^a][ab][^ _]){0,2}(c+){0,2}?|[^ _]_)(c??[^ _]\\B|c)[a-c1]",
+   "ic": false,
+   "text": " C1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " <C1|>"
+  },
+  {
+   "muster": "[_1]|(a([^ _]{2}))??(c{2,}?$\\D??a?)+?|^",
+   "ic": false,
+   "text": "Cb😀Ä😀1acbßÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>Cb😀Ä😀<1|>acbßÄ"
+  },
+  {
+   "muster": "c{2}",
+   "ic": false,
+   "text": "Aẞ1 cäÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Aẞ1 cäÄ"
+  },
+  {
+   "muster": "[^a]{2,}?c[^a](_+b[^a](?:b{2})+|(b{1,3}1{0,2}[a-c1])|[_1]\\d*1)?|aa\\s\\w{2}",
+   "ic": false,
+   "text": "a_B😀",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "a_B😀"
+  },
+  {
+   "muster": "_{0,2}1??[^a]?|(?:_(\\bb)?b??|b|(?:\\W{0,2})([_1]*b1{2}){2}c)?|b[^a]",
+   "ic": true,
+   "text": "😀c_b😀aC_AẞÄẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<😀|><c|><_b|><😀|><|>a<C|><_|><|>A<ẞ|><Ä|><ẞ|><|>"
+  },
+  {
+   "muster": "[ab]{2}1b{1,3}b",
+   "ic": false,
+   "text": "äCa ßÄ aßẞ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "äCa ßÄ aßẞ"
+  },
+  {
+   "muster": "b{2,}?b{0,2}a?|\\D11{0,2}|c(?:a_*){1,3}?\\ {2}",
+   "ic": false,
+   "text": "aCä",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "aCä"
+  },
+  {
+   "muster": "(a{2}?|_a\\d|[_1]{0,2}a\\ {0,2}?)_{1,3}|b(?:[_1]1{2}_)|b",
+   "ic": false,
+   "text": "c bCß A  Cẞß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c <b|>Cß A  Cẞß"
+  },
+  {
+   "muster": "\\B(b?1[_1]_|b\\S|(\\ [^ _])b[^ _](?:\\ \\ [ab]{0,2}1*){0,2})(?:[^ _])|[ab]",
+   "ic": true,
+   "text": "ẞa1aa",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ẞ<a|>1<a|><a|>"
+  },
+  {
+   "muster": "([a-c1]?([ab]?c{2,}?){2,}[ab]b?|\\W|\\s){1,3}|[^ _]1{2}c_",
+   "ic": true,
+   "text": " cA äẞẞẞßÄAC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "< | >cA< | >äẞẞẞßÄAC"
+  },
+  {
+   "muster": "\\S(?:aa[_1]\\ ){1,3}|(\\S{1,3}(__??c+)|cc{2}?([ab][ab]{2})?){2}b\\d",
+   "ic": false,
+   "text": "_",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "_"
+  },
+  {
+   "muster": "\\W",
+   "ic": false,
+   "text": "ÄBcäÄ😀äC1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ÄBcäÄ<😀|>äC1"
+  },
+  {
+   "muster": "\\s\\W{1,3}",
+   "ic": true,
+   "text": "ÄÄ c😀ẞ😀 __ ẞCä_B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ÄÄ c😀ẞ😀 __ ẞCä_B"
+  },
+  {
+   "muster": "b{0,2}?",
+   "ic": false,
+   "text": " ß😀B",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|> <|>ß<|>😀<|>B<|>"
+  },
+  {
+   "muster": "ca[_1]|(1{2}[a-c1]([ab]{1,3})b{2}?|a)",
+   "ic": true,
+   "text": " ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": " "
+  },
+  {
+   "muster": "[^ _]1{2}\\d|(?:(1{2,}1a+c?)\\ _{2,}?|bb*$\\s|c(?:\\B)[^a]{2}1*)?1*?|b1?a",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>"
+  },
+  {
+   "muster": "bc\\ {0,2}?a|c\\B",
+   "ic": true,
+   "text": "ß",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "ß"
+  },
+  {
+   "muster": "a{0,2}?|c_|cc",
+   "ic": false,
+   "text": "ẞ😀😀a",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>ẞ<|>😀<|>😀<|>a<|>"
+  },
+  {
+   "muster": "1?|1|b{2}\\s{0,2}?",
+   "ic": false,
+   "text": "😀A _ẞCbAcßa😀äÄ",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "<|>😀<|>A<|> <|>_<|>ẞ<|>C<|>b<|>A<|>c<|>ß<|>a<|>😀<|>ä<|>Ä<|>"
+  },
+  {
+   "muster": "b1\\W|a{2}\\Bb|_\\s?(?:[_1]{2}?_1\\B){2,}",
+   "ic": false,
+   "text": "1Ää",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "1Ää"
+  },
+  {
+   "muster": "a{2}?1|b{2}?\\W",
+   "ic": false,
+   "text": "",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": ""
+  },
+  {
+   "muster": "(c|[a-c1]{2}_$a{2})|_{1,3}|[^a]1+b{0,2}((?:[_1][_1]{0,2}?)a{2}_?a|^)",
+   "ic": false,
+   "text": "Aabacbẞa1",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "Aaba<c|c>bẞa1"
+  },
+  {
+   "muster": "_{2,}?|a{2,}(?:c[ab]([^a]\\B)??a|ba){1,3}?_",
+   "ic": true,
+   "text": "a cAÄẞäAC",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "a cAÄẞäAC"
+  },
+  {
+   "muster": "1{2,}b[a-c1]b",
+   "ic": false,
+   "text": "c😀ßc",
+   "vorlage": "<\\0|\\1>",
+   "ergebnis": "c😀ßc"
+  }
+ ]
+}

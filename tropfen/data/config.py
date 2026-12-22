@@ -18,16 +18,21 @@ _NUM = lambda lo, hi: (lambda v: isinstance(v, (int, float)) and not isinstance(
 _STR = lambda n=300: (lambda v: isinstance(v, str) and len(v) <= n)
 _BOOL = lambda v: isinstance(v, bool)
 _ONE = lambda *opts: (lambda v: any(type(v) is type(o) and v == o for o in opts))   # True ist nicht 1
+# (3.9.7, Grok C-03) Anzahl der Coderaten = len(audio.ofdm.OFDM_RATES) = len(gui.app.WAV_CR) – tests/test_grok397.py
+# prüft das. Vorher standen hier 0…3: die robusteste Rate 1/3 (Index 4) fiel beim Speichern weg – und mit ihr alle
+# anderen OFDM-Einstellungen, weil die Oberfläche sie nur gemeinsam übernahm.
+CODERATEN = 5
 SCHEMA = {
     "sr": _NUM(8000, 384000), "bps": _NUM(1, 100000), "f0": _NUM(1, 100000), "f1": _NUM(1, 100000),
     "audio_mode": _ONE("bfsk", "ofdm"), "auto_fix": _BOOL, "until": _ONE(1, 2, 3), "out_fmt": _ONE("text", "bin", "wav"),
-    "ofdm_pid": _ONE(0, 1, 2), "ofdm_b": _ONE(1, 2, 4, 6, 8, 10), "ofdm_ri": _ONE(0, 1, 2, 3),
+    "ofdm_pid": _ONE(0, 1, 2), "ofdm_b": _ONE(1, 2, 4, 6, 8, 10), "ofdm_ri": _ONE(*range(CODERATEN)),
     "ofdm_level_db": _NUM(-40, 0), "ofdm_lead_s": _NUM(0, 10), "frame_s": _NUM(2, 120), "max_wav_s": _NUM(0, 3600),
     "extra_pct": _NUM(0, 200), "decoder": _ONE("sp", "layered"), "spitze": _ONE("leistung", "sauber"),
     "live_in": _STR(), "live_out": _STR(), "live_fs": _NUM(8000, 384000), "ptt_mode": _ONE("vox", "rts", "dtr", "rigctld"),
     "ptt_port": _STR(), "ptt_invert": _BOOL, "ptt_pre_s": _NUM(0, 5), "ptt_post_s": _NUM(0, 5), "guard_s": _NUM(0.2, 10),
     "auto_reply": _BOOL, "live_probe": _BOOL, "live_max_tx_s": _NUM(0, 3600),
-    "last_dir": _STR(1000), "geometry": _STR(40), "file_stage": _ONE(2, 3),
+    "last_dir": _STR(1000), "geometry": _STR(40),             # (3.9.7, Grok C-16) "file_stage" entfernt: die Datei-
+                                                                # Stufe folgt „Bis Stufe“ (_file_stage) – nie gespeichert
     "link_dir": _STR(1000),                                          # 3.5: Ordner für Dateien aus der Direktverbindung
     # 3.6: Direktverbindung; s_* und „ansicht“: einfache Ansicht von 3.6 (nur noch geduldet)
     "link_stufen": _ONE("frei", "walkie", "fm", "am", "chat"), "link_duplex": _BOOL, "link_kex": _BOOL,
@@ -38,10 +43,12 @@ SCHEMA = {
     "funk": _ONE("walkie", "fm", "am", "chat", "eigen"), "tempo": _ONE("robust", "normal", "schnell", *(f"Stufe {i}" for i in range(1, 11))), "ton_details": _BOOL,
     "quick_card": _STR(), "quick_in": _STR(), "quick_out": _STR(), "funk_live": _ONE("walkie", "fm", "am", "chat"),
     # 3.8.5: Ton-Datei = Tempo-Stufe + Fehlerschutz; Standard S3 (einmalig übernommen)
-    "wav_stufe": _ONE(*range(1, 14)), "wav_cr": _ONE(0, 1, 2, 3), "s3_standard": _BOOL,
+    "wav_stufe": _ONE(*range(1, 14)), "wav_cr": _ONE(*range(CODERATEN)), "s3_standard": _BOOL,
     "bund_name": _STR(80),                                           # 3.8.6: zuletzt benutzter gespeicherter Schlüsselbund
     "hinweis_gesehen": _BOOL,                                        # 3.9: Hinweise beim ersten Start bestätigt
     "updates": _ONE("auto", "hinweis", "aus"), "update_geprueft": _NUM(0, 1e11),       # 3.9: Updates
+    "schutz_gefragt": _BOOL,                                  # (3.9.7) einmal gefragt: Schlüsselbunde auf dem Gerät verschlüsseln?
+    "update_paket": _STR(80),                                 # (3.9.7) zuletzt eingespieltes Paket gleicher Nummer: „sha256 Anzahl“
     "sprache": _STR(12),                                             # 3.9: Sprache ("auto", "de", "en", …)
     "ui_modus": _ONE("system", "hell", "dunkel"), "ui_scale": _NUM(0.8, 2.5), "ui_kontrast": _BOOL,   # 3.9: Aussehen
     "explorer_dateien": _BOOL, "explorer_laufwerke": _BOOL,           # 3.9.7: Explorer-Rechtsklick (Windows)
@@ -78,10 +85,31 @@ def load_config(path: str = None) -> dict:
     return clean(d.get("werte"))
 
 
+def _fremde_werte(path: str) -> dict:
+    """(3.9.7, Grok C-16) Einträge, die DIESE Version nicht kennt (z. B. von einer neueren Tropfen-Version auf demselben
+       Gerät), bleiben beim Speichern unverändert erhalten – früher löschte eine ältere Version sie. Geheimnisse nie."""
+    try:
+        if os.path.getsize(path) > MAX_CONFIG_BYTES: return {}
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    w = d.get("werte") if isinstance(d, dict) and d.get("version") == CONFIG_VERSION else None
+    if not isinstance(w, dict): return {}
+    return {k: v for k, v in w.items() if isinstance(k, str) and k not in SCHEMA and k not in SECRET_KEYS
+            and not any(t in k.lower() for t in ("master", "passwort", "password", "geheim", "secret", "schluessel_text"))}
+
+
 def save_config(values: dict, path: str = None) -> str:
     path = path or config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    data = json.dumps({"version": CONFIG_VERSION, "hinweis": "Tropfen-Einstellungen – enthält KEINE Schlüssel.",
-                       "werte": clean(values)}, ensure_ascii=False, indent=1).encode("utf-8")
+    werte = dict(_fremde_werte(path), **clean(values))
+
+    def bytes_(w):
+        return json.dumps({"version": CONFIG_VERSION, "hinweis": "Tropfen-Einstellungen – enthält KEINE Schlüssel.",
+                           "werte": w}, ensure_ascii=False, indent=1).encode("utf-8")
+    data = bytes_(werte)
+    if len(data) > MAX_CONFIG_BYTES:                       # nie größer als lesbar: dann nur die eigenen Werte
+        data = bytes_(clean(values))
     write_private_file(path, data)
     return path

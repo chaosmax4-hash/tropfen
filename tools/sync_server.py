@@ -92,7 +92,7 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args()
     os.makedirs(a.ordner, exist_ok=True)
-    if not a.token: print("⚠ Ohne --token kann jeder im Netz die (verschlüsselten) Tresore lesen und überschreiben.")
+    if not a.token: print("Achtung: Ohne --token kann jeder im Netz die (verschlüsselten) Tresore lesen und überschreiben.")
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(os.path.abspath(a.ordner), a.token))
     print(f"Tropfen-Sync-Server läuft auf http://{a.host}:{a.port}/<name>  – Ordner {os.path.abspath(a.ordner)}")
     srv.serve_forever()

@@ -4,7 +4,11 @@ export const API = "https://api.github.com/repos/chaosmax4-hash/tropfen/releases
 export const RELEASES = "https://github.com/chaosmax4-hash/tropfen/releases/latest";
 export const INTERVAL = 6 * 3600 * 1000;
 
-const ALLOWED = /^https:\/\/(api\.github\.com|github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//;
+// (3.9.7, Grok C-21) wie update.py: nur DIESES Repository (Besitzer/Name fest, nicht nur github.com); Versionsnummer
+// muss eine Zahlenfolge sein; auch SHA256SUMS.txt nur von dort
+const ALLOWED = /^https:\/\/github\.com\/chaosmax4-hash\/tropfen\/releases\/download\//;
+export const VERSION_RX = /^v?\d+(\.\d+){1,3}$/;
+export const erlaubt = url => ALLOWED.test(url || "");
 const dec = b => new TextDecoder().decode(b);
 
 export function vcmp(a, b) {
@@ -21,9 +25,9 @@ export async function sha256hex(bytes) {
 /** http(method, url, headers) → {status, body: Uint8Array} */
 export async function latestRelease(http) {
   const r = await http("GET", API, { Accept: "application/vnd.github+json" });
-  if (r.status !== 200) throw new Error("GitHub antwortet nicht (" + r.status + ")");
+  if (r.status !== 200) throw new Error(`GitHub antwortet nicht (${r.status})`);
   const rel = JSON.parse(dec(r.body));
-  if (!rel || rel.draft || rel.prerelease) throw new Error("kein gültiges Release");
+  if (!rel || rel.draft || rel.prerelease || !VERSION_RX.test(String(rel.tag_name || ""))) throw new Error("kein gültiges Release");
   return rel;
 }
 
@@ -33,18 +37,18 @@ export const assetLike = (rel, rx) => (rel.assets || []).find(a => a && rx.test(
 /** Datei aus dem Release laden und prüfen → Uint8Array (wirft bei fehlender oder falscher Prüfsumme) */
 export async function fetchVerified(http, rel, name) {
   const a = assetOf(rel, name);
-  if (!a || !ALLOWED.test(a.browser_download_url || "")) throw new Error(name + " fehlt im Release");
+  if (!a || !ALLOWED.test(a.browser_download_url || "")) throw new Error(`${name} fehlt im Release`);
   let want = /^sha256:([0-9a-f]{64})$/i.exec(a.digest || "")?.[1]?.toLowerCase() || null;
   if (!want) {
     const s = assetOf(rel, "SHA256SUMS.txt");
-    if (s) {
+    if (s && ALLOWED.test(s.browser_download_url || "")) {
       const r = await http("GET", s.browser_download_url, {});
       for (const line of dec(r.body).split(/\r?\n/)) { const p = line.trim().split(/\s+/); if (p.length === 2 && p[1].replace(/^\*/, "") === name) want = p[0].toLowerCase(); }
     }
   }
-  if (!want) throw new Error("keine Prüfsumme für " + name);
+  if (!want) throw new Error(`keine Prüfsumme für ${name}`);
   const r = await http("GET", a.browser_download_url, {});
-  if (r.status !== 200) throw new Error("Download fehlgeschlagen (" + r.status + ")");
+  if (r.status !== 200) throw new Error(`Download fehlgeschlagen (${r.status})`);
   if ((await sha256hex(r.body)) !== want) throw new Error("Prüfsumme stimmt nicht – nicht übernommen");
   return r.body;
 }

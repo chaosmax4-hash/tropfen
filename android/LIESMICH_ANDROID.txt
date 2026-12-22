@@ -13,15 +13,19 @@ auf schmalen Bildschirmen um, Fenster füllen den Bildschirm, Dialoge erscheinen
 
 1. APK BEKOMMEN (auf dem eigenen PC gebaut – GitHub baut keine APKs)
   Fertig: im Release auf GitHub (Tropfen-<Version>-android.apk) bzw. im Ordner „5 Android“ des Versions-Pakets.
-  Diese APK wird auf dem eigenen Windows-PC gebaut und mit dem eigenen Tropfen-Schlüssel signiert.
+  Sehr alte 32-Bit-Handys: Tropfen-<Version>-android-32bit.apk (Python 3.11 statt 3.13, sonst gleich; das
+  automatische Update holt dort wieder die 32-Bit-APK).
+  Diese APKs werden auf dem eigenen Windows-PC gebaut und mit dem eigenen Tropfen-Schlüssel signiert.
 
-  Selbst bauen (Windows): Paket „APK selbst bauen“ → APK_BAUEN.bat doppelklicken. Beim ersten Mal lädt es Java,
-  Android-SDK und Gradle (≈ 6 GB) in einen Ordner daneben; am Ende liegt dort die APK.
+  Selbst bauen (Windows): Paket „APK selbst bauen“ → APK_BAUEN.bat doppelklicken (die Dateien dazu liegen im
+  Repository unter android/selbst-bauen). Beim ersten Mal lädt es Java, Android-SDK und Gradle (≈ 6 GB) in einen
+  Ordner daneben; am Ende liegen dort beide APKs (64 und 32 Bit). Nur 64 Bit: „APK_BAUEN.bat 64“.
   Oder: Android Studio → Ordner „android“ öffnen → Build → Generate APKs. Der Ordner „tropfen“ muss dabei wie im
   Repository neben „android“ liegen (er wird beim Bauen automatisch übernommen).
 
-  Hochladen ins Release: Zweig „apk-upload“ = main + apk/Tropfen-<Version>-android.apk pushen – der Ablauf
-  .github/workflows/android.yml hängt die Datei unverändert ans Release und löscht den Zweig wieder.
+  Hochladen ins Release: Zweig „apk-upload“ = main + apk/Tropfen-<Version>-android.apk (und …-android-32bit.apk)
+  pushen – der Ablauf .github/workflows/android.yml hängt die Dateien unverändert ans Release und löscht den Zweig
+  wieder. Oder im Browser ins Release ziehen (F:\tropfen\Upload\SO HOCHLADEN.txt).
 
 2. INSTALLIEREN
   APK öffnen → Android fragt „Aus dieser Quelle installieren?“ → erlauben → „Installieren“. Spätere Versionen
@@ -42,7 +46,7 @@ auf schmalen Bildschirmen um, Fenster füllen den Bildschirm, Dialoge erscheinen
     den offenen Dialog (wie das Schließen am PC). Zurück im Hauptfenster beendet Tropfen.
   • Breite Zeilen brechen um; Eingabefelder nehmen die ganze Breite. Alles ist dasselbe wie am PC, nur untereinander.
   • Dateiauswahl: eigene Ansicht mit „Orte …“ (Download, Dokumente, Interner Speicher, SD-Karte, App-Ordner),
-    „⬆“ eine Ebene höher, „＋ Ordner“, Dateityp-Filter. Speichern fragt vor dem Überschreiben.
+    „↑“ eine Ebene höher, „＋ Ordner“, Dateityp-Filter. Speichern fragt vor dem Überschreiben.
   • „Öffnen“ bei „Empfangene Dateien“ zeigt den Ordner in der Dateiansicht; dort Datei antippen → „Öffnen mit …“
     oder „Teilen …“ (z. B. Galerie, Messenger).
   • Kopieren/Einfügen: „Ausgabe kopieren“ legt den Text in die Android-Zwischenablage; Einfügen per langem Tippen
@@ -80,7 +84,16 @@ auf schmalen Bildschirmen um, Fenster füllen den Bildschirm, Dialoge erscheinen
   • Stufe 3 braucht kurz ≈ 450 MB Arbeitsspeicher (Argon2id 320 MiB + scrypt 128 MiB); auf Handys mit wenig RAM
     dauert das länger oder Android meldet Speichermangel.
   • Die APK ist ≈ 70 MB groß (Python, numpy, Krypto-Bibliotheken für Handy und Emulator).
-  • Der Signaturschlüssel (android/keystore) liegt im Repository – wer das Repository hat, kann „Updates“ bauen,
-    die sich über deine App installieren lassen. Deshalb das Repository privat halten.
+  • Signaturschlüssel (android/keystore/tropfen.jks): liegt NICHT im Repository (.gitignore), nur auf dem eigenen PC.
+    Wer ihn UND sein Passwort hat, kann „Updates“ bauen, die sich über deine App installieren lassen – also nie
+    weitergeben (auch nicht in einem Paket für andere). Das alte Passwort „tropfen-android“ stand bis 3.9.7 im
+    öffentlichen Quelltext; ab 3.9.7 liest der Bau das Passwort aus android/keystore/keystore.properties oder aus der
+    Umgebung (TROPFEN_KEYSTORE_PASSWORD). Passwort ändern (gleicher Schlüssel – Updates installieren sich weiter):
+        keytool -storepasswd -keystore keystore\tropfen.jks                  (altes Passwort: tropfen-android)
+        keytool -keypasswd -alias tropfen -keystore keystore\tropfen.jks
+    danach eine Datei keystore\keystore.properties mit zwei Zeilen anlegen:
+        storePassword=NEUES-PASSWORT
+        keyPassword=NEUES-PASSWORT
+    Solange es die Datei nicht gibt, gilt noch das alte Passwort (der Bau warnt dann).
   • Rechtliches wie am PC: Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind
     Datenaussendungen je nach Land und Kanal eingeschränkt.

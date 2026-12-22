@@ -1,6 +1,6 @@
 /*
  * Tropfen für Vencord – Text und Dateien mit Tropfen S1/S2/S3 ver- und entschlüsseln (kompatibel zur Tropfen-App 3.9).
- * Bedienung: 🔒 in der Chat-Leiste (Klick an/aus, Rechtsklick: Schlüsselbunde & Einstellungen).
+ * Bedienung: Schloss in der Chat-Leiste (Klick an/aus, Rechtsklick: Schlüsselbunde & Einstellungen).
  */
 import * as DataStore from "@api/DataStore";
 import definePlugin from "@utils/types";
@@ -26,7 +26,7 @@ function native(): any {
 
 export default definePlugin({
     name: "Tropfen",
-    description: "Tropfen-Verschlüsselung (S1/S2/S3, Dateien .trpf, Personen-Schlüsselbunde) – 🔒 in der Chat-Leiste, Rechtsklick für Einstellungen.",
+    description: "Tropfen-Verschlüsselung (S1/S2/S3, Dateien .trpf, Personen-Schlüsselbunde) – Schloss in der Chat-Leiste, Rechtsklick für Einstellungen.",
     authors: [{ name: "Tropfen", id: 0n }],
     // Einstellungen > Vencord > Plugins > Tropfen (Zahnrad): dieselbe Oberfläche wie beim Rechtsklick auf das Schloss
     settingsAboutComponent() {

@@ -5,11 +5,11 @@ anderes darin steckt. Schrittweise umgesetzt:
 
 | Paket | Stand | Prüfen |
 |---|---|---|
-| Discord-Plugin (`discord/Tropfen.plugin.js`, Vencord `tropfen.js`) | ✅ reproduzierbar | Workflow **Reproduzierbar** baut zweimal und vergleicht mit den Dateien im Repository |
-| Web-App + Browser-Erweiterung (`web/`, `browser-extension/`) | ✅ reproduzierbar (Service-Worker-Version = Prüfsumme statt Uhrzeit) | dito |
-| Zip-Pakete der Releases | ✅ feste Zeitstempel (`SOURCE_DATE_EPOCH` = Commit-Zeit), sortierte Einträge | `release.yml` |
-| Android-APK | 🟡 vorbereitet: keine Abhängigkeits-Metadaten im APK, feste Reihenfolge/Zeitstempel in Archiven | Vergleich ohne Signatur: `apksigcopier compare` |
-| Windows/macOS/Linux (PyInstaller) | ⏳ als Nächstes (PyInstaller-Bootloader + `PYTHONHASHSEED`) | – |
+| Discord-Plugin (`discord/Tropfen.plugin.js`, Vencord `tropfen.js`) | ja | Workflow **Reproduzierbar** baut zweimal und vergleicht mit den Dateien im Repository |
+| Web-App + Browser-Erweiterung (`web/`, `browser-extension/`) | ja (Service-Worker-Version = Prüfsumme statt Uhrzeit) | dito |
+| Zip-Pakete der Releases | ja: feste Zeitstempel (`SOURCE_DATE_EPOCH` = Commit-Zeit), sortierte Einträge | `release.yml` |
+| Android-APK | teilweise vorbereitet: keine Abhängigkeits-Metadaten im APK, feste Reihenfolge/Zeitstempel in Archiven | Vergleich ohne Signatur: `apksigcopier compare` |
+| Windows/macOS/Linux (PyInstaller) | noch nicht, kommt als Nächstes (PyInstaller-Bootloader + `PYTHONHASHSEED`) | – |
 
 ## Selbst nachbauen
 

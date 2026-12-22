@@ -2,7 +2,7 @@
 
 1) Statisch: jede Anzeige-Stelle der Oberfläche (Statuszeile, Protokolle, Meldungsfenster, Beschriftungen, Zustände und
    Fehler der Funk-Engines) wird in alle Varianten aufgefächert – „A“ + („B“ if x else „“), f"…{'Binär' if …}…",
-   Zusätze wie „⚠ zu laut“ und Hilfsfunktionen wie ofdm_wav_text/report_text. Jede Variante läuft durch die echte
+   Zusätze wie „Achtung: zu laut“ und Hilfsfunktionen wie ofdm_wav_text/report_text. Jede Variante läuft durch die echte
    Übersetzung mit en.json und muss danach englisch sein. (So blieb z. B. das Live-Fenster bisher halb deutsch: die
    Sprachdatei kannte die Teile, aber nie den zusammengesetzten Satz.)
 2) Laufzeit: Hilfstexte englisch, Dezimalpunkt statt -komma, Anführungszeichen, Text/anzeige, roh(); Deutsch unverändert.
@@ -226,7 +226,7 @@ ok(not deutsch_rest, "Hilfstexte englisch: " + " | ".join(en[:3]) + (" – noch 
 ok("1.2 kbit/s net" in en[0] and "(incl. 1.0 s lead-in)" in en[0] and "as a session: 3 packets + 2 extra packets" in en[0]
    and "spread over 2 WAV files (each ≤ 20.0 s)" in en[0], "OFDM-WAV-Beschreibung: Dezimalpunkt, Mehrzahl, Teile " + en[0][:90])
 ok(en[2].endswith("3 bit errors corrected, 2 passes") and "wide 5 kHz" in en[2], "Empfangsbericht mit Zusatz „Durchgänge“: " + en[2])
-ok(en[5] == "Found: 1 message, File (2.9 KiB, from 4 packets), Report from the other side. ⚠ 1 frames not readable (CRC-32 falsch)"
+ok(en[5] == "Found: 1 message, File (2.9 KiB, from 4 packets), Report from the other side. Warning: 1 frames not readable (CRC-32 falsch)"
    or en[5].startswith("Found: 1 message, File (2.9 KiB, from 4 packets)"), "Zusammenfassung geladener Aufnahmen: " + en[5])
 ok(en[7] == "5 bytes" and en[8] == "3.0 MiB", f"Größen: {en[7]}, {en[8]}")
 ok(en[9] == "Video: Matroska (MKV), codec AV1, audio Opus" and en[10] == "Binary data", f"Dateitypen: {en[9]} / {en[10]}")
@@ -278,7 +278,8 @@ i18n.set_language("en")
 texte = json.load(open(os.path.join(ROOT, "tropfen/i18n/en.json"), encoding="utf-8"))["texte"]
 weg = [k for k, v in texte.items() if re.search(r"\{\d+\}", k) and v and
        i18n.t(re.sub(r"\{(\d+)\}", r"⟦\1⟧", k)) != re.sub(r"\{(\d+)\}", r"⟦\1⟧", v)]
-ok(not weg, f"alle {sum(1 for k in texte if re.search(r'{\d+}', k))} Muster-Schlüssel werden übersetzt" + (f": {weg[:5]}" if weg else ""))
+n_muster = sum(1 for k in texte if re.search(r"\{\d+\}", k))
+ok(not weg, f"alle {n_muster} Muster-Schlüssel werden übersetzt" + (f": {weg[:5]}" if weg else ""))
 ok(re.match(i18n.muster("{0}: geht, auf {0}: auch"), "D: geht, auf D: auch") and
    not re.match(i18n.muster("{0}: geht, auf {0}: auch"), "D: geht, auf E: auch"), "ein Platzhalter zweimal: Rückverweis")
 i18n.set_language("de")

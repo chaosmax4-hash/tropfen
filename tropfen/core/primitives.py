@@ -1,5 +1,5 @@
 """Krypto-Schicht: Grundbausteine (SHA-256, HKDF-SHA-512, Längenpräfix, NFKC, SHAKE-Schlüsselstrom, Auftrags-Caches)."""
-import hashlib, hmac, unicodedata
+import hashlib, hmac, re, unicodedata
 from functools import lru_cache
 
 
@@ -50,8 +50,30 @@ def _lp(*parts: bytes) -> bytes:
     return b"".join(len(p).to_bytes(4, "big") + p for p in parts)
 
 
+_ERSATZ = re.compile("[\ud800-\udfff]")
+
+
+def ohne_ersatzzeichen(s: str, was: str = "Text") -> str:
+    """(3.9.7, Grok C-12) Einzelne Ersatzzeichen (Surrogate, z. B. aus einer kaputten Zwischenablage oder einem
+       Windows-Dateinamen) lassen sich nicht als UTF-8 schreiben. Statt eines rohen UnicodeEncodeError (Python) bzw.
+       eines still eingesetzten „�“ (JavaScript – dort entstünden andere Schlüssel!) gibt es überall dieselbe Meldung.
+       Gültige Texte bleiben unverändert (gleiche Schlüssel wie bisher)."""
+    m = _ERSATZ.search(s or "")
+    if m:
+        i, u = m.start() + 1, f"{ord(m.group()):04X}"
+        if was == "Eingabe":                              # ganze Sätze (je einer übersetzbar), kein Baukasten
+            raise ValueError(f"Eingabe: ungültiges Zeichen an Stelle {i} (ein einzelnes Ersatzzeichen U+{u}, z. B. aus einer "
+                             "kaputten Zwischenablage) – bitte neu tippen oder neu einfügen.")
+        if was == "Master/Schlüssel":
+            raise ValueError(f"Master/Schlüssel: ungültiges Zeichen an Stelle {i} (ein einzelnes Ersatzzeichen U+{u}, z. B. aus "
+                             "einer kaputten Zwischenablage) – bitte neu tippen oder neu einfügen.")
+        raise ValueError(f"Text: ungültiges Zeichen an Stelle {i} (ein einzelnes Ersatzzeichen U+{u}, z. B. aus einer kaputten "
+                         "Zwischenablage) – bitte neu tippen oder neu einfügen.")
+    return s
+
+
 def nfkc(s: str) -> bytes:
-    return unicodedata.normalize("NFKC", s or "").encode("utf-8")
+    return unicodedata.normalize("NFKC", ohne_ersatzzeichen(s or "", "Master/Schlüssel")).encode("utf-8")
 
 
 class KeyStream:
@@ -62,9 +84,11 @@ class KeyStream:
         self._ctr = 0; self._buf = bytearray()
 
     def take(self, n: int) -> bytes:
-        while len(self._buf) < n:
-            self._buf += hashlib.shake_256(self._prefix + self._ctr.to_bytes(8, "big")).digest(272)
-            self._ctr += 1
+        fehlt = n - len(self._buf)
+        if fehlt > 0:                                  # (3.9.7) alle fehlenden Blöcke auf einmal statt einzeln anhängen
+            k, p, a, shake = (fehlt + 271) // 272, self._prefix, self._ctr, hashlib.shake_256
+            self._buf += b"".join([shake(p + i.to_bytes(8, "big")).digest(272) for i in range(a, a + k)])
+            self._ctr = a + k
         out = bytes(self._buf[:n]); del self._buf[:n]
         return out
 

@@ -3,7 +3,7 @@
    Spitzenbegrenzung (Varianten, Kalibrierung, Leistungsvorteil nur bei rauschbegrenzter Strecke), LDPC-Decoder
    (genau/schnell gleichwertig, schneller), Datei per Funk, Kommandozeile.
    Aufruf: python3 test_radio34.py ..  [schnell]"""
-import sys, os, time, json, shutil, tempfile, subprocess, contextlib, io
+import sys, os, time, shutil, tempfile, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 try:
     import nacl.bindings  # noqa: F401
@@ -182,7 +182,9 @@ for sn in (4.2, 4.6, 5.0):                                     # Rate 3/4, BPSK-
     sig = 10 ** (-sn / 20)
     llr = (1 - 2.0 * cw) * 2.0 / sig ** 2 + rng.normal(0, 2.0 / sig, cw.shape)
     for m in ("sp", "layered"):
-        t = time.time(); hard, okk, _p = code.decode(llr, method=m); dt = time.time() - t
+        dt = 1e9
+        for _wdh in range(3):                                 # Rechenzeit, nicht Uhrzeit – und die beste von drei: läuft daneben etwas, schwankt sie
+            t = time.process_time(); hard, okk, _p = code.decode(llr, method=m); dt = min(dt, time.process_time() - t)
         res[(sn, m)] = (int(np.sum(np.any(hard[:, :info.shape[1]] != info, axis=1))), dt)
 ok(all(res[(sn, "layered")][0] <= res[(sn, "sp")][0] + 1 for sn in (4.2, 4.6, 5.0)),
    "LDPC „schnell“ mindestens so gut wie „genau“: " + ", ".join(f"{sn} dB: {res[(sn, 'sp')][0]}/{res[(sn, 'layered')][0]} Fehler"

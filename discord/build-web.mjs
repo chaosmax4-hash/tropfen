@@ -5,7 +5,10 @@ const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
-const WEB_VERSION = "1.0.8";
+const WEB_VERSION = "1.0.9";
+// (3.9.7, Grok C-29) EINE Sprachdatei für alles: die der App. Fehlt der App-Ordner (nur discord/ kopiert), gilt die Kopie.
+for (const [von, nach] of [[`${D}/../tropfen/i18n/en.json`, `${D}/src/lang/en.json`]])
+  if (fs.existsSync(von) && (!fs.existsSync(nach) || !fs.readFileSync(von).equals(fs.readFileSync(nach)))) { fs.copyFileSync(von, nach); console.log("Sprachdatei übernommen:", nach); }
 const PLUGIN_VERSION = (fs.readFileSync(`${D}/build.mjs`, "utf8").match(/const VERSION = "([\d.]+)"/) || [])[1] || "0";
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
 const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], bundle: true, format: "iife", write: false, target: "es2020", legalComments: "none", minify: true });
@@ -27,7 +30,8 @@ fs.writeFileSync(`${web}/sw.js`, fs.readFileSync(`${D}/web-src/sw.js`, "utf8").r
 const ext = `${OUT}/browser-extension`; fs.mkdirSync(ext, { recursive: true });
 await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],
   outfile: `${ext}/panel.js`, legalComments: "none", charset: "utf8", minify: true, banner });
-for (const f of ["panel.html", "content.js", "background.js", "discord-bridge.js", "engine.html", "engine-frame.js"]) fs.copyFileSync(`${D}/ext-src/${f}`, `${ext}/${f}`);
+await esbuild.build({ entryPoints: [`${D}/ext-src/engine-frame.js`], bundle: true, format: "iife", target: "es2020", outfile: `${ext}/engine-frame.js`, legalComments: "none", charset: "utf8" });
+for (const f of ["panel.html", "content.js", "background.js", "discord-bridge.js", "engine.html"]) fs.copyFileSync(`${D}/ext-src/${f}`, `${ext}/${f}`);
 // (3.9.6) Discord im Browser: Tropfen-Plugin als Seiten-Skript + Rechen-Thread als eigene Datei (Erweiterungs-Regeln erlauben kein blob:)
 await esbuild.build({ entryPoints: [`${D}/ext-src/discord-main.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],
   outfile: `${ext}/discord-main.js`, legalComments: "none", charset: "utf8", minify: true, banner,

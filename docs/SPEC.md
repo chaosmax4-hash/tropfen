@@ -1,4 +1,4 @@
-# Tropfen – Format Specification (v3, app 3.9)
+# Tropfen – Format Specification (app 3.9.7)
 
 This document describes every byte format Tropfen writes, so that independent implementations can interoperate.
 Reference implementations: Python `tropfen/` (app, PC + Android) and JavaScript/WebAssembly `discord/src/`
@@ -33,9 +33,15 @@ chain(secret, salt, label, (t,m,p), (N,r,p')) =
 
 ### 2.2 Root keys for S1 and S2 (deterministic)
 ```
-label = "Tropfen3/S1" or "Tropfen3/S2"
-root  = chain(nfkc(master), SHA-256(label ‖ "/salt")[0:16], label, (2, 128000, 4), (2^17, 8, 1))
+root1 = chain(nfkc(m1), SHA-256("Tropfen3/S1/salt")[0:16], "Tropfen3/S1", (2, 128000, 4), (2^17, 8, 1))
+root2 = chain(nfkc(m2), SHA-256("Tropfen4/S2/salt|" ‖ lp(nfkc(m1)))[0:16], "Tropfen4/S2", (2, 128000, 4), (2^17, 8, 1))
+        (3.9.7: messages of generation 4, files version 3, fingerprint and live link)
+root2₃ = chain(nfkc(m2), SHA-256("Tropfen3/S2/salt")[0:16], "Tropfen3/S2", (2, 128000, 4), (2^17, 8, 1))
+        (read only: messages of generation 3 and files version 1 and 2, written up to 3.9.6)
 ```
+`m1`, `m2` = Master S1, Master S2. The salt of `root2` depends on Master S1, so it differs from keyring to keyring without
+any extra data to exchange: one precomputed list of common passwords no longer fits every user, and a guess needs both
+masters together. `root1` keeps a fixed salt, because stage 1 has no other input (S1 alone is not encryption).
 
 ### 2.3 S3 secret and per-message keys
 ```
@@ -60,6 +66,8 @@ upper case and ignore whitespace.
 ## 4. Text messages
 
 A message is encoded with S1, then optionally wrapped by S2, then optionally by S3 ("Bis Stufe" = highest stage).
+Input is at most 16,000,000 characters and must not contain lone surrogates (U+D800–U+DFFF); implementations MUST refuse
+them with an error instead of writing U+FFFD (that would silently change the text or, in a master, the keys).
 
 ### 4.1 S1 – obfuscation layer (deterministic)
 S1 maps text to text in four keyed steps derived from `root1` (§2.2) and, if the calendar is active, the day number:
@@ -70,14 +78,26 @@ The normative definition is `tropfen/core/s1.py` (and `discord/src/core.js`, byt
 vectors in the test file (`"deterministic": true`) fix every detail.
 
 ### 4.2 S2
+Generation 4 (written since 3.9.7):
 ```
-nonce   = random 24 bytes
+r       = random 22 bytes
+nonce   = r ‖ SHA-256("Tropfen4/S2|Nonce|" ‖ r)[0:2]                                    (24 bytes, the last 2 mark the generation)
 key     = HKDF(root2, nonce, S2_CONTEXT ‖ "|msg", 32)
-payload = 0x03 ‖ pad_len ‖ random(pad_len) ‖ UTF-8(S1 text)        pad_len ∈ [8, 64]
+binding = HKDF(root2, nonce, S2_CONTEXT ‖ "|bindung", 32)
+payload = 0x04 ‖ binding ‖ pad_len ‖ random(pad_len) ‖ UTF-8(S1 text)        pad_len = smallest value ≥ 0 with len(payload) ≡ 0 (mod 64)
 raw2    = nonce ‖ XC(key, nonce, aad = S2_CONTEXT)(payload)
-S2_CONTEXT = "Tropfen3/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)"
+S2_CONTEXT = "Tropfen4/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)|Bindung"
 output  = Q32(raw2)            (if S2 is the highest stage)
 ```
+Decoders MUST compare `binding` in constant time and refuse the message if it differs: Poly1305 alone does not commit to the
+key, so someone who knows two keyrings could build one message that opens differently with each of them
+(`tests/test_s2v4_397.py` builds such a message). The binding is inside the ciphertext on purpose – under S3 nothing about
+Master S1 or S2 can be tested before S3 is opened.
+
+Generation 3 (3.0 to 3.9.6, MUST still be read, MUST NOT be written): random 24-byte nonce, `root2₃`,
+`S2_CONTEXT₃ = "Tropfen3/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)"`, `payload = 0x03 ‖ pad_len ‖ random(pad_len) ‖
+UTF-8(S1 text)` with `pad_len ∈ [8, 64]`. If the nonce does not carry the mark, the message is of generation 3; if it does, try
+generation 4 first (an old nonce carries it by chance in 1 of 65,536 cases).
 
 ### 4.3 S3
 ```
@@ -92,32 +112,79 @@ raw3   = salt ‖ salt ‖ salt ‖ nonce ‖ tag ‖ c3
 output = Q32(raw3)
 ```
 A valid S3 length satisfies `len(raw3) = 152 + 16 + 256·k`. Decoders take the bitwise majority of the three salt copies
-and SHOULD reject (before running Argon2id) when the copies differ in more than 96 bits.
+and SHOULD reject (before running Argon2id) when the copies differ in more than 96 bits. Random data differs in about 384
+bits, so three matching copies also *identify* S3: if such a text fails, decoders report the S3 error and do not try S2 or
+the 2.x format. A valid S3 tag means that the inner bytes are S2 of the same generation, and a valid S2 tag that the inner
+text is S1 of the same generation. The 2.x format (read only, desktop app) is tried only for masters of up to 4096
+characters, because its key derivation grows with the length of the master.
+
+### 4.4 S1 for data (`S1-Daten`, 3.9.7)
+Binary data has no words, but it gets the same four S1 steps as text, on bytes and length-preserving (a drive sector
+stays 512/4096 bytes). Used by `.trpf` version 3 (§5), the live link (§7a), Tropfen drives format 2, the sync vault
+version 2 (§7) and the one-time QR version 2 (§8). Up to 22 Dec 2026 these places had only a keystream or an XTS layer
+called "S1". Reference: `tropfen/core/s1daten.py` = class `S1Daten` in `discord/src/core.js`; vectors:
+`tests/vectors/s1daten.json`.
+```
+KS(key, label)   = SHAKE256("Tropfen3/KeyStream|" ‖ lp(UTF-8(label), key) ‖ u64_be(j), 272) for j = 0, 1, …  (concatenated)
+randbelow(n)     = next 4 bytes as u32_be v; repeat while v ≥ 2^32 − (2^32 mod n); return v mod n
+shuffle(x)       = for i = len(x)−1 … 1: j = randbelow(i+1); swap x[i], x[j]
+ALPHABET         = the 256 characters of ALPHABET_DATEN (40 S1 symbols, QWERTZ, A–Z0–9, then Hiragana, Katakana,
+                   Cyrillic, Hebrew, Devanagari, Arabic, Chinese in turn); order is part of the format
+LEX[b]           = rank of ALPHABET[b] when the 256 characters are sorted by code point                    (1a)
+sub(label)       = HKDF(root, "Tropfen3.9.7/S1-Daten", lp("Tropfen3.9.7/S1-Daten", label, context), 32)
+P = shuffle([0…255]) with KS(sub("1b-perm"), "")                                                        (1b)
+D = shuffle([0…255]) with KS(sub("1c-digraph"), "")   d = D[x] = two letters of "qwertzuiopasdfgh" (hi, lo nibble)  (1c)
+F[r][x] = randbelow(16) for r = 0…9, x = 0…15, in this order, from KS(sub("1d-feistel"), "")
+T[b] : d = D[P[LEX[b]]]; (L, R) = (d >> 4, d & 15); 10 times (L, R) = (R, (L + F[r][R]) mod 16); T[b] = L·16 + R  (1d)
+encrypt(data, section), n = len(data), n = 0 → empty:
+  y    = T applied to every byte
+  ks   = KS(sub("1d-transpo"), "abschnitt=" ‖ hex(section) ‖ "|n=" ‖ decimal(n));  cols = 5 + ks.randbelow(8)
+  perm = shuffle([0…cols−1]) with ks;   z = for c in perm: y[c], y[c+cols], y[c+2·cols], …            (transposition)
+  m    = KS(sub("1d-mask"), "abschnitt=" ‖ hex(section)), first n bytes
+  out[i] = ((z[i] >> 4) + (m[i] >> 4)) mod 16 · 16 + ((z[i] & 15) + (m[i] & 15)) mod 16                (mask per nibble)
+decrypt: subtract the mask per nibble, undo the transposition, apply the inverse table T⁻¹
+```
+`hex` is lower case. Like text S1 it has no tag of its own: a guess for the S1 key can only be checked after S2 (and S3)
+are opened. Each use has its own root, context and section, so every block, sector and message gets its own
+transposition and mask:
+
+| Use | root | context | section |
+|---|---|---|---|
+| `.trpf` v3 | k1 (§5) | `"Tropfen3.4/Datei/S1-Daten"` | `u64_be(block index)` |
+| live link | k1 of the direction (§7a) | `"Tropfen3.9.7/Direktverbindung/S1-Daten"` | nonce of the block |
+| drive format 2 | key 1 (64 bytes) | `"Tropfen-LW/S1-Daten"` | `u64_be(sector number)` |
+| sync vault v2 | k1 (§7) | `"Tropfen/sync2"` | nonce |
+| one-time QR v2 | k1 (§8) | `"Tropfen/qr2"` | nonce |
 
 ## 5. File container `.trpf`
-Like messages, files ALWAYS go through S1 and S2 first and only then S3 (version 2, Tropfen 3.9.7): stage 2 = S1 + S2,
-stage 3 = S1 + S2 + S3. Version 1 (3.4–3.9.6) had no S1 layer; decoders MUST still read it and MUST NOT write it.
+Like messages, files ALWAYS go through S1 and S2 first and only then S3: stage 2 = S1 + S2, stage 3 = S1 + S2 + S3.
+Version 3 (Tropfen 3.9.7 from 22 Dec 2026) uses the real S1 for data (§4.4). Version 2 (S1 only as a keystream) and
+version 1 (3.4–3.9.6, no S1 layer) MUST still be read and MUST NOT be written.
 ```
-head = "TRPF" ‖ version(0x02) ‖ stage(2|3) ‖ flags(bit0 = zlib per block) ‖ 0x00 ‖ u32_be(chunk = 1 MiB) ‖ n2(24)
+head = "TRPF" ‖ version(0x03) ‖ stage(2|3) ‖ flags(bit0 = zlib per block) ‖ 0x00 ‖ u32_be(chunk = 1 MiB) ‖ n2(24)
        ‖ n1(24)                                   (version 1: no n1)
        [stage 3: salt3(32) ‖ n3(24)]
 hh   = SHA-512("Tropfen3.4/Datei/head|" ‖ head)[0:32]
 aad(i, last) = hh ‖ u64_be(i) ‖ (0x01 if last else 0x00)
-k1   = HKDF(root1, n1, "Tropfen3.4/Datei/S1", 32)          (version 2)
-k2   = HKDF(root2, n2, "Tropfen3.4/Datei/S2", 32)
+k1   = HKDF(root1, n1, "Tropfen3.4/Datei/S1", 32)          (versions 2 and 3)
+k2   = HKDF(R, n2, "Tropfen3.4/Datei/S2", 32)              R = root2 in version 3, root2₃ in versions 1 and 2
+bind = HKDF(root2, n2, "Tropfen3.4/Datei/Bindung", 32)     (version 3 only)
 stage 3: (ka, ks, kx, km) = §2.3 keys with salt3; each sub-keyed:
        k_aead = HKDF(ka, n3, "Tropfen3.4/Datei/S3|aead", 32), k_shake = …"|shake",32, k_aes = …"|aes",32, k_mac = …"|mac",64
 block i (plaintext p, already zlib-compressed if flag set):
-       version 2: p = p XOR SHAKE256("Tropfen3.4/Datei/S1|" ‖ k1 ‖ n1 ‖ u64_be(i), len(p))      (S1 for files)
+       version 3: p = S1-Daten(k1, "Tropfen3.4/Datei/S1-Daten").encrypt(p, u64_be(i))            (S1, §4.4)
+       version 2: p = p XOR SHAKE256("Tropfen3.4/Datei/S1|" ‖ k1 ‖ n1 ‖ u64_be(i), len(p))      (read only)
+       version 3, block 0 only: p = bind ‖ p                    (key binding, checked before anything else is used)
        c = XC(k2, n2[0:16] ‖ u64_be(i), aad(i,last))(p)
        stage 3: d = c XOR SHAKE256(k_shake ‖ n3 ‖ u64_be(i), len(c))
                 e = XC(k_aead, n3[0:16] ‖ u64_be(i), aad(i,last))(d)
                 c = AESCTR(k_aes, SHA-256(n3 ‖ u64_be(i))[0:16])(e)
 file = head ‖ for each block: u32_be(len(c)) ‖ c ‖ u32_be(0) ‖ [stage 3: HMAC-SHA-512(k_mac, "Tropfen3.4/Datei/mac|" ‖ head ‖ all records ‖ u32_be(0) ‖ u64_be(n_blocks))[0:32]]
 ```
-Text S1 works on words and characters; binary data has none, so the file S1 layer is a keystream from Master S1. It
-deliberately has no tag of its own: a guess for Master S1 can only be checked after S2 (and S3) are opened. If all
-tags verify but block 0 is not valid JSON, decoders report "Master S1 wrong".
+Text S1 works on words and characters; for files the same four steps work on bytes (§4.4). The S1 layer
+deliberately has no tag of its own: a guess for Master S1 can only be checked together with Master S2 (and after S3 is
+opened). In version 3 a wrong Master S1 already fails at S2, because `root2` depends on it; in version 2 all tags verify
+but block 0 is not valid JSON – decoders then report "Master S1 wrong".
 
 Block 0 is the metadata, JSON (UTF-8) padded with spaces to a multiple of 64 bytes:
 `{"name", "size", "mtime", "typ", "komprimiert"}` plus optional `"ordner": true, "dateien": n` (3.9). Blocks 1… carry
@@ -133,34 +200,107 @@ every tag, the final `last` flag, the total size, the stage-3 HMAC and that noth
  "s3_zusatzschluessel":"…","kalender":null|{"aktiv":bool,"datum":"TT.MM.JJJJ"},"audio":null|{…},
  "fingerabdruck":"XXXX-XXXX-XXXX-XXXX","name":"optional","pruefsumme":"16 hex"}
 ```
-`fingerabdruck = upper(hex(SHA-256("Tropfen3/fingerprint|" ‖ lp(nfkc(m1), nfkc(m2), nfkc(m3), extra or "")))[0:16])` in groups of 4.
+The file field `fingerabdruck` is a fast **check value** (unchanged since 3.0, used to detect damaged files):
+`upper(hex(SHA-256("Tropfen3/fingerprint|" ‖ lp(nfkc(m1), nfkc(m2), nfkc(m3), extra or "")))[0:16])` in groups of 4.
+It sits next to the secrets themselves, so it reveals nothing extra – but it is never **shown** to users (since 3.9.7,
+review item E4: a value people read aloud must not be a fast hash). The **fingerprint** shown for comparing is derived
+from the slow chain:
+```
+root        = HKDF(root1 ‖ root2 ‖ S3secret(m3, extra), salt = "Tropfen3.5/Direktverbindung",       (§2.2, 2.3)
+                   info = "Tropfen3.5/Direktverbindung|root", 64)
+fingerprint = upper(hex(HKDF(root, salt = "", info = "Tropfen3.5/Direktverbindung|kennung", 8))) in groups of 4
+```
+(The same value was called "Kennung" in the live link up to 3.9.6. Test vectors: `fingerprint_slow`.)
 `pruefsumme = hex(SHA-256("Tropfen3/bundle|" ‖ canonical JSON of all other fields))[0:16]`, canonical = sorted keys,
-separators `,` `:`, non-ASCII unescaped. Version 3 files use `s3_passphrase` and a bare-hex additional key.
+separators `,` `:`, non-ASCII unescaped. Numbers are written as Python's `json` does (`750.0` stays `750.0`, `1e100` becomes
+`1e+100`, integers stay exact); a JavaScript reader must keep the int/float distinction of the file (see `pyJsonLesen`).
+Version 3 files use `s3_passphrase` and a bare-hex additional key.
+Readers (3.9.7): a wrong `pruefsumme` or check value is **not** accepted silently – the user must confirm (command line:
+`--unsicher`). `aktiv:true` with an empty date and any lone surrogate anywhere in the file are errors.
 
 ## 7. Device sync vault (`tropfen-sync.trps`, 3.9)
 ```
-head = {"format":"tropfen-sync","v":1,"kdf":"argon2id","t":3,"m":65536,"p":1,"salt":B64(16 bytes)}
-key  = Argon2id(NFKC(password) UTF-8, salt, t, m KiB, p, 32)
-ct   = XC(key, nonce24, aad = canon(head))(zlib(canon(state)))
+head = {"format":"tropfen-sync","v":2,"kdf":"argon2id","t":3,"m":262144,"p":1,"salt":B64(16 bytes)}   (m = 65536 before 3.9.7)
+K    = Argon2id(NFKC(password) UTF-8, salt, t, m KiB, p, 32)
+k2   = HKDF(K, salt, "Tropfen/sync2/S2", 32)      k1 = HKDF(K, salt, "Tropfen/sync2/S1", 32)
+ct   = XC(k2, nonce24, aad = canon(head))(S1-Daten(k1, "Tropfen/sync2").encrypt(zlib(canon(state)), nonce24))   (§4.4)
+       version 1 (read only): ct = XC(K, nonce24, aad = canon(head))(zlib(canon(state)))
 file = canon(head ∪ {"nonce":B64(nonce24),"ct":B64(ct)}) ‖ "\n"
 state = {"items": {ID: {"k":"bund","name":…,"bund":{keyring JSON without pruefsumme},"t":ms,"dev":"16 hex","del":false}
                   | {"k":"bund","name":…,"t":ms,"dev":…,"del":true}}}
 ID   = "bund:" ‖ hex(SHA-256(UTF-8(lower(clean_name(name)))))[0:16]
 ```
 `canon` = JSON with sorted keys, no whitespace, non-ASCII unescaped. Merge: for each ID keep the entry with the larger
-`(t, dev)`; deletions travel as tombstones. Readers MUST bound `t ≤ 10`, `8192 ≤ m ≤ 1048576`, `p ≤ 8`.
+`(t, dev)`; deletions travel as tombstones. `t` is an integer from 0 to 253402300799999 (year 9999), other entries are
+ignored. A device's own change or deletion gets `t = max(clock, t of the version it last merged + 1)` (hybrid clock, 3.9.7):
+a device whose clock is far ahead no longer wins against changes made after its version was seen, and one whose clock is
+behind does not lose its own changes. A local keyring file that exists but cannot be read is left out of the state – never
+written as a tombstone – and is kept as `….beschaedigt-DATE-…` when the merged state restores it. Readers MUST check the header BEFORE running the KDF (3.9.7, E3):
+`1 ≤ t ≤ 6`, `8192 ≤ m ≤ 524288`, `1 ≤ p ≤ 4`, `t·m ≤ 786432` – anything else is refused without computing. A NEW vault
+is only created with a password of at least 50 bits (estimated like the strength meter; e.g. 5 random words).
 Storage: a cloud-synced folder (plus conflict copies `tropfen-sync*.trps`), a secret GitHub gist (file `tropfen-sync.trps`),
 a file in a private repository, or an HTTP server (`GET`/`PUT` with `ETag`/`If-Match`, see `tools/sync_server.py`).
+
+## 7b. Saved keyrings on the device ("Schützen…", 3.9.7)
+Optional. App (PC, Android): files next to `einstellungen.json`; plugin, web app and extension: entries of their storage.
+```
+K         = 32 random bytes (the vault key)                 id = 32 hex digits
+tresor.json = {"format":"tropfen-tresor","v":1,"id":id,"probe":hex(HKDF(K, id, "Tropfen/Tresor/Probe", 16)),"schloesser":[…]}
+              each lock holds K, any ONE of them opens the vault:
+  {"art":"konto","dienst":…,"daten":…}     protected by the operating system: "dpapi" (entropy "Tropfen-Tresor|" ‖ id),
+                                           "keychain", "secretservice", "android" (AES-256-GCM key in the Android Keystore),
+                                           "discord" (safeStorage of the Discord app, text "Tropfen-Tresor|" ‖ id ‖ "|" ‖ B64(K))
+  {"art":A,"kdf":"argon2id","t":3,"m":262144,"p":1,"salt":B64(16),"nonce":B64(24),"ct":B64(48)}     A = "passwort" | "wiederherstellung"
+       kek = Argon2id("Tropfen/Tresor/" ‖ A ‖ "|" ‖ secret, salt, t, m KiB, p, 32)     secret: NFKC(password) or the 512 characters (NFC)
+       ct  = XC(HKDF(kek, salt, "Tropfen/Tresor/Schloss/S2", 32), nonce, aad = id ‖ "|" ‖ A)(
+             S1-Daten(HKDF(kek, salt, "Tropfen/Tresor/Schloss/S1", 32), "Tropfen/Tresor/Schloss").encrypt(K, nonce))        (§4.4)
+secret file (.trpk) = "TRPK" ‖ 01 ‖ nonce(24) ‖ XC(HKDF(K, id, "Tropfen/Tresor/S2", 32), nonce, aad = "Tropfen/Tresor/Datei|" ‖ kind)(
+                      S1-Daten(HKDF(K, id, "Tropfen/Tresor/S1", 32), "Tropfen/Tresor").encrypt(content, nonce))     kind = "bund" | "auto" | "sync"
+file name of a keyring = "p_" ‖ hex(HMAC-SHA-256(HKDF(K, id, "Tropfen/Tresor/Namen", 32), casefold(name)))[0:24] ‖ ".trpk"
+plugin/web entries     = {"trpk": B64(secret file)} for "keyrings" (kind "bund") and "sync" (kind "sync"); entry "tresor" = tresor.json
+```
+Readers check the KDF values BEFORE computing (`1 ≤ t ≤ 6`, `8192 ≤ m ≤ 524288`, `1 ≤ p ≤ 4`). New passwords need at least
+50 bits; one lock of kind "konto" or "passwort" must remain. The recovery key uses the 639-character alphabet of the drives.
+Switching on writes the locks first, then every secret: encrypted, read back, compared, and only then the readable version is
+deleted; switching off works the same way backwards and removes `tresor.json` last, so an interruption at any point is
+finished by the next opening. While locked, nothing is written (never readable data over encrypted data), the device sync does
+not run (a locked keyring is not a deleted one), and nothing falls back to the public default keys. K stays in memory only;
+the browser extension keeps it in `chrome.storage.session` until the browser closes.
+
+## 7a. Live link handshake (3.9.7, informative)
+Frames: `"TL" ‖ 0x02 ‖ kind ‖ flags ‖ link_id(4) ‖ seq(u16) ‖ rest(u16, 1/10 s) ‖ body ‖ tag(16)`.
+Since 3.9.7 (review item E2) nothing that depends only on the keyring goes over the air (no ID, no static MAC), so a
+recording gives no way to test password guesses. A shared keyring is recognised with **CPace** (draft-irtf-cfrg-cpace,
+group X25519, hash SHA-512, test vector B.1 reproduced bit for bit):
+```
+PRS = HKDF(root, "", "Tropfen3.9.7/Direktverbindung|cpace-prs", 32)          root as in section 6
+CI  = "Tropfen3.9.7/Direktverbindung/CPace"      sid = link_id ‖ nonce_A
+G   = calculate_generator(SHA-512, PRS, CI, sid)  (DSI "CPace255", Elligator 2 with Z = 2, RFC 9380 6.7.1)
+CONNECT body = nonce_A(16) ‖ X25519(ya, G)(32) ‖ X25519(xa, 9)(32) ‖ zlib(JSON meta)      tag = 16 zero bytes
+               meta: v, p, probe, kex, kem, kem1024, duplex, stufen, pub, schichten = 2, pake = 1, [modus = "kex"]
+ACCEPT body  = nonce_B(16) ‖ Y_B(32) ‖ u16 len ‖ zlib(JSON meta incl. modus, schichten, pake) ‖ [ML-KEM key]
+               psk: Y_B = X25519(yb, G_B), K = X25519(yb, Y_A);  kex: Y_B = X25519(xb, 9), K = X25519(xb, X_A)
+k1 = session(HKDF-SHA-512(ikm = (root if psk) ‖ K, salt = transcript(CONNECT, ACCEPT)))   tag = HMAC(k1.mac_B→A)[0:16]
+```
+B answers "psk" when neither keyring is public and A did not ask for an exchange; A verifies the ACCEPT tag. A wrong
+tag means a different keyring: with the exchange allowed A calls again with `modus = "kex"` (X25519 + ML-KEM, 6-digit
+comparison code), otherwise both sides stop with a REJECT (`8 zero bytes ‖ zlib(JSON {"grund", "pake": 1})`).
+An active caller can test exactly one password per call (PAKE property); a passive listener none.
 
 ## 8. One-time QR (keyring transfer, 3.9)
 A static QR code (byte mode, error correction M; `tropfen/data/qr.py` = `discord/src/qr.js`, identical matrices) whose text is
 ```
 https://chaosmax4-hash.github.io/tropfen/#qr1=<base64url(zlib(canon(body)))>          (no padding)
-body = {"v":1,"id":hex(12 random bytes),"exp":unix seconds,"b":<keyring JSON object, §6>}
-   or {"v":1,"id","exp","s":b64u(salt16),"n":b64u(nonce24),"c":b64u(ct)}            (with code)
-ct   = XC(Argon2id(code, salt, t=3, m=65536 KiB, p=1, 32), nonce, aad = "Tropfen/qr1|" ‖ id ‖ "|" ‖ exp)(zlib(canon(keyring)))
-code = 8 characters of ABCDEFGHJKLMNPQRSTUVWXYZ23456789, compared after removing everything but letters/digits, upper case
+body = {"v":2,"id":hex(12 random bytes),"exp":unix seconds,"s":b64u(salt16),"n":b64u(nonce24),"c":b64u(ct)}
+K    = Argon2id(code, salt, t=3, m=65536 KiB, p=1, 32)
+k2   = HKDF(K, salt, "Tropfen/qr2/S2", 32)      k1 = HKDF(K, salt, "Tropfen/qr2/S1", 32)
+ct   = XC(k2, nonce, aad = "Tropfen/qr2|" ‖ id ‖ "|" ‖ exp)(S1-Daten(k1, "Tropfen/qr2").encrypt(zlib(canon(keyring)), nonce))
+code = 8 characters of ABCDEFGHJKLMNPQRSTUVWXYZ23456789 (always present since 3.9.7: without a code the keyring stood
+       readable in the QR). Input: NFKC, upper case, spaces/"-"/"_"/"." removed; any other character than A–Z and 0–9
+       is an error (it was silently dropped before, so different codes gave the same key).
 ```
+`#qr1=` names the link part; the format is in `v`. Version 1 (keyring in clear, or with code but without S1) MUST be
+refused with a hint to update the sender. The inflated keyring is limited to 256 KiB.
 Readers MUST reject expired codes (`now > exp`) and MUST remember accepted `id`s per device and reject them again ("one-time").
 The fragment is never sent to a server; the web app removes it from the address bar immediately.
 
@@ -175,6 +315,8 @@ RGBA PNG. Readers decode the PNG (8 bit, grey/RGB/palette, ± alpha, all filters
 length and CRC before handing the bytes to the `.trpf` decoder. The image only hides *that* data exists; secrecy comes from §5.
 3.9.1: any picture format may serve as cover (decoded to RGB first); a cover that is too small is enlarged by an integer
 factor k (each pixel repeated k×k) so that the payload fits; very large photos are scaled down to about 3 megapixels.
+3.9.7: images never exceed 40,000,000 pixels – readers refuse larger ones, so writers must not produce them (payload up to
+14,999,988 bytes); `n` bytes need `ceil((n + 12)·8 / 3)` pixels.
 
 ## 10. Audio transport (informative)
 BFSK and the OFDM modem (profiles P0–P2, LDPC IRA codes derived via SHAKE, QAM, fountain sessions) and the direct link
@@ -196,3 +338,56 @@ in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_com
   standard RIFF/WAVE, format tag 0x0011 (IMA ADPCM), mono, 8000 Hz, block align 256 (505 samples per block: 4-byte header
   = predictor int16 LE + step index + 0, then 4-bit codes low nibble first), with a `fact` chunk holding the sample count;
   at most 60 s. Receivers play it on arrival (`tropfen/audio/voice.py` = `discord/src/voice.js`, bit-exact).
+
+## Tropfen-Laufwerke und -Ordner (3.9.7)
+
+Nur Windows (per Klick) und Linux (über angezeigte `iscsiadm`-Befehle). Quelltext: `tropfen/laufwerk/`.
+
+**Träger** (Partition, ganzer Datenträger oder Container-Datei `.tlw`), S Byte:
+`[ Datenbereich, ab Sektor 0 ][ Verwaltung 32 MiB ]`. Verwaltung: Kopf A (64 KiB) · virtueller GPT-Anfang (1 MiB,
+verschlüsselt) · GPT-Ende (1 MiB, verschlüsselt) · Journal-Kopf (2 × 4 KiB) · Journal-Daten · … · Kopf B (letzte 64 KiB).
+Windows bekommt über iSCSI (nur 127.0.0.1, CHAP-Passwort je Einbinden neu) eine virtuelle Platte
+`[GPT 1 MiB][Datenbereich][GPT 1 MiB]` mit einer Partition über dem Datenbereich.
+
+**Kopf** (je Kopie): `MAGIC "TROPFEN-LAUFWERK"` (16) · `<HHI` Format, 0, Länge · SHA-256 der JSON-Bytes (32) · Nullen
+bis 64 · kanonisches JSON. Das JSON enthält `v` (Format), `uuid`, `name`, `bs`, `sektoren`, `daten`, `chiffre`, `zustand`
+(`fertig`/`verschluesseln`/`entschluesseln`/`klar`), `seq`, `slots`, GPT-GUIDs, Zusatzangaben (`art`, `ordner`,
+`ordner_zustand` …) und `mac` = HMAC-SHA-256(HKDF(Hauptschlüssel, "Tropfen-LW/kopf-mac"), JSON ohne mac). Die neuere
+gültige Kopie (höchstes `seq`, echte HMAC) gilt.
+
+**Formate**
+- Format 2 (neu): Hauptschlüssel 3 × 64 Byte. Jeder Sektor: zuerst das echte S1 für Daten (§4.4: Wurzel = Schlüssel 1,
+  Kontext `"Tropfen-LW/S1-Daten"`, Abschnitt = u64_be(Sektornummer)), dann XTS-AES-256 mit Schlüssel 2 (S2), dann mit
+  Schlüssel 3 (S3), Tweak = Sektornummer (`chiffre = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"`; bis 22.12. war
+  S1 hier eine weitere XTS-Schicht). Schlüsselplätze: `bund`, `wiederherstellung2`, `auto`, `datei` – kein `passwort`,
+  kein 48-Ziffern-Schlüssel.
+- Format 1 (alt, wird weiter geöffnet): Hauptschlüssel 64 Byte, eine XTS-Schicht; Plätze `passwort`, `wiederherstellung`
+  (48 Ziffern = 16 Byte), `auto`, `datei`.
+
+**Schlüsselplatz** = `{id, art, name, zeit, salz (32 B), nonce (12 B), ct, kdf?}`; `ct` = AES-256-GCM(KEK, nonce,
+Hauptschlüssel, AAD = "Tropfen-LW|" ‖ uuid ‖ "|" ‖ id ‖ "|" ‖ art).
+- `bund`: Teile t1 = NFKC(Master S1), t2 = NFKC(Master S2), t3 = s3_secret(Master S3, Zusatzschlüssel). Für jede Stufe i:
+  s_i = HKDF(salz, "", "Tropfen-LW/bund/salz/S<i>")[:16]; k_i = Argon2id → scrypt (wie Nachrichten; S1/S2: Argon2id
+  t=2, 125 MiB, p=4; S3: t=4, 320 MiB, p=4; scrypt N=2^17, r=8, p=1) mit Bezeichnung "Tropfen-LW/bund/S<i>".
+  KEK = HKDF(k1 ‖ k2 ‖ k3, salz, "Tropfen-LW/bund/kek"). Ein KEK aus allen drei: getrennt verpackte Schichten ließen sich
+  einzeln raten.
+- `wiederherstellung2`: 512 Zeichen aus dem festen Alphabet `WH2_ALPHABET` (639 Zeichen: GEN_ALPHABET, QWERTZ32,
+  Buchstaben- und Ziffern-Alphabete von S1, Legacy-Pool S5 – in dieser Reihenfolge, doppelte nur einmal; neue Zeichen nur
+  hinten anhängen). Einlesen: NFC (nie NFKC), Leerraum entfernen. KEK = HKDF(SHA-512(UTF-8), salz,
+  "Tropfen-LW/wiederherstellung2").
+- `auto`/`datei`: KEK = HKDF(Geheimnis ≥ 16 B, salz, "Tropfen-LW/<art>").
+
+**Umwandeln ohne Datenverlust**: NTFS um 32 MiB verkleinern (Platz für die Verwaltung), Partition exklusiv sperren
+(`FSCTL_LOCK_VOLUME`; geht es nicht: Meldung „wird benutzt“ mit den Programmen/Explorer-Fenstern; auf Wunsch wie
+`chkdsk /X`: `FSCTL_DISMOUNT_VOLUME`, dann erneut sperren – ohne echte Sperre nie weiter), Kopf + Anfang über den
+gesperrten Griff schreiben, Partitionstyp `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b` + versteckt, dann im Hintergrund in
+16-MiB-Schritten mit Journal verschlüsseln (Stromausfall: geht an derselben Stelle weiter).
+
+**Ordner wie BitLocker**: neben dem Ordner `Name.tropfen.tlw` (versteckt, Format 2, Kopf `art = "ordner"`,
+`ordner = Pfad`). Entsperrt: Volume der Tropfen-Platte als NTFS-Bereitstellungspunkt IM Ordner (`Add-PartitionAccessPath`,
+kein Buchstabe). Gesperrt: Bereitstellung aufgehoben, im Ordner nur `GESPERRT - mit Tropfen entsperren.txt` und
+`desktop.ini` (beide mit Marke `[Tropfen-Ordner]` – nur eigene Dateien werden je gelöscht), Ordner-ACE „Jeder: verweigern
+WD, AD, DC“. Umwandeln: Bestand (Größe, mtime) → robocopy → JEDE Datei SHA-256-Vergleich → `ordner_zustand = kopiert` →
+nur unveränderte Originale löschen → `fertig` → im Ordner bereitstellen. Ordnerschutz entfernen: zurückkopieren,
+vergleichen, erst dann den Container löschen. Abgelehnt: kein NTFS, Netzlaufwerke, Links/Junctions im Ordner,
+„nur online“-Dateien, Cloud-Sync-Ordner, Windows-/Programm-/Tropfen-Ordner.

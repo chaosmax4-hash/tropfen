@@ -8,14 +8,23 @@ Platzhalter: {0}, {1} … stehen für eingesetzte Werte (aus f"…{x}…" bzw. `
 vorkommen (Reihenfolge darf sich ändern). Leere Übersetzung = Text bleibt deutsch.
 
   python tools/i18n_extract.py vorlage  > sprache-xx.json        neue Vorlage
-  python tools/i18n_extract.py fehlend tropfen/i18n/en.json      zeigt Texte ohne Übersetzung
-  python tools/i18n_extract.py aktualisieren tropfen/i18n/en.json  neue Texte (leer) einfügen, veraltete entfernen
+  python tools/i18n_extract.py fehlend tropfen/i18n/en.json      zeigt Texte ohne Übersetzung und leere Einträge;
+                                                                 Rückgabewert 1, wenn es welche gibt (für Tests)
+  python tools/i18n_extract.py aktualisieren tropfen/i18n/en.json  neue Texte (leer) einfügen – entfernt nie etwas
+  python tools/i18n_extract.py veraltet tropfen/i18n/en.json     VORSCHLÄGE: Einträge, deren feste Teile so in keinem
+                                                                 Quelltext mehr stehen. Von Hand prüfen – manche Texte
+                                                                 setzt das Programm erst zusammen („P{0} · Funk 3 kHz …“)
+
+(3.9.7, Grok C-29) Technische Zeichenketten (Registrierungspfade, CSS, Dateinamen, Kennungen der Verschlüsselung,
+Protokollzeilen, Vergleichswörter) werden nicht mehr gesammelt; JavaScript wird richtig zerlegt (Vorlagen in Vorlagen).
 """
 import ast, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PY_UI = ["tropfen/gui/app.py", "tropfen/gui/linkchat.py", "tropfen/gui/live_window.py", "tropfen/gui/quicklive.py",
-         "tropfen/gui/syncdlg.py", "tropfen/gui/qrdlg.py", "tropfen/audio/link.py", "tropfen/audio/live.py", "tropfen/gui/setupwiz.py", "tropfen/audio/looptest.py", "tropfen/deps.py", "tropfen/gui/virtmic.py", "tropfen/gui/winshell.py", "tropfen/gui/theme.py", "tropfen/gui/laufwerke.py",
+# Alle Fenster der App von selbst – ein neues Fenster kann so nicht vergessen werden (die Hilfe hat je Sprache eine eigene Fassung)
+PY_UI = sorted("tropfen/gui/" + f for f in os.listdir(os.path.join(ROOT, "tropfen", "gui"))
+               if f.endswith(".py") and f not in ("__init__.py", "help.py", "help_en.py")) + [
+         "tropfen/audio/link.py", "tropfen/audio/live.py", "tropfen/audio/looptest.py", "tropfen/deps.py",
          "android/app/src/main/python/tropfen_android/main.py"]
 # Meldungen, die die Oberfläche zeigt (Schritt über dem Balken, Protokoll im Fenster): Texte in say(…) und log(…),
 # und Hilfsfunktionen außerhalb der Oberfläche, die Anzeige-Texte bauen und dabei jeden Teil mit _t(…) übersetzen
@@ -27,14 +36,41 @@ PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t"), "tropfen/laufwerk/
            "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",)}
 PY_ERR = ["tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
+      "discord/src/engine.js", "discord/src/webdiscord.js", "discord/src/selfupdate.js", "discord/src/worker.js", "discord/src/muster.js", "discord/src/qr.js",
+      "discord/src/tresor.js", "discord/src/tresorui.js",
+      "discord/src/funk/linkkeys.js", "discord/src/funk/session.js", "discord/src/funk/channeltest.js",
+      "discord/ext-src/discord-bridge.js", "discord/ext-src/discord-main.js", "discord/ext-src/engine-frame.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
       "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js"]
+# JavaScript-Dateien ohne eigene Oberflächentexte. Jede andere neue Datei muss oben in JS stehen – sonst schlägt „fehlend“ an.
+JS_OHNE = {"discord/src/hilfe_text.js", "discord/src/staerke_listen.js", "discord/src/i18n.js", "discord/src/icons.js", "discord/src/staerke.js",
+           "discord/src/bd.js", "discord/src/searchidx.js", "discord/src/funk/fft.js", "discord/src/funk/ldpc.js", "discord/src/funk/ofdm.js",
+           "discord/src/funk/presets.js", "discord/web-src/entry.js", "discord/web-src/sw.js", "discord/ext-src/engine.html", "discord/ext-src/ablage.js"}
+JS_ORDNER = ("discord/src", "discord/src/funk", "discord/web-src", "discord/ext-src")
 
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|nur|alle|wie|als|bei|nach|Datei|Schlüssel|Text|Fehler|Stufe|Ordner|Bund|Kanal|Nachricht|Senden|Empfangen|Abbrechen|Schließen|Öffnen|Speichern|Zurück|Weiter|Fertig|Einstellungen|Sprache|Hilfe|Suche)\b", re.I)
 SKIP = re.compile(r"^(https?:|[\w.-]+\.(py|js|json|trpf|wav|png|svg|txt|md|ico|exe|msi)$)|^<.*>$|^[%{}\[\]()\s\d.,:;/\\|_*+=#-]*$")
 
 
+# (3.9.7, Grok C-29) keine Oberflächentexte, auch wenn sie so aussehen
+TECHNIK = re.compile(
+    r"^(Software|Directory|Drive|Local|HKEY_\w+)\\|\\shell\\|^@start |--[a-z]+(-[a-z]+)* ?\"?%|^--[a-z]"     # Registrierung, Befehle
+    r"|^trpf-|^(text|image|audio|video|application)/|^text-align|^[a-z-]+:[\w# ]+;|\[(class|role|type|data-)[*^$~|]?=|^(input|form|div)\["   # CSS/HTML
+    r"|^Tropfen[\d.]*/|\|\{\d\}\||^\*\.\w+|^[\w{}.-]+\.(part|wav|pyw|cmd|txt|json|png)$|\(\\d\+\)"                       # Kennungen, Dateien, Muster
+    r"|^TROPFEN(-UI)?: |^\[Tropfen\] |^T?(Label|Button|Entry|Frame|Combobox|Checkbutton|Labelframe|Notebook|Scrollbar)\.")
+TECHNIK_WORTE = frozenset("""Toplevel|Treeview|Listbox|Canvas|Tk|Frame|Vertical.TScrollbar|Horizontal.TScrollbar|TLabelframe.Label
+Segoe UI|Segoe UI Emoji|Consolas|Icon|Microsoft|Windows|Python|Explorer|Downloads|Tropfen.Datei|Tropfen.Laufwerk
+User-Agent|Bearer |not found|Escape|Enter|#text|vincent burel|cable input|cable output|/im|ÖLLERS55
+Running|Stopped|Disabled|Missing|System|Number|Letter|Nr|Reserved|Recovery|Label|Size|Bus|Teile
+nicht abgemeldet|alte Tropfen-Sitzungen: 0,|kein lesbares BFSK|Achtung|background:|Unbekannter Laufwerks-Auftrag: |bund:|datei:|Sprachnachricht-
+Tropfen-Direktschluessel|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fingerabdruck|Tropfen-Schutz|Tropfen-Tresor
+.txt,text/plain|msg bad|note|msg
+Anna: |Bert: """.replace("\n", "|").split("|"))                                 # (Namen vor Chat-Nachrichten: nie übersetzen)
+
+
 def ui_text(s: str, loose: bool = False) -> bool:
+    if s in TECHNIK_WORTE or TECHNIK.search(s): return False
+    if len(s) > 200 and not re.search(r"\s", s): return False                    # Zeichenvorrat (Alphabet), kein Text
     s2 = s.strip()
     if len(s2) < 2 or SKIP.search(s2) or not re.search(r"[A-Za-zÄÖÜäöüß]{2}", s2): return False
     if re.search(r"\{(?!\d+\})", s2) and ";" in s2 and ":" in s2 and "\n" in s: return False   # CSS (nicht: Text mit {0})
@@ -81,31 +117,68 @@ def _py_strings(path, only_raise=False, calls=(), nur_aufrufe=False):
 
 
 # ---------- JavaScript ----------
-JS_STR = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\]|\\.)*)`', re.S)
-JS_ESC = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\", "`": "`", "$": "$"}
+JS_ESC = {"n": "\n", "t": "\t", "r": "\r", "v": "\v", "f": "\f", "b": "\b", '"': '"', "'": "'", "\\": "\\", "`": "`", "$": "$", "\n": ""}
+JS_WORT = re.compile(r"[\w$]+")
+VOR_MUSTER = set("(,=:[!&|?{};+-*%~^<>")                         # nach diesen Zeichen ist „/“ der Anfang eines Musters
+VOR_MUSTER_WORT = {"return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "await"}
 
 
 def _js_unescape(s):
     return re.sub(r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)",
                   lambda m: chr(int(m.group(1)[2:-1] if m.group(1).startswith("u{") else m.group(1)[1:], 16)) if m.group(1)[0] in "ux" and len(m.group(1)) > 1
-                  else JS_ESC.get(m.group(1), m.group(1)), s)
+                  else JS_ESC.get(m.group(1), m.group(1)), s, flags=re.S)
 
 
-def _template(s):
-    out, i, n, depth = [], 0, 0, 0
-    while i < len(s):
-        if s.startswith("${", i):
-            j, depth = i + 2, 1
-            while j < len(s) and depth:
-                depth += {"{": 1, "}": -1}.get(s[j], 0); j += 1
-            inner = s[i + 2:j - 1]
-            for m in JS_STR.finditer(inner):                          # Texte in ${ a ? "x" : "y" } auch sammeln
-                v = m.group(1) or m.group(2)
-                if v: yield ("inner", _js_unescape(v))
-            out.append("{%d}" % n); n += 1; i = j
-        else:
-            out.append(s[i]); i += 1
-    yield ("main", _js_unescape("".join(out)))
+def _js_zerlegen(src):
+    """Alle Zeichenketten und Vorlagen eines JavaScript-Quelltexts der Reihe nach. Vorlagen: ${…} -> {0}, {1} …; Texte und
+       Vorlagen INNERHALB von ${…} kommen einzeln dazu (vorher zerriss ein regulärer Ausdruck sie am ersten `)."""
+    out, n = [], len(src)
+
+    def kette(i):
+        q, j = src[i - 1], i
+        while j < n and src[j] != q: j += 2 if src[j] == "\\" else 1
+        return src[i:j], j + 1
+
+    def vorlage(i):
+        platz, teile, nr = len(out), [], 0
+        out.append(None)
+        while i < n and src[i] != "`":
+            if src[i] == "\\": teile.append(src[i:i + 2]); i += 2
+            elif src.startswith("${", i): teile.append("{%d}" % nr); nr += 1; i = code(i + 2, True)
+            else: teile.append(src[i]); i += 1
+        out[platz] = _js_unescape("".join(teile))
+        return i + 1
+
+    def muster(i):
+        klasse = False
+        while i < n and src[i] != "\n":
+            if src[i] == "\\": i += 2; continue
+            if src[i] == "[": klasse = True
+            elif src[i] == "]": klasse = False
+            elif src[i] == "/" and not klasse: return i + 1
+            i += 1
+        return i
+
+    def code(i, innen=False):
+        tiefe, davor = 0, ""
+        while i < n:
+            c = src[i]
+            if c.isspace(): i += 1; continue
+            if src.startswith("//", i): i = src.find("\n", i); i = n if i < 0 else i; continue
+            if src.startswith("/*", i): i = src.find("*/", i + 2); i = n if i < 0 else i + 2; continue
+            if c in "\"'": s, i = kette(i + 1); out.append(_js_unescape(s)); davor = "text"; continue
+            if c == "`": i = vorlage(i + 1); davor = "text"; continue
+            if c == "/" and (not davor or davor in VOR_MUSTER or davor in VOR_MUSTER_WORT): i = muster(i + 1); davor = "text"; continue
+            m = JS_WORT.match(src, i)
+            if m: davor, i = m.group(), m.end(); continue
+            if c == "{": tiefe += 1
+            elif c == "}":
+                if innen and not tiefe: return i + 1
+                tiefe -= 1
+            davor = c; i += 1
+        return i
+    code(0)
+    return out
 
 
 def _js_strings(path):
@@ -116,12 +189,7 @@ def _js_strings(path):
             if v: yield v
         src = "\n".join(re.findall(r"<script[^>]*>(.*?)</script>", src, re.S))
     src = re.sub(r"^\s*(import|export \* from)[^\n]*\n", "\n", src, flags=re.M)
-    src = re.sub(r"(?<![:\"'`\\])//[^\n]*", "", src)
-    for m in JS_STR.finditer(src):
-        if m.group(3) is not None:
-            for _, v in _template(m.group(3)): yield v
-        else:
-            yield _js_unescape(m.group(1) if m.group(1) is not None else m.group(2))
+    yield from _js_zerlegen(src)
 
 
 def collect(root=ROOT):
@@ -144,11 +212,33 @@ def collect(root=ROOT):
                 if rel in PY_MELD:                          # Anzeige-Texte (Hilfsfunktionen auch kurze: „1 Paket“)
                     for s in _py_strings(f, only_raise=True, calls=PY_MELD[rel], nur_aufrufe=True):
                         add(s, rel not in ("tropfen/laufwerk/dienst.py", "tropfen/laufwerk/windows.py"))
+    unbekannt = [f"{d}/{x}" for d in JS_ORDNER if os.path.isdir(os.path.join(root, d)) for x in sorted(os.listdir(os.path.join(root, d)))
+                 if x.endswith((".js", ".html")) and f"{d}/{x}" not in JS_OHNE and f"{d}/{x}" not in JS]
+    if unbekannt: raise SystemExit(f"i18n_extract: neue Dateien in JS oder JS_OHNE eintragen: {unbekannt}")
     for f in JS:
         p = os.path.join(root, f)
         if os.path.exists(p):
             for s in _js_strings(p): add(s, not p.endswith(("core.js", "sync.js", "syncnet.js")))
     return keys
+
+
+def veraltet(texte: dict, gesammelt: set, root=ROOT) -> list:
+    """Einträge, die weder gesammelt werden noch (alle festen Teile, ab 3 Zeichen) irgendwo im Quelltext stehen. Viele
+       Texte entstehen erst im Programm (Tabellen, zusammengesetzte Sätze) – die sammelt niemand, gebraucht werden sie doch."""
+    quellen = []
+    for d in ("tropfen", "discord/src", "discord/web-src", "discord/ext-src", "android/app/src/main/python", "Tropfen.pyw"):
+        p = os.path.join(root, d)
+        fs = [p] if os.path.isfile(p) else [os.path.join(dp, x) for dp, _, f in os.walk(p) for x in f if x.endswith((".py", ".js", ".html"))]
+        for f in fs:
+            t = open(f, encoding="utf-8").read()
+            quellen.append(t)
+            if f.endswith(".py"):                                  # „…“ über mehrere Zeilen zusammengesetzt
+                try: quellen.append("\n".join(n.value for n in ast.walk(ast.parse(t)) if isinstance(n, ast.Constant) and isinstance(n.value, str)))
+                except SyntaxError: pass
+            else: quellen.append("\n".join(x for x in _js_strings(f) if x))
+    alles = "\n".join(quellen)
+    return [k for k in texte if k not in gesammelt
+            and not all(t.strip() in alles for t in re.split(r"\{\d+\}", k) if len(t.strip()) >= 3)]
 
 
 def main(argv):
@@ -162,12 +252,18 @@ def main(argv):
         t = data["texte"]
         miss = [k for k in keys if not t.get(k)]
         if cmd == "fehlend":
-            for k in miss: print(json.dumps(k, ensure_ascii=False))
-            print(f"{len(miss)} von {len(keys)} ohne Übersetzung", file=sys.stderr)
-        else:
-            data["texte"] = {k: t.get(k, "") for k in keys}
-            json.dump(data, open(argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-            print(f"{len(keys)} Texte, {len(miss)} ohne Übersetzung")
+            leer = [k for k, v in t.items() if not v and k not in set(miss)]
+            for k in miss + leer: print(json.dumps(k, ensure_ascii=False))
+            print(f"{len(miss)} von {len(keys)} ohne Übersetzung" + (f", dazu {len(leer)} leere Einträge" if leer else ""), file=sys.stderr)
+            return 1 if miss or leer else 0
+        for k in keys: t.setdefault(k, "")
+        with open(argv[2], "w", encoding="utf-8") as f: f.write(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+        print(f"{len(t)} Texte, {len(miss)} ohne Übersetzung")
+    elif cmd == "veraltet":
+        data = json.load(open(argv[2], encoding="utf-8"))
+        alt = veraltet(data["texte"], set(keys))
+        for k in alt: print(json.dumps(k, ensure_ascii=False))
+        print(f"{len(alt)} vielleicht veraltet, {len(data['texte'])} Einträge", file=sys.stderr)
     else:
         print(__doc__); return 2
 

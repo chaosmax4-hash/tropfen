@@ -15,6 +15,7 @@ except ImportError:                     # Laufwerke gehen auch ohne numpy, nur l
     np = None
 
 KEY_LEN = 64                            # 2 × 256 Bit (Datenschlüssel + Tweak-Schlüssel)
+STUECK = 128 << 10
 if np is not None:
     _J = np.arange(32, dtype=np.uint64)                     # α^0 … α^31
     _J32 = np.uint64(32)
@@ -73,6 +74,9 @@ class XTS:
             raise ValueError("XTS: Sektornummer außerhalb des Bereichs")
         if not self.fast:
             return self._slow(data, first, decrypt)
+        if len(data) > STUECK:                                    # große Anfragen in Stücken, die in den Zwischenspeicher
+            mv, k = memoryview(data), STUECK // bs                # des Prozessors passen (gemessen 1,5- bis 2-mal schneller)
+            return b"".join(self._run(mv[i * bs:(i + k) * bs], first + i, decrypt) for i in range(0, n, k))
         tw = self._tweaks(first, n)
         x = np.frombuffer(data, dtype="<u8") ^ tw
         c = (self._c1.decryptor() if decrypt else self._c1.encryptor())
@@ -94,3 +98,34 @@ class XTS:
 
     def decrypt(self, data, first_sector: int) -> bytes:
         return self._run(data, first_sector, True)
+
+
+class Kaskade:
+    """(3.9.7, Laufwerk-Format 2) S1 → S2 → S3 wie bei Nachrichten und Dateien. S1 ist das ECHTE S1 mit seinen vier
+       Schritten 1a–1d und Tropfens Alphabet (core/s1daten.py) – je Sektor ein eigener Abschnitt (Sektornummer), so
+       hat jede Stelle eigene Transposition und Maske. S2 und S3 sind je eine XTS-AES-256-Schicht. Drei unabhängige
+       Schlüssel (3 × 64 Byte). Entschlüsselt wird rückwärts (S3 → S2 → S1). Gleiche Schnittstelle wie XTS.
+       (Anfangs war die erste Schicht nur eine weitere XTS-Schicht, also S1 nur dem Namen nach.)
+       Warum S2/S3 XTS und nicht XChaCha wie bei Nachrichten? Eine Platte braucht ein Verfahren, das die Länge behält
+       und denselben Sektor beliebig oft neu schreiben darf; ein Stromverfahren würde dabei den Schlüsselstrom
+       wiederverwenden. S1 für Daten behält die Länge ebenfalls (keine Füllpaare)."""
+
+    def __init__(self, key: bytes, bs: int, use_numpy: bool = True):
+        if len(key) != 3 * KEY_LEN:
+            raise ValueError("Kaskade S1 → S2 → S3 braucht 3 × 64 Byte Schlüssel")
+        from tropfen.core.s1daten import S1Daten
+        self.bs = bs
+        self.s1 = S1Daten(key[:KEY_LEN], b"Tropfen-LW/S1-Daten")
+        self.schichten = [XTS(key[i * KEY_LEN:(i + 1) * KEY_LEN], bs, use_numpy) for i in (1, 2)]
+        self.fast = all(x.fast for x in self.schichten)
+
+    def encrypt(self, data, first_sector: int) -> bytes:
+        data = self.s1.sektoren_ver(bytes(data), first_sector, self.bs)     # S1 (1a–1d) je Sektor
+        for x in self.schichten:                                           # dann S2, dann S3
+            data = x.encrypt(data, first_sector)
+        return data
+
+    def decrypt(self, data, first_sector: int) -> bytes:
+        for x in reversed(self.schichten):                                 # S3, dann S2
+            data = x.decrypt(data, first_sector)
+        return self.s1.sektoren_ent(bytes(data), first_sector, self.bs)    # zuletzt S1

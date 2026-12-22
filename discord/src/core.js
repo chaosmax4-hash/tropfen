@@ -176,7 +176,19 @@ export function aesCtrSync(key, iv16, data) {
 export function lp(...parts) {
   return cat(...parts.flatMap(p => [u32be(p.length), p]));
 }
-export const nfkc = s => utf8((s || "").normalize("NFKC"));
+// (3.9.7, Grok C-12) einzelne Ersatzzeichen (Surrogate): TextEncoder machte still „�“ daraus – andere Schlüssel als in
+// Python. Jetzt überall dieselbe Meldung (wie primitives.ohne_ersatzzeichen).
+export function ohneErsatzzeichen(s, was = "Text") {
+  const m = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.exec(s || "");
+  if (m) {
+    const i = Array.from(s.slice(0, m.index)).length + 1, u = m[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
+    if (was === "Eingabe") throw new TropfenError(`Eingabe: ungültiges Zeichen an Stelle ${i} (ein einzelnes Ersatzzeichen U+${u}, z. B. aus einer kaputten Zwischenablage) – bitte neu tippen oder neu einfügen.`, "input");
+    if (was === "Master/Schlüssel") throw new TropfenError(`Master/Schlüssel: ungültiges Zeichen an Stelle ${i} (ein einzelnes Ersatzzeichen U+${u}, z. B. aus einer kaputten Zwischenablage) – bitte neu tippen oder neu einfügen.`, "input");
+    throw new TropfenError(`Text: ungültiges Zeichen an Stelle ${i} (ein einzelnes Ersatzzeichen U+${u}, z. B. aus einer kaputten Zwischenablage) – bitte neu tippen oder neu einfügen.`, "input");
+  }
+  return s;
+}
+export const nfkc = s => utf8(ohneErsatzzeichen(s || "", "Master/Schlüssel").normalize("NFKC"));
 
 export class KeyStream {
   constructor(key, label = "") { this.prefix = cat(utf8("Tropfen3/KeyStream|"), lp(utf8(label), key)); this.ctr = 0; this.buf = new Uint8Array(0); this.pos = 0; }
@@ -194,6 +206,58 @@ export class KeyStream {
   shuffle(x) { for (let i = x.length - 1; i > 0; i--) { const j = this.randbelow(i + 1); const t = x[i]; x[i] = x[j]; x[j] = t; } }
 }
 
+// ---------------- (3.9.7) S1 für DATEN wie tropfen/core/s1daten.py ----------------
+// Die echten vier S1-Schritte: 1a Lexikon (jedes Byte = ein Zeichen aus
+// Tropfens 256-Zeichen-Datenalphabet), 1b Permutation, 1c Digraph aus dem QWERTZ-Halbalphabet „qwertzuiopasdfgh“,
+// 1d Feistel (10 Runden über Z16), Spalten-Transposition (5–12 Spalten) und Maske je Abschnitt. Gleiche Länge, keine
+// Füllpaare, kein Kalender (Sektoren/Funk-Blöcke/QR müssen gleich groß bleiben). Prüfwerte: tests/vectors/s1daten.json.
+const S1D_CONTEXT = utf8("Tropfen3.9.7/S1-Daten");
+const S1D_LEX = Uint8Array.from("a7aba8a6a4aca5a9aeafa3b1aab2b5b4b3b0fba1adb7b8b6a2a0fdfefffc9f969798999a9b9c9d9e343a2835373d382c3233243627292a2b2d2e2f3c3b26392531300a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222300010203040506070809b9cf3e54806af8bad03f55816be5bbd14056826cf5bcd24157836df1bdd34258846ee7bed44359856febbfd5535a8670f6c0d6445b8771efc1d7455c8872ecc2d8465d8973fac3d9475f8a74e9c4da485e8b75f2c5db49608c76eac6dc4a628d77e6c7dd4b618e78e8c8de4c648f79f0c9df4d63907af3cae04e65917beecbe14f66927cf9cce25068937dedcde35167947ef4cee45269957ff7".match(/../g), h => parseInt(h, 16));
+const hexOf = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+export class S1Daten {
+  constructor(root, kontext = new Uint8Array(0)) {
+    if (!root || root.length < 16) throw new Error("S1 (Daten): Schlüssel zu kurz");
+    const sub = lab => hkdf512(root, S1D_CONTEXT, lp(S1D_CONTEXT, utf8(lab), kontext), 32);
+    const perm = Array.from({ length: 256 }, (_, i) => i); new KeyStream(sub("1b-perm")).shuffle(perm);       // 1b
+    const dg = Array.from({ length: 256 }, (_, i) => i); new KeyStream(sub("1c-digraph")).shuffle(dg);      // 1c
+    const kf = new KeyStream(sub("1d-feistel")), F = [];
+    for (let r = 0; r < 10; r++) { const row = []; for (let j = 0; j < 16; j++) row.push(kf.randbelow(16)); F.push(row); }
+    this.T = new Uint8Array(256); this.Ti = new Uint8Array(256);
+    for (let b = 0; b < 256; b++) {
+      const d = dg[perm[S1D_LEX[b]]]; let L = d >> 4, R = d & 15;                                           // 1a → 1b → 1c
+      for (const Fr of F) { const t = (L + Fr[R]) % 16; L = R; R = t; }                                      // 1d Feistel
+      this.T[b] = (L << 4) | R;
+    }
+    for (let b = 0; b < 256; b++) this.Ti[this.T[b]] = b;
+    this.kTrans = sub("1d-transpo"); this.kMask = sub("1d-mask");
+  }
+  _spalten(n, ab) {
+    const ks = new KeyStream(this.kTrans, `abschnitt=${hexOf(ab)}|n=${n}`);
+    const cols = 5 + ks.randbelow(8), perm = Array.from({ length: cols }, (_, i) => i); ks.shuffle(perm);
+    return [cols, perm];
+  }
+  verschluesseln(data, ab) {
+    const n = data.length; if (!n) return new Uint8Array(0);
+    const [cols, perm] = this._spalten(n, ab), m = new KeyStream(this.kMask, `abschnitt=${hexOf(ab)}`).take(n);
+    const out = new Uint8Array(n); let k = 0;
+    for (const c of perm) for (let j = c; j < n; j += cols) {                                             // 1d Transposition
+      const z = this.T[data[j]], mk = m[k];                                                                // 1a–1d Tabelle
+      out[k++] = ((((z >> 4) + (mk >> 4)) & 15) << 4) | (((z & 15) + (mk & 15)) & 15);                      // 1d Maske
+    }
+    return out;
+  }
+  entschluesseln(data, ab) {
+    const n = data.length; if (!n) return new Uint8Array(0);
+    const [cols, perm] = this._spalten(n, ab), m = new KeyStream(this.kMask, `abschnitt=${hexOf(ab)}`).take(n);
+    const out = new Uint8Array(n); let k = 0;
+    for (const c of perm) for (let j = c; j < n; j += cols) {
+      const z = data[k], mk = m[k++];
+      out[j] = this.Ti[((((z >> 4) - (mk >> 4)) & 15) << 4) | (((z & 15) - (mk & 15)) & 15)];
+    }
+    return out;
+  }
+}
+
 // ---------------- Schlüsselableitung (kdf.py, keys.py) ----------------
 export const KDF_ROOT_A2 = [2, 128000, 4], KDF_ROOT_SCRYPT = [1 << 17, 8, 1];
 export const KDF_S3_A2 = [4, 327680, 4], KDF_S3_SCRYPT = [1 << 17, 8, 1];
@@ -208,6 +272,16 @@ export function kdfRoot(stage, master) {
   if (ROOTS.has(ck)) return ROOTS.get(ck);
   const label = utf8("Tropfen3/" + stage);
   const r = kdfChain(nfkc(master), sha256(cat(label, utf8("/salt"))).slice(0, 16), label, KDF_ROOT_A2, KDF_ROOT_SCRYPT);
+  if (ROOTS.size > 32) ROOTS.delete(ROOTS.keys().next().value);
+  ROOTS.set(ck, r);
+  return r;
+}
+/** (3.9.7, Grok E1) Wurzel S2 ab Generation 4: Salt aus Master S1, also je Schlüsselbund ein anderer (Begründung: kdf.py) */
+export function kdfRoot2(master2, master1) {
+  const ck = "S2v4\u0000" + master2 + "\u0000" + master1;
+  if (ROOTS.has(ck)) return ROOTS.get(ck);
+  const label = utf8("Tropfen4/S2");
+  const r = kdfChain(nfkc(master2), sha256(cat(label, utf8("/salt|"), lp(nfkc(master1)))).slice(0, 16), label, KDF_ROOT_A2, KDF_ROOT_SCRYPT);
   if (ROOTS.size > 32) ROOTS.delete(ROOTS.keys().next().value);
   ROOTS.set(ck, r);
   return r;
@@ -308,9 +382,10 @@ export function calDayFrom(kal) {
   if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
   else if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/))) { y = +m[3]; mo = +m[2]; d = +m[1]; }
   else throw new TropfenError("Kalender ist aktiv, aber das Datum ist nicht lesbar (YYYY-MM-DD oder DD.MM.YYYY).", "input");
-  const t = Date.UTC(y, mo - 1, d), dt = new Date(t);
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) throw new TropfenError("Kalender: ungültiges Datum.", "input");
-  return Math.round(t / 86400000) + 719163;
+  // (3.9.7) setUTCFullYear statt Date.UTC: Date.UTC macht aus den Jahren 0–99 1900–1999 – Python nimmt sie wörtlich
+  const dt = new Date(0); dt.setUTCFullYear(y, mo - 1, d);
+  if (y < 1 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) throw new TropfenError("Kalender: ungültiges Datum.", "input");
+  return Math.round(dt.getTime() / 86400000) + 719163;
 }
 
 function splitLetterChunks(cps) {
@@ -470,20 +545,47 @@ export function s1Decode(code, K, strict = false) {
 }
 
 // ---------------- S2 (s2.py) ----------------
-const S2_CONTEXT = utf8("Tropfen3/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)");
-const s2Key = (root2, nonce) => hkdf512(root2, nonce, cat(S2_CONTEXT, utf8("|msg")), 32);
+// Generation 4 (3.9.7): Salt je Schlüsselbund (kdfRoot2), Kennzeichen in der Nonce, Schlüssel-Bindung und Polster auf 64
+// Byte – Aufbau und Begründung in s2.py. Generation 3 (bis 3.9.6) wird nur noch gelesen.
+const S2_CONTEXT = utf8("Tropfen4/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)|Bindung");
+const S2_CONTEXT3 = utf8("Tropfen3/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)");
+const S2_BLOCK = 64, S2_KOPF = 1 + 32 + 1;
+const s2Key = (root2, nonce, ctx) => hkdf512(root2, nonce, cat(ctx, utf8("|msg")), 32);
+const s2Bindung = (root2, nonce) => hkdf512(root2, nonce, cat(S2_CONTEXT, utf8("|bindung")), 32);
+const kennzeichen = z => sha256(cat(utf8("Tropfen4/S2|Nonce|"), z)).subarray(0, 2);
+/** Trägt die Nonce das Kennzeichen von Generation 4? (Fehlt es, ist es sicher Generation 3.) */
+export const s2Neu = raw => raw.length >= 24 && eq(raw.subarray(22, 24), kennzeichen(raw.subarray(0, 22)));
+/** root2 = kdfRoot2(Master S2, Master S1) */
 export function s2Seal(c1, root2) {
-  const nonce = randomBytes(24), pad = 8 + randbelowSecure(57);
-  const payload = cat(Uint8Array.of(3, pad), randomBytes(pad), utf8(c1));
-  return cat(nonce, xcEnc(payload, S2_CONTEXT, nonce, s2Key(root2, nonce)));
+  const z = randomBytes(22), nonce = cat(z, kennzeichen(z)), text = utf8(c1);
+  const pad = (S2_BLOCK - (S2_KOPF + text.length) % S2_BLOCK) % S2_BLOCK;
+  const payload = cat(Uint8Array.of(4), s2Bindung(root2, nonce), Uint8Array.of(pad), randomBytes(pad), text);
+  return cat(nonce, xcEnc(payload, S2_CONTEXT, nonce, s2Key(root2, nonce, S2_CONTEXT)));
 }
+const s2Text = (m, ab) => { try { return fromUtf8(m.subarray(ab)); } catch { throw new TropfenError("S2: Innenformat ungültig (UTF-8)"); } };
 export function s2Open(raw, root2) {
+  if (raw.length < 24 + 16 + S2_KOPF) throw new TropfenError("S2: zu kurz");
+  const nonce = raw.subarray(0, 24);
+  const m = xcDec(raw.subarray(24), S2_CONTEXT, nonce, s2Key(root2, nonce, S2_CONTEXT));
+  if (!m || !eq(m.subarray(1, 33), s2Bindung(root2, nonce))) throw new TropfenError("S2: Prüfung fehlgeschlagen – Master S1 oder Master S2 falsch oder Text beschädigt.", "auth");
+  if (m[0] !== 4 || m.length < S2_KOPF + m[33]) throw new TropfenError("S2: unbekanntes Innenformat");
+  return s2Text(m, S2_KOPF + m[33]);
+}
+/** Generation 3 (Tropfen 3.0 bis 3.9.6), nur lesen; root3 = kdfRoot("S2", Master S2) */
+export function s2Open3(raw, root3) {
   if (raw.length < 24 + 16 + 2) throw new TropfenError("S2: zu kurz");
   const nonce = raw.subarray(0, 24);
-  const m = xcDec(raw.subarray(24), S2_CONTEXT, nonce, s2Key(root2, nonce));
+  const m = xcDec(raw.subarray(24), S2_CONTEXT3, nonce, s2Key(root3, nonce, S2_CONTEXT3));
   if (!m) throw new TropfenError("S2: Prüfung fehlgeschlagen – Master S2 falsch oder Text beschädigt.", "auth");
   if (m[0] !== 3 || m.length < 2 + m[1]) throw new TropfenError("S2: unbekanntes Innenformat");
-  try { return fromUtf8(m.subarray(2 + m[1])); } catch { throw new TropfenError("S2: Innenformat ungültig (UTF-8)"); }
+  return s2Text(m, 2 + m[1]);
+}
+/** S2 mit einem Schlüsselbund öffnen → [S1-Text, Generation]. Das Kennzeichen sagt, ob Generation 4 möglich ist. */
+function s2Oeffnen(raw, kr) {
+  const neu = s2Neu(raw);
+  let fehler;
+  if (neu) try { return [s2Open(raw, kdfRoot2(kr.s2_master, kr.s1_master)), 4]; } catch (e) { fehler = e; }
+  try { return [s2Open3(raw, kdfRoot("S2", kr.s2_master)), 3]; } catch (e) { throw fehler || e; }
 }
 
 // ---------------- S3 (s3.py) ----------------
@@ -539,22 +641,94 @@ export async function s3Open(raw, secret) {
 
 // ---------------- Schlüsselbund (bundle.py) ----------------
 export const DEFAULT_KEYS = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };
-export function fingerprint(kr) {
+/** NUR INTERN (3.9.7, Prüfung E4): schneller Prüfwert (SHA-256, Formel seit 3.0) – erkennt Änderungen, steht als Feld
+    „fingerabdruck“ in Schlüsselbund-Dateien (neben den Geheimnissen selbst) und prüft sie. NIE anzeigen oder vorlesen. */
+export function pruefwert(kr) {
   const ex = parseExtra(kr.s3_zusatzschluessel || "");
   const h = hex(sha256(cat(utf8("Tropfen3/fingerprint|"), lp(nfkc(kr.s1_master), nfkc(kr.s2_master), nfkc(kr.s3_master), ex || new Uint8Array(0)))));
   return [0, 4, 8, 12].map(i => h.slice(i, i + 4).toUpperCase()).join("-");
 }
+// Wurzel aus dem ganzen Schlüsselbund (wie linkkeys.py link_root): HKDF( Wurzel_S1 | Wurzel_S2 | S3-Geheimnis ) – langsam
+export const LINK_CTX = utf8("Tropfen3.5/Direktverbindung");
+export function linkRoot(kr) {
+  const ikm = cat(kdfRoot("S1", kr.s1_master), kdfRoot2(kr.s2_master, kr.s1_master), s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel || "")));
+  return hkdf512(ikm, LINK_CTX, cat(LINK_CTX, utf8("|root")), 64);
+}
+export const rootFingerprint = root => hkdf512(root, new Uint8Array(0), cat(LINK_CTX, utf8("|kennung")), 8);
+export const fingerprintText = fp8 => hex(fp8).toUpperCase().match(/.{4}/g).join("-");
+/** Version des Fingerabdrucks an gespeicherten Schlüsselbunden: 2 = aus der langsamen Ableitung (3.9.7, E4),
+    3 = dazu Wurzel S2 mit Salt je Schlüsselbund (3.9.7, E1). Ältere werden im Hintergrund neu gerechnet. */
+export const FP_VERSION = 3;
+/** Fingerabdruck zum Vergleichen (vorlesen, Bildschirmfoto): (3.9.7, E4) aus der LANGSAMEN Ableitung (Argon2id + scrypt) –
+    wer ihn hört, kann Passwörter damit nur so langsam raten wie gegen eine Nachricht. Gleich wie in der App. */
+export function fingerprint(kr) { return fingerprintText(rootFingerprint(linkRoot(kr))); }
 // json.dumps(…, ensure_ascii=False) – Zahlen hier nur ganzzahlig
 function pyStr(s) { return JSON.stringify(s); }
+// (3.9.7, Grok C-30) Python-genaue Zahlen für die Prüfsumme des Schlüsselbunds: JSON.parse macht aus „750.0“ die Zahl
+// 750 – Python schreibt sie aber als „750.0“ in die kanonische Form. Darum liest pyJsonLesen Zahlen mit ihrer Art
+// (ganz / Komma) und pyFloat schreibt sie wie Pythons repr(float).
+class PyFloat { constructor(v) { this.v = v; } }
+export function pyFloat(x) {
+  if (!Number.isFinite(x)) return String(x);                 // NaN, Infinity, -Infinity – genau wie Python
+  if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
+  const [m, e] = Math.abs(x).toExponential().split("e"), exp = parseInt(e, 10), ziffern = m.replace(".", ""), vz = x < 0 ? "-" : "";
+  if (exp >= -4 && exp < 16) {
+    if (exp >= 0) {
+      const ganz = ziffern.slice(0, exp + 1).padEnd(exp + 1, "0"), rest = ziffern.slice(exp + 1);
+      return vz + ganz + "." + (rest || "0");
+    }
+    return vz + "0." + "0".repeat(-exp - 1) + ziffern;
+  }
+  return vz + ziffern[0] + (ziffern.length > 1 ? "." + ziffern.slice(1) : "") + "e" + (exp < 0 ? "-" : "+") + String(Math.abs(exp)).padStart(2, "0");
+}
+export function pyJsonLesen(text) {
+  let i = 0;
+  const fehler = () => { throw new TropfenError("Schlüsselbund ist kein gültiges JSON.", "input"); };
+  const ws = () => { while (i < text.length && " \t\n\r".includes(text[i])) i++; };
+  const str = () => {
+    const a = i++;
+    while (i < text.length && text[i] !== '"') { if (text[i] === "\\") i++; i++; }
+    if (i >= text.length) fehler();
+    i++;
+    return JSON.parse(text.slice(a, i));
+  };
+  const wert = () => {
+    ws();
+    const c = text[i];
+    if (c === "{") {
+      i++; const o = Object.create(null); ws();          // (ohne Prototyp: ein Feld „__proto__“ bleibt ein normales Feld)
+      if (text[i] === "}") { i++; return o; }
+      for (;;) { ws(); if (text[i] !== '"') fehler(); const k = str(); ws(); if (text[i++] !== ":") fehler(); o[k] = wert(); ws(); const d = text[i++]; if (d === "}") return o; if (d !== ",") fehler(); }
+    }
+    if (c === "[") {
+      i++; const a = []; ws();
+      if (text[i] === "]") { i++; return a; }
+      for (;;) { a.push(wert()); ws(); const d = text[i++]; if (d === "]") return a; if (d !== ",") fehler(); }
+    }
+    if (c === '"') return str();
+    for (const [w, v] of [["true", true], ["false", false], ["null", null]]) if (text.startsWith(w, i)) { i += w.length; return v; }
+    const zahl = /-?(?:0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/y; zahl.lastIndex = i;     // wie Pythons NUMBER_RE
+    const m = zahl.exec(text);
+    if (!m) fehler();
+    i += m[0].length;
+    if (m[1] || m[2]) return new PyFloat(parseFloat(m[0]));
+    return Number.isSafeInteger(+m[0]) ? +m[0] : BigInt(m[0]);
+  };
+  const v = wert(); ws();
+  if (i !== text.length) fehler();
+  return v;
+}
 function pyDump(v, indent, lvl = 0, sortKeys = false) {
   if (v === null || v === undefined) return "null";
   if (v === true) return "true"; if (v === false) return "false";
+  if (v instanceof PyFloat) return pyFloat(v.v);
+  if (typeof v === "bigint") return String(v);
   if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v);
   if (typeof v === "string") return pyStr(v);
   const ind = indent == null ? "" : "\n" + " ".repeat(indent * (lvl + 1)), end = indent == null ? "" : "\n" + " ".repeat(indent * lvl);
   const sep = indent == null ? (sortKeys ? "," : ", ") : ",";
   if (Array.isArray(v)) return v.length ? "[" + v.map(x => ind + pyDump(x, indent, lvl + 1, sortKeys)).join(sep) + end + "]" : "[]";
-  let keys = Object.keys(v); if (sortKeys) keys = keys.sort();
+  let keys = Object.keys(v); if (sortKeys) keys = keys.sort((a, b) => { const x = Array.from(a, c => c.codePointAt(0)), y = Array.from(b, c => c.codePointAt(0)); for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i]; return x.length - y.length; });
   const kv = indent == null && sortKeys ? ":" : ": ";
   return keys.length ? "{" + keys.map(k => ind + pyStr(k) + kv + pyDump(v[k], indent, lvl + 1, sortKeys)).join(sep) + end + "}" : "{}";
 }
@@ -566,20 +740,34 @@ function isoNow() {
   const d = new Date(), p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+/** Erstes einzelnes Ersatzzeichen (Surrogat ohne Partner) in Schlüsseln und Werten eines JSON-Objekts als „D800“ – oder null */
+function halbesZeichenIn(obj) {
+  const stapel = [obj];
+  while (stapel.length) {
+    const x = stapel.pop();
+    if (typeof x === "string") { const m = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.exec(x); if (m) return m[0].charCodeAt(0).toString(16).toUpperCase(); }
+    else if (Array.isArray(x)) stapel.push(...x);
+    else if (x && typeof x === "object") for (const k of Object.keys(x)) stapel.push(k, x[k]);
+  }
+  return null;
+}
+export const KAL_OHNE_DATUM = "Schlüsselbund: Kalender ist aktiv, aber ohne Datum – bitte ein Datum eintragen oder den Kalender ausschalten.";
 /** Schlüsselbund-JSON wie Tropfen (bundle_make + Feld „name“ wie in kontakte.save) */
 export function bundleToJson(kr) {
   const b = { format: "Tropfen-Schluesselbund", version: 4, erstellt: isoNow(), s1_master: kr.s1_master, s2_master: kr.s2_master,
     s3_master: kr.s3_master, s3_zusatzschluessel: kr.s3_zusatzschluessel || "", kalender: kr.kalender ? { aktiv: !!kr.kalender.aktiv, datum: kr.kalender.datum || "" } : null,
-    audio: null, fingerabdruck: fingerprint(kr) };
+    audio: null, fingerabdruck: pruefwert(kr) };                 // (Feldname seit 3.0 – E4: nur der Prüfwert)
   if (kr.name) b.name = kr.name;
   b.pruefsumme = bundleChecksum(b);
   return pyDump(b, 2) + "\n";
 }
 /** Tropfen-Schlüsselbund (Version 3 oder 4) lesen -> {name?, s1_master, …, kalender, fingerabdruck, warn} */
-export function bundleParse(text, fallbackName = "") {
+export function bundleParse(text, fallbackName = "", withFp = false) {
   let obj;
   try { obj = JSON.parse(text.replace(/^﻿/, "")); } catch (e) { throw new TropfenError("Schlüsselbund ist kein gültiges JSON.", "input"); }
   if (!obj || typeof obj !== "object" || obj.format !== "Tropfen-Schluesselbund") throw new TropfenError("Das ist kein Tropfen-Schlüsselbund (Feld „format“ fehlt oder ist falsch).", "input");
+  const hz = halbesZeichenIn(obj);                 // (3.9.7) wie Python: Tropfen schreibt so etwas nie
+  if (hz) throw new TropfenError(`Schlüsselbund: ungültiges Zeichen (ein einzelnes Ersatzzeichen U+${hz}) – die Datei ist beschädigt. Es wurde nichts übernommen.`, "input");
   const need = (k, nul) => {
     if (!(k in obj)) throw new TropfenError(`Schlüsselbund unvollständig: Feld „${k}“ fehlt.`, "input");
     if (obj[k] === null && nul) return "";
@@ -596,11 +784,18 @@ export function bundleParse(text, fallbackName = "") {
   if (cal != null) {
     if (typeof cal !== "object" || typeof cal.aktiv !== "boolean" || typeof cal.datum !== "string") throw new TropfenError("Schlüsselbund: „kalender“ ungültig.", "input");
     kr.kalender = { aktiv: cal.aktiv, datum: cal.datum };
+    if (cal.aktiv && !cal.datum.trim()) throw new TropfenError(KAL_OHNE_DATUM, "input");      // (Grok C-30) wie Python
     if (cal.aktiv) calDayFrom(kr.kalender);
   }
   kr.name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim().slice(0, 60) : fallbackName;
-  kr.fingerabdruck = fingerprint(kr);
-  kr.warn = obj.fingerabdruck && obj.fingerabdruck !== kr.fingerabdruck ? `Gespeicherter Fingerabdruck ${obj.fingerabdruck} ≠ berechneter ${kr.fingerabdruck}.` : null;
+  const pw = pruefwert(kr), warns = [];
+  // (Grok C-30) wie bundle_parse: auch die Prüfsumme der Datei prüfen (Zahlen genau wie Python, siehe pyJsonLesen)
+  if (Object.prototype.hasOwnProperty.call(obj, "pruefsumme")) { let roh = null; try { roh = pyJsonLesen(text.replace(/^\ufeff/, "")); } catch { roh = null; }
+    if (roh && roh.pruefsumme !== bundleChecksum(roh)) warns.push("Prüfsumme des Schlüsselbunds passt nicht – die Datei wurde verändert (von Hand?) oder ist beschädigt."); }
+  if (obj.fingerabdruck && obj.fingerabdruck !== pw) warns.push("Der gespeicherte Prüfwert passt nicht zu den Geheimnissen in der Datei – sie wurde verändert (von Hand?) oder ist beschädigt.");
+  kr.warn = warns.join("\n") || null;             // je Satz eine Zeile (wie Python) – so übersetzt T() beide
+  // (E4) Fingerabdruck nur auf Wunsch (langsam) – sonst rechnet ihn die Oberfläche im Hintergrund nach
+  if (withFp) { kr.fingerabdruck = fingerprint(kr); kr.fpv = FP_VERSION; } else kr.fingerabdruck = "";
   return kr;
 }
 
@@ -608,19 +803,26 @@ export function bundleParse(text, fallbackName = "") {
 /** Länge (Zeichen) der Ausgabe im ungünstigsten Fall (größtes Polster) – zum Aufteilen langer Nachrichten */
 export function outLength(c1, until) {
   if (until === 1) return c1.length;
-  const s2 = 24 + 16 + 2 + 64 + utf8(c1).length;
+  const s2 = 24 + 16 + S2_BLOCK * Math.ceil((S2_KOPF + utf8(c1).length) / S2_BLOCK);
   const raw = until === 3 ? S3_HEAD + 16 + 256 * Math.ceil((6 + s2) / 256) : s2;
   return Math.ceil(raw * 8 / 5);
 }
 export function k1For(kr) { return s1Keys(kdfRoot("S1", kr.s1_master), calDayFrom(kr.kalender)); }
 export function s1Only(text, kr) { return s1Encode(text, k1For(kr)); }
+export const MAX_INPUT_CHARS = 16_000_000, LANG_TEXT = 100_000;      // wie resources.py / jobs.py
+/** (3.9.7, Grok C-23) Hinweis für sehr lange Texte: [Satz] oder [] (wie jobs.lang_hinweis) */
+export function langHinweis(zeichen, geheim) {
+  return zeichen < LANG_TEXT ? [] : [`Langer Text (${zeichen} Zeichen): der Geheimtext ist ${Math.round(geheim / zeichen)}-mal so lang. Als Datei verschlüsselt bleibt er gleich groß und es geht schneller.`];
+}
 export async function encodeText(text, kr, until = 3) {
   if (!text) throw new TropfenError("Eingabe ist leer.", "input");
+  if (text.length > MAX_INPUT_CHARS) throw new TropfenError("Eingabe zu groß (über 16 Mio. Zeichen).", "input");
+  ohneErsatzzeichen(text, "Eingabe");
   const K1 = k1For(kr);
   const code = s1Encode(text, K1);
   if (s1Decode(code, K1, true) !== text) throw new Error("Selbsttest S1 fehlgeschlagen – der Text wäre nicht exakt wiederherstellbar.");
   if (until < 2) return code;
-  const root2 = kdfRoot("S2", kr.s2_master);
+  const root2 = kdfRoot2(kr.s2_master, kr.s1_master);
   const raw2 = s2Seal(code, root2);
   if (s2Open(raw2, root2) !== code) throw new Error("Selbsttest S2 fehlgeschlagen.");
   const out = until === 3 ? await s3Seal(raw2, s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel))) : raw2;
@@ -644,40 +846,45 @@ export function guessStage(s) {
 export async function decodeText(s, kr, allowS1 = true) {
   const t = (s || "").trim();
   if (!t) throw new TropfenError("Eingabe ist leer.", "input");
-  let err = null;
+  if (t.length > MAX_INPUT_CHARS) throw new TropfenError("Eingabe zu groß (über 16 Mio. Zeichen).", "input");
   if (looksLikeQ32(t)) {
     const raw = b32Decode(t.toLowerCase(), true);
     let inner = null, stage = 2;
     if (s3FormatOk(raw.length) && s3Salt(raw).diff <= 96) {
-      try { inner = await s3Open(raw, s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel))); stage = 3; }
-      catch (e) { err = e; }
+      // drei gleiche Salt-Kopien = sicher S3 (Zufall läge bei ≈384 Bits): ein Fehler hier zählt, S2 nicht erst versuchen
+      inner = await s3Open(raw, s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel))); stage = 3;
     }
-    try {
-      const c1 = s2Open(inner || raw, kdfRoot("S2", kr.s2_master));
-      try { return { plain: s1Decode(c1, k1For(kr), true), stage }; }
-      catch { throw new TropfenError("S2 stimmt, aber S1 passt nicht – Master S1 oder Kalender falsch.", "auth"); }
-    } catch (e2) { if (!err || inner) err = e2; }
+    let c1, gen;
+    try { [c1, gen] = s2Oeffnen(inner || raw, kr); }
+    catch (e) {                                                        // wie Python
+      if (!inner) throw e;
+      throw new TropfenError(s2Neu(inner) ? "S3 stimmt, aber S2 passt nicht – Master S1 oder Master S2 falsch." : "S3 stimmt, aber S2 passt nicht – Master S2 falsch.", "auth");
+    }
+    try { return { plain: s1Decode(c1, k1For(kr), true), stage }; }
+    catch { throw new TropfenError(gen === 4 ? "S2 stimmt, aber S1 passt nicht – Kalender falsch." : "S2 stimmt, aber S1 passt nicht – Master S1 oder Kalender falsch.", "auth"); }
   }
-  if (allowS1 && !looksLikeQ32(t)) {
-    try { return { plain: s1Decode(s, k1For(kr), true), stage: 1 }; }
-    catch (e) { if (!err) err = new TropfenError("Passt zu keinem Schlüssel dieses Schlüsselbunds (S1/S2/S3).", "auth"); }
-  }
-  throw err || new TropfenError("Kein Tropfen-Text.");
+  if (!allowS1) throw new TropfenError("Kein Tropfen-Text.");
+  try { return { plain: s1Decode(s, k1For(kr), true), stage: 1 }; }
+  catch { throw new TropfenError("Passt zu keinem Schlüssel dieses Schlüsselbunds (S1/S2/S3).", "auth"); }
 }
 
 // ---------------- Datei-Container .trpf (filecrypt.py) ----------------
-// Version 2 (3.9.7): wie bei Nachrichten IMMER zuerst S1 und S2, dann S3 – Klartext ⊕ SHAKE256(k1 …) → XChaCha20-Poly1305
-// → [S3]. Version 1 (ohne S1) wird weiter gelesen.
+// Version 3 (3.9.7 ab 22.12.): wie bei Nachrichten IMMER zuerst S1 und S2, dann S3 – S1 ist das ECHTE S1 für Daten
+// (S1Daten, je Block ein Abschnitt) → XChaCha20-Poly1305 → [S3]. Versionen 1 (ohne S1) und 2 (S1 nur als
+// Schlüsselstrom) werden noch gelesen, aber nie mehr geschrieben.
 const FCTX = utf8("Tropfen3.4/Datei");
 const CHUNK = 1 << 20;
-export const FILE_VERSION = 2;
+export const FILE_VERSION = 3;
 const be64 = i => u64be(i);
 const aadFor = (hh, i, last) => cat(hh, be64(i), Uint8Array.of(last ? 1 : 0));
-function fileKeys(stage, kr, n2, salt3, n3, n1) {
-  const K = { stage, k2: hkdf512(kdfRoot("S2", kr.s2_master), n2, cat(FCTX, utf8("/S2")), 32) };
+function fileKeys(stage, kr, n2, salt3, n3, n1, ver = FILE_VERSION) {
+  if (n1 && !kr.s1_master) throw new TropfenError("Dateien: Master S1 fehlt – S1 und S2 kommen immer zuerst.", "input");
+  const root2 = ver >= 3 ? kdfRoot2(kr.s2_master, kr.s1_master) : kdfRoot("S2", kr.s2_master);   // Version 1/2: fester Salt
+  const K = { stage, k2: hkdf512(root2, n2, cat(FCTX, utf8("/S2")), 32) };
+  if (ver >= 3) K.bindung = hkdf512(root2, n2, cat(FCTX, utf8("/Bindung")), 32);   // Block 0: passt nur zu EINEM Schlüsselbund (E5)
   if (n1) {
-    if (!kr.s1_master) throw new TropfenError("Dateien: Master S1 fehlt – S1 und S2 kommen immer zuerst.", "input");
     K.k1 = hkdf512(kdfRoot("S1", kr.s1_master), n1, cat(FCTX, utf8("/S1")), 32); K.n1 = n1;
+    if (ver >= 3) K.s1d = new S1Daten(K.k1, cat(FCTX, utf8("/S1-Daten")));
   }
   if (stage === 3) {
     const b = kdfS3(s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel)), salt3);
@@ -686,10 +893,16 @@ function fileKeys(stage, kr, n2, salt3, n3, n1) {
   }
   return K;
 }
-// S1 für Dateien: Schlüsselstrom aus Master S1 (hin und zurück dasselbe); bewusst ohne eigene Prüfsumme
-const s1File = (K, i, d) => (K.k1 && d.length) ? xor(d, shake256(cat(FCTX, utf8("/S1|"), K.k1, K.n1, be64(i)), d.length)) : d;
+// S1 für Dateien: Version 3 echtes S1 (S1Daten, Abschnitt = Blocknummer); Version 2 (nur lesen) Schlüsselstrom.
+// Wie Text-S1 bewusst ohne eigene Prüfsumme.
+const s1File = (K, i, d, rueck = false) => {
+  if (!K.k1 || !d.length) return d;
+  if (K.s1d) return rueck ? K.s1d.entschluesseln(d, be64(i)) : K.s1d.verschluesseln(d, be64(i));
+  return xor(d, shake256(cat(FCTX, utf8("/S1|"), K.k1, K.n1, be64(i)), d.length));
+};
 async function sealBlock(K, n2, i, last, plain, hh) {
-  let c = xcEnc(s1File(K, i, plain), aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
+  const s1 = s1File(K, i, plain);
+  let c = xcEnc(i === 0 && K.bindung ? cat(K.bindung, s1) : s1, aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
   if (K.stage === 3) {
     const ks = shake256(cat(K.shake, K.n3, be64(i)), c.length);
     const e = xcEnc(xor(c, ks), aadFor(hh, i, last), cat(K.n3.subarray(0, 16), be64(i)), K.aead);
@@ -704,8 +917,12 @@ async function openBlock(K, n2, i, last, ct, hh) {
     if (!d) return null;
     ct = xor(d, shake256(cat(K.shake, K.n3, be64(i)), d.length));
   }
-  const p = xcDec(ct, aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
-  return p ? s1File(K, i, p) : p;
+  let p = xcDec(ct, aadFor(hh, i, last), cat(n2.subarray(0, 16), be64(i)), K.k2);
+  if (p && i === 0 && K.bindung) {
+    if (!eq(p.subarray(0, 32), K.bindung)) return null;
+    p = p.subarray(32);
+  }
+  return p ? s1File(K, i, p, true) : p;
 }
 async function streamAll(stream, input, limit) {
   const w = stream.writable.getWriter(); w.write(input).catch(() => {}); w.close().catch(() => {});
@@ -768,7 +985,7 @@ export function peekFile(b) {
 export async function decryptFile(b, kr, opts = {}) {
   if (b.length < 12 || fromUtf8(b.subarray(0, 4)) !== "TRPF") throw new TropfenError("Das ist keine Tropfen-Datei (.trpf): Kennung „TRPF“ fehlt.");
   const ver = b[4], stage = b[5], flags = b[6];
-  if (ver !== 1 && ver !== 2) throw new TropfenError(`Tropfen-Datei Version ${ver} wird nicht unterstützt (neueres Tropfen nötig).`);
+  if (ver !== 1 && ver !== 2 && ver !== 3) throw new TropfenError(`Tropfen-Datei Version ${ver} wird nicht unterstützt (neueres Tropfen nötig).`);
   if ((stage !== 2 && stage !== 3) || (flags & ~1) || b[7] !== 0) throw new TropfenError("Tropfen-Datei: Kopf beschädigt.");
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const chunk = dv.getUint32(8);
@@ -778,7 +995,7 @@ export async function decryptFile(b, kr, opts = {}) {
   const head = b.subarray(0, hl), n2 = b.subarray(12, 36), n1 = ver >= 2 ? b.subarray(36, 60) : null;
   const salt3 = stage === 3 ? b.subarray(o3, o3 + 32) : null, n3 = stage === 3 ? b.subarray(o3 + 32, o3 + 56) : null;
   const hh = sha512(cat(FCTX, utf8("/head|"), head)).subarray(0, 32);
-  const K = fileKeys(stage, kr, n2, salt3, n3, n1);
+  const K = fileKeys(stage, kr, n2, salt3, n3, n1, ver);
   const mac = stage === 3 ? new Hmac512(K.mac).update(cat(FCTX, utf8("/mac|"), head)) : null;
   const maxct = chunk + Math.floor(chunk / 100) + 1024 + 32;
   let pos = hl;
@@ -795,7 +1012,8 @@ export async function decryptFile(b, kr, opts = {}) {
   const openRec = async (i, c, last) => {
     const p = await openBlock(K, n2, i, last, c, hh);
     if (p) return p;
-    if (i === 0) throw new TropfenError("Tropfen-Datei: Prüfung fehlgeschlagen – " + (stage === 2 ? "Master S2" : "Master S2, Master S3 oder Zusatzschlüssel") + " falsch, oder die Datei ist beschädigt.", "auth");
+    if (i === 0) throw new TropfenError("Tropfen-Datei: Prüfung fehlgeschlagen – " + (ver >= 3 ? (stage === 2 ? "Master S1 oder Master S2" : "Master S1, Master S2, Master S3 oder Zusatzschlüssel")
+      : stage === 2 ? "Master S2" : "Master S2, Master S3 oder Zusatzschlüssel") + " falsch, oder die Datei ist beschädigt.", "auth");
     throw new TropfenError(`Tropfen-Datei: Block ${i} ist beschädigt oder verändert (Prüfsumme falsch).`);
   };
   let cur = readRec();

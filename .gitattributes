@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# (3.9.7) Windows-Stapeldateien im Arbeitsordner, in Zips und in src.zip immer mit CRLF (cmd.exe stolpert sonst bei
+# Sprungmarken); im Repository bleiben sie LF.
+*.bat text eol=crlf

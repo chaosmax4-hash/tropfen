@@ -220,6 +220,28 @@ else:
        f"{len(RT.widgets)} Widgets, {sent // 1024} KiB übertragen ({time.time() - t:.1f} s)")
     tops = [w for w in RT.widgets.values() if w.__class__.__name__ == "Toplevel"]
     ok(len(tops) >= 2 and app._live.win.state() == "normal", f"{len(tops)} Fenster (Hilfe, Live-Funk über „Mehr…“)")
+    # (3.9.7) „Schützen…“: gespeicherte Schlüsselbunde verschlüsseln – ganzer Ablauf mit den Handy-Fenstern
+    from tropfen.data import kontakte, tresor
+    from tropfen.gui import tresordlg
+    from tkinter import ttk
+    tresor.KDF_T, tresor.KDF_M = 1, 8192
+    D7 = app._auto_dir; kontakte.save("Anna", "S1-anna", "S2-anna", "S3-anna", "", folder=app._kontakt_dir())
+
+    def pump7(bis, grenze=30):
+        t = time.time()
+        while time.time() - t < grenze:
+            tkweb.step(0.02)
+            if bis(): return True
+        return False
+    alles7 = lambda w: [x for c in w.winfo_children() for x in [c] + alles7(c)]
+    knopf7 = lambda w, text: [x for x in alles7(w) if isinstance(x, ttk.Button) and str(x.cget("text")).startswith(text)][0]
+    sd = tresordlg.SchutzDialog(app, D7); sd.p1.set("wolke-treppe-geige-salz-mond"); sd.p2.set("wolke-treppe-geige-salz-mond"); sd.wieder.set(False)
+    rec.msgs.clear(); threading.Thread(target=answer, args=("yes",)).start(); knopf7(sd.f, "Jetzt verschlüsseln").invoke()
+    gut7 = pump7(lambda: tresor.zustand(D7) == "offen" and "Verschlüsselt" in sd.info.get())
+    knopf7(sd.f, "Jetzt sperren").invoke(); gut7 = gut7 and tresor.zustand(D7) == "zu" and "gesperrt" in app.kontakt_txt.get()
+    od = tresordlg.OeffnenDialog(app, D7); od.pw.set("wolke-treppe-geige-salz-mond"); knopf7(od.win, "Entsperren").invoke()
+    ok(gut7 and pump7(lambda: tresor.zustand(D7) == "offen") and [x[0] for x in kontakte.list_all(app._kontakt_dir())] == ["Anna"]
+       and not [o for o in rec.ops("toast") if o.get("kind") == "err"], "Handy: Schlüsselbunde verschlüsseln, sperren und entsperren")
     app._finish_close() if hasattr(app, "_finish_close") else app.destroy()
 
 print(f"\n{'ALLE OK' if not fails else f'{fails} FEHLER'}  ({time.time() - T0:.0f} s)")

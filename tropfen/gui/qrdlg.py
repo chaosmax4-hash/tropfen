@@ -2,7 +2,7 @@
 annehmbar, optional mit Code) – und einen QR-Link (aus der Handy-Kamera kopiert) übernehmen."""
 import json, time
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk, simpledialog
 
 from tropfen.data import qrbund, qr
 from tropfen.data.bundle import bundle_make, bundle_parse, bundle_to_json
@@ -21,11 +21,10 @@ def import_text(app, text: str) -> bool:
             if not code: return False
         b = qrbund.open_qr(text, code, qrbund.load_used())
         d, warn = bundle_parse(b)
+        qrbund.mark_used(head["id"])               # (Grok C-22) erst vermerken – geht das nicht, nicht übernehmen
     except (qrbund.QRError, ValueError) as e:
         app._fail("Einmal-QR", e); return False
-    app._apply_bundle(d, warn, "Einmal-QR")
-    try: qrbund.mark_used(head["id"])
-    except OSError: pass
+    if not app._apply_bundle(d, warn, "Einmal-QR"): return False      # (C-30) „Nein“: nichts übernehmen, nichts speichern
     name = simpledialog.askstring("Einmal-QR", "Schlüsselbund übernommen. Unter welchem Namen speichern?",
                                   initialvalue=str(b.get("name") or ""), parent=app)
     if name: app.kontakt_save(name)
@@ -46,8 +45,8 @@ class QRDialog(tk.Toplevel):
         self.minutes = tk.StringVar(value=_t("15 Minuten"))
         self._min_map = {_t(k): v for k, v in MINUTES.items()}
         ttk.Combobox(row, textvariable=self.minutes, values=list(self._min_map), state="readonly", width=12).pack(side="left", padx=4)
-        self.with_code = tk.BooleanVar(value=True)
-        ttk.Checkbutton(row, text="zusätzlich mit Code schützen (Code mündlich sagen)", variable=self.with_code).pack(side="left", padx=8)
+        # (3.9.7, Grok A8) immer mit Code – ohne Code stünde der ganze Schlüsselbund lesbar im QR
+        ttk.Label(row, text="geschützt mit Code (Code mündlich sagen)").pack(side="left", padx=8)
         ttk.Button(row, text="QR zeigen", command=self.make).pack(side="right")
         self.canvas = tk.Canvas(f, width=360, height=360, background="#ffffff", highlightthickness=0)
         self.canvas.pack(pady=4)
@@ -70,8 +69,7 @@ class QRDialog(tk.Toplevel):
             from tropfen.data import kontakte
             nm = kontakte.name_from_label(a.kontakt.get()) if hasattr(a, "kontakt") else ""
             if nm: obj["name"] = nm
-            code = qrbund.new_code() if self.with_code.get() else None
-            r = qrbund.make(obj, self._min_map.get(self.minutes.get(), 15), code)
+            r = qrbund.make(obj, self._min_map.get(self.minutes.get(), 15), qrbund.new_code())
             m = qr.encode(r["text"])
         except (ValueError, qrbund.QRError) as e:
             a._fail("Einmal-QR", e); return

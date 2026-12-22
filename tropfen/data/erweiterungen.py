@@ -10,8 +10,14 @@ Plugin/Web: „Erweiterung laden …“.
  "vor_verschluesseln": [{"suche": "regex", "ersetze": "…", "gross_klein_egal": true}],
  "nach_entschluesseln": [{"suche": "…", "ersetze": "…"}],
  "sprache": {"format": "tropfen-sprache", …}}                # liefert eine zusätzliche Sprache (Punkt 38)
-Ersetzen: \\1 … \\9 für Gruppen. Reguläre Ausdrücke bitte einfach halten (gleich in Python und JavaScript)."""
+Ersetzen: \\1 … \\9 für Gruppen, \\0 für den ganzen Treffer.
+(3.9.7, Grok C-17) Muster laufen in Tropfens eigener Mustersprache (data/muster.py = discord/src/muster.js): in
+linearer Zeit, nie eingefroren, in App, Plugin und Web mit genau derselben Wirkung. Pythons „re“ und JavaScripts RegExp
+konnten an einem harmlosen Muster wie „\\s+$“ minutenlang hängen – der Text nach dem Entschlüsseln kommt von der
+Gegenstelle. Ist ein Text für die Regeln zu aufwendig oder zu lang, bleibt er unverändert und Tropfen sagt es."""
 import json, os, re
+
+from tropfen.data.muster import Muster, MusterFehler, MusterZuAufwendig, SCHRITTE_JE_ANWENDUNG
 
 FORMAT, VERSION = "tropfen-erweiterung", 1
 MAX_RULES, MAX_PAT, MAX_REP, MAX_TEXT = 50, 200, 4000, 200_000
@@ -35,10 +41,8 @@ def _rules(lst, where):
             raise ErweiterungError(f"„{where}“: jede Regel braucht „suche“ und „ersetze“ (Text).")
         if not r["suche"] or len(r["suche"]) > MAX_PAT or len(r.get("ersetze", "")) > MAX_REP:
             raise ErweiterungError(f"„{where}“: Muster zu lang oder leer.")
-        if re.search(r"\(\?[P<=!#]|\(\?[aiLmsux]", r["suche"]):
-            raise ErweiterungError(f"„{where}“: diese Schreibweise gibt es nicht in beiden Sprachen – bitte einfache Muster.")
-        try: rx = re.compile(r["suche"], re.I if r.get("gross_klein_egal") else 0)
-        except re.error as e: raise ErweiterungError(f"„{where}“: Muster ungültig ({e}).") from None
+        try: rx = Muster(r["suche"], bool(r.get("gross_klein_egal")))
+        except MusterFehler as e: raise ErweiterungError(f"„{where}“: {e}") from None
         out.append((rx, r.get("ersetze", "")))
     return out
 
@@ -64,14 +68,24 @@ def parse(obj) -> dict:
             "nach": _rules(obj.get("nach_entschluesseln"), "nach_entschluesseln"), "sprache": sp}
 
 
-def _repl(template: str):
-    return lambda m: re.sub(r"\\(\d)", lambda g: (m.group(int(g.group(1))) or "") if int(g.group(1)) <= (m.re.groups or 0) else "", template)
-
-
-def _apply(rules, text):
-    if not isinstance(text, str) or len(text) > MAX_TEXT: return text
-    for rx, rep in rules: text = rx.sub(_repl(rep), text)
-    return text
+def _apply_all(exts, key, text, hinweise):
+    """Alle Regeln (key = "vor"/"nach") aller Erweiterungen der Reihe nach – ganz oder gar nicht: reicht die
+       Schrittgrenze nicht oder ist der Text zu lang, bleibt der Text unverändert und hinweise bekommt einen Satz
+       (Grok C-15: früher wurde still übersprungen)."""
+    rules = [r for e in exts for r in e[key]]
+    if not rules or not isinstance(text, str): return text
+    if len(text) > MAX_TEXT:
+        if hinweise is not None:
+            hinweise.append(f"Erweiterungen: Text zu lang für die Regeln (über {MAX_TEXT} Zeichen) – unverändert gelassen.")
+        return text
+    budget, neu = [SCHRITTE_JE_ANWENDUNG], text
+    try:
+        for rx, rep in rules: neu = rx.ersetze(rep, neu, budget)
+    except MusterZuAufwendig:
+        if hinweise is not None:
+            hinweise.append("Erweiterungen: Regeln für diesen Text zu aufwendig – unverändert gelassen.")
+        return text
+    return neu
 
 
 def expand_snippets(exts, text: str) -> str:
@@ -81,15 +95,13 @@ def expand_snippets(exts, text: str) -> str:
     return re.sub(r"(?<![A-Za-z0-9_:]):([A-Za-z0-9_-]{1,30})(?![A-Za-z0-9_-])", lambda m: tb.get(m.group(1), m.group(0)), text)
 
 
-def before_encrypt(exts, text: str) -> str:
-    text = expand_snippets(exts, text)
-    for e in exts: text = _apply(e["vor"], text)
-    return text
+def before_encrypt(exts, text: str, hinweise: list = None) -> str:
+    """Textbausteine einsetzen, dann die Regeln „vor_verschluesseln“. hinweise: Liste für Sätze an den Benutzer."""
+    return _apply_all(exts, "vor", expand_snippets(exts, text), hinweise)
 
 
-def after_decrypt(exts, text: str) -> str:
-    for e in exts: text = _apply(e["nach"], text)
-    return text
+def after_decrypt(exts, text: str, hinweise: list = None) -> str:
+    return _apply_all(exts, "nach", text, hinweise)
 
 
 def load_all(path: str = None):

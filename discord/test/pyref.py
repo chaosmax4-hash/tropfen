@@ -5,7 +5,7 @@ from tropfen.app.jobs import encode_job, decode_job
 from tropfen.core.keys import parse_extra
 from tropfen.core.s1 import parse_human_date
 from tropfen.core import filecrypt
-from tropfen.data.bundle import bundle_from_json_text, bundle_make, bundle_to_json
+from tropfen.data.bundle import bundle_fingerprint, bundle_from_json_text, bundle_make, bundle_to_json
 def P(kr, until):
     cal = kr.get("kalender") or None
     return dict(until=until, master1=kr["s1_master"], master2=kr["s2_master"], master3=kr["s3_master"],
@@ -26,7 +26,9 @@ for job in json.load(sys.stdin):
             info = filecrypt.decrypt_file(src, d, kr["s2_master"], kr["s3_master"], parse_extra(kr.get("s3_zusatzschluessel","")), master1=kr["s1_master"])
             r = {"name": info["name"], "data": base64.b64encode(open(info["path"], "rb").read()).decode()}
         elif op == "bundle":
-            b, warn = bundle_from_json_text(job["json"]); r = {"fp": b["fingerprint"], "warn": warn, "m3": b["s3_master"], "extra": b["extra_text"]}
+            b, warn = bundle_from_json_text(job["json"])
+            r = {"pw": b["pruefwert"], "fp": bundle_fingerprint(b["s1_master"], b["s2_master"], b["s3_master"], b["extra"]),
+                 "warn": warn, "m3": b["s3_master"], "extra": b["extra_text"]}
         elif op == "mkbundle":
             b = bundle_make(kr["s1_master"], kr["s2_master"], kr["s3_master"], kr.get("s3_zusatzschluessel","")); b["name"] = job["name"]
             r = bundle_to_json(b)

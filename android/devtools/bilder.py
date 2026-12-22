@@ -15,7 +15,7 @@ kontakte.save("Anna", "kH7mQ-x2PzR-9tWvB-3nYcD-qL5sF-8gJeA", "Rv4tN-mK8pX-2wZqH-
 kontakte.save("Bert", "pQ2wE-8rTzU-4iOpA-7sDfG-3hJkL-9yXcV", "mN6bV-2cXzA-8sDfG-5hJkL-3qWeR-7tZuI", "aS4dF-9gHjK-2lQwE-6rTzU-8iOpY-3xCvB-7nMqW-5eRtZ",
               "cV7bN-4mQwE-8rTzU-2iOpA-6sDfG-9hJkL-3yXcV-5qWeR", "Beispiel", folder=kd)
 from ui import UI
-TEXT = "Treffen morgen um 8 Uhr am alten Bahnhof. Bring die Karte mit! 🌧"
+TEXT = "Treffen morgen um 8 Uhr am alten Bahnhof. Bring die Karte mit!"
 
 
 def hide_dev_noise(pg):
@@ -78,13 +78,13 @@ def phone():
     pg = prepare(u)
     sc = u.scroller()
     ta = pg.locator(".tkwin:not(.hidden) textarea").first
-    ta.click(); ta.fill("Treffen morgen um 8 am alten Bahnhof 🚉"); u.wait(300)
+    ta.click(); ta.fill("Treffen morgen um 8 am alten Bahnhof"); u.wait(300)
     pg.evaluate("e => e.scrollTop = 0", sc); u.wait(300); shot(pg, "android_1")
     # Live-Leiste
-    el = pg.get_by_text("▶ Live verbinden").first
+    el = pg.get_by_text("Live verbinden").first
     el.scroll_into_view_if_needed(); pg.evaluate("e => e.scrollTop -= 120", sc); u.wait(400); shot(pg, "android_2")
     # Dateien
-    el = pg.get_by_text("🖼 Im Bild verstecken…").first
+    el = pg.get_by_text("Im Bild verstecken…").first
     el.scroll_into_view_if_needed(); pg.evaluate("e => e.scrollTop -= 200", sc); u.wait(400); shot(pg, "android_3")
     # Hilfe
     pg.evaluate("e => e.scrollTop = 0", sc); u.wait(200)
@@ -96,7 +96,7 @@ def phone():
 
 
 def phone_live():
-    """Handy: Fenster Live-Funk („Mehr…“) mit Nachrichtenfeld und Direktverbindung (🎙 Sprechtaste), Hilfe-Inhalt."""
+    """Handy: Fenster Live-Funk („Mehr…“) mit Nachrichtenfeld und Direktverbindung (Sprechtaste), Hilfe-Inhalt."""
     de_cfg()
     u = UI(8847, cfg=cfg, w=412, h=915, dpr=3)
     pg = prepare(u)
@@ -107,7 +107,7 @@ def phone_live():
     top = u.top()
     el = top.get_by_text("Nachricht:").first
     el.scroll_into_view_if_needed(); pg.evaluate("e => e.scrollTop += 300", sc); u.wait(400); shot(pg, "android_5")
-    el = top.get_by_text("🎙 Sprechen (halten)").first
+    el = top.get_by_text("Sprechen (halten)").first
     el.scroll_into_view_if_needed(); pg.evaluate("e => e.scrollTop += 120", sc); u.wait(400); shot(pg, "android_6")
     u.close()
     u = UI(8848, cfg=cfg, w=412, h=915, dpr=3)

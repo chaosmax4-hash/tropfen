@@ -2,7 +2,7 @@
    entschlüsseln, Datei per Funk, lange Nachricht als Sitzung über mehrere WAVs + Nachschub, Zweiwege-Kanaltest
    (Antwort-WAV -> Bericht übernehmen), Einstellungen merken (ohne Geheimnisse), Live-Funk-Fenster ohne Soundkarte.
    Aufruf: python3 test_gui34.py .."""
-import sys, os, time, json, shutil, tempfile, threading
+import sys, os, time, shutil, tempfile, threading
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "fake_tk")); sys.path.insert(0, HERE)
 try:
@@ -59,7 +59,7 @@ app.until.set(3)
 filedialog.NEXT.update(open=src, save=src + ".trpf"); btn["Datei verschlüsseln…"].invoke()
 check(os.path.exists(src + ".trpf") and "Stufe 3" in app.status.get() and "AV1" in app.status.get(),
       f"Datei verschlüsseln (Stufe 3, Typ erkannt): {app.status.get()[:110]}…")
-check("Standard" in app.status.get() or "⚠" in app.status.get(), "Warnung bei Standard-Geheimnissen")
+check("Standard" in app.status.get() or "Achtung" in app.status.get(), "Warnung bei Standard-Geheimnissen")
 outd = P("aus"); os.makedirs(outd)
 filedialog.NEXT.update(open=src + ".trpf", dir=outd); btn["Datei entschlüsseln…"].invoke()
 check(os.path.exists(os.path.join(outd, "Film.mkv")) and open(os.path.join(outd, "Film.mkv"), "rb").read() == open(src, "rb").read()
@@ -131,6 +131,21 @@ app2 = N.App()
 check(app2.sr.get() == "44100" and app2.frame_s.get() == "7" and app2._decoder() == "layered"
       and app2.spitze.get() == N.SPITZE_NAMES["sauber"] and app2.master1.get() == N.DEFAULT_MASTER1 and "GEHEIM" not in raw,
       "Einstellungen beim nächsten Start zurück, Geheimnisse NICHT gespeichert")
+# (3.9.7, Grok C-03) die robusteste Coderate 1/3 (Index 4) bleibt – für OFDM und Ton-Datei; und fehlt ein OFDM-Wert in der
+# Datei (alte/fremde Version), bleiben die anderen trotzdem erhalten
+import json as _j
+import tropfen.gui.app as _GA
+from tropfen.audio.ofdm import OFDM_RATE_NAMES as _RN
+app.ofdm_rate.set(_RN[4]); app.wav_cr.set(_GA.WAV_CR[4]); app.ofdm_mod.set(N.OFDM_MOD_LABELS[N.OFDM_MODS.index(2)])
+app.save_settings()
+app3 = N.App()
+check(app3.ofdm_rate.get() == _RN[4] and app3.wav_cr.get() == _GA.WAV_CR[4],
+      "Coderate 1/3 (OFDM und Ton-Datei) bleibt nach Neustart (Grok C-03)")
+cj = _j.load(open(os.environ["TROPFEN_CONFIG"], encoding="utf-8")); cj["werte"].pop("ofdm_level_db", None)
+open(os.environ["TROPFEN_CONFIG"], "w", encoding="utf-8").write(_j.dumps(cj))
+app4 = N.App()
+check(app4.ofdm_rate.get() == _RN[4] and app4.ofdm_mod.get() == N.OFDM_MOD_LABELS[N.OFDM_MODS.index(2)],
+      "fehlt ein OFDM-Wert in der Datei, bleiben die anderen (Coderate, Modulation) erhalten (Grok C-03)")
 
 # ---------------------------------------------------------------- 7. Live-Funk-Fenster ohne Soundkarte / ohne Sitzung
 app.quick.more_btn.invoke()

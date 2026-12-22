@@ -66,6 +66,8 @@ def _s3_stream(k_shake: bytes, nonce: bytes, n: int) -> bytes:
 
 def s3_seal(inner: bytes, secret: bytes) -> bytes:
     _need_x()
+    if len(inner) > 0xFFFFFFFF:                          # (3.9.7, Grok C-26) die Länge steht in 4 Byte
+        raise ValueError("S3: Text zu groß (über 4 GiB) – bitte als Datei verschlüsseln.")
     salt = secrets.token_bytes(S3_SALT_LEN); nonce = secrets.token_bytes(_NPUBBYTES)
     k_aead, k_shake, k_aes, k_mac = kdf_s3(secret, salt)
     body = b"T3" + len(inner).to_bytes(4, "big") + inner

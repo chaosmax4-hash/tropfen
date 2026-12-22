@@ -118,7 +118,7 @@ TEIL A – LOSLEGEN
      Lange Nachrichten laufen als „Sitzung“ über viele Rahmen; verlorene Teile ersetzt Nachschub (Kapitel 13 und 14).
    • Live-Funk: senden und empfangen direkt über die Soundkarte, Tempo stellt sich selbst ein (Kapitel 9 und 11).
    • Direktverbindung: zwei Tropfen-Programme verbinden sich per Ton – mit demselben Schlüsselbund oder per
-     Schlüsseltausch –, Chat, Dateien jeder Größe und 🎙 Sprachnachrichten in beide Richtungen (Kapitel 10).
+     Schlüsseltausch –, Chat, Dateien jeder Größe und Sprachnachrichten in beide Richtungen (Kapitel 10).
    • Schlüsselbunde je Person, Einmal-QR zum Weitergeben, verschlüsselter Geräte-Sync (Kapitel 7 und 8).
    • Eine Ansicht für alles; Einzelwerte für Fachleute unter „Details zeigen“. Deutsch und Englisch, weitere Sprachen
      und Erweiterungen per Datei (Kapitel 17).
@@ -140,10 +140,10 @@ TEIL A – LOSLEGEN
    • Live in 1–3 Klicks (Live-Leiste im Hauptfenster): „Hören von“ und „Senden an“ wählen (einmalig), dann beide
      Seiten „Live verbinden“ (Klick 1) → beim ersten Mal den Vergleichscode vorlesen und „Code stimmt“ (Klick 2) → oben
      Text eintippen, „Senden“ (Klick 3). Was die Gegenstelle schickt, steht in der Ausgabe. Danach geht es ohne Code.
-   • Sprachnachricht: verbunden „🎙 Sprechen (halten)“ gedrückt halten, sprechen, loslassen (Kapitel 10).
+   • Sprachnachricht: verbunden „Sprechen (halten)“ gedrückt halten, sprechen, loslassen (Kapitel 10).
    • Dateien: „Datei verschlüsseln…“ → Datei wählen → es entsteht „name.ext.trpf“. Das Gegenüber: „Datei
      entschlüsseln…“ → .trpf wählen → Zielordner → die Datei erscheint mit ihrem Originalnamen.
-   • Datei im Foto verstecken: „🖼 Im Bild verstecken…“ → Datei → Foto → speichern (Kapitel 6).
+   • Datei im Foto verstecken: „Im Bild verstecken…“ → Datei → Foto → speichern (Kapitel 6).
    • Über Funk mit WAV-Dateien (OFDM): Verfahren „OFDM-Funkmodem“ wählen → „Kanaltest-WAV erzeugen…“ → über Funk
      senden und beim Empfänger aufnehmen → „Kanaltest auswerten…“ → „Empfehlung übernehmen“ (oder dem Absender die
      Antwort-WAV zurückschicken, Kapitel 13) → „Encodieren“ (Ausgabe „Audio WAV“) → WAV(s) über Funk senden → der
@@ -153,22 +153,23 @@ TEIL A – LOSLEGEN
    darunter zeigt Fortschritt und Restzeit, „Abbrechen“ stoppt lange Vorgänge.
 
 3. Das Hauptfenster von oben nach unten
-   Kopfzeile: Versionsnummer und „Bereit: S1 ✅ S2 ✅ S3 ✅“ – zeigt, ob alle Bausteine für die drei Stufen da sind (❌ =
+   Kopfzeile: Versionsnummer und „Bereit: S1 ✓ S2 ✓ S3 ✓“ – zeigt, ob alle Bausteine für die drei Stufen da sind (✗ =
       ein Paket fehlt, Kapitel 29). Daneben: „Hilfe / Dokumentation“ (dieses Fenster), Hell/Dunkel/„Wie System“, Sprache
       (Deutsch, English oder eigene Sprachdatei – gilt nach Neustart), „Kontrast“ und A− / A+ für die Schriftgröße.
-   Eingabe: hier steht, was verschlüsselt oder entschlüsselt werden soll. „Eingabe-Format“ Auto erkennt 0/1-Bits selbst.
+   Eingabe: hier steht, was verschlüsselt oder entschlüsselt werden soll. „Eingabe-Format“ Auto erkennt 0/1-Bits beim
+   Entschlüsseln selbst; verschlüsselt wird bei Auto immer der Text, wie er dasteht.
    Live-Funk (Live-Leiste): Ton-Verbindung zu einer Gegenstelle – „Hören von“ / „Senden an“, Tempo und Fehlerschutz je
-      Richtung, „▶ Live verbinden“, „Senden (Eingabefeld)“, „Datei senden…“, „🎙 Sprechen (halten)“, „Qualitätstest“,
+      Richtung, „Live verbinden“, „Senden (Eingabefeld)“, „Datei senden…“, „Sprechen (halten)“, „Qualitätstest“,
       „■ Trennen / aus“ und „Mehr…“ (Fenster Live-Funk mit allen Schaltern). Kapitel 9 bis 12.
    Schlüsselbund: „Alles neu erzeugen…“, „Schlüsselbund speichern…“ / „laden…“ (.json oder .wav) und der Fingerabdruck
       (16 Zeichen – gleicher Fingerabdruck = gleiche Schlüssel). Kapitel 7.
    Gespeicherte Schlüsselbunde (Personen): Liste deiner Bunde, „Einsetzen“, „Aktuellen speichern als…“, „Löschen…“,
-      „⟳ Geräte-Sync…“ (Kapitel 8), „▦ Einmal-QR…“ (Kapitel 7) und „🧩 Erweiterungen…“ (Kapitel 17).
+      „⟳ Geräte-Sync…“ (Kapitel 8), „▦ Einmal-QR…“ (Kapitel 7) und „Erweiterungen…“ (Kapitel 17).
    S1 / S2 / S3: die vier Geheimnisse mit „Würfeln“ und Stärkeanzeige. Rot = Standardwert oder schwach.
    Bis Stufe: 1 = nur Verschleierung, 2 = echte Verschlüsselung, 3 = Hochsicherheit (empfohlen). Kapitel 24.
    Kalender: macht ein Datum zum Teil des S1-Schlüssels (selten nötig). Kapitel 26.
-   Dateien: „Datei verschlüsseln…“, „Ordner verschlüsseln…“, „Datei entschlüsseln…“, „🖼 Im Bild verstecken…“, „Datei per
-      Funk (OFDM-WAV)…“ und „📂 Ergebnis zeigen“. Dateien kann man auch einfach aufs Fenster ziehen. Kapitel 6.
+   Dateien: „Datei verschlüsseln…“, „Ordner verschlüsseln…“, „Datei entschlüsseln…“, „Im Bild verstecken…“, „Datei per
+      Funk (OFDM-WAV)…“ und „Ergebnis zeigen“. Dateien kann man auch einfach aufs Fenster ziehen. Kapitel 6.
    Ausgabe-Format: Text/Code, Binär (0/1) oder Audio WAV.
    Ton (WAV und Live-Funk): Verfahren (OFDM-Funkmodem oder BFSK), „Tempo“ und „Fehlerschutz“ für Ton-Dateien,
       „Qualitätstest (live, automatisch)“, Kanaltest ohne Live und unter „Details zeigen“ alle Einzelwerte. Kapitel 13.
@@ -209,8 +210,9 @@ TEIL B – SO GEHT'S
    Welche Stufe? Für alles Ernste Stufe 3 (ein paar Sekunden Rechenzeit je Nachricht, braucht ≈ 450 MiB freien Speicher).
    Stufe 2 ist auch echte Verschlüsselung und schneller. Stufe 1 ist nur Verschleierung (Spielerei).
    Eingabe und Ausgabe im Detail:
-   • Eingabe-Format „Auto“: eine reine 0/1-Folge (Vielfaches von 8, gültiges UTF-8) gilt als Bits, sonst Text.
-     „Text“ bzw. „Binär“ erzwingt die Deutung (z. B. um den Text „01000001“ selbst zu verschlüsseln).
+   • Eingabe-Format „Auto“: beim Entschlüsseln gilt eine reine 0/1-Folge als Bits. Beim Verschlüsseln wird immer der
+     Text verschlüsselt, wie er dasteht – auch „01000001“ (die Statuszeile weist darauf hin). Bits als Eingabe zum
+     Verschlüsseln: „Binär“ wählen (Vielfaches von 8, gültiges UTF-8).
    • Ausgabe-Format: Text/Code, Binär (0/1) oder Audio WAV (Speicherort wird abgefragt; Verfahren BFSK oder OFDM).
    • Bit-Optionen „Invertieren“ und „Rückwärts“ wirken auf die Bit-Ausgabe und auf BFSK; beim Decodieren werden sie
      mit „Automatisch anpassen“ ohnehin selbst erkannt. Auf OFDM wirken sie nicht (nicht nötig).
@@ -222,14 +224,16 @@ TEIL B – SO GEHT'S
    • S3: an der Länge (Tropfen 3.x, 2.1 = „S6 v2“, 2.0 = „S6 v1“).
    • S2: neues Format zuerst, sonst Tropfen-2.x-„S5“ (Master S2 = alter Master S5).
    • S1: neues Format zuerst, sonst Tropfen-2.x-„S1–S4“ (Master S1 = alter Master S1–S4).
-   Die Statuszeile zeigt den erkannten Weg, z. B. „S3 v3 → S2 v3 → S1 v3“. Altformate werden nur gelesen.
+   Die Statuszeile zeigt den erkannten Weg, z. B. „S3 v3 → S2 v4 → S1 v3“. Altformate werden nur gelesen.
 
 6. Dateien, Ordner, Bilder und Laufwerke
    „Datei verschlüsseln…“ verschlüsselt jede Datei (MKV/WebM mit AV1, VP9, H.264/H.265, MP4/MOV, Fotos, PDF, Office,
    Archive, Programme …) mit Stufe 3, wenn „Bis Stufe“ = 3, sonst mit Stufe 2. Ergebnis: „name.ext.trpf“.
-   • Wie bei Nachrichten kommen immer zuerst S1 und S2: Stufe 2 = S1 + S2, Stufe 3 = S1 + S2 + S3. Für Dateien ist S1
-     ein Schlüsselstrom aus Master S1 (Binärdaten haben keine Wörter). Dateien von Tropfen bis 3.9.6 (ohne S1) lassen
-     sich weiter öffnen.
+   • Wie bei Nachrichten kommen immer zuerst S1 und S2: Stufe 2 = S1 + S2, Stufe 3 = S1 + S2 + S3. Auch für Dateien
+     ist S1 das echte S1 mit seinen vier Schritten 1a–1d (früher S1–S4) und Tropfens Alphabet: jedes Byte wird ein
+     Zeichen aus 256 Zeichen (S1-Symbole, QWERTZ, Hiragana, Katakana, Kyrillisch, Hebräisch, Hindi, Arabisch,
+     Chinesisch), dann Vertauschen, Digraph und Feistel mit Spalten-Tausch und Maske – mit Schlüsseln aus Master S1.
+     Die Datei wird dabei nicht größer (keine Füllpaare). Ältere .trpf-Dateien lassen sich weiter öffnen.
    • Datenstrom in Blöcken zu 1 MiB: beliebig große Dateien (auch viele GB) bei wenig Arbeitsspeicher; Fortschritt und
      Restzeit werden angezeigt, „Abbrechen“ hinterlässt keine halbe Datei.
    • Jeder Block ist einzeln authentisiert (Poly1305) und nummeriert; ein Bit „letzter Block“ erkennt Abschneiden
@@ -247,47 +251,80 @@ TEIL B – SO GEHT'S
      Tropfen nach dem Laden, ob die Datei gleich entschlüsselt und gespeichert werden soll.
    Ordner: „Ordner verschlüsseln…“ packt einen ganzen Ordner in EINE .trpf (oder verschlüsselt auf Wunsch jede Datei
    einzeln). Beim Entschlüsseln entsteht der Ordner wieder, mit allen Unterordnern.
-   Ziehen & Ablegen: Dateien und Ordner einfach aufs Fenster ziehen; das Ergebnis lässt sich mit „📂 Ergebnis zeigen“
+   Ziehen & Ablegen: Dateien und Ordner einfach aufs Fenster ziehen; das Ergebnis lässt sich mit „Ergebnis zeigen“
    im Ordner öffnen oder (Windows) aus dem Fenster ziehen. Windows: „Explorer-Einbindung…“ fügt „Mit Tropfen
    verschlüsseln“ zum Rechtsklick-Menü hinzu, „Senden an → Tropfen“, Doppelklick auf .trpf und Laufwerke im
    Rechtsklick (siehe unten).
-   🖼 Im Bild verstecken: die Datei wird mit Stufe 2/3 verschlüsselt und unsichtbar in ein Bild eingebaut (im niedrigsten
+   Im Bild verstecken: die Datei wird mit Stufe 2/3 verschlüsselt und unsichtbar in ein Bild eingebaut (im niedrigsten
    Bit von Rot, Grün und Blau). Im Chat sieht man nur ein Foto.
-   • So geht's: „🖼 Im Bild verstecken…“ → Datei wählen → Tarnbild wählen (Foto: JPG, PNG, WebP …; Abbrechen = schlichtes
+   • So geht's: „Im Bild verstecken…“ → Datei wählen → Tarnbild wählen (Foto: JPG, PNG, WebP …; Abbrechen = schlichtes
      Farbbild) → Speicherort. Das Ergebnis ist immer ein PNG.
    • Zu kleine Bilder werden automatisch vergrößert, sehr große Fotos auf ≈ 3 Megapixel verkleinert (schneller).
+   • Ein Bild fasst höchstens ≈ 14 MiB verschlüsselte Daten (40 Millionen Bildpunkte). Größeres als Datei verschlüsseln.
    • Öffnen: „Datei entschlüsseln…“ und das Bild wählen – Tropfen findet das Versteck selbst.
    • Nur verlustfreie Wege benutzen: Dienste, die Bilder neu komprimieren (viele Messenger, Vorschaubilder), zerstören
      das Versteck. Discord liefert die Originaldatei – dort klappt es; im Zweifel „als Datei“ senden.
-   • Das Bild verbirgt nur, DASS es eine Datei gibt; geheim bleibt sie durch die Verschlüsselung.
+   • Das Bild verbirgt die Datei vor dem Auge – nicht vor Analyse-Werkzeugen (Steganalyse): wer gezielt sucht, kann
+     erkennen, DASS etwas versteckt ist. Geheim bleibt der Inhalt durch die Verschlüsselung (Stufe 2/3).
    Vorschau: entschlüsselte Bilder (PNG/GIF) zeigt Tropfen gleich in einem kleinen Fenster.
-   💽 Laufwerke verschlüsseln (wie BitLocker) – Knopf „💽 Laufwerke verschlüsseln…“ (Windows, Administratorrechte):
-   Ganze Festplatten, Partitionen, USB-Sticks – oder eine Container-Datei, die wie ein Laufwerk aussieht. Verfahren
-   XTS-AES-256 wie bei BitLocker; der Schlüssel kommt aus dem Passwort über Argon2id + scrypt (wie bei S1/S2).
+   Laufwerke und Ordner verschlüsseln (wie BitLocker) – Knopf „Laufwerke verschlüsseln…“ (Windows,
+   Administratorrechte): ganze Festplatten, Partitionen, USB-Sticks, einzelne Ordner – oder eine Container-Datei, die
+   wie ein Laufwerk aussieht.
+   • Drei Schichten wie bei Nachrichten: S1 → S2 → S3, jede mit eigenem Zufallsschlüssel. S1 ist das echte S1 (1a–1d
+     mit Tropfens Alphabet, für jeden Sektor neu gemischt), S2 und S3 sind je XTS-AES-256. Aufgeschlossen
+     wird mit dem GANZEN Schlüsselbund – Master S1, Master S2, Master S3 und Zusatzschlüssel (Argon2id + scrypt, für S3
+     mit 320 MiB). Alle vier Teile gehören zusammen: fehlt einer oder ist einer falsch, bleibt das Laufwerk zu. Ein
+     einzelnes Passwort gibt es bei neuen Laufwerken nicht mehr. Der öffentliche Standard-Schlüsselbund geht nie.
+   • Schlüsselbund wählen: einen gespeicherten aus dem Hauptfenster, den automatischen (Direktverbindung), eine Datei
+     (.json/.txt/.wav) oder von Hand eintippen.
+   • Wiederherstellungsschlüssel: entweder KEINER oder 512 Zeichen aus allen Alphabeten, die Tropfen hat (639
+     verschiedene Zeichen – Latein, Griechisch, Kyrillisch, Arabisch, Hebräisch, Hindi, Chinesisch, Japanisch, Symbole
+     … ≈ 4772 Bit). Er wird beim Anlegen gezeigt: als Datei woanders sichern (z. B. USB-Stick). Ohne Schlüsselbund UND
+     ohne diesen Schlüssel sind die Daten für immer weg. Zum Entsperren die Datei laden oder den Text einfügen.
    • Ohne Datenverlust (wie BitLocker): ein NTFS-Laufwerk wählen. Tropfen verkleinert das Dateisystem um 32 MiB (dort
      liegen Kopf und Schlüssel). Das Laufwerk ist sofort wieder da – mit demselben Buchstaben – und wird im Hintergrund
      verschlüsselt. Pausieren geht. Stromausfall mittendrin schadet nicht (Journal): beim nächsten Entsperren geht es
      an derselben Stelle weiter.
+   • „Das Laufwerk wird benutzt“: Tropfen zeigt, was es offen hält (Programme, Dienste, Explorer-Fenster) und bietet an:
+     Explorer-Fenster schließen und nochmal, nochmal versuchen, oder „Trotzdem übernehmen“ – wie chkdsk /X: Windows
+     meldet das Laufwerk kurz ab, danach gehört es Tropfen. Ungespeicherte Änderungen in Programmen, die dort gerade
+     Dateien offen haben, gehen dabei verloren. Tropfen selbst hält das Laufwerk nie mehr fest.
+   • Ordner wie BitLocker: Rechtsklick auf einen Ordner → „Tropfen“ → „Ordner verschlüsseln (bleibt an seinem
+     Platz)…“ – oder im Fenster „Neu“ → „Ordner verschlüsseln“. Der Ordner bleibt, wo er ist: entsperrt ist er ganz
+     normal benutzbar (alle Programme sehen D:\Privat\…), gesperrt ist er leer bis auf einen Hinweis und ein
+     Schloss-Symbol – speichern lässt sich dort dann nichts. So geht es: neben dem Ordner liegt versteckt ein
+     verschlüsselter Container (Name.tropfen.tlw, ebenfalls S1 → S2 → S3); entsperrt wird er IN dem Ordner
+     bereitgestellt (NTFS-Bereitstellungspunkt). Beim Umwandeln kopiert Tropfen alles hinein, vergleicht JEDE Datei
+     (SHA-256) und löscht erst dann die Originale – nur unveränderte. Ist eine Datei gerade offen, bleibt sie liegen
+     (nichts geht verloren): Programm schließen, dann „Mehr → Ordner fertig sperren“. Die gelöschten Originale liegen
+     danach nur noch als freier Platz auf dem Laufwerk – „Danach den freien Platz überschreiben (cipher /w)“ macht sie
+     wirklich unlesbar (dauert). Rechtsklick → „Tropfen-Ordner entsperren/sperren“; „Mehr → Ordnerschutz entfernen…“
+     macht wieder einen normalen Ordner (zurückkopieren, vergleichen, erst dann den Container löschen). Nicht möglich:
+     Laufwerke ohne NTFS, Ordner mit Links/Junctions, Ordner in OneDrive/Dropbox & Co. (die Cloud würde die Dateien beim
+     Sperren löschen), Windows-/Programmordner.
    • Neu einrichten: eine Partition oder ein ganzer Datenträger (z. B. USB-Stick) – alles darauf wird gelöscht.
      „Gründlich“ verschlüsselt auch den freien Platz, damit alte Reste unlesbar werden.
    • Container: eine Datei (.tlw) in beliebiger Größe, z. B. auf C:, einem anderen Laufwerk oder einem USB-Stick.
-   • Wiederherstellungsschlüssel: 48 Ziffern wie bei BitLocker. Er wird beim Anlegen gezeigt und muss gesichert werden –
-     ohne Passwort UND ohne diesen Schlüssel sind die Daten für immer weg. Auch Tropfen kann dann nicht helfen.
-   • Entsperren und einbinden: Passwort oder Wiederherstellungsschlüssel eingeben – das Laufwerk erscheint mit seinem
-     Buchstaben im Explorer. „🔒 Trennen“ sperrt es wieder. Auf Wunsch „auf diesem PC automatisch entsperren“
-     (Windows-DPAPI, wie „automatisch entsperren“ bei BitLocker).
-   • „🔑 Schlüssel verwalten…“: weitere Passwörter, Passwort ändern, neuer Wiederherstellungsschlüssel.
+   • Entsperren und einbinden: Schlüsselbund wählen (oder den Wiederherstellungsschlüssel laden) – das Laufwerk
+     erscheint mit seinem Buchstaben im Explorer (ein Tropfen-Ordner in seinem Ordner). „Trennen (sperren)“ sperrt es
+     wieder. Auf Wunsch „auf diesem PC automatisch entsperren“ (Windows-DPAPI, wie bei BitLocker). Ehrlich: das schützt
+     gegen andere Windows-Konten und gegen eine ausgebaute Platte – NICHT gegen ein Programm, das unter deinem eigenen
+     Windows-Konto läuft. Für Geheimes lieber jedes Mal den Schlüsselbund nehmen.
+   • „Schlüssel verwalten…“: weiteren Schlüsselbund hinzufügen (z. B. einen neuen, bevor der alte entfernt wird),
+     neuer Wiederherstellungsschlüssel (512), Wiederherstellungsschlüssel abschaffen, Entfernen.
+   • Alte Laufwerke (vor dieser Version, eine Schicht mit Passwort und 48 Ziffern) gehen weiter auf – mit Passwort oder
+     den 48 Ziffern wie bisher.
    • Knopf „Mehr“ (oder Rechtsklick auf ein Laufwerk): „Umbenennen…“, „Kopf sichern…“ (geht auch gesperrt; hilft,
-     wenn der Kopf beschädigt wird – ohne Passwort nutzlos; nicht auf dem Laufwerk selbst ablegen), „Kopf-Sicherung
+     wenn der Kopf beschädigt wird – ohne Schlüsselbund nutzlos; nicht auf dem Laufwerk selbst ablegen), „Kopf-Sicherung
      einspielen…“, „Aus der Liste nehmen“ (nur die Zeile – die Container-Datei bleibt) und „Protokoll-Datei
-     öffnen“ (laufwerke-protokoll.txt im Einstellungsordner – hilft bei der Fehlersuche, enthält keine Passwörter).
+     öffnen“ (laufwerke-protokoll.txt im Einstellungsordner – hilft bei der Fehlersuche, enthält keine Schlüssel).
    • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk.
    • Direkt im Explorer (wie bei BitLocker): Rechtsklick auf ein Laufwerk → „Tropfen“ → „Mit Tropfen verschlüsseln…“,
-     „Tropfen-Laufwerk sperren (trennen)“ oder „Tropfen-Laufwerke verwalten…“ (Windows 11: zuerst „Weitere Optionen
-     anzeigen“). Doppelklick auf eine .tlw-Datei entsperrt den Container. Windows fragt einmal nach Adminrechten; ist
-     das Fenster „Laufwerke“ schon offen, übernimmt es den Auftrag ohne neue Nachfrage. Geht ein Laufwerk nicht ohne
-     Datenverlust (C:, BitLocker, kein NTFS), sagt Tropfen warum und schlägt einen Container darauf vor. Tropfen trägt
-     das beim Start ein; „Explorer-Einbindung…“ im Hauptfenster schaltet es ab (und wieder an).
+     „Tropfen-Laufwerk sperren (trennen)“ oder „Tropfen-Laufwerke verwalten…“; Rechtsklick auf einen Ordner → „Tropfen“
+     (Windows 11: zuerst „Weitere Optionen anzeigen“). Doppelklick auf eine .tlw-Datei entsperrt den Container. Windows
+     fragt einmal nach Adminrechten; ist das Fenster „Laufwerke“ schon offen, übernimmt es den Auftrag ohne neue
+     Nachfrage. Geht ein Laufwerk nicht ohne Datenverlust (C:, BitLocker, kein NTFS), sagt Tropfen warum und schlägt
+     einen Container darauf vor. Tropfen trägt das beim Start ein; „Explorer-Einbindung…“ schaltet es ab (und wieder an).
    Zusammen mit BitLocker:
    • Tropfen ÜBER BitLocker: den Container auf ein BitLocker-Laufwerk legen (z. B. auf C:). Auf der Platte liegt dann
      BitLocker außen und Tropfen innen – wer an die Daten will, braucht beide Schlüssel.
@@ -300,21 +337,28 @@ TEIL B – SO GEHT'S
    Darum muss das Fenster „Laufwerke“ offen bleiben (verkleinern geht), solange Laufwerke eingebunden sind. Beim
    Schließen und beim Herunterfahren trennt Tropfen sie sicher.
    Grenzen (ehrlich): Das Windows-Laufwerk C: selbst geht nicht – dafür bräuchte es einen Start-Lader vor Windows.
-   Dafür BitLocker nehmen und Tropfen als Container obendrauf. Tropfen ist langsamer als BitLocker (das Ver- und
-   Entschlüsseln läuft in Python statt im Windows-Kern). Gemessen auf einem Test-PC: Schreiben auf ein Tropfen-Laufwerk
-   etwa 115–120 MB/s, Verschlüsseln im Hintergrund etwa 100–150 MB/s – für USB-Sticks und Festplatten reicht das, auf
-   schnellen NVMe-SSDs ist BitLocker deutlich schneller. Einbinden per Klick nur unter Windows (Administratorrechte);
-   unter Linux (als root) gehen Container: Tropfen stellt die Platte bereit und zeigt die Befehle für open-iscsi
-   (iscsiadm) zum Kopieren. Android, Browser und Discord dürfen keine Laufwerke einbinden.
-   Selbsttest: tools\laufwerk_selbsttest.bat prüft alles mit Testdateien (Container, BitLocker darauf, Umwandeln einer
-   Test-VHD, Tropfen wieder entfernen). Echte Laufwerke werden dabei nicht angefasst.
+   Dafür BitLocker nehmen und Tropfen als Container obendrauf. Tropfen ist langsamer als BitLocker, denn das Ver- und
+   Entschlüsseln läuft in Python statt im Windows-Kern, und es sind drei Schichten statt einer (S1 mit allen vier
+   Schritten, dann S2 und S3). Gemessen auf einem Ryzen 9 5950X, nur das Rechnen, ein Kern: Laufwerke mit
+   512-Byte-Sektoren (Container und die meisten Sticks) ≈ 45 MB/s schreiben und 40 MB/s lesen, mit 4096-Byte-Sektoren
+   ≈ 75–80 MB/s; viele kleine Zugriffe (4 KB) ≈ 15–19 MB/s. Durch den Weg über Windows bleibt etwas weniger übrig. Für
+   USB-Sticks reicht das meist; auf SSDs und schnellen Festplatten ist BitLocker deutlich schneller.
+   Einbinden per Klick nur unter Windows (Administratorrechte); unter Linux (als root) gehen Container und Ordner:
+   Tropfen stellt die Platte bereit und zeigt die Befehle für open-iscsi (iscsiadm) zum Kopieren – bei einem Ordner
+   werden die Originale erst gelöscht, wenn der Vergleich (diff) keinen Unterschied findet. macOS, Android, Browser
+   und Discord dürfen keine Laufwerke einbinden.
+   Selbsttest: tools\laufwerk_selbsttest.bat prüft alles mit Testdateien (Container mit Schlüsselbund, BitLocker
+   darauf, „wird benutzt“ und „Trotzdem übernehmen“, Umwandeln einer Test-VHD, Ordner wie BitLocker, Tropfen wieder
+   entfernen). Echte Laufwerke werden dabei nicht angefasst.
 
 7. Schlüsselbunde, Personen und Einmal-QR
    Enthält: Master S1, Master S2, Master S3, Zusatzschlüssel (genau wie im Feld), Fingerabdruck, Erstellungszeit und –
    wenn „Kalender & Audio mitspeichern“ an ist – Kalender (an/aus, Datum) und Audio-Werte (sr, bps, f0, f1, Verfahren
    BFSK/OFDM und Band/Modulation/Coderate/Pegel/Vorlauf; ältere Tropfen-Versionen ignorieren unbekannte Felder).
-   • .json: lesbarer Text (UTF-8). Eine Prüfsumme erkennt VERSEHENTLICHE Beschädigung; wurde die Datei von Hand geändert,
-     wird sie trotzdem geladen und es erscheint eine Warnung.
+   • .json: lesbarer Text (UTF-8). Eine Prüfsumme erkennt VERSEHENTLICHE Beschädigung. Passt sie nicht (von Hand
+     geändert oder beschädigt), fragt Tropfen vor dem Benutzen nach („Trotzdem übernehmen?“) – mit veränderten
+     Schlüsseln wären neue Nachrichten für die Gegenstelle unlesbar. Die Kommandozeile bricht dann ab (mit --unsicher
+     trotzdem). Ist der Kalender eingeschaltet, braucht der Schlüsselbund ein Datum; ohne wird er abgelehnt.
    • .wav mit Verfahren BFSK: derselbe Inhalt, komprimiert, als BFSK-Ton mit den aktuellen Audio-Werten. Der Rahmen
     |  "TRSB" | Version | Länge | zlib(JSON) | SHA-256[0:8]
      steht dreimal hintereinander und wird beim Laden per Mehrheitsentscheid vereint.
@@ -324,9 +368,11 @@ TEIL B – SO GEHT'S
    • Fingerabdruck: 16 Hex-Zeichen aus allen vier Geheimnissen. Gleicher Fingerabdruck = gleiche Schlüssel.
    • Prüfsumme und Fingerabdruck sind KEIN Schutz gegen absichtliche Änderung. Deshalb den Fingerabdruck über einen
      ANDEREN Weg vergleichen (Telefon, persönlich) als den, über den der Schlüsselbund kam.
-   • ACHTUNG: Der Schlüsselbund ist NICHT verschlüsselt (auch nicht als .wav). Wer die Datei hat, kann alle Nachrichten
-     lesen. Einen Schlüsselbund also nie über Funk senden, wenn andere mithören können. Unter Linux/macOS legt Tropfen
-     die Datei nur für den eigenen Benutzer lesbar an (Rechte 600).
+   • ACHTUNG: Die Schlüsselbund-Datei ist NICHT verschlüsselt (auch nicht als .wav). Wer die Datei hat, kann alle Nachrichten
+     lesen. Einen Schlüsselbund also nie über Funk senden, wenn andere mithören können. Tropfen legt die Datei nur für
+     den eigenen Benutzer lesbar an: Linux/macOS mit Rechten 600, Windows mit einer Zugriffsliste (nur du, SYSTEM und
+     Administratoren). Auf Datenträgern ohne Zugriffsrechte (FAT32/exFAT, z. B. viele USB-Sticks) geht das nicht: dort
+     kann jeder die Datei lesen, der den Stick in der Hand hat.
    Gespeicherte Schlüsselbunde (Personen):
    Rahmen „Gespeicherte Schlüsselbunde“ unter dem Schlüsselbund: für jede Person (oder Gruppe) einen eigenen
    Schlüsselbund ablegen – er bleibt erhalten, auch wenn Tropfen ganz geschlossen wird (PC und Handy).
@@ -336,29 +382,57 @@ TEIL B – SO GEHT'S
      mit genau dieser Person. Beim nächsten Start wird der zuletzt benutzte wieder eingesetzt.
    • „Löschen…“: entfernt ihn endgültig (mit Rückfrage).
    • Nach einem Schlüsseltausch über Live („Code stimmt“) landet der neue Schlüsselbund automatisch in der Liste
-     („Tausch <Kennung> (Datum)“) – zum Umbenennen einsetzen und unter neuem Namen speichern, den alten löschen.
+     („Tausch <Vergleichscode> (Datum)“ – auf beiden Seiten gleich) – zum Umbenennen einsetzen und unter neuem Namen
+     speichern, den alten löschen.
    Ort: Einstellungsordner/schluesselbuende (Windows %APPDATA%\Tropfen\schluesselbuende; Android: privater Ordner
    der App). Jede Datei ist ein normaler Tropfen-Schlüsselbund (.json) – auch mit „Schlüsselbund laden…“ lesbar.
-   Wie jeder Schlüsselbund UNVERSCHLÜSSELT: wer an das Gerät kommt, kann sie lesen.
+   Schützen… (gespeicherte Schlüsselbunde auf diesem Gerät verschlüsseln):
+   Ohne Schutz liegen sie lesbar auf dem Gerät – die Zeile unter der Liste sagt das auch. „Schützen…“ verschlüsselt sie,
+   den automatischen Schlüsselbund und die Einstellungen des Geräte-Syncs (Token, gemerktes Passwort): wie überall erst
+   S1, dann S2 (XChaCha20-Poly1305). Auch die Dateinamen verraten dann nicht mehr, von wem ein Schlüsselbund ist. Öffnen:
+   • Benutzerkonto – nichts eintippen: Windows (DPAPI), macOS (Schlüsselbund-Verwaltung), Linux (Secret Service),
+     Android (Schlüsselspeicher des Handys), Discord-App (derselbe Speicher wie Discords eigene Anmeldung). Schützt vor
+     anderen Benutzern, ausgebauten Platten und kopierten Ordnern – nicht vor einem Schadprogramm unter deinem Konto.
+   • Passwort – einmal bei jedem Start. Der stärkere Schutz: Solange Tropfen gesperrt ist, kommt niemand an die
+     Schlüsselbunde (Argon2id mit 256 MiB, mindestens 50 Bit). Web-App und Browser-Erweiterung immer mit Passwort; in
+     der Erweiterung gilt es, bis der Browser geschlossen wird, auch für Tropfen auf discord.com.
+   • Dazu ein Wiederherstellungsschlüssel als Datei: 512 Zeichen aus allen Tropfen-Alphabeten, für ein neu
+     installiertes System oder ein vergessenes Passwort. Auf einen USB-Stick legen, nicht neben die Schlüsselbunde.
+   Nichts geht verloren: Jede Datei wird verschlüsselt geschrieben, zurückgelesen und verglichen, erst dann verschwindet
+   die lesbare. Nach einem Stromausfall macht das nächste Öffnen weiter. „Schutz ausschalten…“ legt alles lesbar zurück.
+   Gesperrt heißt gesperrt: Ein gesperrter oder gelöschter Schlüsselbund wird nie still durch die öffentlichen
+   Standard-Schlüssel ersetzt – das Plugin sendet dann nichts und sagt, warum.
+   Ehrlich: Gelöschte lesbare Dateien lassen sich auf manchen Datenträgern mit Spezialprogrammen zurückholen. Wer das
+   ausschließen will, erzeugt nach dem Einschalten neue Schlüsselbunde.
    ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): zeigt den aktuellen Schlüsselbund als ruhenden QR-Code.
-   • Gültig 5, 15 oder 60 Minuten, je Gerät nur EINMAL annehmbar; auf Wunsch zusätzlich mit einem 8-stelligen Code
-     geschützt, den du mündlich weitergibst (dann nützt ein abfotografierter QR allein nichts).
+   • Gültig 5, 15 oder 60 Minuten, je Gerät nur EINMAL annehmbar und IMMER mit einem 8-stelligen Code geschützt, den du
+     mündlich weitergibst (ein abfotografierter QR allein nützt nichts). Der Inhalt geht wie überall erst durch das
+     echte S1 (1a–1d), dann durch S2 (XChaCha20-Poly1305); der Schlüssel kommt aus dem Code (Argon2id).
+     QR-Codes von älteren Tropfen-Versionen werden abgelehnt – dort Tropfen aktualisieren und einen neuen zeigen.
    • Die Handy-Kamera öffnet Tropfen Web (der Inhalt geht nie an einen Server – er steht hinter dem „#“ der Adresse).
      In der App oder im Plugin den Link einfügen; „Aus Zwischenablage entschlüsseln“ erkennt ihn auch.
    • Danach den Fingerabdruck vergleichen.
 
 8. Geräte-Sync (Schlüsselbunde auf PC, Handy und im Plugin gleich halten)
    Knopf „⟳ Geräte-Sync…“ im Rahmen „Gespeicherte Schlüsselbunde“. Alle Geräte teilen EINEN verschlüsselten Tresor
-   („tropfen-sync.trps“). Am Ablageort liegen nur verschlüsselte Daten: Schlüssel = Argon2id(Sync-Passwort, 64 MiB),
-   Inhalt mit XChaCha20-Poly1305 versiegelt (Kopf als Zusatzdaten geschützt).
+   („tropfen-sync.trps“). Am Ablageort liegen nur verschlüsselte Daten: Schlüssel = Argon2id(Sync-Passwort, 256 MiB),
+   daraus je ein Schlüssel für S1 und S2; der Inhalt geht wie überall erst durch das echte S1 (1a–1d), dann wird er mit
+   XChaCha20-Poly1305 versiegelt (Kopf als Zusatzdaten geschützt). Alte Tresore öffnen weiter und werden beim nächsten
+   Abgleich neu geschrieben.
    • Ablageort: Ordner, den ein Cloud-Programm abgleicht (OneDrive, Dropbox, Google Drive, Nextcloud, Syncthing, USB);
      privater GitHub-Gist (Token mit Recht „gist“; Gist-ID leer = neu anlegen, danach auf den anderen Geräten
      eintragen); privates GitHub-Repository (Token nur für dieses Repo, „Contents: read & write“); eigener Server
      (python tools/sync_server.py --token GEHEIM, Adresse http://RECHNER:8765/name).
-   • Sync-Passwort: auf allen Geräten dasselbe. „Merken“ speichert es auf diesem Gerät (unverschlüsselt, wie die
-     Schlüsselbunde selbst).
+   • Sync-Passwort: auf allen Geräten dasselbe. „Merken“ speichert es auf diesem Gerät – lesbar wie die Schlüsselbunde
+     selbst oder, mit „Schützen…“ (Kapitel 7), mit ihnen verschlüsselt.
    • „Jetzt abgleichen“: Tresor lesen, mit diesem Gerät zusammenführen, beides zurückschreiben. Je Schlüsselbund gewinnt
      die jüngste Änderung; Löschungen wandern mit. Konfliktkopien des Cloud-Dienstes werden mit eingelesen.
+   • Falsche Uhr: eine Änderung zählt immer als jünger als die Fassung, die das Gerät vorher kannte. So gewinnt ein
+     Gerät mit falsch gestellter Uhr (z. B. Jahr 2099) nicht mehr jeden Abgleich, und ein Gerät mit nachgehender Uhr
+     verliert seine eigenen neuen Änderungen nicht. Zeiten außerhalb von 1970–9999 werden nicht angenommen.
+   • Eine Schlüsselbund-Datei, die gerade nicht lesbar ist, wird nie als „gelöscht“ weitergegeben (sonst verschwände
+     sie auf allen Geräten). Das Hauptfenster nennt sie; der Abgleich stellt die letzte gute Fassung wieder her und
+     hebt die kaputte Datei daneben auf (Endung „.beschaedigt-DATUM-…“).
    • „Automatisch“: beim Start und nach jedem Speichern/Löschen still im Hintergrund.
    • Ohne Cloud: „Tresor exportieren…“ / „Tresor importieren…“ (Datei per USB, Live-Link-Dateiversand o. ä.).
    • Discord-Plugin 1.4: Panel → „⟳ Schlüsselbunde mit PC/Handy abgleichen“ – gleicher Tresor, gleiches Format.
@@ -386,7 +460,7 @@ TEIL B – SO GEHT'S
      mit Root) – am Handy geht das nicht.
    • Eine Sendetaste (PTT) gibt es in der Oberfläche nicht mehr: am PC, im Spiel, mit Mikrofon oder Kabel wird nichts
      geschaltet; ein Funkgerät mit VOX öffnet sich durch den Vorlauf-Ton.
-   • Klick 1 „▶ Live verbinden“: startet den Empfang und ruft die Gegenstelle; Schlüsseltausch ist immer erlaubt. Es
+   • Klick 1 „Live verbinden“: startet den Empfang und ruft die Gegenstelle; Schlüsseltausch ist immer erlaubt. Es
      reicht, wenn beide Seiten „Live verbinden“ klicken (oder eine Seite, während die andere schon Live an hat).
    • Klick 2 „✓ Code stimmt“ (nur beim ersten Mal mit einer neuen Gegenstelle): der 6-stellige Vergleichscode steht in
      der Leiste – vorlesen, vergleichen, bestätigen. Der getauschte Schlüsselbund wird gemerkt und gleich im
@@ -462,18 +536,19 @@ TEIL B – SO GEHT'S
    Frühere Stufen je Funk-Art (bis 3.8; kbit/s netto; r/n/s = früher „robust“, „normal“, „schnell“ für Ton-Dateien):
 {{STUFEN_TABELLE}}
    So funktioniert es
-   • Aufbau (≈ 20 s, mit Schlüsseltausch ≈ 30 s): A ruft mit einer Probe (Testrahmen); B prüft am Prüfwert des Rufs, ob A
-     denselben Schlüsselbund hat, misst A→B und antwortet mit der schnellsten sicheren Einstellung für A und einer
-     eigenen Probe; A misst B→A und bestätigt. Beim Tausch legt sich B vorab mit einem Hash auf eine Zufallszahl fest
-     und
-     deckt sie erst auf, nachdem A seine gesendet hat – so kann ein Angreifer in der Mitte den Vergleichscode nicht
-     passend
-     „würfeln“ (Chance 1 : 1 000 000 je Versuch). Fremder Schlüsselbund ohne Tausch: „abgelehnt“ – beide sehen es.
+   • Aufbau (≈ 20 s, mit Schlüsseltausch ≈ 30–50 s): A ruft mit einer Probe (Testrahmen); B misst A→B und antwortet
+     mit der schnellsten sicheren Einstellung für A und einer eigenen Probe; A misst B→A und bestätigt. Ob beide
+     denselben Schlüsselbund haben, zeigt sich dabei mit CPace (ab 3.9.7, Passwort-Schlüsseltausch nach IETF): beide
+     rechnen aus dem Schlüsselbund einen geheimen Punkt und tauschen nur Werte mit frischen Zufallszahlen – nur mit
+     gleichem Schlüsselbund passt die Antwort. Passt sie nicht, ruft A (wenn der Tausch erlaubt ist) gleich noch einmal,
+     jetzt mit Schlüsseltausch; sonst lehnen beide ab und sagen warum. Beim Tausch legt sich B vorab mit einem Hash auf
+     eine Zufallszahl fest und deckt sie erst auf, nachdem A seine gesendet hat – so kann ein Angreifer in der Mitte den
+     Vergleichscode nicht passend „würfeln“ (Chance 1 : 1 000 000 je Versuch).
    • Schlüssel: immer ein frischer X25519-Austausch (vorwärts sicher: ein später gestohlener Schlüsselbund entschlüsselt
      aufgezeichnete Verbindungen nicht), dazu der Schlüsselbund bzw. ML-KEM-1024/768; je Richtung eigene Schlüssel.
    • Übertragung: jede Nachricht/Datei ist ein Strom aus Blöcken (32 KiB), gesendet in Teilen zu 240 Byte; jeder
-     Funkrahmen trägt einen HMAC. Jeder Block geht wie überall in Tropfen erst durch S1 und S2, dann S3 (Schlüsselstrom
-     SHAKE256 → XChaCha20-Poly1305 → AES-256-CTR, je Schicht ein eigener Sitzungsschlüssel). Eine alte Tropfen-Version
+     Funkrahmen trägt einen HMAC. Jeder Block geht wie überall in Tropfen erst durch S1 und S2, dann S3 (das echte S1
+     mit 1a–1d → XChaCha20-Poly1305 → AES-256-CTR, je Schicht ein eigener Sitzungsschlüssel). Eine alte Tropfen-Version
      ohne diese Schichten wird abgelehnt (mit Hinweis zum Aktualisieren). Der Empfänger quittiert, was angekommen ist – nur Fehlendes wird
      wiederholt.
    • Anpassung: wer sendet, schickt [Quittung] [kurzer Testrahmen] [Datenblock ≈ 16 s]. Der Empfänger misst und empfiehlt
@@ -483,17 +558,18 @@ TEIL B – SO GEHT'S
    • Nutzanteil ≈ 65–75 % des Roh-Tempos (Quittungen, Testrahmen, Umschaltpausen); im Vollduplex kommt fast die doppelte
      Menge durch, wenn beide Seiten senden.
    Sicherheit: Mit gemeinsamem Schlüsselbund kann sich nur verbinden, wer ihn hat – mit den Standard-Schlüsseln also
-   jeder (Tropfen warnt; ist der Tausch erlaubt, wird dann trotzdem getauscht). Über die Luft geht nie der
-   Fingerabdruck,
-   sondern eine Kennung aus der langsamen Ableitung. Mithörer sehen, dass eine Verbindung besteht und wie viel
-   übertragen wird, nicht was. Der gemerkte (automatische) Schlüsselbund liegt UNVERSCHLÜSSELT im Einstellungsordner.
+   jeder (Tropfen warnt; ist der Tausch erlaubt, wird dann trotzdem getauscht). Über die Luft geht nichts aus dem
+   Schlüsselbund (ab 3.9.7: kein Fingerabdruck, keine Kennung, kein Prüfwert) – wer mithört, kann aus einem Mitschnitt
+   keine Passwörter durchprobieren; wer selbst ruft, kann pro Ruf genau ein Passwort testen (CPace). Mithörer sehen,
+   dass eine Verbindung besteht und wie viel übertragen wird, nicht was. Der gemerkte (automatische) Schlüsselbund liegt
+   lesbar im Einstellungsordner – oder verschlüsselt, wenn „Schützen…“ an ist (Kapitel 7).
    Ehrlich: geprüft mit simulierten Funkstrecken (Walkie-Talkie-FM, FM-Datenbuchse, AM mit Schwund; Rauschen, Takt-
    Abweichung, Einbrüche mitten in der Übertragung, verlorene Quittungen, eigenes Echo) und simulierten Soundkarten –
    nicht mit echten Funkgeräten. Vor dem Ernstfall in Ruhe mit zwei Stationen ausprobieren.
    Rechtliches: Im Amateurfunk sind verschlüsselte Aussendungen in Deutschland und fast allen anderen Ländern verboten;
    auf Jedermann-Funk (PMR446, Freenet, CB) sind Datenaussendungen je nach Land und Kanal eingeschränkt.
-   🎙 Sprachnachrichten (Sprechtaste, ab 3.9.1):
-   • „🎙 Sprechen (halten)“ in der Live-Leiste, im Fenster Live-Funk (Chat-Zeile) und im Discord-Plugin (Live-Link).
+   Sprachnachrichten (Sprechtaste, ab 3.9.1):
+   • „Sprechen (halten)“ in der Live-Leiste, im Fenster Live-Funk (Chat-Zeile) und im Discord-Plugin (Live-Link).
    • Gedrückt halten und sprechen – beim Loslassen geht die Sprachnachricht verschlüsselt raus. Kurz antippen = Aufnahme
      an, noch einmal antippen = senden (praktisch am Handy). Höchstens 60 Sekunden.
    • Verbunden: über die Direktverbindung (mit Quittung, fortsetzbar). Nicht verbunden, aber Live an: über den Live-Funk
@@ -552,11 +628,11 @@ TEIL B – SO GEHT'S
    2) Im Spiel/Discord als Mikrofon „CABLE Output“ wählen. Rauschunterdrückung, Echo-Unterdrückung, automatische
       Lautstärke und Sprachaktivierung AUS (bzw. „immer senden“) – sonst wird der Ton zerstört.
    3) Zum Hören: den Ton des Spiels auf ein zweites virtuelles Kabel legen und bei „Hören von“ wählen (oder „Stereomix“).
-   4) „🧭 Einrichtungshilfe…“: spielt 2 Sekunden Prüftöne auf „Senden an“ und hört über einen Prüf-Eingang mit
+   4) „Einrichtungshilfe…“: spielt 2 Sekunden Prüftöne auf „Senden an“ und hört über einen Prüf-Eingang mit
       (beim Kabel „CABLE Output“). Ergebnis: Pegel, Störabstand, Verzögerung und Tipps (Schleifentest).
-   5) „▶ Live verbinden“ – die Gegenstelle (Tropfen-App oder Discord-Plugin mit Live-Link) ebenso.
-   Tipp: Im Discord-Plugin gibt es denselben Live-Link (📡 neben dem Schloss) – er stellt Discords Audiofilter auf
-   Wunsch selbst aus und beim Stopp wieder an.
+   5) „Live verbinden“ – die Gegenstelle (Tropfen-App oder Discord-Plugin mit Live-Link) ebenso.
+   Tipp: Im Discord-Plugin gibt es denselben Live-Link (Knopf mit den Funkwellen neben dem Schloss) – er stellt Discords
+   Audiofilter auf Wunsch selbst aus und beim Stopp wieder an.
    Ehrlich: Sprach-Codecs sind für Stimmen gebaut. Was durchkommt, zeigt der Qualitätstest; meist reicht es für Chat
    und kleine Dateien. Am Handy (Android) geht das nicht – Apps können anderen Apps kein Mikrofon anbieten.
 
@@ -682,8 +758,9 @@ TEIL B – SO GEHT'S
 15. Android-App
    Die Android-App ist dieselbe Tropfen-Oberfläche wie am PC (gleicher Code), nur untereinander angeordnet.
    Installieren: die APK (Tropfen-…-android.apk) aufs Handy kopieren und antippen; „Aus dieser Quelle installieren“
-   erlauben. Für sehr alte Handys gibt es eine 32-Bit-APK. Updates: einfach die neue APK drüber installieren – solange
-   sie mit demselben Schlüssel signiert ist (sonst vorher Schlüsselbunde exportieren und die alte App deinstallieren).
+   erlauben. Sehr alte 32-Bit-Handys nehmen Tropfen-…-android-32bit.apk (Python 3.11, sonst gleich; das Update holt
+   von selbst wieder die 32-Bit-APK). Updates: einfach die neue APK drüber installieren – solange sie mit demselben
+   Schlüssel signiert ist (sonst vorher Schlüsselbunde exportieren und die alte App deinstallieren).
    Besonderheiten:
    • „Teilen → Tropfen“ aus jeder App (Text, Bilder, Dateien): Geheimtext wird gleich entschlüsselt, alles andere zum
      Verschlüsseln angeboten. .trpf-Dateien: „Öffnen mit Tropfen“.
@@ -692,34 +769,35 @@ TEIL B – SO GEHT'S
    • Zurück-Taste schließt Fenster wie das „X“; die Hilfe ist für schmale Bildschirme umbrochen.
    • Ein Mikrofon für andere Apps (Spiel-Mikrofon) gibt es auf Android nicht.
    Selbst bauen: Ordner android (LIESMICH_ANDROID.txt) oder auf Windows „APK_BAUEN.bat“ aus dem Paket „APK selbst
-   bauen“. Die APK im Release wird auf dem eigenen PC gebaut und mit dem eigenen Tropfen-Schlüssel signiert –
-   sie installiert sich deshalb einfach über die alte App (GitHub baut keine APKs).
+   bauen“ (baut die 64- und die 32-Bit-APK). Die APK im Release wird auf dem eigenen PC gebaut und mit dem eigenen
+   Tropfen-Schlüssel signiert – sie installiert sich deshalb einfach über die alte App (GitHub baut keine APKs).
 
 16. Discord-Plugin, Web-App und Browser-Erweiterung
    Discord-Plugin (BetterDiscord oder Vencord):
    • Installieren: BD_INSTALLIEREN.bat bzw. VENCORD_INSTALLIEREN.bat doppelklicken (Mac/Linux: die .sh-Dateien).
-   • 🔒 neben dem Chat-Feld: Nachrichten in diesem Kanal verschlüsseln. Empfangene Tropfen-Nachrichten werden unter der
-     Nachricht automatisch entschlüsselt (nur bei dir – Discord sieht nur Geheimtext).
+   • Schloss neben dem Chat-Feld: Nachrichten in diesem Kanal verschlüsseln. Empfangene Tropfen-Nachrichten werden unter
+     der Nachricht automatisch entschlüsselt (nur bei dir – Discord sieht nur Geheimtext).
    • Panel (Rechtsklick/Knopf): Schlüsselbund je Kanal, Datei verschlüsseln & senden, Datei im Bild verstecken & senden,
      Text ver-/entschlüsseln, Suche in entschlüsselten Nachrichten, Geräte-Sync, Erweiterungen, Sprache und
-     „❓ Hilfe & Dokumentation“ (diese Hilfe, mit Kapiteln und Suche).
-   • 📡 Live-Link: Ton-Verbindung über ein virtuelles Kabel – wie die Live-Leiste der App (Chat, Dateien, Sprechtaste,
+     „Hilfe & Dokumentation“ (diese Hilfe, mit Kapiteln und Suche).
+   • Live-Link: Ton-Verbindung über ein virtuelles Kabel – wie die Live-Leiste der App (Chat, Dateien, Sprechtaste,
      Fehlerschutz, Qualitätstest, Einrichtungshilfe). Gegenstelle: Tropfen-App, Web-App oder ein anderes Plugin.
    • Schlüsselbunde: gleiches Format wie die App („Importieren (Tropfen-.json)“). Schlüssel nie über Discord schicken.
    • Hinweis: Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Nutzungsbedingungen von Discord.
    Web-App (https://chaosmax4-hash.github.io/tropfen/ oder index.html aus dem Paket):
    • Läuft komplett im Browser, auch offline, und lässt sich aufs Handy „installieren“ (Zum Startbildschirm).
-   • Text, Dateien, Ordner, Bild-Versteck, Schlüsselbunde, Einmal-QR, Geräte-Sync, Erweiterungen und diese Hilfe (❓).
-   • 📡 Live: dieselbe Ton-Verbindung wie Live-Leiste und Plugin – Chat, Dateien, 🎙 Sprechtaste, Fehlerschutz,
+   • Text, Dateien, Ordner, Bild-Versteck, Schlüsselbunde, Einmal-QR, Geräte-Sync, Erweiterungen und diese Hilfe.
+   • Live: dieselbe Ton-Verbindung wie Live-Leiste und Plugin – Chat, Dateien, Sprechtaste, Fehlerschutz,
      quantensicherer Schlüsseltausch. Über Lautsprecher und Mikrofon (Handy daneben) oder ein virtuelles Kabel.
    • demo.html: Vorführung mit Anna und Bert.
    Browser-Erweiterung (Chrome, Edge, Firefox):
    • Discord im Browser (seit 3.9.6): Auf discord.com (auch ptb./canary.) startet Tropfen von selbst – genau wie das
-     Discord-Plugin, ohne BetterDiscord oder Vencord: 🔒 neben dem Chat-Feld, empfangene Nachrichten und .trpf-Anhänge
-     werden automatisch entschlüsselt, Rechtsklick auf 🔒 öffnet das Panel (Schlüsselbunde, Dateien, Sync, Hilfe …).
-     Die Schlüsselbunde teilt Discord mit dem Symbol-Fenster der Erweiterung – einmal anlegen, überall da.
-   • Markierten Text auf jeder Webseite verschlüsseln; Geheimtext beim Überfahren mit „🔓 Tropfen“ entschlüsseln.
-   • Im Symbol-Fenster alles wie die Web-App: Text, Dateien, Schlüsselbunde, Sync, ❓ Hilfe und 📡 Live (Live öffnet
+     Discord-Plugin, ohne BetterDiscord oder Vencord: Schloss neben dem Chat-Feld, empfangene Nachrichten und
+     .trpf-Anhänge werden automatisch entschlüsselt, Rechtsklick auf das Schloss öffnet das Panel (Schlüsselbunde,
+     Dateien, Sync, Hilfe …). Die Schlüsselbunde teilt Discord mit dem Symbol-Fenster der Erweiterung – einmal anlegen,
+     überall da.
+   • Markierten Text auf jeder Webseite verschlüsseln; Geheimtext beim Überfahren mit „Tropfen: entschlüsseln“ öffnen.
+   • Im Symbol-Fenster alles wie die Web-App: Text, Dateien, Schlüsselbunde, Sync, Hilfe und Live (Live öffnet
      sich in einem eigenen Tab, weil Browser das Mikrofon nur dort erlauben).
    • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“ → den Ordner
      „Browser-Erweiterung“ wählen, den die Tropfen-App aktuell hält (Kapitel 29); Firefox (ab 128) → about:debugging.
@@ -731,18 +809,23 @@ TEIL B – SO GEHT'S
     |  Live-Funk, Direktverbindung             ja   ja        ja        ja        ja (eigener Tab)
     |  Sprechtaste (Sprachnachrichten)         ja   ja        ja        ja        ja
     |  Ton-Dateien (WAV), Kanaltest            ja   ja        –         –         –
-    |  💽 Laufwerke verschlüsseln (BitLocker)  ja** –         –         –         –
+    |  Laufwerke + Ordner (wie BitLocker)      ja** –         –         –         –
     |  Hilfe, Deutsch/Englisch, Erweiterungen  ja   ja        ja        ja        ja
     |  * Discord: Plugin (BetterDiscord/Vencord) oder Discord im Browser mit der Erweiterung – beide gleich.
-    |  ** Windows mit Administratorrechten. Android, Browser und Discord dürfen keine Laufwerke einbinden.
+    |  ** Windows mit Administratorrechten; Linux über angezeigte Befehle (als root); macOS nicht.
+    |     Android, Browser und Discord dürfen keine Laufwerke einbinden.
 
 17. Erweiterungen und Sprachen
-   🧩 Erweiterungen sind kleine JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“ öffnet ihn):
+   Erweiterungen sind kleine JSON-Dateien im Ordner „erweiterungen“ (Knopf „Erweiterungen…“ öffnet ihn):
    • Textbausteine: „:gruss“ wird beim Verschlüsseln zu deinem Gruß-Text.
-   • Ersetzungen vor dem Verschlüsseln und nach dem Entschlüsseln (Regeln mit Suchmustern).
+   • Ersetzungen vor dem Verschlüsseln und nach dem Entschlüsseln (Regeln mit Suchmustern). Die Muster laufen in
+     Tropfens eigener Mustersprache (wie übliche reguläre Ausdrücke, ohne Vorschau/Rückschau und Rückverweise): in
+     linearer Zeit, also kann kein Text – auch keine Nachricht von außen – Tropfen damit einfrieren, und sie wirken in
+     App, Plugin und Web genau gleich. Ist ein Text für die Regeln zu lang oder zu aufwendig, bleibt er unverändert und
+     die Statuszeile sagt es.
    • Zusätzliche Sprachen für die Oberfläche.
    Bewusst KEIN ausführbarer Code – eine Erweiterung kann nichts Gefährliches tun. Gleiches Format im Discord-Plugin und
-   in der Web-App („🧩 Erweiterung laden …“). Beschreibung und Beispiel: docs/ERWEITERUNGEN.md.
+   in der Web-App („Erweiterung laden …“). Beschreibung und Beispiel: docs/ERWEITERUNGEN.md.
    Sprachen: oben rechts „Sprache: automatisch“ (wie das System), Deutsch, English oder eine eigene Sprachdatei im
    Ordner „sprachen“ des Einstellungsordners. Vorlage: python tools/i18n_extract.py vorlage. Gilt nach einem Neustart.
 
@@ -761,7 +844,11 @@ TEIL B – SO GEHT'S
     |  tropfen selbsttest     /     tropfen benchmark
     |  tropfen laufwerke                            Fenster „Laufwerke verschlüsseln“ (Windows: als Administrator)
     |  tropfen laufwerk-selbsttest [Ordner]         Laufwerk-Selbsttest nur mit Testdateien
-   „--fortschritt“ zeigt Fortschritt und Restzeit. Ohne --bund bzw. --master… gelten die Standardwerte (mit Warnung).
+   „--fortschritt“ zeigt Fortschritt und Restzeit.
+   Schlüssel sicher übergeben: --bund DATEI, die Umgebungsvariablen TROPFEN_MASTER1, TROPFEN_MASTER2, TROPFEN_MASTER3 und
+   TROPFEN_ZUSATZ, „--master-stdin“ (die ersten 4 Zeilen von stdin, danach die Eingabe) oder „--fragen“ (verdeckte
+   Abfrage). --master1 … gehen auch, stehen aber für jeden auf dem Rechner in der Prozessliste und im Verlauf der Shell.
+   Ohne Schlüssel bricht Tropfen ab; die öffentlichen Standardwerte nur ausdrücklich mit „--unsicher“ (schützen nicht).
    Rückgabewert 0 = OK, 1 = Fehler, 2 = falscher Aufruf, 130 = abgebrochen.
 
 TEIL C – WENN ETWAS NICHT KLAPPT
@@ -774,10 +861,10 @@ TEIL C – WENN ETWAS NICHT KLAPPT
    • Kalender: war er beim Verschlüsseln an, muss beim Entschlüsseln dasselbe Datum stehen.
    „S3 braucht mehr Speicher“ / sehr langsam: Stufe 3 braucht ≈ 450 MiB freien Arbeitsspeicher und ein paar Sekunden.
       Andere Programme schließen oder Stufe 2 nehmen.
-   „Bereit: … ❌“: ein Paket fehlt (Kapitel 29). Die fertigen Pakete (MSI, dmg, AppImage, APK) bringen alles mit.
+   „Bereit: … ✗“: ein Paket fehlt (Kapitel 29). Die fertigen Pakete (MSI, dmg, AppImage, APK) bringen alles mit.
    Live verbindet nicht („antwortet nicht“):
-   • Hat die Gegenstelle Live an („▶ Live verbinden“ oder „Empfang starten“)?
-   • Richtige Geräte bei „Hören von“ / „Senden an“? „🧭 Einrichtungshilfe…“ prüft den Weg mit Prüftönen.
+   • Hat die Gegenstelle Live an („Live verbinden“ oder „Empfang starten“)?
+   • Richtige Geräte bei „Hören von“ / „Senden an“? „Einrichtungshilfe…“ prüft den Weg mit Prüftönen.
    • Lautstärke: Pegel ideal −30 … −10 dBFS; „zu laut“ verzerrt. Rauschunterdrückung/Echo/automatische Lautstärke AUS.
    • Funkgerät: VOX an oder Vorlauf länger; gleicher Kanal; Rauschsperre nicht zu hoch.
    Verbindung bricht ab oder ist langsam: „Qualitätstest“ drücken; Tempo auf „Auto“; Fehlerschutz 1/2 oder 1/3; beim
@@ -802,32 +889,44 @@ TEIL C – WENN ETWAS NICHT KLAPPT
    Brauche ich Internet? Nein – alles läuft auf deinem Gerät, auch die Web-App, wenn sie einmal geladen war. Nur der
       Geräte-Sync geht übers Netz, und er schickt nur Verschlüsseltes.
    Wo liegen meine Schlüssel? Nur auf deinem Gerät (PC/Android: Einstellungsordner, Browser: Speicher der Seite, Discord:
-      Plugin-Daten) – unverschlüsselt. Gerät mit Passwort bzw. Bildschirmsperre schützen.
+      Plugin-Daten) – lesbar, solange „Schützen…“ aus ist, sonst verschlüsselt (Kapitel 7). Gerät trotzdem mit Passwort
+      bzw. Bildschirmsperre schützen. Den Einstellungsordner auf dem
+      PC sperrt Tropfen für andere Benutzer desselben Rechners (Windows: nur du, SYSTEM und Administratoren;
+      Linux/macOS: Rechte 700). Browser- und Plugin-Daten legen der Browser bzw. Discord selbst ab – dort gelten
+      deren Rechte.
    Schlüsselbund verloren: dann lässt sich nichts mehr entschlüsseln – es gibt keine Hintertür. Darum den Schlüsselbund
       als Datei sichern (z. B. auf einem USB-Stick) oder den Geräte-Sync benutzen.
-   💽 Laufwerke:
-   • „Das Laufwerk wird gerade benutzt“ (beim Trennen oder Umwandeln): Explorer-Fenster und Programme auf dem Laufwerk
-     schließen. Notfalls „Trotzdem trennen“ – ungespeicherte Änderungen in offenen Programmen gehen dann verloren.
+   Laufwerke:
+   • „Das Laufwerk wird gerade benutzt“ (beim Trennen oder Umwandeln): Tropfen zeigt, welche Programme und
+     Explorer-Fenster es offen halten. Schließen und nochmal – oder „Trotzdem übernehmen“ / „Trotzdem trennen“ (wie
+     chkdsk /X); ungespeicherte Änderungen in offenen Programmen gehen dann verloren.
    • „Windows hält die Tropfen-Platte noch fest“ (beim Trennen): Tropfen lässt das Laufwerk dann eingebunden, damit
      nichts verloren geht. Programme und Explorer-Fenster darauf schließen und nochmal „Trennen“ drücken – hilft das
      nicht, Windows neu starten (beim Herunterfahren trennt Tropfen sicher).
-   • Passwort vergessen: mit dem Wiederherstellungsschlüssel (48 Ziffern) entsperren, dann unter „🔑 Schlüssel
-     verwalten…“ „Passwort hinzufügen…“ und das alte Passwort entfernen.
-   • „⚠ Datei nicht gefunden“: Der Container liegt auf einem USB-Stick, der nicht steckt, oder wurde verschoben. Stick
-     einstecken und „⟳ Aktualisieren“ – oder die Datei neu öffnen und die alte Zeile über „Mehr“ aus der Liste nehmen.
+   • Schlüsselbund verloren: mit dem Wiederherstellungsschlüssel (512 Zeichen) entsperren, dann unter „Schlüssel
+     verwalten…“ „Schlüsselbund hinzufügen…“ mit einem neuen und den alten entfernen. Alte Laufwerke (Passwort): mit
+     den 48 Ziffern entsperren, „Passwort hinzufügen…“, altes Passwort entfernen.
+   • „Im gesperrten Ordner liegen Dateien, die nicht dazugehören“: jemand hat dort etwas abgelegt, während er gesperrt
+     war. Diese Dateien woanders hin verschieben, dann nochmal entsperren – Tropfen löscht sie nie.
+   • „Achtung: Ordner noch nicht fertig gesperrt“: beim Umwandeln war eine Datei offen oder wurde gerade verändert.
+     Alles ist sicher im Container, die übrigen Dateien liegen noch im Ordner. Programm schließen, dann „Mehr → Ordner
+     fertig sperren“.
+   • „Achtung: Datei nicht gefunden“: Der Container liegt auf einem USB-Stick, der nicht steckt, oder wurde verschoben.
+     Stick einstecken und „⟳ Aktualisieren“ – oder die Datei neu öffnen und die alte Zeile über „Mehr“ aus der Liste
+     nehmen.
    • „iSCSI-Dienst: deaktiviert“: Windows-Taste → „Dienste“ → „Microsoft iSCSI-Initiator-Dienst“ → Starttyp „Manuell“.
-   • „⚠ schon entschlüsselt (versteckt)“: „Tropfen entfernen“ ist fertig, nur der Partitionstyp blieb auf „Tropfen“.
-     „Mehr → Wieder als normales Laufwerk zeigen…“ – die Daten werden dabei nicht verändert.
-   • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „💽 Laufwerke verschlüsseln…“ → entsperren. Eine
+   • „Achtung: schon entschlüsselt (versteckt)“: „Tropfen entfernen“ ist fertig, nur der Partitionstyp blieb auf
+     „Tropfen“. „Mehr → Wieder als normales Laufwerk zeigen…“ – die Daten werden dabei nicht verändert.
+   • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „Laufwerke verschlüsseln…“ → entsperren. Eine
      unterbrochene Verschlüsselung läuft dort weiter, wo sie war.
    • Windows fragt „Datenträger formatieren?“: NEIN klicken – das wäre die verschlüsselte Partition. Tropfen markiert
      seine Partitionen so, dass Windows sie normalerweise gar nicht anzeigt.
-   • „⚠ Kopf beschädigt“: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt: „Mehr →
+   • „Achtung: Kopf beschädigt“: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt: „Mehr →
      Kopf-Sicherung einspielen…“ mit der .tlwkopf-Datei und dem Passwort. Tropfen prüft vorher, dass die Sicherung zu
      genau diesem Laufwerk und seinem Stand passt (eine Sicherung von vor „Tropfen entfernen“ wird abgelehnt).
 
 20. Meldungen – was sie bedeuten
-   • „S2: Prüfsumme (Poly1305) passt nicht“ → Master S2 falsch, falsche Stufe oder Text beschädigt.
+   • „S2: Prüfsumme (Poly1305) passt nicht“ → Master S1 oder S2 falsch, falsche Stufe oder Text beschädigt.
    • „S3: Prüfsumme (HMAC-SHA-512) passt nicht“ → Master S3/Zusatzschlüssel falsch oder Text verändert.
    • „Zusatzschlüssel: nach „hex:“ …“ → der hex:/datei:-Wert ist unvollständig oder enthält Nicht-Hex-Zeichen.
    • „S3: Die Länge passt zu keinem S3-Format“ → vermutlich S2- oder S1-Text, oder unvollständig kopiert.
@@ -865,7 +964,10 @@ TEIL C – WENN ETWAS NICHT KLAPPT
    • Alles Rechnen läuft im Hintergrund; das Fenster bleibt bedienbar. Der Balken zeigt den aktuellen Schritt und die
      geschätzte Restzeit (die Dauer der Schlüsselableitung lernt Tropfen auf dem eigenen Rechner).
    • „Abbrechen“ stoppt nach dem laufenden Rechenschritt (Argon2id selbst lässt sich nicht unterbrechen – höchstens ein
-     paar Sekunden). Es wird dann nichts gespeichert oder verändert.
+     paar Sekunden), auch mitten in einem sehr langen Text. Es wird dann nichts gespeichert oder verändert. In der
+     Web-App und im Discord-Plugin erscheint „Abbrechen“, sobald etwas länger als ein bis zwei Sekunden dauert.
+   • Sehr lange Texte (ab 100 000 Zeichen): als Text wird der Geheimtext 4- bis 7-mal so lang. Tropfen weist darauf hin –
+     als Datei verschlüsselt bleibt er gleich groß und es geht schneller. Höchstens 16 Millionen Zeichen.
    • Einstellungen merken: Audio-, OFDM-, Sitzungs- und Live-Funk-Einstellungen und der letzte Ordner werden beim
      Schließen gespeichert (Windows: %APPDATA%\Tropfen\einstellungen.json, sonst ~/.config/tropfen/). NIE gespeichert
      werden Master S1/S2/S3 und Zusatzschlüssel – dafür gibt es den Schlüsselbund.
@@ -876,7 +978,8 @@ TEIL D – SICHERHEIT UND TECHNIK
    Kurz und ehrlich:
    • Stufe 2 und 3 sind echte, moderne Verschlüsselung. Sicher sind sie aber nur mit EIGENEN, zufälligen Geheimnissen
      („Würfeln“ / „Alles neu erzeugen…“) – die Standardwerte stehen öffentlich im Programm.
-   • Der Schlüsselbund selbst ist NICHT verschlüsselt: gut aufbewahren, nie offen verschicken.
+   • Eine Schlüsselbund-Datei (.json, .wav) ist NICHT verschlüsselt: gut aufbewahren, nie offen verschicken. Die auf dem
+     Gerät gespeicherten Schlüsselbunde verschlüsselt „Schützen…“ (Kapitel 7).
    • Gegen Schadsoftware auf dem eigenen Gerät hilft keine Verschlüsselung.
    • Funk/Ton und Discord sind nur Transportwege: wer mithört, sieht Geheimtext – und dass etwas gesendet wurde.
    • Rechtliches: Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB sind
@@ -890,7 +993,7 @@ TEIL D – SICHERHEIT UND TECHNIK
    • S2 ist moderne authentisierte Verschlüsselung. Die Stärke hängt vom Master S2 ab.
    • S3 ist für hohe Ansprüche. Die Stärke hängt von Master S3 und Zusatzschlüssel ab.
    • Dateien: Stufe 2 (S1 + S2) oder 3 (S1 + S2 + S3) wie Nachrichten (Kapitel 6).
-   • Laufwerke (💽): XTS-AES-256 schützt die Daten auf einem ausgeschalteten oder gestohlenen PC bzw. einer gestohlenen
+   • Laufwerke: XTS-AES-256 schützt die Daten auf einem ausgeschalteten oder gestohlenen PC bzw. einer gestohlenen
      Platte – wie BitLocker. Solange ein Laufwerk eingebunden ist, sieht jedes Programm auf dem PC die Daten (wie bei
      BitLocker auch). XTS bemerkt keine gezielten Änderungen an einzelnen Sektoren (wie BitLocker); Kopf und Journal
      sind dagegen mit HMAC-SHA-256 gesichert. Die virtuelle Platte ist nur auf diesem PC erreichbar (127.0.0.1) und
@@ -909,8 +1012,9 @@ TEIL D – SICHERHEIT UND TECHNIK
      Grovers Algorithmus halbiert die wirksame Schlüssellänge (256 → 128 Bit) – das gilt weiter als sicher. Bedingung:
      eigene, gewürfelte Geheimnisse (S3 zusammen ≥ 256 Bit Ratbarkeit, z. B. gewürfelter Master S3 ≈ 262 Bit).
    • Direktverbindung mit GLEICHEM Schlüsselbund: die Sitzungsschlüssel kommen aus dem Schlüsselbund (symmetrisch) und
-     zusätzlich aus einem frischen X25519. Fällt X25519, bleibt die Verbindung geheim – nur die Vorwärts-Sicherheit
-     (Schutz, falls dein Schlüsselbund SPÄTER gestohlen wird) hängt dann am Schlüsselbund allein.
+     zusätzlich aus einem frischen X25519 (ab 3.9.7 als CPace). Fällt X25519, bleibt die Verbindung geheim – nur die
+     Vorwärts-Sicherheit (Schutz, falls dein Schlüsselbund SPÄTER gestohlen wird) hängt dann am Schlüsselbund allein,
+     und wer einen Mitschnitt hat, könnte dann wieder Passwörter raten (deshalb: gewürfelte Schlüssel).
    • Direktverbindung mit SCHLÜSSELTAUSCH: hybrid X25519 + ML-KEM (FIPS 203). Sicher, solange EINES von beiden hält. Seit
      3.9.2 nimmt Tropfen ML-KEM-1024 (höchste NIST-Stufe 5, wie von der NSA für Staatsgeheimnisse verlangt), wenn beide
      Seiten 3.9.2 oder neuer haben; mit älteren Gegenstellen ML-KEM-768 (Stufe 3). Die Anzeige sagt, welches benutzt
@@ -925,11 +1029,23 @@ TEIL D – SICHERHEIT UND TECHNIK
    4) Beim Schlüsseltausch den Vergleichscode immer vorlesen und vergleichen.
    5) Alte Schlüsselbunde, die einmal über einen unsicheren Weg gingen, durch neue ersetzen („Alles neu erzeugen…“).
    Ehrliche Grenzen: Python kann Geheimnisse im Arbeitsspeicher nicht sicher löschen; gegen Schadsoftware auf dem
-   Rechner hilft keine Verschlüsselung; der Schlüsselbund ist unverschlüsselt; Wortgrenzen und Länge sind in S1
-   sichtbar; S2 verrät die Länge bis auf 8–64 Byte Zufallsfüllung ungefähr, erst S3 nur noch in 256-Byte-Stufen.
-   S1 und S2 leiten den Schlüssel mit festem Salt ab: wer denselben Master benutzt, hat denselben Schlüssel, und ein
-   Angreifer kann Ratelisten für häufige Master einmal vorrechnen. S3 (und jede .trpf-Datei der Stufe 3) nutzt ein
-   zufälliges Salt.
+   Rechner hilft keine Verschlüsselung; gespeicherte Schlüsselbunde sind lesbar, solange „Schützen…“ aus ist; Wortgrenzen und Länge sind in S1
+   sichtbar; S2 verrät die Länge nur in Stufen von 64 Byte, S3 in Stufen von 256 Byte.
+   Der Schlüssel von S2 hängt seit 3.9.7 an Master S1 UND Master S2 (der Salt kommt aus Master S1). Eine Rateliste, die
+   einmal für alle Tropfen-Nutzer vorgerechnet wird, geht damit nicht mehr. S3 (und jede .trpf-Datei der Stufe 3) nutzt
+   zusätzlich ein zufälliges Salt je Nachricht. Stufe 1 allein hat einen festen Salt – sie ist ohnehin nur Tarnung.
+   Weitere Grenzen (Sicherheitsprüfung Dezember 2026, ehrlich aufgeschrieben):
+   • Gespeicherte Nachrichten haben keine Vorwärts-Sicherheit: wird ein Schlüsselbund später gestohlen, öffnet er alle
+     alten Nachrichten. Gegenmittel: Schlüsselbunde ab und zu neu erzeugen. (Die Direktverbindung hat Vorwärts-Sicherheit.)
+   • Nachrichten aus Tropfen bis 3.9.6 bleiben lesbar, haben aber noch das alte S2: fester Salt, und wer zwei
+     Schlüsselbunde kennt, könnte eine Nachricht bauen, die mit beiden verschieden aufgeht. Neue Nachrichten (ab 3.9.7)
+     passen nur zu EINEM Schlüsselbund. Was wichtig ist, am besten neu verschlüsseln.
+   • „Auf diesem PC automatisch entsperren“ (Laufwerke) schützt nicht gegen Programme unter deinem eigenen
+     Windows-Konto (DPAPI).
+   • Wo die Bibliothek kein ML-KEM hat (z. B. Android, ältere „cryptography“), rechnet Tropfen ML-KEM in reinem
+     Python – richtig, aber nicht zeitkonstant; das könnte höchstens jemand auf demselben Gerät messen.
+   • Der Fingerabdruck kommt ab 3.9.7 aus der langsamen Ableitung (Argon2id + scrypt): wer ihn hört, kann damit nur so
+     langsam raten wie gegen eine Nachricht. Er sieht deshalb anders aus als bis 3.9.6 – beide Seiten brauchen 3.9.7.
 
 24. Die drei Stufen im Detail
 S1 – Verschleierung (intern getrennt, nach außen eine Stufe)
@@ -948,9 +1064,11 @@ S1 – Verschleierung (intern getrennt, nach außen eine Stufe)
    Kleinschreibung der Füllpaare …). Falscher Master oder falsches Datum fällt so fast immer auf. Das ist eine
    Plausibilitätsprüfung, KEIN Manipulationsschutz: ein gezielt veränderter S1-Text kann trotzdem „gültig“ sein.
 S2 – XChaCha20-Poly1305
-   Aus Master S2 entsteht ein Wurzelschlüssel (Kapitel 25). Für jede Nachricht wird eine zufällige 24-Byte-Nonce gezogen
-   und daraus per HKDF ein eigener Nachrichtenschlüssel abgeleitet. Verschlüsselt wird der S1-Text samt 8–64 Byte
-   Zufallsfüllung; Poly1305 erkennt jede Veränderung. Ausgabe: QWERTZ32-Text aus den Zeichen qwertz…m und 2–7.
+   Aus Master S2 entsteht ein Wurzelschlüssel, der Salt dafür kommt aus Master S1 (Kapitel 25). Für jede Nachricht wird
+   eine neue 24-Byte-Nonce gezogen und daraus per HKDF ein eigener Nachrichtenschlüssel abgeleitet. Verschlüsselt wird der
+   S1-Text mit einer Schlüssel-Bindung davor (32 Byte: die Nachricht passt nur zu EINEM Schlüsselbund) und Zufallsfüllung
+   bis zu einem Vielfachen von 64 Byte; Poly1305 erkennt jede Veränderung. Ausgabe: QWERTZ32-Text aus den Zeichen
+   qwertz…m und 2–7.
 S3 – Hochsicherheit
    Master S3 + Zusatzschlüssel → pro Nachricht zufälliges 256-Bit-Salt → Argon2id (320 MiB) → scrypt
    (128 MiB) → HKDF → vier unabhängige Schlüssel. Der S2-Text wird auf ein Vielfaches von 256 Byte aufgefüllt
@@ -989,8 +1107,9 @@ S3 – Hochsicherheit
     |  datei:<128 Hex>        → SHA-512-Wert einer Datei      („Aus Datei…“ füllt das aus; = 2.x-Schlüsseldatei)
      Ein datei:-Wert ist nur so geheim wie die Datei: der Hash eines Dokuments, das andere auch haben (Foto aus dem
      Netz, PDF), schützt nicht.
-     „Würfeln“ erzeugt einen zufälligen, „Leeren“ entfernt ihn (dann zählt nur Master S3). Die „Kennung“ daneben
-     ist ein kurzer Prüfwert zum Vergleichen; bei einem kaputten hex:/datei:-Wert steht dort „ungültig“.
+     „Würfeln“ erzeugt einen zufälligen, „Leeren“ entfernt ihn (dann zählt nur Master S3). Daneben steht „gesetzt“
+     (verglichen wird alles zusammen über den Fingerabdruck – ab 3.9.7 kein Kurz-Hash mehr, der beim Raten hilft);
+     bei einem kaputten hex:/datei:-Wert steht dort „ungültig“.
 
 26. Kalender
    Aktiv = das Datum wird Teil des S1-Schlüssels (inkl. Jahr) und dreht das Digraph-Alphabet. Encodieren und
@@ -999,17 +1118,19 @@ S3 – Hochsicherheit
 
 27. Technische Referenz
     |  QWERTZ32-Alphabet: qwertzuiopasdfghjklyxcvbnm234567 (5 Bit je Zeichen, Rest-Bits = 0, kein Padding-Zeichen)
-    |  S2 = QWERTZ32( Nonce 24 | XChaCha20-Poly1305_k( 03 | p | Zufall[p] | UTF-8(S1) , AAD=Kontext ) )
-    |       k = HKDF-SHA-512(Wurzel_S2, Salt=Nonce, Info=Kontext|"msg"), p ∈ [8, 64]
+    |  S2 = QWERTZ32( Nonce 24 | XChaCha20-Poly1305_k( 04 | Bindung 32 | p | Zufall[p] | UTF-8(S1) , AAD=Kontext ) )
+    |       Wurzel_S2 = Argon2id → scrypt → HKDF (Master S2, Salt aus Master S1); Nonce = Zufall 22 | Kennzeichen 2
+    |       k = HKDF-SHA-512(Wurzel_S2, Salt=Nonce, Info=Kontext|"msg"), Bindung = HKDF(…|"bindung"); p füllt auf 64 auf
     |  S3 = QWERTZ32( Salt 32 ×3 | Nonce 24 | Tag 32 | C )
     |       Schlüssel = HKDF(Argon2id(320 MiB, t=4, p=4) → scrypt(N=2^17, r=8)) → k_aead, k_shake, k_aes, k_mac
     |       B = "T3" | Länge 4 | S2-Bytes | 00… bis Vielfaches von 256
     |       C = AES-256-CTR_k_aes,IV=Nonce[0:16]( XChaCha20-Poly1305_k_aead( B ⊕ SHAKE256(k_shake|Nonce) ) )
     |       Tag = HMAC-SHA-512(k_mac, Kontext | Salt | Nonce | C)[0:32]
     |  Formaterkennung S3 über die Rohlänge L: (L − 168) mod 256 = 0 → 3.x; (L − 104) → 2.1; (L − 72) → 2.0
-    |  Datei (.trpf): "TRPF" | 01 | Stufe | Flags | 00 | Blockgröße u32 | Nonce2 24 [| Salt3 32 | Nonce3 24]
+    |  Datei (.trpf): "TRPF" | 03 | Stufe | Flags | 00 | Blockgröße u32 | Nonce2 24 | Nonce1 24 [| Salt3 32 | Nonce3 24]
     |       Blöcke: Länge u32 | Chiffrat …, Ende = Länge 0 [| HMAC-SHA-512[0:32] bei Stufe 3]; Block 0 = Metadaten (JSON)
-    |       je Block i: AAD = SHA-512(Kopf)[0:32] | i | letzter?; S2: XChaCha20-Poly1305(k2, Nonce2[0:16] | i)
+    |       je Block i: S1 (1a–1d auf Bytes, k1 mit Nonce1), dann S2: XChaCha20-Poly1305(k2, Nonce2[0:16] | i),
+    |       AAD = SHA-512(Kopf)[0:32] | i | letzter?; in Block 0 vor dem S1-Inhalt die Schlüssel-Bindung (32 Byte)
     |       S3 zusätzlich: ⊕ SHAKE256(k_shake | Nonce3 | i), XChaCha20-Poly1305, AES-256-CTR(IV = SHA-256(Nonce3 | i)[0:16])
     |  Schlüsselbund-WAV (BFSK): ("TRSB" | 01 | Länge 2 | zlib(JSON) | SHA-256[0:8]) × 3
     |  OFDM-WAV: Vorlauf-Ton | Rahmen | Rahmen | … (jeder Rahmen: Präambel 2 × Training | Kopf | Daten | Postambel)
@@ -1074,7 +1195,8 @@ S3 – Hochsicherheit
    Für Bilder (Fotos als Tarnbild) am PC mit Python zusätzlich: python -m pip install pillow
    Updates – immer aktuell (seit 3.9.4): Tropfen schaut beim Start und danach alle 6 Stunden bei GitHub nach dem
    neuesten Release, lädt es im Hintergrund und prüft es gegen SHA256SUMS.txt. Nur mit passender Prüfsumme wird es
-   eingespielt – still und ohne Rückfrage:
+   eingespielt – still und ohne Rückfrage. Auch neue Dateien mit gleicher Versionsnummer kommen von selbst: Tropfen
+   vergleicht dafür den Stand (Datum und Uhrzeit, er steht oben im Titel dieser Hilfe):
     |  Windows-Installer (.msi)          beim Beenden still installiert
     |  Windows portabel (.zip)           beim Beenden wird der Programmordner ersetzt
     |  Linux AppImage                    Datei sofort ersetzt, gilt ab dem nächsten Start
@@ -1107,22 +1229,38 @@ TEIL E – WAS IST NEU
 
 31. Neu in 3.9.7 bis 3.9.1
    3.9.7:
+   • Laufwerke und Ordner verschlüsseln wie BitLocker: ganze Festplatten, Partitionen, USB-Sticks, Container-Dateien und
+     einzelne Ordner (sie bleiben an ihrem Platz). Jeder Sektor geht durch S1, S2 und S3; aufgeschlossen wird nur mit dem
+     GANZEN Schlüsselbund. Wiederherstellungsschlüssel mit 512 Zeichen aus allen Tropfen-Alphabeten – oder keiner.
+     Vorhandene NTFS-Laufwerke ohne Datenverlust (im Hintergrund, Laufwerk bleibt benutzbar, Pause, sicher bei
+     Stromausfall). Über, unter oder zusammen mit BitLocker, ohne fremden Treiber. Einzelheiten in Kapitel 6.
    • Neue Zeile ganz oben: „Laufwerke verschlüsseln…“ und „Explorer / Rechtsklick…“ sind immer sichtbar (das Fenster
      ist länger als der Bildschirm – der Rest kommt mit dem Mausrad; die Bildlaufleiste ist jetzt auch im Dunkel-Modus
      gut zu sehen). A− / A+ stehen jetzt in dieser Zeile.
    • „Explorer / Rechtsklick…“: Dateien und Ordner („Mit Tropfen verschlüsseln“, .trpf) und Laufwerke („Tropfen“,
      .tlw) einzeln an- und abschalten. Beides ist von selbst an. Windows 11: auf Wunsch Tropfen direkt im
      Rechtsklick zeigen (ganzes Menü wie Windows 10 statt „Weitere Optionen anzeigen“), Explorer startet dafür neu.
-   • 💽 Laufwerke verschlüsseln wie BitLocker: ganze Festplatten, Partitionen, USB-Sticks oder Container-Dateien mit
-     XTS-AES-256. Vorhandene NTFS-Laufwerke ohne Datenverlust (im Hintergrund, Laufwerk bleibt benutzbar, Pause,
-     sicher bei Stromausfall), Wiederherstellungsschlüssel mit 48 Ziffern, mehrere Passwörter, automatisch entsperren,
-     Tropfen wieder entfernen. Zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk), darunter
-     (BitLocker auf dem Tropfen-Laufwerk) oder beides. Ohne fremden Treiber – über den iSCSI-Initiator von Windows.
-     Einzelheiten in Kapitel 6.
+   • Das echte S1 kommt überall zuerst: Nachrichten, Dateien, Laufwerke, Direktverbindung, Geräte-Sync und Einmal-QR.
+   • Sicherheit (nach den Prüfungen durch Grok): Die Direktverbindung erkennt den gemeinsamen Schlüsselbund mit CPace
+     (IETF) – über die Luft geht nichts mehr, womit ein Mithörer Passwörter raten könnte. Der Schlüssel von S2 hängt an
+     Master S1 und S2, jede Nachricht passt nur zu einem Schlüsselbund. Der Fingerabdruck kommt aus der langsamen
+     Ableitung (andere Werte als vorher). Der Geräte-Sync-Tresor ist stärker, der Einmal-QR geht nur noch mit Code.
+     Was offen ist, steht ehrlich in Kapitel 23.
+   • „Schützen…“: Gespeicherte Schlüsselbunde liegen auf Wunsch verschlüsselt auf dem Gerät – mit dem Benutzerkonto
+     (nichts eintippen) oder einem Passwort, dazu ein Wiederherstellungsschlüssel. In App, Handy, Discord-Plugin, Web-App
+     und Browser-Erweiterung (Kapitel 7).
+   • Discord-Plugin: Ist der Schlüsselbund eines Kanals gelöscht oder gesperrt, wird nichts gesendet. Vorher wurde still
+     mit den öffentlichen Standard-Schlüsseln verschlüsselt.
+   • Keine verlorenen Daten: gleiche Quell- und Zieldatei wird erkannt, ein veränderter Schlüsselbund wird nur nach
+     Rückfrage übernommen, unlesbare Schlüsselbunde bleiben beim Abgleich erhalten, zu große Bilder werden abgelehnt.
+   • Nichts friert mehr ein: lange Texte, Regeln in Erweiterungen und das Verstecken im Bild lassen das Fenster frei;
+     „Abbrechen“ gibt es jetzt auch in der Web-App und im Plugin.
+   • Updates kommen auch bei gleicher Versionsnummer von selbst (Kapitel 29).
    3.9.6:
    • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – wie das Discord-Plugin
-     (🔒 im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord/Vencord. Schlüsselbunde gemeinsam
-     mit dem Erweiterungs-Fenster. Das Rechenwerk läuft in der Erweiterung, Discords Sicherheitsregeln bremsen es nicht.
+     (Schloss im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord/Vencord. Schlüsselbunde
+     gemeinsam mit dem Erweiterungs-Fenster. Das Rechenwerk läuft in der Erweiterung, Discords Sicherheitsregeln bremsen
+     es nicht.
    • Die Erweiterung liegt jetzt in einem festen Ordner „Browser-Erweiterung“, den die Tropfen-App bei jeder
      Update-Prüfung auf den neuesten Stand bringt – einmal in Chrome/Edge laden, danach immer aktuell.
    3.9.5:
@@ -1137,8 +1275,8 @@ TEIL E – WAS IST NEU
      still ein; das Discord-Plugin (BetterDiscord) ersetzt sich selbst; die Web-App lädt immer die neueste Fassung.
      macOS, Vencord und die Browser-Erweiterung zeigen einen Hinweis mit Download. Einzelheiten: Kapitel 29.
    3.9.3:
-   • Alle Plattformen haben jetzt alles, was es dort geben kann: Web-App und Browser-Erweiterung mit 📡 Live (Chat,
-     Dateien, 🎙 Sprechtaste, quantensicherer Schlüsseltausch) und ❓ Hilfe; im Discord-Plugin „❓ Hilfe & Dokumentation“.
+   • Alle Plattformen haben jetzt alles, was es dort geben kann: Web-App und Browser-Erweiterung mit Live (Chat,
+     Dateien, Sprechtaste, quantensicherer Schlüsseltausch) und Hilfe; im Discord-Plugin „Hilfe & Dokumentation“.
      Übersicht „Was gibt es wo?“ in Kapitel 16.
    • Texte überall durchgesehen und erweitert: neue Antworten in Kapitel 19 (Internet nötig? Wo liegen die Schlüssel?
      Schlüsselbund verloren?), Tabellen sauber ausgerichtet, einheitliche Schreibweise. Fehlende englische Übersetzungen
@@ -1155,13 +1293,13 @@ TEIL E – WAS IST NEU
      unten, Begriffe, Spiele & Discord, Android, Plugin/Web-App/Erweiterung, Erweiterungen & Sprachen und „Häufige Fragen
      und Probleme lösen“. Die englische Hilfe ist gleich aufgebaut und deutlich ausführlicher.
    • Android: „Kapitel“ springt jetzt wirklich an die Stelle (auch sonst scrollen Textfelder genau dorthin).
-   • Web-App und Browser-Erweiterung haben jetzt auch 📡 Live (Ton-Verbindung mit Chat, Dateien und 🎙 Sprechtaste –
-     versteht sich mit App und Plugin) und ❓ Hilfe; das Discord-Plugin hat „❓ Hilfe & Dokumentation“ im Panel.
+   • Web-App und Browser-Erweiterung haben jetzt auch Live (Ton-Verbindung mit Chat, Dateien und Sprechtaste –
+     versteht sich mit App und Plugin) und Hilfe; das Discord-Plugin hat „Hilfe & Dokumentation“ im Panel.
      Alle Plattformen zeigen dieselbe Hilfe.
-   • Discord-Plugin 1.4.2: im Live-Link-Fenster bleibt die Eingabezeile (Senden, 📎, 🎙) immer sichtbar.
+   • Discord-Plugin 1.4.2: im Live-Link-Fenster bleibt die Eingabezeile (Senden, Datei, Sprechen) immer sichtbar.
    • GitHub: Seite mit Bildern aller Plattformen; Prüfsummen der Pakete werden einmal am Ende berechnet.
    3.9.1:
-   • 🎙 Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen
+   • Sprechtaste im Live-Funk (Live-Leiste, Fenster Live-Funk, Discord-Plugin): gedrückt halten und sprechen, loslassen
      = die Sprachnachricht geht verschlüsselt raus (verbunden: über die Direktverbindung, sonst Live-Funk an alle).
      Kurz antippen = Aufnahme an, noch einmal antippen = senden (so am Handy). Die Gegenstelle spielt sie sofort ab und
      legt sie im Empfangsordner ab („Sprachnachricht-…wav“, 8 kHz, ≈ 4 KB je Sekunde, höchstens 60 Sekunden).
@@ -1169,7 +1307,7 @@ TEIL E – WAS IST NEU
    • Fehlerschutz 1/3: noch robuster als 1/2 (braucht ≈ 2 dB weniger Signal, dafür ⅔ des Tempos). Wählbar bei
      „Fehlerschutz“ (Live-Leiste, Fenster Live-Funk, Ton-Datei, Discord-Plugin); „Auto“ nimmt 1/3 von selbst, wenn das
      Signal sehr schwach ist. Ältere Versionen (bis 3.9) können 1/3 nicht empfangen – beide Seiten aktualisieren.
-   • 🖼 Im Bild verstecken: jetzt auch mit Fotos (JPG, WebP …) als Tarnbild; zu kleine Bilder werden automatisch
+   • Im Bild verstecken: jetzt auch mit Fotos (JPG, WebP …) als Tarnbild; zu kleine Bilder werden automatisch
      vergrößert, sehr große Fotos auf ≈ 3 Megapixel verkleinert (schneller). Im Plugin/in der Web-App erscheint für das
      Tarnbild ein eigener Knopf (vorher öffnete sich die zweite Dateiauswahl manchmal gar nicht).
    • Fenster Live-Funk („Mehr…“): eigenes Eingabefeld „Nachricht:“ (gleicher Text wie das Eingabefeld des Hauptfensters,
@@ -1182,14 +1320,13 @@ TEIL E – WAS IST NEU
    • Sprache: oben rechts „Sprache: automatisch“ (wie das System), Deutsch, Englisch oder eine eigene Sprachdatei im
      Ordner „sprachen“ des Einstellungsordners (Vorlage: python tools/i18n_extract.py vorlage). Gilt nach Neustart.
    • ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): der aktuelle Schlüsselbund als ruhender QR-Code, 5/15/60
-     Minuten gültig, je Gerät nur EINMAL annehmbar, auf Wunsch zusätzlich mit einem 8-stelligen Code (mündlich
-     weitergeben). Die Handy-Kamera öffnet Tropfen Web (der Inhalt geht nie an einen Server); in App/Plugin den Link
+     Minuten gültig, je Gerät nur EINMAL annehmbar, immer mit einem 8-stelligen Code (mündlich weitergeben). Die Handy-Kamera öffnet Tropfen Web (der Inhalt geht nie an einen Server); in App/Plugin den Link
      einfügen („Aus Zwischenablage entschlüsseln“ erkennt ihn auch).
-   • 🖼 Im Bild verstecken: Datei mit Stufe 2/3 verschlüsseln und unsichtbar in ein PNG einbauen (niedrigstes Bit von
+   • Im Bild verstecken: Datei mit Stufe 2/3 verschlüsseln und unsichtbar in ein PNG einbauen (niedrigstes Bit von
      Rot/Grün/Blau). Im Chat sieht man nur ein Bild. „Datei entschlüsseln…“ nimmt auch solche Bilder. Nur verlustfreie
      Wege benutzen – ein Dienst, der Bilder neu komprimiert, zerstört das Versteck (die Originaldatei schicken).
    • Entschlüsselte Bilder bekommen eine Vorschau; Ergebnisse lassen sich aus dem Fenster ziehen oder im Ordner zeigen.
-   • 🧭 Einrichtungshilfe (Live-Leiste): „Senden an“ und ein Prüf-Eingang (beim Kabel „CABLE Output“) wählen,
+   • Einrichtungshilfe (Live-Leiste): „Senden an“ und ein Prüf-Eingang (beim Kabel „CABLE Output“) wählen,
      Schleifentest: 2 Sekunden Prüftöne, Ergebnis mit Pegel, Störabstand, Verzögerung und Tipps. Gleicher Test im
      Discord-Plugin.
    • Direktverbindung: Übertragungen sind fortsetzbar. Bricht die Verbindung ab, bleibt Fertiges im Empfangsordner unter
@@ -1197,7 +1334,7 @@ TEIL E – WAS IST NEU
      Nach dem Wiederverbinden sendet Tropfen unfertige Dateien automatisch weiter.
    • Live-Funk an alle (ohne Verbindung): Empfänger antworten versetzt; der Absender sammelt alle Bestätigungen und
      schickt Nachschub, solange einer etwas meldet („3 Empfänger haben bestätigt“).
-   • 🧩 Erweiterungen: JSON-Dateien im Ordner „erweiterungen“ (Knopf „🧩 Erweiterungen…“): Textbausteine („:gruss“),
+   • Erweiterungen: JSON-Dateien im Ordner „erweiterungen“ (Knopf „Erweiterungen…“): Textbausteine („:gruss“),
      Ersetzungen vor dem Verschlüsseln / nach dem Entschlüsseln, zusätzliche Sprachen. Bewusst KEIN ausführbarer Code.
      Gleiches Format im Discord-Plugin und in der Web-App (docs/ERWEITERUNGEN.md).
    • Außerdem: Ordner verschlüsseln, Dunkelmodus/Kontrast/Schriftgröße, Drag & Drop, Explorer-Einbindung, Android

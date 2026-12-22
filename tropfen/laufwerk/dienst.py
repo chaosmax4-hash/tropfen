@@ -8,7 +8,7 @@ Schichten mit BitLocker:
     dann BitLocker. Beide Schlüssel nötig.
   • Tropfen UNTER BitLocker: auf dem eingebundenen Tropfen-Laufwerk BitLocker einschalten (Windows-Assistent).
   • Beides gleichzeitig geht auch."""
-import base64, json, os, sys, threading, time
+import base64, json, os, shutil, sys, threading, time
 
 from tropfen.laufwerk import kopf as K, traeger as T, iscsi as I
 from tropfen.laufwerk.volume import Laufwerk
@@ -53,6 +53,8 @@ class Eintrag:
         self.ziel = None
         self.vdisk = None
         self.vpfad = ""                 # Volume-Pfad der eingebundenen Tropfen-Platte (zum Sperren beim Trennen)
+        self.vpart = None               # Partition auf der Tropfen-Platte
+        self.vordner = ""               # (3.9.7) im Ordner bereitgestellt (Ordner wie BitLocker) – sonst leer
         self.buchstabe = ""
         self.thread = None
         self.stop = threading.Event()
@@ -71,7 +73,15 @@ class Eintrag:
         return (self.info or {}).get("name", "") or os.path.basename(self.pfad) or "Tropfen"
 
     @property
+    def ordner(self) -> str:
+        """(3.9.7) Ordner wie BitLocker: der Ordner, in dem dieser Container entsperrt erscheint (sonst leer)."""
+        i = self.info or {}
+        return i.get("ordner", "") if i.get("art") == "ordner" else ""
+
+    @property
     def ort(self) -> str:
+        if self.ordner:
+            return self.ordner
         if self.quelle == "container":
             return self.pfad
         return f"Datenträger {self.disk}, Partition {self.part}"
@@ -250,12 +260,19 @@ class Verwaltung:
         return e
 
     # ------------------------------------------------------------------ Auto-Entsperren (DPAPI)
+    @staticmethod
+    def _auto_entropie(uuid: str, a: dict) -> bytes:
+        """(3.9.7, Grok E8) Der Windows-Schutz ist an dieses eine Laufwerk gebunden; Einträge von vorher haben kein „v“."""
+        return b"Tropfen-Laufwerk|" + uuid.encode() if a.get("v") == 2 else b"Tropfen-Laufwerk"
+
     def auto_an(self, e: Eintrag):
         from tropfen.laufwerk import windows as W
         geheim = os.urandom(32)
         sid = e.lw.slot_hinzufuegen("auto", geheim, "Dieser PC (automatisch)")
         cfg = cfg_laden()
-        cfg.setdefault("auto", {})[e.uuid] = {"sid": sid, "blob": base64.b64encode(W.dpapi(geheim, True)).decode()}
+        a = {"sid": sid, "v": 2}
+        a["blob"] = base64.b64encode(W.dpapi(geheim, True, self._auto_entropie(e.uuid, a))).decode()
+        cfg.setdefault("auto", {})[e.uuid] = a
         cfg_speichern(cfg)
 
     def auto_aus(self, e: Eintrag):
@@ -277,7 +294,7 @@ class Verwaltung:
             return None
         from tropfen.laufwerk import windows as W
         try:
-            return W.dpapi(base64.b64decode(a["blob"]), False)
+            return W.dpapi(base64.b64decode(a["blob"]), False, self._auto_entropie(e.uuid, a))
         except Exception:
             return None
 
@@ -290,9 +307,11 @@ class Verwaltung:
         e.info = e.lw.info()
         return True
 
-    def einbinden(self, e: Eintrag, geheimnis=None, wunsch: str = "", formatieren: str = "", label: str = "") -> str:
+    def einbinden(self, e: Eintrag, geheimnis=None, wunsch: str = "", formatieren: str = "", label: str = "",
+                  als_laufwerk: bool = False) -> str:
         """Entsperren (falls nötig), iSCSI-Ziel starten, Windows verbinden, Buchstaben setzen. Gibt den Buchstaben zurück
-           (Linux/Tests: leer – das Ziel läuft dann nur)."""
+           (Linux/Tests: leer – das Ziel läuft dann nur). (3.9.7) Ordner wie BitLocker: erscheint IM Ordner (kein
+           Buchstabe) – außer als_laufwerk=True (Umwandeln/Zurückholen brauchen einen Buchstaben)."""
         with self.lock:
             if e.eingebunden:
                 return e.buchstabe
@@ -303,6 +322,10 @@ class Verwaltung:
                     and e.lw.grenze < e.lw.erster_schritt:
                 e.lw.schritt()                    # Anfang mit NTFS-Bootsektor sofort verschlüsseln
             uid = e.lw.kopf["uuid"]
+            ordner = e.ordner if (e.ordner and not als_laufwerk and not formatieren
+                                  and e.lw.kopf.get("ordner_zustand", "fertig") == "fertig") else ""
+            if ordner and self.anbinden:
+                self._ordner_frei(e)                  # Hinweis/Schreibschutz weg, Ordner muss leer sein
             e.ziel = I.Ziel(e.lw, IQN_PREFIX + uid[:16], "tropfen", I.zufalls_geheimnis(16), uid,
                             name=e.lw.kopf.get("name", "Tropfen"), log=self.log).start()
             self.log(f"Tropfen-Ziel läuft auf 127.0.0.1:{e.ziel.port}")
@@ -311,18 +334,23 @@ class Verwaltung:
                     from tropfen.laufwerk import windows as W
                     t0 = time.monotonic()
                     r = W.einbinden_windows(e.ziel.port, e.ziel.iqn, "tropfen", e.ziel.chap_geheimnis, uid,
-                                            wunsch or e.lw.kopf.get("buchstabe", ""), formatieren,
-                                            label or e.lw.kopf.get("name", "Tropfen"))
+                                            "" if ordner else (wunsch or e.lw.kopf.get("buchstabe", "")), formatieren,
+                                            label or e.lw.kopf.get("name", "Tropfen"), ordner=ordner)
                     e.vdisk, e.buchstabe, e.vpfad = r.get("Disk"), r.get("Letter", ""), r.get("Pfad") or ""
+                    e.vpart, e.vordner = r.get("Part"), ordner
                     dt = time.monotonic() - t0
-                    if e.buchstabe:
+                    if ordner:
+                        self.log(f"Windows: Tropfen-Ordner {ordner} entsperrt (Datenträger {e.vdisk}, {dt:.1f} s)")
+                    elif e.buchstabe:
                         self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}, Laufwerk {e.buchstabe}: ({dt:.1f} s)")
                     else:
                         self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}, ohne Laufwerksbuchstaben ({dt:.1f} s)")
-                    if e.buchstabe and e.buchstabe != e.lw.kopf.get("buchstabe"):
+                    if e.buchstabe and e.buchstabe != e.lw.kopf.get("buchstabe") and not e.ordner:
                         e.lw.kopf_setzen(buchstabe=e.buchstabe)
             except Exception:
                 self._abbauen(e)
+                if ordner and self.anbinden:
+                    self._ordner_hinweis(e)
                 raise
             e.info = e.lw.info()
             if e.lw.wandelt:
@@ -354,6 +382,9 @@ class Verwaltung:
                   f"{n} --login"]
         if not self.dateisystem_da(e):
             zeilen += [t("# Nur beim ersten Mal – es gibt noch kein Dateisystem:"), f"mkfs.ntfs -Q -L Tropfen {teil}"]
+        if e.ordner:                               # (3.9.7) Ordner wie BitLocker: im Ordner selbst einhängen
+            from tropfen.laufwerk import ordner as O
+            return "\n".join(zeilen + O.linux_befehle(e.ordner, teil, n, not self.dateisystem_da(e), t))
         zeilen += [t("# Dateisystem einhängen:"), f"mkdir -p /mnt/tropfen && mount {teil} /mnt/tropfen", "",
                    t("# Trennen – zuerst hier, danach in Tropfen auf „Trennen“ klicken:"),
                    "umount /mnt/tropfen",
@@ -372,17 +403,32 @@ class Verwaltung:
             if e.ziel.fehler: self.log(f"iSCSI: letzte Fehler {e.ziel.fehler[-3:]}")
             if self.anbinden:
                 from tropfen.laufwerk import windows as W
+                if e.vordner and e.vdisk is not None:   # (3.9.7) Ordner: Bereitstellung aufheben, dann trennen
+                    try:
+                        W.zugriffspfad_weg(e.vdisk, e.vpart, e.vordner)
+                    except Exception as ex:
+                        self.log(f"Hinweis: Bereitstellung in {e.vordner} nicht aufgehoben ({ex})")
                 try:
                     self.log("Windows: " + (W.trennen(e.ziel.port, e.ziel.iqn, e.ziel.seriennr) or "abgemeldet"))
                 except Exception as ex:
                     self.log(f"Trennen: {ex}")
                     if streng:
+                        if e.vordner and e.vdisk is not None:   # Platte bleibt: Dateien wieder im Ordner zeigen
+                            try:
+                                W.zugriffspfad_dazu(e.vdisk, e.vpart, e.vordner)
+                            except Exception as ex2:
+                                self.log(f"Hinweis: {ex2}")
                         raise
             e.ziel.stop()
             e.ziel = None
+        war_ordner = e.vordner
         e.vdisk = None
+        e.vpart = None
         e.vpfad = ""
+        e.vordner = ""
         e.buchstabe = ""
+        if war_ordner and self.anbinden:
+            self._ordner_hinweis(e)
 
     def trennen(self, e: Eintrag, erzwingen: bool = False, schluessel_behalten: bool = False):
         """Sicher trennen: Umwandlung anhalten (Schritt zu Ende), Windows schreibt alles weg, Platte abmelden."""
@@ -460,11 +506,19 @@ class Verwaltung:
             self.log(e.fehler)
 
     # ------------------------------------------------------------------ Anlegen
-    def _schutz(self, passwort: str) -> list:
-        return [("passwort", passwort, "Passwort")]
+    @staticmethod
+    def _schutz(schutz) -> tuple:
+        """(3.9.7) Wie das neue Laufwerk aufgeht → (Schlüsselplätze, Format).
+           dict = Schlüsselbund (s1_master, s2_master, s3_master, extra) → Format 2: S1 → S2 → S3, alle Master nötig.
+           str  = Passwort → Format 1 (alte Art, eine Schicht) – wird abgelehnt, außer Tests schalten
+                  kopf.ALTFORMAT_ANLEGEN ein (Grok B10)."""
+        if isinstance(schutz, dict):
+            name = str(schutz.get("name") or "").strip()
+            return [("bund", schutz, ("Schlüsselbund " + name).strip() if name else "Schlüsselbund")], 2
+        return [("passwort", schutz, "Passwort")], 1
 
-    def neu_container(self, pfad: str, groesse: int, name: str, passwort: str, gruendlich: bool = False,
-                      fs: str = "NTFS", wunsch: str = "", fortschritt=None) -> tuple:
+    def neu_container(self, pfad: str, groesse: int, name: str, schutz, gruendlich: bool = False,
+                      fs: str = "NTFS", wunsch: str = "", fortschritt=None, mit_wh: bool = True, extra: dict = None) -> tuple:
         say = fortschritt or self.log
         pfad = os.path.abspath(pfad)
         groesse -= groesse % (1 << 20)
@@ -473,8 +527,10 @@ class Verwaltung:
         try:
             e = Eintrag("container", pfad=pfad)
             t = e.traeger_oeffnen()
-            e.lw, wh = Laufwerk.anlegen(t, name, self._schutz(passwort), "verschluesseln" if gruendlich else "fertig",
-                                        {"art": "container", "fs": fs}, kdf=self.kdf)
+            plaetze, fmt = self._schutz(schutz)
+            e.lw, wh = Laufwerk.anlegen(t, name, plaetze, "verschluesseln" if gruendlich else "fertig",
+                                        dict({"art": "container", "fs": fs}, **(extra or {})), kdf=self.kdf,
+                                        mit_wh=mit_wh, fmt=fmt)
             e.info = e.lw.info()
         except Exception:
             try:
@@ -492,8 +548,8 @@ class Verwaltung:
         self.einbinden(e, wunsch=wunsch, formatieren=fs, label=name)
         return e, wh
 
-    def _einrichten(self, disk: int, part: int, p: dict, dk: dict, name: str, passwort: str, zustand: str, extra: dict,
-                    sperre, groesse: int, bs: int, say) -> tuple:
+    def _einrichten(self, disk: int, part: int, p: dict, dk: dict, name: str, schutz, zustand: str, extra: dict,
+                    sperre, groesse: int, bs: int, say, mit_wh: bool = True) -> tuple:
         """Tropfen-Kopf auf eine Partition schreiben – ALLES über den gesperrten Volume-Griff (Windows erlaubt das
            Schreiben nur dort, solange es die Partition kennt). Der Anfang wird noch unter der Sperre unlesbar gemacht:
            beim Umwandeln verschlüsselt, bei „neu“ mit verschlüsselten Nullen überschrieben. Danach kann Windows die
@@ -514,7 +570,8 @@ class Verwaltung:
             probe = groesse - K.HDR
             tv.write(probe, tv.read(probe, 4096))
             self.log(f"Einrichtung schreibt über: {tv.wege[tv.aktiv].name}")
-            lw, wh = Laufwerk.anlegen(tv, name, self._schutz(passwort), zustand, extra, kdf=self.kdf)
+            plaetze, fmt = self._schutz(schutz)
+            lw, wh = Laufwerk.anlegen(tv, name, plaetze, zustand, extra, kdf=self.kdf, mit_wh=mit_wh, fmt=fmt)
             if zustand == "verschluesseln":
                 say("Anfang (mit dem Bootsektor) wird verschlüsselt …")
                 lw.schritt()
@@ -527,8 +584,9 @@ class Verwaltung:
             for w in tv.wege[1:]:
                 w.close()
 
-    def _uebernehmen(self, disk: int, part: int, p: dict, dk: dict, name: str, passwort: str, zustand: str,
-                     extra: dict, erzwingen: bool, say, pruefen=None) -> tuple:
+    def _uebernehmen(self, disk: int, part: int, p: dict, dk: dict, name: str, schutz, zustand: str,
+                     extra: dict, erzwingen: bool, say, pruefen=None, mit_wh: bool = True,
+                     muss_sperren: bool = False) -> tuple:
         """Gemeinsamer Ablauf für „umwandeln“ und „neu“: sperren → Buchstabe weg → Kopf + Anfang über den Griff →
            Sperre lösen → Typ „Tropfen“ + versteckt → über Tropfen einbinden."""
         from tropfen.laufwerk import traeger as T
@@ -539,8 +597,14 @@ class Verwaltung:
             raise W.WinFehler("Windows meldet für diese Partition kein Laufwerk – sie lässt sich nicht sperren.")
         alt = W.partition_info(disk, part)
         say("Laufwerk wird gesperrt …")
-        sperre = W.Gesperrt(p["VolPfad"], erzwingen=erzwingen)
-        if sperre.gesperrt:
+        try:
+            sperre = W.Gesperrt(p["VolPfad"], erzwingen=erzwingen, muss_sperren=muss_sperren)
+        except W.LaufwerkBenutzt as ex:            # (3.9.7) der Fenster-Teil fragt nach (wer benutzt es, übernehmen?)
+            ex.pfad = (p.get("Letter") + ":") if p.get("Letter") else ex.pfad
+            raise
+        if sperre.gesperrt and sperre.erzwungen:
+            self.log(f"Erst nach dem erzwungenen Abmelden gesperrt ({sperre.versuche} Versuche) – wie chkdsk /X")
+        elif sperre.gesperrt:
             self.log(f"Gesperrt nach {sperre.versuche} Versuch(en)")
         else:
             self.log(f"Nicht sperrbar nach {sperre.versuche} Versuchen – Laufwerk erzwungen abgemeldet")
@@ -556,7 +620,7 @@ class Verwaltung:
             if pruefen:
                 pruefen(T.GriffTraeger(sperre.h, bs, S))
             extra = dict(extra, orig_typ=alt["typ"], orig_stil=alt["stil"], orig_attr=alt.get("attr", 0))
-            master, wh = self._einrichten(disk, part, p, dk, name, passwort, zustand, extra, sperre, S, bs, say)
+            master, wh = self._einrichten(disk, part, p, dk, name, schutz, zustand, extra, sperre, S, bs, say, mit_wh)
         except Exception:
             sperre.close()
             if master is None and p.get("Letter"):
@@ -580,9 +644,9 @@ class Verwaltung:
             self.eintraege.append(e)
         return e, wh
 
-    def neu_partition(self, disk: int, part: int, name: str, passwort: str, gruendlich: bool = True,
+    def neu_partition(self, disk: int, part: int, name: str, schutz, gruendlich: bool = True,
                       fs: str = "NTFS", inventar: dict = None, ganzer_datentraeger: bool = False,
-                      fortschritt=None) -> tuple:
+                      fortschritt=None, mit_wh: bool = True) -> tuple:
         """Partition (oder ganzen Datenträger) NEU als Tropfen-Laufwerk – alles darauf wird gelöscht."""
         from tropfen.laufwerk import windows as W
         say = fortschritt or self.log
@@ -604,15 +668,18 @@ class Verwaltung:
         p = next((x for x in dk["Teile"] if x["Nr"] == part), None)
         if p is None or p.get("System"):
             raise W.WinFehler("Diese Partition geht nicht (System oder nicht gefunden).")
-        e, wh = self._uebernehmen(disk, part, p, dk, name, passwort, "verschluesseln" if gruendlich else "fertig",
-                                  {"art": "partition", "fs": fs}, True, say)
+        e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln" if gruendlich else "fertig",
+                                  {"art": "partition", "fs": fs}, True, say, mit_wh=mit_wh)
         say("Windows bindet das Laufwerk ein und formatiert es …")
         self.einbinden(e, wunsch=p.get("Letter", ""), formatieren=fs, label=name)
         return e, wh
 
-    def umwandeln(self, disk: int, part: int, name: str, passwort: str, inventar: dict = None, fortschritt=None) -> tuple:
+    def umwandeln(self, disk: int, part: int, name: str, schutz, inventar: dict = None, fortschritt=None,
+                  mit_wh: bool = True, erzwingen: bool = False) -> tuple:
         """Vorhandenes NTFS-Laufwerk OHNE Datenverlust verschlüsseln (wie BitLocker). Das Laufwerk ist danach sofort
-           wieder benutzbar, die Verschlüsselung läuft im Hintergrund."""
+           wieder benutzbar, die Verschlüsselung läuft im Hintergrund.
+           erzwingen=True (nach Rückfrage): ist das Laufwerk noch benutzt, wird es wie bei „chkdsk /X“ kurz abgemeldet
+           und DANN exklusiv gesperrt – ohne echte Sperre wird nie umgewandelt (muss_sperren)."""
         from tropfen.laufwerk import traeger as T
         from tropfen.laufwerk import windows as W
         say = fortschritt or self.log
@@ -665,12 +732,195 @@ class Verwaltung:
                 raise W.WinFehler("NTFS reicht in den Verwaltungsbereich – abgebrochen, nichts verändert")
 
         # 2) sperren, Kopf + Anfang über den gesperrten Griff, dann Typ „Tropfen“ (versteckt) und über Tropfen einbinden
-        e, wh = self._uebernehmen(disk, part, p, dk, name, passwort, "verschluesseln",
+        e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln",
                                   {"art": "partition", "fs": "NTFS", "buchstabe": p.get("Letter", ""), "umgewandelt": True},
-                                  False, say, pruefen)
+                                  erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True)
         say("Laufwerk wird über Tropfen wieder eingebunden …")
         self.einbinden(e, wunsch=p.get("Letter", ""))
         return e, wh
+
+    # ------------------------------------------------------------------ (3.9.7) Ordner wie BitLocker
+    def ordner_wurzel(self, e: Eintrag) -> str:
+        """Wo der Inhalt der (als Laufwerk) eingebundenen Tropfen-Platte gerade zu sehen ist."""
+        if e.buchstabe:
+            return e.buchstabe + ":\\"
+        raise K.KopfFehler("Die Tropfen-Platte hat keinen Laufwerksbuchstaben bekommen – bitte in der "
+                           "Datenträgerverwaltung nachsehen.")
+
+    def _ordner_frei(self, e: Eintrag):
+        """Vor dem Entsperren: alter Bereitstellungspunkt (nach Absturz), Hinweis und Schreibschutz weg; leer?"""
+        from tropfen.laufwerk import ordner as O
+        from tropfen.laufwerk import windows as W
+        o = e.ordner
+        try:
+            if W.bereitstellung_weg(o):
+                self.log(f"{o}: alter Bereitstellungspunkt entfernt (Tropfen war nicht sauber beendet)")
+        except W.WinFehler as ex:
+            self.log(f"Hinweis: {ex}")
+        os.makedirs(o, exist_ok=True)               # Ordner gelöscht/umbenannt? An derselben Stelle neu anlegen
+        O.hinweis_entfernen(o)
+        if not O.ist_leer(o):
+            fremd = sorted(os.listdir(o))
+            self._ordner_hinweis(e)
+            raise O.OrdnerFehler(f"Im gesperrten Ordner {o} liegen Dateien, die nicht in den Tropfen-Ordner gehören. "
+                                 "Bitte woanders hin verschieben, dann nochmal entsperren:", fremd)
+
+    def _ordner_hinweis(self, e: Eintrag):
+        """Gesperrt: Hinweis-Datei, Schloss-Symbol, Schreibschutz (nur wenn der Ordner fertig umgewandelt ist)."""
+        from tropfen.laufwerk import ordner as O
+        if not e.ordner or (e.lw is not None and e.lw.kopf.get("ordner_zustand", "fertig") != "fertig"):
+            return
+        try:
+            O.hinweis_setzen(e.ordner, e.pfad)
+        except Exception as ex:
+            self.log(f"Hinweis im gesperrten Ordner nicht gesetzt: {ex}")
+
+    def ordner_aufraeumen(self):
+        """Beim Start: gesperrte Tropfen-Ordner in Ordnung bringen (verwaister Bereitstellungspunkt nach einem Absturz,
+           fehlender Hinweis)."""
+        if not self.anbinden:
+            return
+        from tropfen.laufwerk import windows as W
+        for e in list(self.eintraege):
+            if not e.ordner or e.eingebunden or e.lw is None or e.lw.kopf.get("ordner_zustand", "fertig") != "fertig":
+                continue
+            try:
+                if W.bereitstellung_weg(e.ordner):
+                    self.log(f"{e.ordner}: alter Bereitstellungspunkt entfernt")
+            except W.WinFehler as ex:
+                self.log(f"Hinweis: {ex}")
+            self._ordner_hinweis(e)
+
+    def ordner_verschluesseln(self, ordner: str, name: str, schutz, groesse: int = 0, mit_wh: bool = True,
+                              fortschritt=None) -> tuple:
+        """Ordner an seinem Platz verschlüsseln (wie BitLocker). Rückgabe (Eintrag, Wiederherstellungsschlüssel).
+           Bis zum Löschen der Originale ist nichts verändert – geht vorher etwas schief, verschwindet der neue
+           Container wieder. Bleiben Originale übrig (offen, gerade verändert), kommt O.OrdnerRest: der Container
+           bleibt (Zustand „kopiert“) und ordner_fertig() macht später weiter. Linux: nur Container + Ziel, den Rest
+           machen die angezeigten Befehle."""
+        from tropfen.laufwerk import ordner as O
+        say = fortschritt or self.log
+        say("Ordner wird geprüft …")
+        info = O.pruefen(ordner, [x.ordner for x in self.eintraege if x.ordner])
+        groesse = max(int(groesse or 0), O.vorschlag_groesse(info))
+        frei = shutil.disk_usage(os.path.dirname(info["pfad"])).free
+        if frei < groesse + (64 << 20):
+            raise O.OrdnerFehler(f"Zu wenig Platz: der Tropfen-Ordner braucht {groesse >> 20} MiB, frei sind "
+                                 f"{frei >> 20} MiB.")
+        say(f"{info['dateien']} Dateien ({info['bytes'] >> 20} MiB) – Tropfen-Container mit {groesse >> 20} MiB "
+            "wird angelegt …")
+        extra = {"art": "ordner", "ordner": info["pfad"], "ordner_zustand": "neu" if self.anbinden else "fertig"}
+        e, wh = self.neu_container(info["container"], groesse, name, schutz, gruendlich=False, fs="NTFS",
+                                   fortschritt=say, mit_wh=mit_wh, extra=extra)
+        if self.anbinden:
+            from tropfen.laufwerk import windows as W
+            try:
+                W.attribute(info["container"], setzen=O.FA_HIDDEN)      # liegt neben dem Ordner – nicht im Weg
+            except OSError:
+                pass
+        if not self.anbinden:
+            return e, wh                              # Linux: Befehle (kopieren, vergleichen, im Ordner einhängen)
+        try:
+            self.ordner_fertig(e, say)
+        except O.OrdnerRest:
+            raise
+        except Exception:
+            if e.lw is not None and e.lw.kopf.get("ordner_zustand") == "neu":
+                self.log("Abgebrochen, bevor etwas gelöscht wurde – der neue Container wird wieder entfernt")
+                self._container_weg(e)
+            raise
+        return e, wh
+
+    def ordner_fertig(self, e: Eintrag, fortschritt=None):
+        """Inhalt (noch einmal) in den Container bringen, jede Datei vergleichen, Originale löschen und den Ordner
+           entsperrt zeigen. Darf beliebig oft laufen (z. B. nachdem eine offene Datei geschlossen wurde)."""
+        from tropfen.laufwerk import ordner as O
+        say = fortschritt or self.log
+        o = e.ordner
+        if e.lw is None or not e.lw.offen:
+            raise PermissionError("Erst entsperren")
+        if e.eingebunden and e.vordner:
+            return                                    # schon fertig und im Ordner
+        if not e.eingebunden:
+            self.einbinden(e, als_laufwerk=True)
+        ziel = self.ordner_wurzel(e)
+        dateien, ordner = O.bestand(o)
+        say(f"{len(dateien)} Dateien werden in den Tropfen-Ordner kopiert …")
+        O.kopieren(o, ziel, say)
+        say("Jede Datei wird verglichen (SHA-256) …")
+        falsch = O.vergleichen(o, ziel, dateien, ordner, say)
+        if falsch:
+            raise O.OrdnerFehler("Beim Vergleichen waren Dateien anders – es wurde NICHTS gelöscht:",
+                                 [f"{r} ({g})" for r, g in falsch])
+        e.lw.kopf_setzen(ordner_zustand="kopiert")
+        self.trennen(e, schluessel_behalten=True)
+        say("Alles gleich – die Originale werden gelöscht (nur unveränderte) …")
+        rest = O.originale_loeschen(o, dateien, say)
+        if rest:
+            raise O.OrdnerRest("Ein paar Dateien sind noch im Ordner (offen oder gerade verändert) – sie sind NICHT "
+                               "verloren. Bitte die Programme schließen und „Ordner fertig sperren“ klicken:",
+                               [f"{r} ({g})" for r, g in rest])
+        e.lw.kopf_setzen(ordner_zustand="fertig")
+        e.info = e.lw.info()
+        self.einbinden(e)
+        say(f"Fertig: {o} ist jetzt ein Tropfen-Ordner (entsperrt).")
+
+    def ordner_zurueck(self, e: Eintrag, fortschritt=None):
+        """Ordnerschutz entfernen: Inhalt zurück in den normalen Ordner, jede Datei vergleichen – erst dann wird der
+           Container gelöscht. Geht etwas schief, bleibt der Tropfen-Ordner unverändert."""
+        from tropfen.laufwerk import ordner as O
+        say = fortschritt or self.log
+        o = e.ordner
+        if e.lw is None or not e.lw.offen:
+            raise PermissionError("Erst entsperren")
+        if e.eingebunden:
+            self.trennen(e, schluessel_behalten=True)
+        if self.anbinden:
+            O.hinweis_entfernen(o)
+        if not O.ist_leer(o):
+            self._ordner_hinweis(e)
+            raise O.OrdnerFehler(f"Im Ordner {o} liegen fremde Dateien – bitte erst woanders hin verschieben:",
+                                 sorted(os.listdir(o)))
+        self.einbinden(e, als_laufwerk=True)
+        ziel = self.ordner_wurzel(e)
+        dateien, ordner = O.bestand(ziel)
+        frei = shutil.disk_usage(o).free
+        if frei < sum(g for g, _m in dateien.values()) + (64 << 20):
+            self.trennen(e, schluessel_behalten=True)
+            self._ordner_hinweis(e)
+            raise O.OrdnerFehler("Zu wenig freier Platz auf dem Laufwerk, um den Inhalt zurückzuholen.")
+        say(f"{len(dateien)} Dateien werden zurück in den Ordner kopiert …")
+        O.kopieren(ziel, o, say)
+        say("Jede Datei wird verglichen (SHA-256) …")
+        falsch = O.vergleichen(ziel, o, dateien, ordner, say)
+        if falsch:
+            self.trennen(e, schluessel_behalten=True)
+            raise O.OrdnerFehler("Beim Vergleichen waren Dateien anders – der Tropfen-Ordner (verschlüsselt) bleibt "
+                                 "unverändert, nichts gelöscht:", [f"{r} ({g})" for r, g in falsch])
+        self.trennen(e)
+        self._container_weg(e)
+        say(f"{o} ist wieder ein normaler Ordner – der verschlüsselte Container ist gelöscht.")
+
+    def _container_weg(self, e: Eintrag):
+        """Eigenen (Ordner-)Container trennen, vergessen und löschen."""
+        if e.eingebunden:
+            self.trennen(e, erzwingen=True)
+        p = e.pfad
+        self.container_merken(p, merken=False)
+        e.schliessen()
+        with self.lock:
+            if e in self.eintraege:
+                self.eintraege.remove(e)
+        if self.anbinden:
+            from tropfen.laufwerk import windows as W
+            try:
+                W.attribute(p, loeschen=0x7)
+            except OSError:
+                pass
+        try:
+            os.remove(p)
+        except OSError as ex:
+            self.log(f"Container {p} bleibt liegen: {ex}")
 
     # ------------------------------------------------------------------ Entfernen (Rückwandlung)
     def entfernen_starten(self, e: Eintrag):

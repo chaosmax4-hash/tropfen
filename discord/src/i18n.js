@@ -9,45 +9,84 @@ export function validLang(d) {
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** (3.9.7, Grok C-24) Schlüssel mit Platzhaltern als feste Teile – gleiche Zerlegung wie ein regulärer Ausdruck mit
+ *  möglichst kurzen Platzhaltern, aber nur mit Textsuche (Aufwand wächst mit der Länge; Begründung: tropfen/i18n Vorlage). */
+export function vorlage(k, wert) {
+  const st = k.split(/\{(\d+)\}/), teile = st.filter((_, i) => i % 2 === 0), nummern = st.filter((_, i) => i % 2 === 1), da = new Set();
+  // derselbe Platzhalter zweimal („{0}: … auf {0}:“): beide Stellen müssen gleich sein – das entscheidet der Ausdruck
+  const rx = new Set(nummern).size === nummern.length ? null
+    : new RegExp("^" + esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => da.has(n) ? `\\k<p${n}>` : (da.add(n), `(?<p${n}>[\\s\\S]+?)`)) + "$");
+  const passt = s => {
+    const n = teile.length - 1;
+    if (!s.startsWith(teile[0]) || !s.endsWith(teile[n])) return null;
+    let pos = teile[0].length; const ende = s.length - teile[n].length, werte = {};
+    for (let j = 1; j < n; j++) {
+      const i = s.indexOf(teile[j], pos + 1);
+      if (i < 0 || i + teile[j].length > ende) return null;
+      werte[nummern[j - 1]] = s.slice(pos, i); pos = i + teile[j].length;
+    }
+    if (pos >= ende) return null;
+    werte[nummern[n - 1]] = s.slice(pos, ende);
+    if (!rx) return werte;
+    const m = rx.exec(s);
+    return m ? Object.fromEntries(Object.entries(m.groups).map(([a, b]) => [a.slice(1), b])) : null;
+  };
+  return { passt, wert };
+}
+const MERKEN_MAX = 1000;                          // längere Texte (keine Oberflächentexte) nicht merken (wie in der App)
 
 export function createT(data) {
   if (!validLang(data)) return Object.assign(s => s, { lang: "de", dez: "," });
-  const tab = new Map(), pat = [], pref = [], cache = new Map();
+  const tab = new Map(), pat = [], pref = [], wort = [], gleich = [], cache = new Map();
   for (const [k, v] of Object.entries(data.texte)) {
     if (typeof v !== "string" || !v) continue;
     if (/\{\d+\}/.test(k)) {
-      // ein Platzhalter mehrmals („{0}: … auf {0}:“): an der zweiten Stelle Rückverweis (wie in der App)
-      const da = new Set();
-      const rx = esc(k).replace(/\\\{(\d+)\\\}/g, (_, n) => da.has(n) ? `\\k<p${n}>` : (da.add(n), `(?<p${n}>[\\s\\S]+?)`));
-      try { pat.push([new RegExp("^" + rx + "$"), v, [...k.replace(/\{\d+\}/g, "")].length]); } catch {}
-    } else {
+      const fest = [...k.replace(/\{\d+\}/g, "")].length;
+      if (!fest) continue;                         // nur Platzhalter: der Wert wäre wieder der ganze Text (endlos)
+      // in beiden Sprachen gleich („Tropfen S{0} · {1}“): übersetzt nur noch die Werte darin („Standard (öffentlich)“) und
+      // kommt deshalb erst ganz zum Schluss dran – vorher würde „Tropfen {0}“ genauere Treffer verdecken (wie in der App)
+      (k === v ? gleich : pat).push([vorlage(k, v), fest]);
+    }
+    else {
       tab.set(k, v);
-      if (k.length >= 4 && (/(: | | – )$/.test(k) || k.endsWith(":"))) pref.push([k, v]);
+      if (k.length >= 4 && /(: | – |:)$/.test(k)) pref.push([k, v]);
+      else if (k.length >= 4 && k.endsWith(" ")) wort.push([k, v]);
     }
   }
-  pref.sort((a, b) => b[0].length - a[0].length);
+  for (const liste of [pref, wort]) liste.sort((a, b) => b[0].length - a[0].length);
   // genauere Muster zuerst (mehr fester Text, in Zeichen wie Python) – wie in der App (tropfen/i18n); sort ist stabil
-  pat.sort((a, b) => b[2] - a[2]);
+  for (const liste of [pat, gleich]) liste.sort((a, b) => b[1] - a[1]);
+  /** Übersetzung mit der ersten passenden Vorlage (je Vorlage erst mit, dann ohne Leerraum außen) – oder undefined */
+  const mitVorlage = (liste, s, core, vor, nach) => {
+    for (const [vl] of liste) {
+      let w = vl.passt(s), a = "", b = "";
+      if (!w && core !== s) { w = vl.passt(core); a = vor; b = nach; }
+      if (w) return a + vl.wert.replace(/\{(\d+)\}/g, (_, n) => { const g = w[n] ?? ""; return g.includes(" ") ? t(g) : g; }) + b;   // Werte mit Leerzeichen (Meldungen) mitübersetzen, Namen nicht
+    }
+    return undefined;
+  };
+  /** bekannter Anfang („Achtung: “, „Fehler: “) – der Rest wie ein Wert (wie in der App) – oder undefined */
+  const mitAnfang = (liste, s) => {
+    for (const [k, v] of liste) if (s.startsWith(k)) { const rest = s.slice(k.length); return v + (rest.includes(" ") ? t(rest) : rest); }
+    return undefined;
+  };
   function t(s) {
     if (typeof s !== "string" || !s) return s;
     let r = cache.get(s);
     if (r !== undefined) return r;
     r = tab.get(s);
-    if (r === undefined) {
-      const core = s.trim();
-      if (core !== s && tab.has(core)) { const i = s.indexOf(core); r = s.slice(0, i) + tab.get(core) + s.slice(i + core.length); }
-    }
-    if (r === undefined) for (const [rx, v] of pat) {
-      const m = rx.exec(s);
-      if (m) { r = v.replace(/\{(\d+)\}/g, (_, n) => { const g = m.groups["p" + n] ?? ""; return g.includes(" ") ? t(g) : g; }); break; }   // Werte mit Leerzeichen (Meldungen) mitübersetzen, Namen nicht
-    }
-    if (r === undefined) for (const [k, v] of pref) if (s.startsWith(k)) { const rest = s.slice(k.length); r = v + (rest.includes(" ") ? t(rest) : rest); break; }   // Rest wie ein Wert (wie in der App)
+    const core = r === undefined ? s.trim() : s, i = s.indexOf(core), vor = s.slice(0, i), nach = s.slice(i + core.length);   // Leerraum außen bleibt
+    if (r === undefined && core !== s && tab.has(core)) r = vor + tab.get(core) + nach;
+    if (r === undefined) r = mitVorlage(pat, s, core, vor, nach);
+    if (r === undefined) r = mitAnfang(pref, s);
     if (r === undefined && s.includes("\n")) {
       const parts = s.split("\n");
       if (parts.length <= 40) { const tr = parts.map(t); if (tr.some((x, i) => x !== parts[i])) r = tr.join("\n"); }
     }
+    if (r === undefined) r = mitAnfang(wort, s);   // bloßes Wort als Anfang („Stufe “ + Zahl) – erst nach den Zeilen, sonst würde aus einer mehrzeiligen Meldung ein Gemisch
+    if (r === undefined) r = mitVorlage(gleich, s, core, vor, nach);
     if (r === undefined) r = s;
-    if (cache.size < 20000) cache.set(s, r);
+    if (cache.size < 20000 && s.length <= MERKEN_MAX) cache.set(s, r);
     return r;
   }
   t.lang = String(data.sprache || "xx");

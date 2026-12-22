@@ -154,7 +154,8 @@ select.tkcombo { padding-right: 28px; appearance: none; -webkit-appearance: none
 .tkdlg { background: #fff; border-radius: 16px; box-shadow: 0 12px 44px rgba(0,0,0,.35); width: min(560px, 100%);
   max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
 .tkdlg-head { display: flex; gap: 10px; align-items: center; padding: 16px 18px 6px; font-weight: 700; font-size: 1.05em; }
-.tkdlg-icon { font-size: 26px; line-height: 1; }
+.tkdlg-icon { font: 700 17px/26px system-ui, sans-serif; width: 26px; height: 26px; flex: 0 0 auto; text-align: center;
+  border-radius: 50%; color: #fff; background: #3b6fe0; }
 .tkdlg-msg { padding: 6px 18px 4px; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
 .tkdlg-detail { padding: 2px 18px 6px; color: var(--muted); white-space: pre-wrap; font-size: .93em; }
 .tkdlg-in { margin: 8px 18px; }
@@ -162,8 +163,8 @@ select.tkcombo { padding-right: 28px; appearance: none; -webkit-appearance: none
 .tkdlg-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 12px 14px 14px; }
 .tkdlg-btns .tkbtn { min-width: 96px; }
 .tkdlg-btns .tkbtn.default { background: var(--accent); color: #fff; border-color: var(--accent-2); }
-.tkdlg.icon-error .tkdlg-icon { color: var(--danger); }
-.tkdlg.icon-warning .tkdlg-icon { color: #b35900; }
+.tkdlg.icon-error .tkdlg-icon { background: var(--danger); }
+.tkdlg.icon-warning .tkdlg-icon { background: #b35900; }
 
 /* Dateiauswahl */
 .tkfd { position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; }
@@ -177,7 +178,9 @@ select.tkcombo { padding-right: 28px; appearance: none; -webkit-appearance: none
 .tkfd-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 52px; border-bottom: 1px solid #eef0f2;
   cursor: pointer; }
 .tkfd-item.sel { background: var(--sel); }
-.tkfd-item .ic { font-size: 22px; width: 28px; text-align: center; flex: 0 0 auto; }
+.tkfd-item .ic { width: 22px; height: 17px; margin: 0 3px; flex: 0 0 auto; border: 2px solid currentColor; border-radius: 3px; opacity: .75; }
+.tkfd-item .ic-ordner { background: rgba(230, 170, 40, .85); border-color: #a8740a; border-top-width: 5px; }   /* Ordner: Lasche oben */
+.tkfd-item .ic-datei { width: 15px; height: 20px; margin: 0 7px 0 6px; }
 .tkfd-item .nm { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .tkfd-item .mt { color: var(--muted); font-size: .85em; text-align: right; flex: 0 0 auto; }
 .tkfd-item.dim { opacity: .45; }

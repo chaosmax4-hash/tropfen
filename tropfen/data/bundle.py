@@ -1,5 +1,5 @@
 """Daten-Schicht: Schlüsselbund (JSON, BFSK-WAV, OFDM-WAV)."""
-import datetime, hashlib, json, math, os, zlib
+import collections, datetime, hashlib, json, math, os, threading, zlib
 from typing import Optional, Tuple
 from tropfen import deps
 from tropfen.deps import NUMPY_HINT, _need_numpy, np
@@ -27,25 +27,59 @@ BUNDLE_WAV_VERSION = 1
 BUNDLE_WAV_COPIES = 3
 
 
-def bundle_fingerprint(m1: str, m2: str, m3: str, extra: Optional[bytes]) -> str:
-    """Kurzer Fingerabdruck der Geheimnisse – zum Vergleichen mit dem Gegenüber (z. B. am Telefon).
-       extra = Zusatzschlüssel-Bytes (parse_extra); dieselbe Formel wie 3.0 -> alte Fingerabdrücke bleiben gleich."""
+def bundle_pruefwert(m1: str, m2: str, m3: str, extra: Optional[bytes]) -> str:
+    """NUR INTERN (3.9.7, Prüfung E4): schneller Prüfwert der Geheimnisse (SHA-256, Formel wie seit 3.0). Erkennt
+       Änderungen, steht als Feld „fingerabdruck“ in Schlüsselbund-Dateien (dort neben den Geheimnissen selbst – verrät
+       also nichts zusätzlich) und prüft sie beim Laden. NIE anzeigen oder vorlesen: wer ihn kennt, könnte schwache
+       Passwörter in Milliarden Versuchen pro Sekunde raten. Zum Vergleichen gibt es bundle_fingerprint()."""
     h = hashlib.sha256(b"Tropfen3/fingerprint|" + _lp(nfkc(m1), nfkc(m2), nfkc(m3), extra or b"")).hexdigest()
     return "-".join(h[i:i + 4].upper() for i in range(0, 16, 4))
+
+
+_FP_CACHE: "collections.OrderedDict[str, str]" = collections.OrderedDict()
+_FP_LOCK = threading.Lock()
+
+
+def fingerprint_known(pruefwert: str) -> Optional[str]:
+    """Schon berechneter Fingerabdruck zu diesem Prüfwert (sonst None) – sofort, ohne zu rechnen."""
+    with _FP_LOCK:
+        return _FP_CACHE.get(pruefwert)
+
+
+def bundle_fingerprint(m1: str, m2: str, m3: str, extra: Optional[bytes]) -> str:
+    """Fingerabdruck zum Vergleichen mit dem Gegenüber (vorlesen, Bildschirmfoto): (3.9.7, E4) aus der LANGSAMEN
+       Ableitung (Argon2id + scrypt wie S1/S2 – derselbe Wert wie die Wurzel der Direktverbindung). Wer ihn hört, kann
+       Passwörter damit nur so langsam raten wie gegen eine Nachricht. Dauert ≈ 0,5–2 s (die letzten 16 bleiben im
+       Speicher): Oberflächen rechnen ihn im Hintergrund. Bis 3.9.6 war es ein schneller Hash – die Werte ändern sich."""
+    pw = bundle_pruefwert(m1, m2, m3, extra)
+    fp = fingerprint_known(pw)
+    if fp: return fp
+    from tropfen.core.linkkeys import fingerprint_text, link_root, root_fingerprint
+    fp = fingerprint_text(root_fingerprint(link_root(m1, m2, m3, extra, use_cache=False)))
+    with _FP_LOCK:
+        _FP_CACHE[pw] = fp
+        while len(_FP_CACHE) > 16: _FP_CACHE.popitem(last=False)
+    return fp
 
 
 def bundle_make(m1: str, m2: str, m3: str, extra_text: str, *, cal_active: Optional[bool] = None,
                 cal_date: str = "", audio: Optional[dict] = None) -> dict:
     """cal_active=None bzw. audio=None: Kalender bzw. Audio werden NICHT gespeichert (beim Laden bleibt die
        aktuelle Einstellung stehen)."""
+    if cal_active and not (cal_date or "").strip():                       # (Grok C-30) gar nicht erst so speichern
+        raise ValueError(KAL_OHNE_DATUM)
     return {
         "format": BUNDLE_FORMAT, "version": BUNDLE_VERSION,
         "erstellt": datetime.datetime.now().replace(microsecond=0).isoformat(),
         "s1_master": m1, "s2_master": m2, "s3_master": m3, "s3_zusatzschluessel": extra_text or "",
         "kalender": None if cal_active is None else {"aktiv": bool(cal_active), "datum": cal_date or ""},
         "audio": audio,
-        "fingerabdruck": bundle_fingerprint(m1, m2, m3, parse_extra(extra_text)),
+        "fingerabdruck": bundle_pruefwert(m1, m2, m3, parse_extra(extra_text)),   # Feldname seit 3.0 (E4: nur Prüfwert)
     }
+
+
+KAL_OHNE_DATUM = ("Schlüsselbund: Kalender ist aktiv, aber ohne Datum – bitte ein Datum eintragen oder den Kalender "
+                  "ausschalten.")
 
 
 def _bundle_checksum(d: dict) -> str:
@@ -71,11 +105,31 @@ def _bundle_text(obj: dict, key: str, allow_null: bool = False) -> str:
     return v
 
 
+def _halbes_zeichen(obj) -> Optional[str]:
+    """Erstes einzelnes Ersatzzeichen (Surrogat, U+D800–U+DFFF) irgendwo im geladenen JSON (Schlüssel und Werte) als
+       „D800“ – oder None. (json.loads setzt gültige Paare „\\ud83d\\ude00“ schon zu einem Zeichen zusammen.)"""
+    stapel = [obj]
+    while stapel:
+        x = stapel.pop()
+        if isinstance(x, str):
+            for c in x:
+                if 0xD800 <= ord(c) <= 0xDFFF: return f"{ord(c):04X}"
+        elif isinstance(x, dict):
+            stapel.extend(x.keys()); stapel.extend(x.values())
+        elif isinstance(x, list):
+            stapel.extend(x)
+    return None
+
+
 def bundle_parse(obj) -> Tuple[dict, Optional[str]]:
     """Prüft und normalisiert einen geladenen Schlüsselbund (Version 3 aus Tropfen 3.0 oder 4).
        Rückgabe (Bund, Warnung|None); Bund-Felder: s1_master, s2_master, s3_master, extra_text, extra, …"""
     if not isinstance(obj, dict) or obj.get("format") != BUNDLE_FORMAT:
         raise ValueError("Das ist kein Tropfen-Schlüsselbund (Feld „format“ fehlt oder ist falsch).")
+    u = _halbes_zeichen(obj)
+    if u:                                              # (3.9.7) Tropfen schreibt so etwas nie – Python stürzte sonst ab,
+        raise ValueError(f"Schlüsselbund: ungültiges Zeichen (ein einzelnes Ersatzzeichen U+{u}) – die Datei ist "   # JS
+                         "beschädigt. Es wurde nichts übernommen.")                                # nähme still „�“
     ver = obj.get("version")
     if isinstance(ver, bool) or ver not in (3, 4):
         raise ValueError(f"Schlüsselbund-Version {ver!r} wird nicht unterstützt (3 oder 4).")
@@ -97,6 +151,7 @@ def bundle_parse(obj) -> Tuple[dict, Optional[str]]:
         if not (isinstance(cal, dict) and isinstance(cal.get("aktiv"), bool) and isinstance(cal.get("datum"), str)):
             raise ValueError("Schlüsselbund: „kalender“ muss {\"aktiv\": true/false, \"datum\": \"…\"} sein.")
         d["calendar"] = (cal["aktiv"], cal["datum"])
+        if cal["aktiv"] and not cal["datum"].strip(): raise ValueError(KAL_OHNE_DATUM)   # (Grok C-30)
         if cal["datum"]: parse_human_date(cal["datum"])                    # früh melden, wenn unlesbar
     au = obj.get("audio")
     d["audio"] = None
@@ -118,11 +173,12 @@ def bundle_parse(obj) -> Tuple[dict, Optional[str]]:
     warns = []
     if "pruefsumme" in obj and obj["pruefsumme"] != _bundle_checksum(obj):
         warns.append("Prüfsumme des Schlüsselbunds passt nicht – die Datei wurde verändert (von Hand?) oder ist beschädigt.")
-    fp = bundle_fingerprint(d["s1_master"], d["s2_master"], d["s3_master"], d["extra"])
-    if obj.get("fingerabdruck") and obj["fingerabdruck"] != fp:
-        warns.append(f"Gespeicherter Fingerabdruck {obj['fingerabdruck']} ≠ berechneter {fp}.")
-    d["fingerprint"] = fp
-    return d, (" ".join(warns) or None)
+    pw = bundle_pruefwert(d["s1_master"], d["s2_master"], d["s3_master"], d["extra"])
+    if obj.get("fingerabdruck") and obj["fingerabdruck"] != pw:          # (Werte selbst nicht zeigen – E4)
+        warns.append("Der gespeicherte Prüfwert passt nicht zu den Geheimnissen in der Datei – sie wurde verändert (von "
+                     "Hand?) oder ist beschädigt.")
+    d["pruefwert"] = pw
+    return d, ("\n".join(warns) or None)            # je Satz eine Zeile: so übersetzt die Sprachdatei beide
 
 
 def _bundle_ofdm(o) -> dict:
@@ -157,6 +213,8 @@ def bundle_from_json_text(text: str) -> Tuple[dict, Optional[str]]:
         obj = json.loads(text)
     except json.JSONDecodeError as e:
         raise ValueError(f"Schlüsselbund ist kein gültiges JSON (Zeile {e.lineno}, Spalte {e.colno}).") from None
+    except RecursionError:                             # tausende [[[[ … – Python gäbe sonst keinen ValueError
+        raise ValueError("Schlüsselbund ist kein gültiges JSON (zu tief verschachtelt).") from None
     return bundle_parse(obj)
 
 
@@ -286,6 +344,12 @@ def bundle_load(path: str, bps: int, f0: float, f1: float) -> Tuple[dict, Option
         return d, warn, f"Audio ({info}; {how})"
     if os.path.getsize(path) > resources.MAX_BUNDLE_BYTES:
         raise ValueError("Das ist kein Schlüsselbund (Datei viel zu groß).")
+    if path.lower().endswith(".trpk"):                     # (3.9.7) von diesem Gerät verschlüsselt abgelegt (data/tresor.py)
+        from tropfen.data import tresor
+        o = os.path.dirname(os.path.abspath(path)); auto = os.path.basename(path).startswith("schluesselbund_auto")
+        roh = tresor.lesen(path, "auto" if auto else "bund", o if auto else os.path.dirname(o))
+        d, warn = bundle_from_json_text(roh.decode("utf-8-sig"))
+        return d, warn, "Text (JSON)"
     with open(path, "r", encoding="utf-8-sig") as f:
         d, warn = bundle_from_json_text(f.read())
     return d, warn, "Text (JSON)"

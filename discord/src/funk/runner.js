@@ -20,7 +20,7 @@ export class LiveRunnerW {
       levelDb: cfg.levelDb ?? 0, txFix: cfg.txFix ?? "auto", rxFix: cfg.rxFix ?? "auto", txCr: cfg.txCr ?? "auto", rxCr: cfg.rxCr ?? "auto" });
     this.eng.autoReply = true;
     this.fs = cfg.fs; this.txBusyUntil = 0; this.busySince = 0; this.waiting = false; this.lastLevel = 0; this.stage = cfg.stage || 3;
-    this.ev("log", `Live bereit – Schlüsselbund „${cfg.kr.name || "?"}“, Kennung ${keys.kennung}, ${cfg.fs} Hz.`);
+    this.ev("log", `Live bereit – Schlüsselbund „${cfg.kr.name || "?"}“, Fingerabdruck ${keys.fingerprint}, ${cfg.fs} Hz.`);
     return { kennung: keys.kennung };
   }
   stop() { if (this.eng && this.eng.connected) this.eng.disconnect(); this.eng = null; }
@@ -78,7 +78,7 @@ export class LiveRunnerW {
       if (kind === "sitzung_teil") this.ev("log", d);
       return;
     }
-    if (kind === "fehler") { const msg = d && (d.error || d); if (d && d.hdr && !this.eng.connected) return; this.ev("log", "⚠ " + msg); return; }
+    if (kind === "fehler") { const msg = d && (d.error || d); if (d && d.hdr && !this.eng.connected) return; this.ev("log", "Achtung: " + msg); return; }
     this.ev(kind, d);
   }
   async _tryKeys(fn) {

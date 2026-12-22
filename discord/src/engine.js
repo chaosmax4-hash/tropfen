@@ -10,6 +10,7 @@ export class Engine {
   /** makeWorker (optional): eigener Rechen-Thread vom Gastgeber – z. B. (3.9.6) die Browser-Erweiterung auf discord.com,
    *  deren Thread nicht an die Sicherheitsregeln der Seite gebunden ist. Sonst Blob-Worker, sonst Hauptthread. */
   async start(makeWorker) {
+    this.mk = makeWorker;                              // für den Neustart nach „Abbrechen“
     const wasm = b64(WASM_B64);
     const tries = [];
     if (makeWorker) tries.push(() => makeWorker());
@@ -44,18 +45,39 @@ export class Engine {
     const id = ++this.seq;
     return new Promise((res, rej) => { this.wait.set(id, { res, rej }); this.worker.postMessage({ id, op, args }); });
   }
-  /** Aufträge nacheinander (Argon2id 320 MiB nie doppelt gleichzeitig) */
+  /** Aufträge nacheinander (Argon2id 320 MiB nie doppelt gleichzeitig). Das Versprechen hat .abbrechen() (3.9.7, Grok
+   *  C-23, wie „Abbrechen“ in der PC-App): wartet der Auftrag noch, wird er übersprungen; rechnet er schon, wird der
+   *  Rechen-Thread beendet – anders lässt sich eine laufende Rechnung nicht unterbrechen – und beim nächsten Auftrag neu
+   *  gestartet. Der Live-Funk hat seinen eigenen Rechen-Thread und läuft weiter. */
   call(op, ...args) {
+    let id = 0, ab = null, ablehnen;
     const run = async () => {
-      this.busy++;
+      if (ab) throw ab;
+      this.busy++; this.onLauf && this.onLauf(p);
       try {
-        if (this.worker) return await this._post(op, args);
+        if (this.mode === "worker" && !this.worker) await this.start(this.mk);
+        if (ab) throw ab;
+        if (this.worker) { const q = this._post(op, args); id = this.seq; return await q; }
         await new Promise(r => setTimeout(r, 30));            // Oberfläche kurz zeichnen lassen
         return await runOp(op, args);
-      } finally { this.busy--; }
+      } finally { this.busy--; id = 0; this.onLauf && this.onLauf(null); }
     };
-    const p = this.chain.then(run, run);
-    this.chain = p.catch(() => {});
+    const kette = this.chain.then(run, run);
+    this.chain = kette.catch(() => {});
+    const p = new Promise((res, rej) => { ablehnen = rej; kette.then(res, rej); });
+    p.abbrechen = () => {
+      if (ab) return;
+      ab = Object.assign(new Error("Abgebrochen."), { kind: "abbruch" });
+      const w = id && this.wait.get(id);
+      if (w) {
+        this.wait.delete(id);
+        try { this.worker.terminate(); } catch {}
+        this.worker = null;
+        for (const x of this.wait.values()) x.rej(ab);        // (direct-Aufträge desselben Threads)
+        this.wait.clear(); w.rej(ab);
+      }
+      ablehnen(ab);
+    };
     return p;
   }
   /** ohne Antwort (Audio für den Live-Link) */
@@ -65,6 +87,6 @@ export class Engine {
   stop() {
     try { this.worker && this.worker.terminate(); } catch {}
     for (const w of this.wait.values()) w.rej(new Error("beendet"));
-    this.wait.clear(); this.worker = null;
+    this.wait.clear(); this.worker = null; this.mode = null;   // (kein Neustart mehr durch call)
   }
 }

@@ -28,7 +28,7 @@ export default class Tropfen {
       async fetchBytes(url) {
         try { const r = await fetch(url); if (r.ok) return new Uint8Array(await r.arrayBuffer()); } catch {}
         const r = await BdApi.Net.fetch(url);
-        if (!r.ok) throw new Error("Download fehlgeschlagen (" + r.status + ")");
+        if (!r.ok) throw new Error(`Download fehlgeschlagen (${r.status})`);
         return new Uint8Array(await r.arrayBuffer());
       },
       async http(method, url, headers = {}, body) {

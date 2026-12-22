@@ -3,7 +3,10 @@ import { createRequire } from "module"; import fs from "fs"; import path from "p
 const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
-const VERSION = "1.4.8";
+const VERSION = "1.4.9";
+// (3.9.7, Grok C-29) EINE Sprachdatei für alles: die der App. Fehlt der App-Ordner (nur discord/ kopiert), gilt die Kopie.
+for (const [von, nach] of [[`${D}/../tropfen/i18n/en.json`, `${D}/src/lang/en.json`]])
+  if (fs.existsSync(von) && (!fs.existsSync(nach) || !fs.readFileSync(von).equals(fs.readFileSync(nach)))) { fs.copyFileSync(von, nach); console.log("Sprachdatei übernommen:", nach); }
 execFileSync("clang", ["--target=wasm32", "-O3", "-nostdlib", "-mbulk-memory", "-Wl,--no-entry", "-Wl,--export-dynamic",
   "-Wl,--initial-memory=1048576", "-Wl,--max-memory=1073741824", "-Wl,-z,stack-size=262144", "-o", `${D}/wasm/tcore.wasm`, `${D}/wasm/tcore.c`]);
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
@@ -16,7 +19,7 @@ const virt = { name: "virt", setup(b) {
 const META = `/**
  * @name Tropfen
  * @author Tropfen
- * @description Tropfen-Verschlüsselung in Discord: Nachrichten und Dateien mit S1/S2/S3 (kompatibel zur Tropfen-App 3.9), Personen-Schlüsselbunde. 🔒 in der Chat-Leiste – Rechtsklick für Einstellungen.
+ * @description Tropfen-Verschlüsselung in Discord: Nachrichten und Dateien mit S1/S2/S3 (kompatibel zur Tropfen-App 3.9), Personen-Schlüsselbunde. Schloss in der Chat-Leiste – Rechtsklick für Einstellungen.
  * @version ${VERSION}
  */
 `;

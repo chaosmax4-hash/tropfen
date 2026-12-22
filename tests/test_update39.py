@@ -15,9 +15,9 @@ update.sys = type("S", (), {"platform": "win32", "frozen": True})(); update.plat
 update.kind = lambda: "msi"                                    # (3.9.4) installiert per MSI
 def release(tag, sums):
     WEB[update.API] = json.dumps({"tag_name": tag, "html_url": "https://github.com/chaosmax4-hash/tropfen/releases/tag/" + tag, "assets": [
-        {"name": f"Tropfen-{tag[1:]}-windows-x64.msi", "browser_download_url": "https://github.com/x/msi"},
-        {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/x/sums"}]}).encode()
-    WEB["https://github.com/x/msi"] = msi; WEB["https://github.com/x/sums"] = sums.encode()
+        {"name": f"Tropfen-{tag[1:]}-windows-x64.msi", "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/msi"},
+        {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/sums"}]}).encode()
+    WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/msi"] = msi; WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/sums"] = sums.encode()
 release("v3.9", "00 Tropfen-3.9-windows-x64.msi\n")
 ok(update.check({}, force=True, get=get) is None, "gleiche Version (3.9): kein Update")
 good = hashlib.sha256(msi).hexdigest()
@@ -26,7 +26,7 @@ st = {}; info = update.check(st, get=get)
 ok(info and info["version"] == "4.0.1" and info["sha256"] == good and info["asset"]["name"].endswith("windows-x64.msi"), "neuere Version: passendes MSI + Prüfsumme gefunden")
 ok(update.check(st, get=get) is None, "höchstens alle 6 Stunden (ohne force)")
 p = update.download(info, get=get); ok(open(p, "rb").read() == msi, "Download geprüft und gespeichert")
-WEB["https://github.com/x/msi"] = msi + b"!"
+WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/msi"] = msi + b"!"
 try: update.download(info, get=get); ok(False, "Prüfsumme")
 except ValueError: ok(True, "veränderter Download: Prüfsumme falsch → nicht installiert")
 try: update._get("https://evil.example.com/x.msi"); ok(False, "fremd")

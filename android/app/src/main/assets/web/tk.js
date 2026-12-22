@@ -1025,7 +1025,7 @@
     send({ t: 'dialog', did: did, r: r });
     closeDialog(did);
   }
-  const ICONS = { info: 'ℹ️', warning: '⚠️', error: '⛔', question: '❓' };
+  const ICONS = { info: 'i', warning: '!', error: '×', question: '?' };        // im farbigen Kreis (tk.css), keine Emojis
   function openDialog(op) {
     if (dialogs.has(op.did)) return;
     closePopup();
@@ -1104,7 +1104,7 @@
     el('div', 'tktitle', head, op.title || ({ open: 'Datei öffnen', opens: 'Dateien öffnen', save: 'Speichern unter', dir: 'Ordner wählen', browse: 'Dateien' })[mode] || 'Datei');
     const x = el('button', 'tkclose', head, '✕'); x.type = 'button';
     const bar = el('div', 'tkfd-bar', back);
-    const up = el('button', 'tkbtn', bar, '⬆'); up.type = 'button'; up.title = 'Übergeordneter Ordner';
+    const up = el('button', 'tkbtn', bar, '↑'); up.type = 'button'; up.title = 'Übergeordneter Ordner';
     const pathEl = el('div', 'tkfd-path', bar);
     const roots = el('select', 'tkcombo', bar);
     const permBox = el('div', 'tkfd-perm', back);
@@ -1153,7 +1153,7 @@
         if (!isdir && mode === 'dir') continue;
         if (!isdir && re && !re.test(name)) continue;
         const it = el('div', 'tkfd-item', frag);
-        el('span', 'ic', it, isdir ? '📁' : '📄');
+        el('span', isdir ? 'ic ic-ordner' : 'ic ic-datei', it, '');
         el('span', 'nm', it, name);
         el('span', 'mt', it, isdir ? '' : fmtSize(size) + '\n' + fmtDate(mtime)).style.whiteSpace = 'pre';
         const full = st.path.replace(/\/+$/, '') + '/' + name;
@@ -1227,7 +1227,7 @@
     function confirmBox(text, yes) {
       const sheet = el('div', 'tkdlg-back tksheet', overlay);
       const box = el('div', 'tkdlg icon-warning', sheet);
-      const h = el('div', 'tkdlg-head', box); el('span', 'tkdlg-icon', h, '⚠️'); el('span', '', h, 'Datei ersetzen?');
+      const h = el('div', 'tkdlg-head', box); el('span', 'tkdlg-icon', h, ICONS.warning); el('span', '', h, 'Datei ersetzen?');
       el('div', 'tkdlg-msg', box, text);
       const btns = el('div', 'tkdlg-btns', box);
       const no = el('button', 'tkbtn', btns, 'Nein'); no.type = 'button'; no.onclick = () => sheet.remove();

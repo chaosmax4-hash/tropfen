@@ -23,7 +23,7 @@ await page.goto(base);
 await page.waitForSelector("nav button");
 ok(await page.locator("nav button").count() === 7, "Web-App lädt: Text, Dateien, Live, Schlüsselbunde, Sync, Hilfe, Info");
 // Schlüsselbund „Anna“ anlegen
-await page.getByText("🔑 Schlüsselbunde").click(); await page.getByText("+ Neu").click();
+await page.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); await page.getByText("+ Neu").click();
 const f = page.locator("section input");
 await f.nth(0).fill("Anna"); await f.nth(1).fill(ANNA.s1_master); await f.nth(2).fill(ANNA.s2_master); await f.nth(3).fill(ANNA.s3_master); await f.nth(4).fill(ANNA.s3_zusatzschluessel);
 await page.getByText("Speichern").click();
@@ -33,25 +33,25 @@ const [pyFp] = py("pyref.py", [{ op: "bundle", json: JSON.stringify({ format: "T
 ok(fpWeb === pyFp.fp, "Schlüsselbund: gleicher Fingerabdruck wie die App " + fpWeb);
 // Python S3 -> Web entschlüsselt (automatisch, alle Bunde)
 const [code3] = py("pyref.py", [{ op: "enc", until: 3, text: "Grüße aus der App 🌧", kr: ANNA }]);
-await page.getByText("📝 Text").click();
+await page.getByRole("button", { name: "Text", exact: true }).click();
 await page.locator("section textarea").first().fill(code3);
-await page.getByText("🔓 Entschlüsseln").click();
-await page.waitForFunction(() => /🔓|passt|Fehler/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
+await page.getByRole("button", { name: "Entschlüsseln", exact: true }).click();
+await page.waitForFunction(() => /Entschlüsselt|passt|Fehler/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
 ok(await page.locator("section textarea").nth(1).inputValue() === "Grüße aus der App 🌧" && /S3 · Anna/.test(await page.locator(".msg").innerText()), "App-S3 → Web entschlüsselt (S3 · Anna)");
 // Web S2 -> Python
 await page.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
 await page.locator("section select").nth(1).selectOption("2");
 await page.locator("section textarea").first().fill("Hallo App, hier ist der Browser");
-await page.getByText("🔒 Verschlüsseln").click();
-await page.waitForFunction(() => /🔒 S2/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
+await page.getByRole("button", { name: "Verschlüsseln", exact: true }).click();
+await page.waitForFunction(() => /Verschlüsselt: S2/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
 const webCode = await page.locator("section textarea").nth(1).inputValue();
 const [back] = py("pyref.py", [{ op: "dec", until: 2, code: webCode, kr: ANNA }]);
 ok(back === "Hallo App, hier ist der Browser", "Web-S2 → App entschlüsselt");
 // Datei: Web verschlüsselt -> App entschlüsselt
-await page.getByText("📂 Dateien").click();
+await page.getByRole("button", { name: "Dateien", exact: true }).click();
 await page.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "w")), "brief.txt"); fs.writeFileSync(tmp, "Geheimer Brief\n".repeat(50));
-const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("🔒 Dateien wählen & verschlüsseln …").click()]);
+const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Dateien wählen & verschlüsseln …").click()]);
 const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), chooser.setFiles(tmp)]);
 const trpf = fs.readFileSync(await dl.path());
 const [dec] = py("pyref.py", [{ op: "fdec", data: trpf.toString("base64"), kr: ANNA }]);
@@ -62,7 +62,7 @@ fs.mkdirSync(path.join(top, "sub", "x".repeat(110)), { recursive: true });
 fs.writeFileSync(path.join(top, "a.txt"), "eins"); fs.writeFileSync(path.join(top, "sub", "x".repeat(110), "bild.bin"), Buffer.alloc(70000, 7));
 const p2 = await ctx.newPage(); await p2.goto(base + "#datei"); await p2.waitForSelector("nav button");
 await p2.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
-await p2.getByText("📁 Ordner wählen & verschlüsseln …").click();
+await p2.getByText("Ordner wählen & verschlüsseln …").click();
 const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 }), p2.setInputFiles("input[webkitdirectory]", top)]);
 await p2.close();
 fs.writeFileSync(path.join(od, "o.trpf"), fs.readFileSync(await dl2.path()));
@@ -77,16 +77,16 @@ const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 19765 + Math.
 const sp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
 await sleep(700);
 const PC = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pc")), "schluesselbuende");
-py("py_sync.py", [{ op: "save", dir: PC, bunde: [["Bert", "B1x", "B2x", "B3x", ""]] }, { op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/derk`, token: "tok", pw: "pw" }]);
+py("py_sync.py", [{ op: "save", dir: PC, bunde: [["Bert", "B1x", "B2x", "B3x", ""]] }, { op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/derk`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }]);
 await page.getByText("⟳ Sync").click();
 await page.locator("section select").first().selectOption("server");
 await page.locator('section input[placeholder^="https://"]').fill(`http://127.0.0.1:${port}/derk`);
 await page.locator('section input[placeholder="Token"]').fill("tok");
-await page.locator('section input[placeholder^="auf allen"]').fill("pw");
+await page.locator('section input[placeholder^="auf allen"]').fill("treppe-wolke-geige-salz-mond");
 await page.getByText("⟳ Jetzt abgleichen").click();
-await page.waitForFunction(() => /✓|⚠/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
+await page.waitForFunction(() => /✓|Achtung/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
 ok(/✓ 1 neu/.test(await page.locator(".msg").innerText()), "Sync (eigener Server, CORS): Web holt „Bert“ von der App – " + await page.locator(".msg").innerText());
-const [, listPC] = py("py_sync.py", [{ op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/derk`, token: "tok", pw: "pw" }, { op: "list", dir: PC }]);
+const [, listPC] = py("py_sync.py", [{ op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/derk`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }, { op: "list", dir: PC }]);
 ok(JSON.stringify(listPC.map(x => x[0])) === '["Anna","Bert"]', "App bekommt „Anna“ aus dem Browser");
 sp.kill();
 // offline (Service Worker)
@@ -101,6 +101,10 @@ await page.waitForTimeout(1500);
 if (await page.locator("nav button").count().catch(() => 0) !== 7) console.log("offline debug", JSON.stringify(swInfo), (await page.content().catch(() => "")).slice(0, 300));
 ok(await page.locator("nav button").count().catch(() => 0) === 7, "offline: Web-App startet aus dem Zwischenspeicher");
 await ctx.setOffline(false);
+// (3.9.7) nirgends „null“, „undefined“ oder „NaN“ auf dem Bildschirm
+await page.goto(base); await page.locator("nav button").first().waitFor({ timeout: 20000 }); const schrott = [];
+for (let i = 0; i < 7; i++) { await page.locator("nav button").nth(i).click(); await page.waitForTimeout(150); const t = await page.evaluate(() => document.body.innerText); if (i !== 5 && /\b(null|undefined|NaN)\b/.test(t)) schrott.push(i + ": " + t.match(/.{0,40}\b(null|undefined|NaN)\b.{0,40}/)[0]); }
+ok(!schrott.length, "kein „null“ oder „undefined“ in den Ansichten " + schrott.join(" | "));
 // Demo
 await page.goto(base + "demo.html"); await page.waitForFunction(() => /Fingerabdruck/.test(document.getElementById("fp").textContent), null, { timeout: 20000 });
 await page.fill("#ai", "Treffen um 8?"); await page.click("#as");
@@ -124,31 +128,31 @@ await pg.click("#t"); await sleep(400);
 await pg.locator('button[title="Mit Tropfen ver-/entschlüsseln"]').click();
 const fr = pg.frameLocator("iframe");
 await fr.locator("nav button").first().waitFor({ timeout: 20000 });
-ok((await fr.locator("section textarea").first().inputValue()) === "Hallo aus dem Webformular", "🔒 am Textfeld öffnet Tropfen mit dem Feldinhalt");
+ok((await fr.locator("section textarea").first().inputValue()) === "Hallo aus dem Webformular", "am Textfeld öffnet Tropfen mit dem Feldinhalt");
 await fr.locator("section select").nth(1).selectOption("2");
-await fr.getByText("🔒 Verschlüsseln").click();
+await fr.getByRole("button", { name: "Verschlüsseln", exact: true }).click();
 await pg.waitForFunction(() => !document.querySelector("iframe"), null, { timeout: 60000 });
 const ct = await pg.inputValue("#t");
 const [bk] = py("pyref.py", [{ op: "dec", until: 2, code: ct, kr: { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" } }]);
 ok(bk === "Hallo aus dem Webformular" && ct !== bk, "Erweiterung: Geheimtext steht im Feld, die App entschlüsselt ihn");
 await pg.hover("#m"); await sleep(300);
-await pg.locator("button", { hasText: "🔓 Tropfen" }).click();
+await pg.locator("button", { hasText: /Tropfen: (entschlüsseln|decrypt)/ }).click();
 const fr2 = pg.frameLocator("iframe");
 await fr2.locator("nav button").first().waitFor({ timeout: 20000 });
-await fr2.getByText("🔓 Entschlüsseln").click();
+await fr2.getByRole("button", { name: "Entschlüsseln", exact: true }).click();
 // langsame Rechner (GitHub): Entschlüsseln mit Argon2 kann dauern – bis zu 30 s auf das Ergebnis warten
 for (let i = 0; i < 60 && (await fr2.locator("section textarea").nth(1).inputValue()) !== "Nachricht im Web-Chat"; i++) await pg.waitForTimeout(500);
-ok((await fr2.locator("section textarea").nth(1).inputValue()) === "Nachricht im Web-Chat", "Geheimtext auf der Seite: „🔓 Tropfen“ beim Überfahren → entschlüsselt");
+ok((await fr2.locator("section textarea").nth(1).inputValue()) === "Nachricht im Web-Chat", "Geheimtext auf der Seite: „Tropfen“ beim Überfahren → entschlüsselt");
 const pop = await bc.newPage(); await pop.goto(`chrome-extension://${extId}/panel.html`);
 await pop.locator("nav button").first().waitFor({ timeout: 20000 }).catch(() => {});
 ok(await pop.locator("nav button").count() === 7, "Erweiterungs-Popup (panel.html) lädt");
 // (3.9.2) Live-Link und Hilfe auch in der Erweiterung
-await pop.getByText("📡 Live", { exact: true }).click();
-ok(await pop.getByText("📡 Live in eigenem Tab öffnen").count() === 1, "Erweiterung: Live-Tab bietet den eigenen Tab an (Mikrofon)");
+await pop.getByText("Live", { exact: true }).click();
+ok(await pop.getByText("Live in eigenem Tab öffnen").count() === 1, "Erweiterung: Live-Tab bietet den eigenen Tab an (Mikrofon)");
 const lt = await bc.newPage(); lt.on("pageerror", e => perr.push(e.message)); await lt.goto(`chrome-extension://${extId}/panel.html#live`);
 await lt.waitForSelector(".trpf-live", { timeout: 20000 }).catch(() => {});
-ok(await lt.getByText("▶ Live starten").count() === 1 && /ML-KEM-1024/.test(await lt.locator(".trpf-live .trpf-log").innerText().catch(() => "")), "Erweiterung: Live-Link im eigenen Tab (wie Plugin/App)");
-await pop.getByText("❓ Hilfe", { exact: true }).click();
+ok(await lt.getByRole("button", { name: "Live starten" }).count() === 1 && /ML-KEM-1024/.test(await lt.locator(".trpf-live .trpf-log").innerText().catch(() => "")), "Erweiterung: Live-Link im eigenen Tab (wie Plugin/App)");
+await pop.getByText("Hilfe", { exact: true }).click();
 ok(await pop.locator(".trpf-hl.h2").count() >= 40, "Erweiterung: Hilfe mit allen Kapiteln");
 ok(!perr.length, "keine Fehler (Erweiterung) " + perr.join(" | "));
 await bc.close(); site.close(); srv.close();

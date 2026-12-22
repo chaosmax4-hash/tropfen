@@ -1,32 +1,31 @@
 // Schlüssel der Direktverbindung wie tropfen/core/linkkeys.py (+ X25519, ML-KEM-768 nach FIPS 203)
-import { kdfRoot, s3Secret, parseExtra, hkdf512, hmac256, sha256, sha3_256, sha3_512, shake128, shake256, xcEnc, xcDec, cat, utf8, randomBytes, hex, aesCtrSync } from "../core.js";
+import { LINK_CTX, linkRoot, rootFingerprint, fingerprintText, hkdf512, hmac256, sha256, sha512, sha3_256, sha3_512, shake128, shake256, xcEnc, xcDec, cat, utf8, randomBytes, aesCtrSync, S1Daten } from "../core.js";
 
-export const LINK_CTX = utf8("Tropfen3.5/Direktverbindung"), LINK_CTX2 = utf8("Tropfen3.6/Direktverbindung");
+export { LINK_CTX, fingerprintText };
+export const LINK_CTX2 = utf8("Tropfen3.6/Direktverbindung");
 // (3.9.7) Inhalte wie überall IMMER S1 → S2 → S3, jede Schicht mit eigenem Sitzungsschlüssel (wie linkkeys.py):
-// S1 = Schlüsselstrom SHAKE256, S2 = XChaCha20-Poly1305, S3 = AES-256-CTR. Ohne „schichten“: Gegenstelle zu alt.
-export const LINK_CTX3 = utf8("Tropfen3.9.7/Direktverbindung"), SCHICHTEN = 1;
-const xorB = (a, b) => { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] ^ b[i]; return o; };
-const s1Link = (k1, nonce, d) => d.length ? xorB(d, shake256(cat(LINK_CTX3, utf8("/S1|"), k1, nonce), d.length)) : d;
+// S1 = das echte S1 für Daten (1a–1d, S1Daten, Abschnitt = Nonce), S2 = XChaCha20-Poly1305, S3 = AES-256-CTR.
+// „schichten“ 2 = echtes S1 (bis 22.12.: 1 = S1 nur als Schlüsselstrom); andere Zahl: Gegenstelle zu alt.
+export const LINK_CTX3 = utf8("Tropfen3.9.7/Direktverbindung"), SCHICHTEN = 2;
+// (3.9.7, Prüfung E2) gleicher Schlüsselbund per CPace (IETF draft-irtf-cfrg-cpace, X25519 + Elligator 2, SHA-512):
+// über die Luft geht nichts mehr, womit ein Mithörer Passwörter offline raten könnte (keine Kennung, kein Prüfwert).
+export const PAKE = 1, CPACE_DSI = utf8("CPace255"), CPACE_CI = cat(LINK_CTX3, utf8("/CPace"));
 const s3Iv = nonce => sha256(cat(LINK_CTX3, utf8("/S3|"), nonce)).slice(0, 16);
 export const TAG_LEN = 16, X25519_LEN = 32, COMMIT_LEN = 32, KEM_EK_LEN = 1184, KEM_CT_LEN = 1088;
 export const HAS_X25519 = true, HAS_KEM = true;
 const tag16 = (key, data) => hmac256(key, data).slice(0, TAG_LEN);
 const ceq = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };
-export const fingerprintText = fp8 => hex(fp8).toUpperCase().match(/.{4}/g).join("-");
 
 export class LinkKeys {
   constructor(kr, isPublic = false) {
-    const ikm = cat(kdfRoot("S1", kr.s1_master), kdfRoot("S2", kr.s2_master), s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel || "")));
-    this.root = hkdf512(ikm, LINK_CTX, cat(LINK_CTX, utf8("|root")), 64);
-    this.kStatic = hkdf512(this.root, new Uint8Array(0), cat(LINK_CTX, utf8("|static")), 32);
-    this.fingerprint = kr.fingerabdruck || "";
-    this.fp = hkdf512(this.root, new Uint8Array(0), cat(LINK_CTX, utf8("|kennung")), 8);
-    this.kennung = fingerprintText(this.fp);
+    this.root = linkRoot(kr);
+    this.prs = hkdf512(this.root, new Uint8Array(0), cat(LINK_CTX3, utf8("|cpace-prs")), 32);   // CPace-Passwort (nie über die Luft)
+    this.fp = rootFingerprint(this.root);                                                     // nur zur Anzeige (nie über die Luft)
+    this.kennung = this.fingerprint = fingerprintText(this.fp);                               // (E4) = Fingerabdruck, wie die App
     this.public = !!isPublic;
     this.name = kr.name || "";
   }
-  tagStatic(d) { return tag16(this.kStatic, d); }
-  checkStatic(d, t) { return ceq(tag16(this.kStatic, d), t); }
+  cpaceGenerator(sid) { return cpaceGenerator(this.prs, CPACE_CI, sid); }
 }
 export const sessionOkm = (ikm, tr) => hkdf512(ikm, tr, cat(LINK_CTX2, utf8("|session")), 192);
 export class LinkSession {
@@ -40,15 +39,17 @@ export class LinkSession {
     const lk = hkdf512(this.root, new Uint8Array(0), cat(LINK_CTX3, utf8("|schichten")), 128);
     const s1A = lk.slice(0, 32), s1B = lk.slice(32, 64), s3A = lk.slice(64, 96), s3B = lk.slice(96, 128);
     [this.s1Tx, this.s1Rx] = initiator ? [s1A, s1B] : [s1B, s1A];
+    this.s1dTx = new S1Daten(this.s1Tx, cat(LINK_CTX3, utf8("/S1-Daten")));          // Tabellen je Richtung
+    this.s1dRx = new S1Daten(this.s1Rx, cat(LINK_CTX3, utf8("/S1-Daten")));
     [this.s3Tx, this.s3Rx] = initiator ? [s3A, s3B] : [s3B, s3A];
   }
   tag(d) { return tag16(this.macTx, d); }
   check(d, t) { return ceq(tag16(this.macRx, d), t); }
-  seal(p, aad, nonce) { return aesCtrSync(this.s3Tx, s3Iv(nonce), xcEnc(s1Link(this.s1Tx, nonce, p), aad, nonce, this.encTx)); }
+  seal(p, aad, nonce) { return aesCtrSync(this.s3Tx, s3Iv(nonce), xcEnc(this.s1dTx.verschluesseln(p, nonce), aad, nonce, this.encTx)); }
   open(c, aad, nonce) {
     const r = xcDec(aesCtrSync(this.s3Rx, s3Iv(nonce), c), aad, nonce, this.encRx);
     if (!r) { const e = new Error("Authentifizierung fehlgeschlagen"); e.crypto = true; throw e; }
-    return s1Link(this.s1Rx, nonce, r);
+    return this.s1dRx.entschluesseln(r, nonce);
   }
 }
 const u32be = v => Uint8Array.of(v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);
@@ -96,6 +97,33 @@ function x25519(k, u) {
   return big2le(x2 * powmod(z2, P - 2n) % P);
 }
 const BASE = (() => { const b = new Uint8Array(32); b[0] = 9; return b; })();
+
+// ---------- CPace (draft-irtf-cfrg-cpace, Gruppe X25519, Hash SHA-512) – wie tropfen/core/linkkeys.py ----------
+// Geprüft gegen den offiziellen Testvektor (Anhang B.1) und Zufallsvergleich mit Python (test/lk_compat.mjs).
+const leb128 = n => { const o = []; for (;;) { const b = n & 0x7f; n = Math.floor(n / 128); if (n) o.push(b | 0x80); else { o.push(b); return Uint8Array.from(o); } } };
+export const cpaceLvCat = (...parts) => cat(...parts.flatMap(p => [leb128(p.length), p]));
+export function cpaceGeneratorString(prs, ci, sid) {
+  const zpad = Math.max(0, 128 - leb128(prs.length).length - prs.length - leb128(CPACE_DSI.length).length - CPACE_DSI.length - 1);
+  return cpaceLvCat(CPACE_DSI, prs, new Uint8Array(zpad), ci, sid);
+}
+const A25519 = 486662n;
+/** map_to_curve_elligator2 (RFC 9380, 6.7.1; Z = 2) – nur die Montgomery-u-Koordinate */
+export function elligator2(u) {
+  u = md(u);
+  let tv1 = 2n * u * u % P;
+  if (tv1 === P - 1n) tv1 = 0n;                                   // Ausnahmefall 1 + 2u² = 0 wie im RFC
+  const x1 = md(-A25519 * powmod(tv1 + 1n, P - 2n));              // x1 = -A / (1 + 2u²)
+  const gx1 = md(x1 * x1 % P * x1 + A25519 * x1 % P * x1 + x1);   // x1³ + A·x1² + x1
+  return gx1 === 0n || powmod(gx1, (P - 1n) / 2n) === 1n ? x1 : md(-x1 - A25519);
+}
+/** calculate_generator(SHA-512, PRS, CI, sid) -> 32 Byte (u-Koordinate) */
+export function cpaceGenerator(prs, ci, sid) {
+  const h = sha512(cpaceGeneratorString(prs, ci, sid)).slice(0, 32);
+  h[31] &= 0x7f;                                                  // decodeUCoordinate (RFC 7748), 255 Bit
+  return big2le(elligator2(le2big(h)));
+}
+/** [privat, y·G]; Fehler, falls y·G der neutrale Punkt wäre (dann abbrechen) */
+export function cpaceNew(g) { const sk = randomBytes(32); return [sk, x25519Shared(sk, g)]; }
 export function x25519New() { const sk = randomBytes(32); return [sk, x25519(sk, BASE)]; }
 export function x25519Shared(sk, pub) {
   if (pub.length !== 32) throw new Error("X25519: falsche Länge");

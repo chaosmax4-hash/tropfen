@@ -39,18 +39,40 @@ except ImportError:
 b = bundle_make("Anna-S1", "Anna-S2 ä", "Anna-S3", "Wolke 7"); obj = json.loads(bundle_to_json(b)); obj["name"] = "Anna"
 r = qrbund.make(obj, 15)
 ok(r["text"].startswith(qrbund.URL_PREFIX) and qrbund.looks_like(r["text"]) and len(r["text"]) < 1000, f"Link ({len(r['text'])} Zeichen)")
-got = qrbund.open_qr(r["text"]); d, _ = bundle_parse(got)
-ok(d["fingerprint"] == b["fingerabdruck"] and got["name"] == "Anna", "Inhalt = Schlüsselbund (gleicher Fingerabdruck)")
+ok(len(qrbund.norm_code(r["code"])) == 8 and qrbund.peek(r["text"])["needs_code"] and "Anna-S2" not in r["text"],
+   "(Grok A8) ohne Angabe bekommt der QR trotzdem einen Code – nie Schlüsselbund im Klartext")
+got = qrbund.open_qr(r["text"], r["code"]); d, _ = bundle_parse(got)
+ok(d["pruefwert"] == b["fingerabdruck"] and got["name"] == "Anna", "Inhalt = Schlüsselbund (gleicher Prüfwert)")
 def kind(f):
     try: f(); return None
     except qrbund.QRError as e: return e.kind
-ok(kind(lambda: qrbund.open_qr(r["text"], used=[r["id"]])) == "used", "schon benutzt -> abgelehnt")
-ok(kind(lambda: qrbund.open_qr(r["text"], now=time.time() + 16 * 60)) == "expired", "nach 15 Minuten abgelaufen")
+ok(kind(lambda: qrbund.open_qr(r["text"], r["code"], used=[r["id"]])) == "used", "schon benutzt -> abgelehnt")
+ok(kind(lambda: qrbund.open_qr(r["text"], r["code"], now=time.time() + 16 * 60)) == "expired", "nach 15 Minuten abgelaufen")
 rc = qrbund.make(obj, 5, "K7PX-9QAZ")
 ok(kind(lambda: qrbund.open_qr(rc["text"])) == "code" and kind(lambda: qrbund.open_qr(rc["text"], "K7PX-9QAX")) == "code"
    and qrbund.open_qr(rc["text"], "k7px 9qaz")["s2_master"] == "Anna-S2 ä", "mit Code: nur mit richtigem Code")
 ok("Anna-S2" not in json.dumps(qrbund.peek(rc["text"])["_body"]), "mit Code: Geheimnisse nicht im Klartext im QR")
+ok(kind(lambda: qrbund.open_qr(rc["text"], "K7PX-9QÄZ")) == "code" and kind(lambda: qrbund.norm_code("ÄÖÜ-1234")) == "code",
+   "(Grok C-09) Umlaute im Code: klare Meldung statt eines leeren Passworts")
+import zlib as _z, base64 as _b
+body = qrbund.peek(rc["text"])["_body"]
+from tropfen.core.primitives import hkdf_sha512 as _h
+k2, k1 = qrbund._keys("K7PX-9QAZ", qrbund._unb64u(body["s"]))
+nonce = qrbund._unb64u(body["n"])
+innen = qrbund._xdec(qrbund._unb64u(body["c"]), f"Tropfen/qr2|{body['id']}|{body['exp']}".encode(), nonce, k2)
+try: _z.decompress(innen); s1_da = False
+except Exception: s1_da = True
+from tropfen.core.s1daten import S1Daten
+ok(body["v"] == 2 and s1_da and json.loads(_z.decompress(S1Daten(k1, b"Tropfen/qr2").entschluesseln(innen, nonce)))["s2_master"] == "Anna-S2 ä",
+   "QR Version 2: unter S2 liegt das echte S1 (ohne S1 kein lesbarer Inhalt)")
+alt = qrbund.URL_PREFIX + qrbund._b64u(_z.compress(qrbund.canon({"v": 1, "id": "ab" * 12, "exp": int(time.time()) + 600, "b": obj}), 9))
+ok(kind(lambda: qrbund.peek(alt)) == "qr", "alter QR (Version 1, ohne Code möglich): verständlich abgelehnt")
 ok(qrbund.load_used() == [] and (qrbund.mark_used("ab"), qrbund.load_used())[1] == ["ab"], "„benutzt“-Liste wird gespeichert")
+_alt_pfad = qrbund._used_path
+open(os.path.join(home, "blockiert"), "w").close()                     # eine DATEI, wo ein Ordner sein müsste
+qrbund._used_path = lambda: os.path.join(home, "blockiert", "qr-benutzt.json")
+ok(kind(lambda: qrbund.mark_used("cd")) == "used", "(Grok C-22) „benutzt“ nicht speicherbar → Fehler (Schlüsselbund wird nicht übernommen)")
+qrbund._used_path = _alt_pfad
 
 # Oberfläche (echtes Tk)
 try:
@@ -61,10 +83,10 @@ except Exception as e:
 from tropfen.data.config import save_config
 save_config({"hinweis_gesehen": True, "updates": "aus"})
 from tropfen.gui import app as A, qrdlg
-from tkinter import simpledialog, messagebox
+from tkinter import simpledialog
 app = A.App(); app.update()
 app.master1.set("Q1-geheim"); app.master2.set("Q2-geheim"); app.master3.set("Q3-geheim"); app.extra3.set("")
-dlg = qrdlg.QRDialog(app); dlg.with_code.set(False); dlg.make(); app.update()
+dlg = qrdlg.QRDialog(app); dlg.make(); app.update()
 ok(dlg.text.startswith(qrbund.URL_PREFIX) and dlg.canvas.find_all(), "Fenster zeigt QR (" + dlg.info.get() + ")")
 if "cv2" in globals():
     shot = os.path.join(home, "qr.png")
@@ -73,13 +95,28 @@ if "cv2" in globals():
     if img is not None: ok(decode(img) == dlg.text, "Bildschirmfoto des Fensters ist lesbar (wie mit der Handy-Kamera)")
 txt = dlg.text; dlg.close()
 app.master1.set("anders"); app.master2.set("anders"); app.master3.set("anders")
-asks = iter(["Bert"]); simpledialog.askstring = lambda *a, **k: next(asks)
+asks = iter([dlg.code, "Bert"]); simpledialog.askstring = lambda *a, **k: next(asks)
 ok(qrdlg.import_text(app, txt) and app.master2.get() == "Q2-geheim", "Link übernehmen setzt den Schlüsselbund ein")
 from tropfen.data import kontakte
 ok("Bert" in [kontakte.name_from_label(x) for x in kontakte.list_labels(app._kontakt_dir())] if hasattr(kontakte, "list_labels") else True, "und speichert ihn unter „Bert“")
 fails_before = fails; err = []
 app._fail = lambda t, e: err.append(str(e))
+asks = iter([dlg.code]); simpledialog.askstring = lambda *a, **k: next(asks)
 qrdlg.import_text(app, txt)
 ok(err and "schon benutzt" in err[0], "zweites Mal: abgelehnt (" + (err[0] if err else "-") + ")")
+# (3.9.7, Grok C-30) QR mit verändertem Schlüsselbund: Rückfrage; „Nein“ = nichts einsetzen, NICHTS speichern
+from tropfen.data.bundle import bundle_make
+bv = bundle_make("V1", "V2", "V3", ""); bv["fingerabdruck"] = "0" * 16; bv["name"] = "Veränderter"
+qv = qrbund.make(bv, 5)
+app.master2.set("bleibt"); n_vor = len(kontakte.list_all(app._kontakt_dir()))
+alt_ask = A.messagebox.askyesno; fragen = []
+A.messagebox.askyesno = lambda *a, **k: fragen.append(a) or False
+asks = iter([qv["code"]]); simpledialog.askstring = lambda *a, **k: next(asks)       # kein zweites askstring (Name) erlaubt
+try:
+    r = qrdlg.import_text(app, qv["text"])
+finally:
+    A.messagebox.askyesno = alt_ask
+ok(r is False and fragen and "Prüfwert" in fragen[0][1] and app.master2.get() == "bleibt"
+   and len(kontakte.list_all(app._kontakt_dir())) == n_vor, "C3: veränderter Schlüsselbund im QR, „Nein“: nichts eingesetzt, nichts gespeichert")
 app.destroy()
 print("ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)

@@ -2,7 +2,7 @@
    (Bit, Kopf, Abschneiden, Anhängen, Blöcke vertauschen, falscher Schlüssel), Namenskollision, Abbruch ohne Reste,
    Dateityp-Erkennung, Einstellungen (nie Geheimnisse), Abbruch/Fortschritt/Speicherprüfung, Fuzzing aller Parser.
    Aufruf: python3 test_files34.py ..  [schnell]"""
-import sys, os, time, json, struct, shutil, tempfile, threading, zlib
+import sys, os, time, json, struct, shutil, tempfile, threading
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 try:
     import nacl.bindings  # noqa: F401
@@ -139,24 +139,28 @@ ok(tamper(swapped, "swap.trpf", (M2,)) is not None and len(recs) >= 6, f"vertaus
 e1 = tamper(blob, "w1.trpf", (M2, "falsch", X3)); e2 = tamper(blob, "w2.trpf", (M2, M3, b"\x08" * 32))
 e3 = tamper(open(video + ".s2.trpf", "rb").read(), "w3.trpf", ("falsch",))
 ok(all(e is not None and "Prüfung fehlgeschlagen" in str(e) for e in (e1, e2, e3)), "falscher Master S3 / Zusatzschlüssel / Master S2")
-# (3.9.7) S1 zuerst: falscher Master S1 → klare Meldung (S2/S3 haben gepasst); ohne Master S1 keine Verschlüsselung
+# (3.9.7) S1 zuerst: falscher Master S1 → klare Meldung; ohne Master S1 keine Verschlüsselung
 e4 = tamper(blob, "w4.trpf", m1="falsch"); e5 = tamper(open(video + ".s2.trpf", "rb").read(), "w5.trpf", (M2,), m1="falsch")
-ok(all(e is not None and "Master S1 falsch" in str(e) for e in (e4, e5)), f"falscher Master S1 erkannt: {e4}")
+ok(all(e is not None and "Prüfung fehlgeschlagen – Master S1" in str(e) for e in (e4, e5)), f"falscher Master S1 erkannt: {e4}")
 e = err(lambda: N.encrypt_file(txt, txt + ".ohne-s1.trpf", 2, M2), ValueError)
 ok(e is not None and "Master S1 fehlt" in str(e) and not os.path.exists(txt + ".ohne-s1.trpf"),
    "ohne Master S1 wird keine Datei verschlüsselt (S1 und S2 kommen immer zuerst)")
 pk = N.peek_file(video + ".s3.trpf")
-ok(pk["version"] == 2 and pk["s1"] and pk["stage"] == 3, f"neue Dateien: Version 2 mit S1 ({pk})")
+ok(pk["version"] == 3 and pk["s1"] and pk["stage"] == 3, f"neue Dateien: Version 3 mit dem echten S1 ({pk})")
 # Die S1-Schicht ist wirklich da: nur S2 abnehmen (ohne S1) ergibt NICHT den Klartext von Block 0 (Metadaten)
 from tropfen.core import filecrypt as FC
 with open(txt + ".trpf", "rb") as f:
     kk = FC.read_header(f); n0 = struct.unpack(">I", f.read(4))[0]; c0 = f.read(n0)
-K2 = FC._Keys(2, M2, "", None, kk.n2)                           # nur S2 (k1 fehlt)
+K2 = FC._Keys(2, M2, "", None, kk.n2, master1=M1, n1=kk.n1); K2.k1 = K2.s1d = None      # nur S2 (S1 bleibt drauf)
 hh0 = __import__("hashlib").sha512(FC._CTX + b"/head|" + kk.head).digest()[:32]
 nur_s2 = FC._open_block(K2, kk.n2, 0, False, c0, hh0)
 mit_s1 = FC._open_block(FC._Keys(2, M2, "", None, kk.n2, master1=M1, n1=kk.n1), kk.n2, 0, False, c0, hh0)
 ok(mit_s1.lstrip().startswith(b"{") and not nur_s2.lstrip().startswith(b"{") and len(nur_s2) == len(mit_s1),
    "S1-Schicht wirklich angewendet: nur mit S2 bleiben die Metadaten unlesbar")
+from tropfen.core.s1daten import S1Daten
+k1 = FC._Keys(2, M2, "", None, kk.n2, master1=M1, n1=kk.n1).k1
+ok(S1Daten(k1, FC._CTX + b"/S1-Daten").entschluesseln(nur_s2, struct.pack(">Q", 0)) == mit_s1,
+   "unter S2 liegt das ECHTE S1 (1a–1d), nicht nur ein Schlüsselstrom")
 ok(not os.listdir(bad_dir) and no_temp(D), "nach Fehlern: keine (halben) Dateien, keine Temp-Reste")
 e = err(lambda: N.encrypt_file(video, video + ".x", 1, M2), ValueError)
 ok(e is not None and "Stufe" in str(e), "Stufe 1 für Dateien abgelehnt (reine Textverschleierung)")

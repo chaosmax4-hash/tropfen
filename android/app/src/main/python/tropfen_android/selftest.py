@@ -34,7 +34,7 @@ def _base():
 
 def _text_roundtrip():
     from tropfen.app.jobs import decode_job, encode_job
-    msg = "Selbsttest: Grüße aus Android 😀 – Ölkanne"
+    msg = "Selbsttest: Grüße aus Android \U0001F600 – Ölkanne"
     out = []
     for u in (1, 2, 3):
         p = dict(_base(), raw=msg, until=u)
@@ -89,12 +89,12 @@ def _link():
     import numpy as np
     from tropfen.audio.link import LinkEngine
     from tropfen.core.linkkeys import LinkKeys
-    from tropfen.data.bundle import bundle_fingerprint
+    from tropfen.data.bundle import bundle_pruefwert
     from tropfen_android import live_sim
     fs = 24000
 
     def keys(m):
-        return LinkKeys(m, m, m, b"\x05" * 16, bundle_fingerprint(m, m, m, b"\x05" * 16))
+        return LinkKeys(m, m, m, b"\x05" * 16, bundle_pruefwert(m, m, m, b"\x05" * 16))
     chan = lambda x: np.asarray(x, dtype=np.float64) * 0.7
     A = live_sim.SimStation("A", LinkEngine(fs, keys("Android-A"), kex=True))
     B = live_sim.SimStation("B", LinkEngine(fs, keys("Android-B"), kex=True))
@@ -102,10 +102,10 @@ def _link():
     live_sim.run(A, B, chan, chan, 150, until=lambda: A.eng.connected and B.eng.connected and A.eng.sas and B.eng.sas)
     assert A.eng.connected and B.eng.connected, "keine Verbindung"
     assert A.eng.sas == B.eng.sas and A.eng.kem_used, "Vergleichscode/ML-KEM"
-    A.eng.send_text("Hallo B, hier Android 😀")
+    A.eng.send_text("Hallo B, hier Android \U0001F600")
     live_sim.run(A, B, chan, chan, 120, until=lambda: live_sim.kinds(B, "link_text"))
     got = [d.get("text") for d in live_sim.kinds(B, "link_text")]
-    assert "Hallo B, hier Android 😀" in got, got
+    assert "Hallo B, hier Android \U0001F600" in got, got
     return f"Schlüsseltausch X25519+ML-KEM, Code {A.eng.sas}, Chat ok"
 
 

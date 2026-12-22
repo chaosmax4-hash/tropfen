@@ -1,5 +1,5 @@
 """Tests zu den Review-Fixes von 3.2."""
-import sys, os, json, math, struct, array, time, stat
+import sys, os, json, struct, array, time, stat
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 try:
     import nacl.bindings  # noqa: F401

@@ -21,6 +21,8 @@ DEZ = ","                                              # Dezimalzeichen der gew�
 _TAB: dict = {}
 _PAT: list = []
 _PREF: list = []
+_WORT: list = []
+_GLEICH: list = []
 _CACHE: dict = {}
 
 
@@ -100,29 +102,64 @@ def muster(k: str) -> str:
     return "^" + re.sub(r"\\\{(\d+)\\\}", ein, re.escape(k)) + "$"
 
 
+class Vorlage:
+    """(3.9.7, Grok C-24) Schlüssel mit Platzhaltern als feste Teile: „Partition {0} auf {1} frei“ = „Partition “, „ auf “,
+       „ frei“. passt(s) findet dieselbe Zerlegung wie der reguläre Ausdruck muster(k) (jeder Platzhalter mindestens ein
+       Zeichen und so kurz wie möglich) – aber nur mit Textsuche: Aufwand wächst mit der Länge, nie quadratisch. Vorher
+       kosteten 630 Ausdrücke bei 20 000 Zeichen über 2 Sekunden. Warum das gleich ist: nimmt man jeden festen Teil an
+       der ERSTEN möglichen Stelle und der Rest passt dann nicht, passt er bei einer späteren Stelle erst recht nicht."""
+    __slots__ = ("teile", "nummern", "wert", "rx")
+
+    def __init__(self, k: str, wert: str):
+        st = re.split(r"\{(\d+)\}", k)
+        self.teile, self.nummern, self.wert = st[0::2], st[1::2], wert
+        # derselbe Platzhalter zweimal: beide Stellen müssen gleich sein – das entscheidet der Ausdruck (selten)
+        self.rx = re.compile(muster(k), re.S) if len(set(self.nummern)) != len(self.nummern) else None
+
+    def passt(self, s: str):
+        """{Nummer: Wert} oder None"""
+        t = self.teile
+        if not s.startswith(t[0]) or not s.endswith(t[-1]): return None
+        pos, ende, werte = len(t[0]), len(s) - len(t[-1]), []
+        for teil in t[1:-1]:
+            i = s.find(teil, pos + 1, ende)
+            if i < 0: return None
+            werte.append(s[pos:i]); pos = i + len(teil)
+        if pos >= ende: return None
+        werte.append(s[pos:ende])
+        if self.rx is None: return dict(zip(self.nummern, werte))
+        m = self.rx.fullmatch(s)
+        return {k[1:]: v for k, v in m.groupdict().items()} if m else None
+
+
 def _compile(texte: dict):
-    tab, pat, pref = {}, [], []
+    """(Tabelle fester Texte, Vorlagen, Anfänge „Fehler: “, bloße Wörter als Anfang „Stufe “, gleichlautende Vorlagen)"""
+    tab, pat, pref, wort, gleich = {}, [], [], [], []
     for k, v in texte.items():
         if not isinstance(k, str) or not isinstance(v, str) or not v: continue
         if re.search(r"\{\d+\}", k):
-            try: pat.append((re.compile(muster(k), re.S), v, len(re.sub(r"\{\d+\}", "", k))))
-            except re.error: pass                           # (test_i18n42 prüft, dass jeder Schlüssel übersetzt wird)
+            fest = len(re.sub(r"\{\d+\}", "", k))
+            if not fest: continue                            # nur Platzhalter: der Wert wäre wieder der ganze Text (endlos)
+            # in beiden Sprachen gleich („Tropfen S{0} · {1}“): übersetzt nur noch die Werte darin („Standard (öffentlich)“)
+            # und kommt deshalb erst ganz zum Schluss dran – vorher würde „Tropfen {0}“ genauere Treffer verdecken
+            (gleich if k == v else pat).append((Vorlage(k, v), fest))
         else:
             tab[k] = v
-            if len(k) >= 4 and (k.endswith((": ", " ", " – ")) or k.endswith(":")): pref.append((k, v))
-    pref.sort(key=lambda kv: -len(kv[0]))
+            if len(k) >= 4 and k.endswith((": ", " – ", ":")): pref.append((k, v))
+            elif len(k) >= 4 and k.endswith(" "): wort.append((k, v))
+    for liste in (pref, wort): liste.sort(key=lambda kv: -len(kv[0]))
     # genauere Muster zuerst (mehr fester Text): „Partition {0} auf Datenträger {1} ist wieder …“ vor
     # „Partition {0} auf Datenträger {1}“ – sonst schluckt das kurze Muster den Rest als Platzhalter
-    pat.sort(key=lambda x: -x[2])                       # stabil: bei gleicher Länge bleibt die Reihenfolge der Datei
-    return tab, [(rx, v) for rx, v, _n in pat], pref
+    for liste in (pat, gleich): liste.sort(key=lambda x: -x[1])   # stabil: bei gleicher Länge bleibt die Reihenfolge der Datei
+    return tab, [v for v, _n in pat], pref, wort, [v for v, _n in gleich]
 
 
 def set_language(code: str = "auto") -> str:
     """Sprache wählen ('auto' = wie das System). Unbekannt -> Deutsch. Rückgabe: tatsächlicher Code."""
-    global LANG, DEZ, _TAB, _PAT, _PREF
+    global LANG, DEZ, _TAB, _PAT, _PREF, _WORT, _GLEICH
     code = (code or "auto").lower()
     if code == "auto": code = system_lang()
-    _CACHE.clear(); _TAB, _PAT, _PREF = {}, [], []
+    _CACHE.clear(); _TAB, _PAT, _PREF, _WORT, _GLEICH = {}, [], [], [], []
     if code == "de":
         LANG, DEZ = "de", ","; return LANG
     d = _read(os.path.join(user_dir(), code + ".json")) or _ext_langs().get(code) or _read(os.path.join(HERE, code + ".json"))
@@ -130,7 +167,7 @@ def set_language(code: str = "auto") -> str:
         LANG, DEZ = "de", ","; return LANG
     LANG = code
     DEZ = _dezimal(d)
-    _TAB, _PAT, _PREF = _compile(d["texte"])
+    _TAB, _PAT, _PREF, _WORT, _GLEICH = _compile(d["texte"])
     return LANG
 
 
@@ -156,6 +193,20 @@ def _sub(g):
     return t(g) if " " in g else g                     # Meldungen mitübersetzen, Namen/Dateien nicht
 
 
+MERKEN_MAX = 1000                                      # längere Texte (keine Oberflächentexte) nicht merken: 20 000 Einträge
+                                                       # mit je 20 kB wären sonst 400 MB; der längste Schlüssel hat 671 Zeichen
+
+
+def _mit_vorlage(liste, s, core, vor, nach):
+    """Übersetzung mit der ersten passenden Vorlage (genaueste zuerst; je Vorlage erst mit, dann ohne Leerraum außen) – oder None"""
+    for vorlage in liste:
+        g = vorlage.passt(s); a, b = "", ""
+        if g is None and core != s: g = vorlage.passt(core); a, b = vor, nach
+        if g is not None:
+            return a + re.sub(r"\{(\d+)\}", lambda x: _sub(g.get(x.group(1)) or ""), vorlage.wert) + b
+    return None
+
+
 def t(s):
     """Text übersetzen (Deutsch bleibt unverändert)."""
     if LANG == "de" or not isinstance(s, str) or not s: return s
@@ -163,25 +214,24 @@ def t(s):
     if r is not None: return r
     r = _TAB.get(s)
     if r is None:
-        core = s.strip()
-        if core != s and core in _TAB:
-            i = s.index(core); r = s[:i] + _TAB[core] + s[i + len(core):]
+        core = s.strip(); i = s.index(core)                  # Leerraum außen (z. B. Zeilenende) bleibt, wie er ist
+        vor, nach = s[:i], s[i + len(core):]
+        if core != s and core in _TAB: r = vor + _TAB[core] + nach
+    if r is None: r = _mit_vorlage(_PAT, s, core, vor, nach)
     if r is None:
-        for rx, v in _PAT:
-            m = rx.match(s)
-            if m:
-                g = m.groupdict()
-                r = re.sub(r"\{(\d+)\}", lambda x: _sub(g.get("p" + x.group(1)) or ""), v); break
-    if r is None:
-        for k, v in _PREF:                                 # bekannter Anfang („⚠ “, „Fehler: “) – der Rest wie ein Wert
+        for k, v in _PREF:                                 # bekannter Anfang („Achtung: “, „Fehler: “) – der Rest wie ein Wert
             if s.startswith(k): r = v + _sub(s[len(k):]); break
     if r is None and "\n" in s:
         parts = s.split("\n")
         if len(parts) <= 40:
             tr = [t(p) for p in parts]
             if tr != parts: r = "\n".join(tr)
+    if r is None:
+        for k, v in _WORT:                                 # bloßes Wort als Anfang („Stufe “ + Zahl) – erst nach den Zeilen, sonst
+            if s.startswith(k): r = v + _sub(s[len(k):]); break         # würde aus einer mehrzeiligen Meldung ein Gemisch
+    if r is None: r = _mit_vorlage(_GLEICH, s, core, vor, nach)
     if r is None: r = s
-    if len(_CACHE) < 20000: _CACHE[s] = r
+    if len(_CACHE) < 20000 and len(s) <= MERKEN_MAX: _CACHE[s] = r
     return r
 
 

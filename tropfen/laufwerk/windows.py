@@ -21,6 +21,27 @@ class WinFehler(RuntimeError):
     pass
 
 
+class LaufwerkBenutzt(WinFehler):
+    """(3.9.7) Das Laufwerk ließ sich nicht exklusiv sperren – irgendein Programm (oft der Explorer, der Virenscanner
+       oder ein Programm, das von dort läuft) hat dort noch etwas offen. pfad: das Laufwerk (z. B. „D:“)."""
+    def __init__(self, msg: str, pfad: str = ""):
+        super().__init__(msg)
+        self.pfad = pfad
+
+
+def arbeitsordner_sichern():
+    """(3.9.7) Tropfen selbst darf auf dem Laufwerk, das es sperren will, nichts offen halten. Der Arbeitsordner des
+       Prozesses ist ein offener Griff: läuft Tropfen z. B. nach einem Rechtsklick auf D: oder nach einem Dateidialog
+       mit D:\\… als Arbeitsordner, scheitert FSCTL_LOCK_VOLUME auf D: JEDES Mal. Darum vorher in den Windows-Ordner
+       wechseln (liegt immer auf dem Systemlaufwerk, das Tropfen nie sperrt). Tropfen braucht seinen Arbeitsordner nicht."""
+    if not WIN:
+        return
+    try:
+        os.chdir(os.environ.get("SystemRoot") or "C:\\Windows")
+    except OSError:
+        pass
+
+
 # ======================================================================================================
 # Rechte
 # ======================================================================================================
@@ -202,34 +223,55 @@ def part_pfad(disk: int, part: int) -> str:
 
 
 class Gesperrt:
-    """Ein Laufwerk exklusiv sperren und abmelden (Windows lässt dann niemanden sonst darauf zugreifen)."""
+    """Ein Laufwerk exklusiv sperren und abmelden (Windows lässt dann niemanden sonst darauf zugreifen).
 
-    def __init__(self, pfad: str, erzwingen: bool = False):
+       erzwingen=True wie „chkdsk /X“: geht die Sperre nicht, meldet Windows das Laufwerk trotzdem ab – damit werden
+       alle fremden Griffe ungültig – und DANACH wird nochmal gesperrt (das gelingt dann fast immer). Ungespeicherte
+       Änderungen in Programmen, die dort gerade Dateien offen haben, gehen dabei verloren.
+       muss_sperren=True (Umwandeln OHNE Datenverlust): ohne echte exklusive Sperre nie weitermachen – sonst könnte
+       Windows das Laufwerk mitten in der Umwandlung wieder einhängen."""
+
+    def __init__(self, pfad: str, erzwingen: bool = False, muss_sperren: bool = False):
         from tropfen.laufwerk import traeger as T
         self.T = T
         p = pfad.rstrip("\\")
+        anzeige = p if len(p) == 2 and p[1] == ":" else pfad
         if len(p) == 2 and p[1] == ":":
             p = "\\\\.\\" + p
+        arbeitsordner_sichern()                # (3.9.7) nie selbst der Grund für „wird benutzt“ sein
         self.h = T.win_open(p, write=True)
         self.gesperrt = False
+        self.erzwungen = False
         self.versuche = 0
-        for _ in range(48):                    # bis 12 s: Virenscanner/Indexer lassen Dateien meist bald los
-            self.versuche += 1
-            try:
-                T.ioctl(self.h, FSCTL_LOCK_VOLUME)
-                self.gesperrt = True
-                break
-            except OSError:
-                time.sleep(0.25)
+        self._sperren(48)                      # bis 12 s: Virenscanner/Indexer lassen Dateien meist bald los
         if not self.gesperrt and not erzwingen:
             T.k32.CloseHandle(self.h)
-            raise WinFehler("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster). Bitte Programme, "
-                            "Explorer-Fenster usw. auf diesem Laufwerk schließen und nochmal versuchen.")
+            self.h = None
+            raise LaufwerkBenutzt("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster). Bitte Programme, "
+                                  "Explorer-Fenster usw. auf diesem Laufwerk schließen und nochmal versuchen.", anzeige)
         try:
             T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)
         except OSError:
             self.close()                       # Sperre nie offen liegen lassen
             raise
+        if not self.gesperrt:                  # (3.9.7) erzwungen abgemeldet: fremde Griffe sind jetzt ungültig
+            self.erzwungen = True
+            self._sperren(20)
+            if not self.gesperrt and muss_sperren:
+                self.close()
+                raise LaufwerkBenutzt("Das Laufwerk ließ sich auch nach dem Abmelden nicht exklusiv sperren – ein "
+                                      "Programm öffnet es sofort wieder (z. B. ein Programm, das von diesem Laufwerk "
+                                      "läuft). Bitte dieses Programm beenden und nochmal versuchen.", anzeige)
+
+    def _sperren(self, n: int):
+        for _ in range(n):
+            self.versuche += 1
+            try:
+                self.T.ioctl(self.h, FSCTL_LOCK_VOLUME)
+                self.gesperrt = True
+                return
+            except OSError:
+                time.sleep(0.25)
 
     def dasd(self) -> bool:
         """Zugriff auf die GANZE Partition über diesen Griff erlauben (auch hinter dem Ende des Dateisystems)."""
@@ -391,11 +433,6 @@ def verkleinern(disk: int, part: int, neue_groesse: int):
        {"T_DISK": disk, "T_PART": part, "T_SIZE": neue_groesse}, timeout=3600)
 
 
-def groesse_moeglich(disk: int, part: int) -> dict:
-    return ps_json("Get-PartitionSupportedSize -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART) | "
-                   "Select-Object SizeMin, SizeMax | ConvertTo-Json -Compress", {"T_DISK": disk, "T_PART": part})
-
-
 def buchstabe_entfernen(disk: int, part: int, letter: str):
     if letter:
         ps("Remove-PartitionAccessPath -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART) "
@@ -444,10 +481,6 @@ function Abmelden($s) {
   }
 }
 """
-
-
-def iscsi_bereit():
-    ps(_DIENST)
 
 
 def verbinden(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, timeout: int = 60) -> int:
@@ -591,6 +624,128 @@ if ($frei -and [string]$p.DriveLetter -ne $w) {
 """
 
 
+# (3.9.7) Ordner wie BitLocker: Laufwerk IM Ordner bereitstellen (NTFS-Bereitstellungspunkt), kein Buchstabe
+_ORDNER_PUNKT = r"""
+$ziel = $env:T_ORDNER.TrimEnd('\') + '\'
+if ([string]$p.DriveLetter -match '[A-Z]') {
+  Remove-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AccessPath ([string]$p.DriveLetter + ':\')
+}
+$schon = @($p.AccessPaths | Where-Object { $_ -and $_.TrimEnd('\') -eq $ziel.TrimEnd('\') })
+if (-not $schon.Count) {
+  if (@(Get-ChildItem -LiteralPath $ziel -Force -ErrorAction Stop).Count) { throw ('Der Ordner ist nicht leer: ' + $ziel) }
+  Add-PartitionAccessPath -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -AccessPath $ziel
+}
+"""
+
+
+def zugriffspfad_weg(disk: int, part: int, pfad: str):
+    """Bereitstellung im Ordner aufheben (vor dem Trennen) – der Ordner ist danach wieder ein leerer Ordner."""
+    ps("Remove-PartitionAccessPath -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART) "
+       "-AccessPath ($env:T_PFAD.TrimEnd('\\') + '\\')", {"T_DISK": disk, "T_PART": part, "T_PFAD": pfad})
+
+
+def zugriffspfad_dazu(disk: int, part: int, pfad: str):
+    ps("Add-PartitionAccessPath -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART) "
+       "-AccessPath ($env:T_PFAD.TrimEnd('\\') + '\\')", {"T_DISK": disk, "T_PART": part, "T_PFAD": pfad})
+
+
+def bereitstellung_weg(ordner: str) -> bool:
+    """Verwaister Bereitstellungspunkt (Tropfen wurde hart beendet, die Platte ist weg): Ordner wieder normal machen.
+       True: es war einer da."""
+    if not WIN:
+        return False
+    import ctypes
+    p = ordner.rstrip("\\") + "\\"
+    try:
+        a = os.lstat(ordner).st_file_attributes
+    except (OSError, AttributeError):
+        return False
+    if not a & 0x400:                                    # kein Analysepunkt
+        return False
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    if not k32.DeleteVolumeMountPointW(ctypes.c_wchar_p(p)):
+        raise WinFehler(f"Alter Bereitstellungspunkt in {ordner} ließ sich nicht entfernen ({ctypes.get_last_error()})")
+    return True
+
+
+def dateisystem_von(pfad: str) -> tuple:
+    """(Dateisystem, Art) des Laufwerks, auf dem pfad liegt – Art: fest, wechsel, netz, cd, ram, unbekannt."""
+    if not WIN:
+        return "", "unbekannt"
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    wurzel = ctypes.create_unicode_buffer(1024)
+    if not k32.GetVolumePathNameW(ctypes.c_wchar_p(os.path.abspath(pfad)), wurzel, 1024):
+        return "", "unbekannt"
+    fs = ctypes.create_unicode_buffer(64)
+    ok = k32.GetVolumeInformationW(wurzel, None, 0, None, None, None, fs, 64)
+    typ = {2: "wechsel", 3: "fest", 4: "netz", 5: "cd", 6: "ram"}.get(k32.GetDriveTypeW(wurzel), "unbekannt")
+    return (fs.value if ok else ""), typ
+
+
+def attribute(pfad: str, setzen: int = 0, loeschen: int = 0):
+    """Datei-/Ordner-Attribute (versteckt, System, schreibgeschützt) ändern."""
+    if not WIN:
+        return
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetFileAttributesW.restype = ctypes.c_uint32
+    a = k32.GetFileAttributesW(ctypes.c_wchar_p(pfad))
+    if a == 0xFFFFFFFF:
+        raise OSError(ctypes.get_last_error(), "Attribute nicht lesbar", pfad)
+    neu = (a | setzen) & ~loeschen & 0xFFFF
+    if neu != a and not k32.SetFileAttributesW(ctypes.c_wchar_p(pfad), ctypes.c_uint32(neu or 0x80)):
+        raise OSError(ctypes.get_last_error(), "Attribute nicht setzbar", pfad)
+
+
+def schreibschutz(ordner: str, an: bool):
+    """Gesperrter Ordner: niemand darf dort Dateien/Ordner anlegen oder löschen (Verweigern für „Jeder“). Tropfen
+       selbst nimmt das vor dem Entsperren wieder weg. icacls gibt es in jedem Windows."""
+    if not WIN:
+        return
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "icacls.exe")
+    args = [exe, ordner, "/deny", "*S-1-1-0:(WD,AD,DC)"] if an else [exe, ordner, "/remove:d", "*S-1-1-0"]
+    r = subprocess.run(args, capture_output=True, timeout=60, creationflags=CREATE_NO_WINDOW)
+    if r.returncode != 0:
+        info = r.stdout.decode("cp850", "replace").strip()[-300:]
+        raise WinFehler(f"Schreibschutz für den Ordner ging nicht: {info}")
+
+
+def shell_aktualisieren(pfad: str):
+    """Explorer Bescheid geben (Symbol/Inhalt des Ordners neu zeigen)."""
+    if not WIN:
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SHChangeNotify(0x00001000, 0x0005, ctypes.c_wchar_p(pfad), None)   # UPDATEDIR, PATHW
+    except Exception:
+        pass
+
+
+def robocopy(quelle: str, ziel: str, say=print):
+    """Ordnerinhalt kopieren wie Windows selbst: lange Pfade, Attribute, Zeiten, Datenströme; Links werden nicht
+       verfolgt (/XJ). Exit 0–7 = gut, ab 8 = Fehler (robocopy-Doku)."""
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "Robocopy.exe")
+    r = subprocess.run([exe, quelle, ziel, "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:2", "/W:1", "/MT:8", "/NP",
+                        "/NDL", "/NJH", "/BYTES"], capture_output=True, timeout=7 * 24 * 3600,
+                       creationflags=CREATE_NO_WINDOW)
+    text = r.stdout.decode("cp850", "replace").replace("\r", "")
+    if r.returncode >= 8:
+        fehl = [z.strip() for z in text.splitlines() if "FEHLER" in z.upper() or "ERROR" in z.upper()][:20]
+        info = " | ".join(fehl or [text[-400:]])
+        raise WinFehler(f"Kopieren ging nicht vollständig (robocopy {r.returncode}): {info}")
+    say(f"Kopiert (robocopy {r.returncode})")
+
+
+def freien_platz_ueberschreiben(ordner: str, say=print) -> int:
+    """cipher /w: überschreibt den FREIEN Platz des Laufwerks (dort lagen die gelöschten Originale) – dauert lange."""
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cipher.exe")
+    say("Freier Platz wird überschrieben (cipher /w) – das kann Stunden dauern …")
+    r = subprocess.run([exe, "/w:" + ordner], capture_output=True, timeout=7 * 24 * 3600, creationflags=CREATE_NO_WINDOW)
+    say("Freier Platz überschrieben" if r.returncode == 0 else f"cipher /w meldet {r.returncode}")
+    return r.returncode
+
+
 def buchstabe_setzen(disk: int, part: int, wunsch: str = "") -> str:
     out = ps("$p = Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)\n" + _BUCHSTABE +
              "[string](Get-Partition -DiskNumber ([int]$env:T_DISK) -PartitionNumber ([int]$env:T_PART)).DriveLetter",
@@ -599,9 +754,10 @@ def buchstabe_setzen(disk: int, part: int, wunsch: str = "") -> str:
 
 
 def einbinden_windows(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, wunsch: str = "",
-                      fs: str = "", label: str = "", timeout: int = 60) -> dict:
+                      fs: str = "", label: str = "", timeout: int = 60, ordner: str = "") -> dict:
     """Alles in EINEM PowerShell-Lauf (schneller): Dienst starten, alte Sitzung weg, verbinden, Platte über die
-       Sitzung finden, online schalten, Partition abwarten, auf Wunsch formatieren, Buchstaben setzen.
+       Sitzung finden, online schalten, Partition abwarten, auf Wunsch formatieren, Buchstaben setzen – oder (3.9.7,
+       Ordner wie BitLocker) im leeren NTFS-Ordner „ordner“ bereitstellen, ohne Buchstaben.
        Gibt {"Disk", "Part", "Letter", "FS", "Pfad"} zurück (Pfad = \\\\?\\Volume{…}\\ zum Sperren beim Trennen)."""
     d = ps_json(_ABMELDEN + _DIENST + r"""
 Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
@@ -629,13 +785,18 @@ if ($env:T_FS) {
   Format-Volume -Partition $p -FileSystem $env:T_FS -NewFileSystemLabel $env:T_LABEL -Confirm:$false -Force | Out-Null
   $p = Get-Partition -DiskNumber $d.Number -PartitionNumber $p.PartitionNumber
 }
+if ($env:T_ORDNER) {
+""" + _ORDNER_PUNKT + r"""
+} else {
 """ + _BUCHSTABE + r"""
+}
 $p = Get-Partition -DiskNumber $d.Number -PartitionNumber $p.PartitionNumber
 $v = $p | Get-Volume -ErrorAction SilentlyContinue
 [pscustomobject]@{ Disk=$d.Number; Part=$p.PartitionNumber; Letter=[string]$p.DriveLetter; FS=[string]$v.FileSystem;
   Pfad=[string]$v.Path } | ConvertTo-Json -Compress
 """, {"T_PORT": port, "T_IQN": iqn, "T_USER": chap_name, "T_CHAP": chap_geheimnis, "T_SER": seriennr,
-      "T_WAIT": timeout, "T_WUNSCH": (wunsch or "")[:1].upper(), "T_FS": fs, "T_LABEL": (label or "Tropfen")[:32]},
+      "T_WAIT": timeout, "T_WUNSCH": (wunsch or "")[:1].upper(), "T_FS": fs, "T_LABEL": (label or "Tropfen")[:32],
+      "T_ORDNER": ordner},
         timeout=timeout + (1800 if fs else 120))
     d = d or {}
     d["Letter"] = _l(d.get("Letter"))
@@ -656,18 +817,79 @@ def bitlocker_assistent(letter: str):
     subprocess.Popen([exe, f"{letter}:\\", "T"], creationflags=CREATE_NO_WINDOW)
 
 
-def bitlocker_entsperren(letter: str):
-    """Windows-Dialog zum Entsperren eines BitLocker-Laufwerks."""
-    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "bdeunlock.exe")
-    if os.path.exists(exe):
-        subprocess.Popen([exe, f"{letter}:\\"], creationflags=CREATE_NO_WINDOW)
-
-
 def explorer(letter: str):
     try:
         os.startfile(f"{letter}:\\")
     except OSError:
         pass
+
+
+# (3.9.7) Wer hält ein Laufwerk offen? Windows sagt es nicht direkt (dafür bräuchte es einen Treiber wie bei
+# „handle.exe“). Gefunden wird, was meistens schuld ist: Programme, die von dem Laufwerk laufen (ihre .exe/.dll liegt
+# dort), Dienste von dort und Explorer-Fenster, die einen Ordner darauf zeigen. Offene Dateien eines Programms, das
+# woanders liegt (z. B. ein Dokument in Word), findet das nicht – dafür bleibt „Trotzdem übernehmen“ (wie chkdsk /X).
+_WER_BENUTZT = r"""
+$lw = $env:TROPFEN_LW.TrimEnd('\') + '\'
+$liste = New-Object System.Collections.ArrayList
+foreach ($p in Get-Process) {
+  $treffer = $null
+  try {
+    foreach ($m in $p.Modules) {
+      if ($m.FileName -and $m.FileName.StartsWith($lw, [StringComparison]::OrdinalIgnoreCase)) { $treffer = $m.FileName; break }
+    }
+  } catch { }
+  if ($treffer) { [void]$liste.Add([pscustomobject]@{ art = 'programm'; name = $p.ProcessName; pid = $p.Id; pfad = $treffer }) }
+}
+foreach ($d in (Get-CimInstance Win32_Service -ErrorAction SilentlyContinue)) {
+  $pn = [string]$d.PathName
+  if ($d.State -eq 'Running' -and $pn.TrimStart([char]34).StartsWith($lw, [StringComparison]::OrdinalIgnoreCase)) {
+    [void]$liste.Add([pscustomobject]@{ art = 'dienst'; name = $d.Name; pid = [int]$d.ProcessId; pfad = $pn })
+  }
+}
+try {
+  $sh = New-Object -ComObject Shell.Application
+  foreach ($w in @($sh.Windows())) {
+    $ort = ''
+    try { $ort = [string]$w.Document.Folder.Self.Path } catch { }
+    if ($ort -and $ort.StartsWith($lw, [StringComparison]::OrdinalIgnoreCase)) {
+      [void]$liste.Add([pscustomobject]@{ art = 'explorer'; name = 'Explorer'; pid = 0; pfad = $ort })
+    }
+  }
+} catch { }
+ConvertTo-Json -InputObject @($liste) -Compress -Depth 3
+"""
+
+_EXPLORER_ZU = r"""
+$lw = $env:TROPFEN_LW.TrimEnd('\') + '\'
+$n = 0
+$sh = New-Object -ComObject Shell.Application
+foreach ($w in @($sh.Windows())) {
+  $ort = ''
+  try { $ort = [string]$w.Document.Folder.Self.Path } catch { }
+  if ($ort -and $ort.StartsWith($lw, [StringComparison]::OrdinalIgnoreCase)) { $w.Quit(); $n++ }
+}
+Write-Output $n
+"""
+
+
+def wer_benutzt(laufwerk: str) -> list:
+    """[{art: programm|dienst|explorer, name, pid, pfad}] für ein Laufwerk wie „D:“ (beste Mühe, siehe oben)."""
+    lw = (laufwerk or "").strip()[:2]
+    if len(lw) != 2 or lw[1] != ":":
+        return []
+    r = ps_json(_WER_BENUTZT, {"TROPFEN_LW": lw.upper()}, timeout=90)
+    return [x for x in (r or []) if isinstance(x, dict)]
+
+
+def explorer_schliessen(laufwerk: str) -> int:
+    """Explorer-Fenster schließen, die einen Ordner auf diesem Laufwerk zeigen. Rückgabe: so viele."""
+    lw = (laufwerk or "").strip()[:2]
+    if len(lw) != 2 or lw[1] != ":":
+        return 0
+    try:
+        return int((ps(_EXPLORER_ZU, {"TROPFEN_LW": lw.upper()}, timeout=60) or "0").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return 0
 
 
 # ======================================================================================================
@@ -713,7 +935,10 @@ def autostart_setzen(an: bool):
 # ======================================================================================================
 # DPAPI (automatisch entsperren auf diesem PC)
 # ======================================================================================================
-def dpapi(data: bytes, schuetzen: bool) -> bytes:
+def dpapi(data: bytes, schuetzen: bool, entropie: bytes = b"Tropfen-Laufwerk") -> bytes:
+    """Windows-Schutz für das angemeldete Benutzerkonto (DPAPI). entropie: Zusatz, der beim Öffnen gleich sein muss – je
+       Laufwerk bzw. Tresor ein eigener (3.9.7, Grok E8): ein geschützter Wert lässt sich so nicht für ein anderes
+       Laufwerk benutzen, und Werkzeuge, die pauschal alles eines Kontos entschlüsseln, scheitern ohne ihn."""
     import ctypes
     from ctypes import wintypes as wt
 
@@ -724,7 +949,7 @@ def dpapi(data: bytes, schuetzen: bool) -> bytes:
     buf = ctypes.create_string_buffer(data, len(data))
     inb = BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
     out = BLOB()
-    ent = b"Tropfen-Laufwerk"
+    ent = entropie
     eb = ctypes.create_string_buffer(ent, len(ent))
     entb = BLOB(len(ent), ctypes.cast(eb, ctypes.POINTER(ctypes.c_char)))
     fn = c32.CryptProtectData if schuetzen else c32.CryptUnprotectData

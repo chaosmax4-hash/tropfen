@@ -1,5 +1,5 @@
 """Punkt 32: Datei im Bild verstecken (Steganografie) und Bild-Vorschau – App mit echtem Tk."""
-import io, os, sys, tempfile, time
+import os, sys, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 try: import nacl.bindings  # noqa: F401
@@ -35,9 +35,19 @@ def wait(cond, s=60):
 app.file_stego(); wait(lambda: os.path.exists(out) and "versteckt" in app.status.get())
 ok(os.path.exists(out) and stego.extract(open(out, "rb").read()) is not None, "Datei im Bild versteckt: " + app.status.get()[:90])
 outdir = os.path.join(home, "ziel"); os.makedirs(outdir)
-filedialog.askopenfilename = lambda **k: out; filedialog.askdirectory = lambda **k: outdir
+import tempfile as _tf
+vorher = {x for x in os.listdir(_tf.gettempdir()) if x.startswith("tropfen_bild_")}
+vorschlag = []
+filedialog.askopenfilename = lambda **k: out
+filedialog.askdirectory = lambda **k: (vorschlag.append(k.get("initialdir")), outdir)[1]
 app.file_decrypt(); wait(lambda: os.path.exists(os.path.join(outdir, "geheim.png")))
 ok(open(os.path.join(outdir, "geheim.png"), "rb").read() == open(src, "rb").read(), "Bild gewählt -> versteckte Datei entschlüsselt, Original exakt")
+wait(lambda: not ({x for x in os.listdir(_tf.gettempdir()) if x.startswith("tropfen_bild_")} - vorher), 5)
+ok(not ({x for x in os.listdir(_tf.gettempdir()) if x.startswith("tropfen_bild_")} - vorher) and vorschlag == [os.path.dirname(out)],
+   "Temp-Ordner fürs Bild wieder entfernt; Zielordner-Vorschlag = Ordner des Bildes (Grok C-14)")
+filedialog.askdirectory = lambda **k: ""                       # Abbrechen beim Zielordner: auch dann kein Rest
+app.file_decrypt(); app.update()
+ok(not ({x for x in os.listdir(_tf.gettempdir()) if x.startswith("tropfen_bild_")} - vorher), "Abbrechen: Temp-Ordner fürs Bild ebenfalls entfernt")
 wait(lambda: any(isinstance(w, tk.Toplevel) for w in app.winfo_children()), 5)
 ok(any(isinstance(w, tk.Toplevel) and w.title() == "geheim.png" for w in app.winfo_children()), "Vorschau-Fenster für entschlüsseltes Bild")
 app.destroy()

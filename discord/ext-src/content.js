@@ -1,4 +1,4 @@
-// Tropfen: kleines 🔒 an Textfeldern – öffnet das Tropfen-Panel über dem Feld; Ergebnis wird ins Feld eingesetzt.
+// Tropfen: kleines Schloss an Textfeldern – öffnet das Tropfen-Panel über dem Feld; Ergebnis wird ins Feld eingesetzt.
 (() => {
   if (window.__tropfenCS) return; window.__tropfenCS = true;
   let btn = null, field = null, overlay = null;
@@ -32,12 +32,19 @@
     window.addEventListener("message", onMsg); overlay._off = () => window.removeEventListener("message", onMsg);
   }
   function closePanel() { if (overlay) { overlay._off && overlay._off(); overlay.remove(); overlay = null; } }
+  // Schloss wie im Discord-Plugin (discord/src/icons.js) – hier von Hand, dieses Skript hat keine Module
+  const schloss = () => {
+    const NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) g.setAttribute(k, v);
+    for (const d of ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"]) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); g.append(p); }
+    g.style.cssText = "display:block;margin:auto;pointer-events:none"; return g;
+  };
   document.addEventListener("focusin", e => {
     const el = e.target;
     if (!editable(el) || el.closest("[data-tropfen-off]")) return;
     field = el;
     if (!btn) {
-      btn = document.createElement("button"); btn.type = "button"; btn.textContent = "🔒"; btn.title = /^de/i.test(navigator.language) ? "Mit Tropfen ver-/entschlüsseln" : "Encrypt/decrypt with Tropfen";   // (38)
+      btn = document.createElement("button"); btn.type = "button"; btn.append(schloss()); btn.title = /^de/i.test(navigator.language) ? "Mit Tropfen ver-/entschlüsseln" : "Encrypt/decrypt with Tropfen";   // (38)
       btn.style.cssText = "position:fixed;z-index:2147483646;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:#3b6fe0;color:#fff;font-size:13px;cursor:pointer;opacity:.85";
       btn.addEventListener("mousedown", e => e.preventDefault());
       btn.addEventListener("click", () => field && openPanel(getText(field)));
@@ -47,7 +54,7 @@
   }, true);
   document.addEventListener("focusout", () => setTimeout(() => { if (btn && document.activeElement !== field) btn.style.display = "none"; }, 200), true);
   addEventListener("scroll", place, true); addEventListener("resize", place);
-  // Tropfen-Geheimtext auf der Seite (z. B. WhatsApp Web, Telegram Web, Mail): beim Überfahren ein „🔓“ zum Entschlüsseln
+  // Tropfen-Geheimtext auf der Seite (z. B. WhatsApp Web, Telegram Web, Mail): beim Überfahren ein Knopf zum Entschlüsseln
   const Q32 = /[qwertzuiopasdfghjklyxcvbnm234567]{80,}/i;
   let hov = null, hovText = "";
   document.addEventListener("mouseover", e => {
@@ -56,7 +63,7 @@
     const t = (el.innerText || "").slice(0, 20000), m = t.length < 20000 && Q32.exec(t.replace(/\s+/g, ""));
     if (!m || el.children.length > 20) return;
     if (!hov) {
-      hov = document.createElement("button"); hov.type = "button"; hov.textContent = "🔓 Tropfen";
+      hov = document.createElement("button"); hov.type = "button"; hov.textContent = /^de/i.test(navigator.language) ? "Tropfen: entschlüsseln" : "Tropfen: decrypt";
       hov.style.cssText = "position:fixed;z-index:2147483646;padding:2px 7px;border:0;border-radius:6px;background:#1e8e4e;color:#fff;font:12px system-ui;cursor:pointer";
       hov.addEventListener("click", () => { field = null; openPanel(hovText); hov.style.display = "none"; });
       document.documentElement.append(hov);

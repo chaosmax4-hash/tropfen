@@ -3,13 +3,14 @@
    Ordner „schluesselbuende“ im Einstellungsordner (Windows %APPDATA%\\Tropfen\\schluesselbuende, Linux
    ~/.config/tropfen/schluesselbuende, Android: privater Ordner der App). Je Person eine Datei im normalen
    Tropfen-Schlüsselbund-Format (.json) mit zusätzlichem Feld „name“ – also auch mit „Schlüsselbund laden…“ lesbar.
-   Wie jeder Schlüsselbund UNVERSCHLÜSSELT: wer an das Gerät kommt, kann sie lesen."""
+   (3.9.7) Ist der Tresor an (data/tresor.py), liegen sie verschlüsselt als „p_….trpk“ da – auch der Dateiname verrät dann
+   nicht mehr, von wem der Schlüsselbund ist. Ohne Tresor sind sie lesbar für jeden, der an das Gerät kommt."""
 import hashlib, json, os, re
 
 from tropfen import resources
 from tropfen.data.bundle import bundle_from_json_text, bundle_make, bundle_to_json
 from tropfen.data.config import config_path
-from tropfen.data.fileio import write_private_file
+from tropfen.data import tresor
 
 DIR_NAME = "schluesselbuende"
 MAX_NAME = 60
@@ -27,37 +28,85 @@ def clean_name(name: str) -> str:
     return name
 
 
+def _tresor_dir(folder: str = None) -> str:
+    return os.path.dirname(store_dir(folder))
+
+
 def _file_for(name: str, folder: str = None) -> str:
+    """Pfad für einen Namen – im Tresor ohne lesbaren Namen. TresorZu, wenn der Tresor gesperrt ist."""
+    t = tresor.name_im_tresor(name, _tresor_dir(folder))
+    return os.path.join(store_dir(folder), t) if t else datei_klar(name, folder)
+
+
+def datei_klar(name: str, folder: str = None) -> str:
     slug = re.sub(r"[^A-Za-z0-9_-]+", "_", name.lower()).strip("_")[:30] or "bund"
     h = hashlib.sha256(name.casefold().encode("utf-8")).hexdigest()[:8]
     return os.path.join(store_dir(folder), f"{slug}_{h}.json")
 
 
+def text_lesen(path: str) -> str:
+    """Inhalt einer Schlüsselbund-Datei (JSON-Text), verschlüsselt oder nicht."""
+    return tresor.lesen(path, "bund", os.path.dirname(os.path.dirname(os.path.abspath(path))),
+                        resources.MAX_BUNDLE_BYTES).decode("utf-8-sig")
+
+
+def schreiben(path: str, text: str) -> str:
+    """Schlüsselbund-Datei schreiben (im Tresor verschlüsselt). Rückgabe: wirklicher Pfad."""
+    return tresor.schreiben(path, text.encode("utf-8"), "bund", os.path.dirname(os.path.dirname(os.path.abspath(path))))
+
+
 def _read(path: str):
-    if os.path.getsize(path) > resources.MAX_BUNDLE_BYTES: raise ValueError("zu groß")
-    with open(path, "r", encoding="utf-8-sig") as f: text = f.read()
+    return _read_text(text_lesen(path), path)
+
+
+def _read_text(text: str, path: str):
     d, warn = bundle_from_json_text(text)
     obj = json.loads(text)
     name = obj.get("name") if isinstance(obj.get("name"), str) else os.path.splitext(os.path.basename(path))[0]
     return name, d, warn
 
 
-def list_all(folder: str = None) -> list:
-    """[(Name, Fingerabdruck, Pfad)] nach Namen sortiert – kaputte Dateien werden übersprungen."""
-    out = []
+def _scan(folder: str = None):
+    """([(Name, Prüfwert, Pfad)], [(Dateiname, Grund, Name)]) – lesbare und nicht lesbare Schlüsselbund-Dateien."""
+    gut, kaputt = [], []
     try:
         files = sorted(os.listdir(store_dir(folder)))[:MAX_ENTRIES]
     except OSError:
-        return []
+        return [], []
     for fn in files:
-        if not fn.lower().endswith(".json"): continue
+        if not fn.lower().endswith((".json", tresor.ENDUNG)): continue
         p = os.path.join(store_dir(folder), fn)
         try:
             name, d, _w = _read(p)
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, RecursionError) as e:
+            kaputt.append((fn, str(e) or type(e).__name__, _name_roh(p, fn)))
             continue
-        out.append((name, d["fingerprint"], p))
-    return sorted(out, key=lambda x: x[0].casefold())
+        gut.append((name, d["pruefwert"], p))
+    return sorted(gut, key=lambda x: x[0].casefold()), kaputt
+
+
+def _name_roh(p: str, fn: str) -> str:
+    """Name aus einer nicht lesbaren Datei, soweit es geht (für den Abgleich: so eine Datei nie als „gelöscht“ melden)."""
+    try:
+        if os.path.getsize(p) <= resources.MAX_BUNDLE_BYTES:
+            obj = json.loads(text_lesen(p))
+            if isinstance(obj, dict) and isinstance(obj.get("name"), str) and obj["name"].strip(): return obj["name"]
+    except (OSError, ValueError, RecursionError):
+        pass
+    return os.path.splitext(fn)[0]
+
+
+def list_all(folder: str = None) -> list:
+    """[(Name, Prüfwert, Pfad)] nach Namen sortiert – kaputte Dateien werden übersprungen (siehe kaputte). (Prüfwert =
+       interner, schneller Wert – nie anzeigen; den Fingerabdruck dazu liefert bundle.fingerprint_known, wenn schon
+       berechnet.)"""
+    return _scan(folder)[0]
+
+
+def kaputte(folder: str = None) -> list:
+    """(3.9.7) [(Dateiname, Grund, Name)] der Schlüsselbund-Dateien, die gerade nicht lesbar sind – das Hauptfenster
+       zeigt sie an, statt sie still verschwinden zu lassen; der Abgleich meldet sie nie als gelöscht."""
+    return _scan(folder)[1]
 
 
 def exists(name: str, folder: str = None) -> bool:
@@ -70,19 +119,20 @@ def exists(name: str, folder: str = None) -> bool:
 
 def save(name: str, m1: str, m2: str, m3: str, extra_text: str, herkunft: str = "", folder: str = None) -> str:
     """Schlüsselbund unter einem Namen speichern (gleicher Name = ersetzen). Rückgabe: Pfad."""
-    name = clean_name(name)
+    name, alt = clean_name(name), []
     for n, _fp, p in list_all(folder):                    # gleicher Name (anders geschrieben): bisherige Schreibweise
         if n.casefold() == name.casefold():
-            name = n
-            if p != _file_for(name, folder):
-                try: os.remove(p)
-                except OSError: pass
+            name = n; alt.append(p)
     b = bundle_make(m1, m2, m3, extra_text)
     b["name"] = name
     if herkunft: b["herkunft"] = herkunft
     p = _file_for(name, folder)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    write_private_file(p, bundle_to_json(b).encode("utf-8"))
+    p = schreiben(p, bundle_to_json(b))
+    for x in alt:                                         # erst wenn der neue sicher liegt, den alten Ort aufräumen
+        if x != p:
+            try: os.remove(x)
+            except OSError: pass
     return p
 
 
@@ -93,6 +143,7 @@ def load(name: str, folder: str = None):
         if nm.casefold() == n:
             _n, d, warn = _read(p)
             return d, warn
+    if tresor.zustand(_tresor_dir(folder)) == "zu": raise tresor.TresorZu()
     raise KeyError(name)
 
 
@@ -104,8 +155,9 @@ def delete(name: str, folder: str = None) -> bool:
     return False
 
 
-def label(name: str, fp: str) -> str:
-    return f"{name}  ·  {fp}"
+def label(name: str, fp: str = None) -> str:
+    """Eintrag der Auswahlliste: Name, dazu der (langsam abgeleitete) Fingerabdruck, wenn er schon bekannt ist (E4)."""
+    return f"{name}  ·  {fp}" if fp else name
 
 
 def name_from_label(lbl: str) -> str:

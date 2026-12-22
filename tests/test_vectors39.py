@@ -7,7 +7,7 @@ from tropfen.app.jobs import decode_job, encode_job
 from tropfen.core import filecrypt
 from tropfen.core.keys import parse_extra
 from tropfen.data import sync
-from tropfen.data.bundle import bundle_from_json_text
+from tropfen.data.bundle import bundle_fingerprint, bundle_from_json_text
 V = json.load(open(os.path.join(HERE, "vectors", "tropfen-vectors.json"), encoding="utf-8"))
 fails = n = 0
 def ok(c, m):
@@ -15,7 +15,8 @@ def ok(c, m):
     n += 1
     if not c: print("FAIL", m); fails += 1
 for name, kr in V["keyrings"].items():
-    d, w = bundle_from_json_text(kr["bundle_json"]); ok(d["fingerprint"] == kr["fingerprint"] and not w, "Schlüsselbund " + name)
+    d, w = bundle_from_json_text(kr["bundle_json"]); ok(d["pruefwert"] == kr["fingerprint"] and not w, "Schlüsselbund " + name)   # (E4: Feld = Prüfwert)
+    ok(bundle_fingerprint(d["s1_master"], d["s2_master"], d["s3_master"], d["extra"]) == kr["fingerprint_slow"], "Fingerabdruck (langsam) " + name)
 for v in V["text"]:
     kr = V["keyrings"][v["keyring"]]
     if v["deterministic"]: ok(encode_job(dict(P(kr, 1), raw=v["plain"]))["code"] == v["code"], "S1 gleich " + v["plain"][:10])
@@ -27,7 +28,8 @@ for f in V["files"]:
                                master1=kr["s1_master"])
     ok(r["name"] == f["name"] and open(r["path"], "rb").read() == base64.b64decode(f["plain_b64"])
        and r["version"] == f.get("version", 1), f".trpf v{f.get('version', 1)} Stufe {f['stage']} " + f["name"])
-ok({f.get("version", 1) for f in V["files"]} == {1, 2}, ".trpf: Prüfwerte für Version 1 (ohne S1) und Version 2 (S1 → S2 → S3)")
+ok({f.get("version", 1) for f in V["files"]} == {1, 2, 3} and filecrypt.FILE_VERSION == 3,
+   ".trpf: Prüfwerte für Version 1 (ohne S1), 2 (S1 nur als Schlüsselstrom) und 3 (echtes S1 → S2 → S3, wird geschrieben)")
 from tropfen.core.linkkeys import LinkSession
 from tropfen.core.backends import _xenc
 for v in V.get("link", []):

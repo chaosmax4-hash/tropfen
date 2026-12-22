@@ -36,12 +36,6 @@ PRESET_OFDM = {"level_db": 0.0, "lead_s": 0.5, "frame_s": 8.0, "max_wav_s": 0.0,
                "spitze": "leistung"}
 
 
-def funk_leiter(art: str):
-    """Die 10 Stufen als Liste {pid, b, ri} – None für „frei“."""
-    if art not in FUNK_LEITERN: return None
-    return [{"pid": p, "b": b, "ri": ri} for p, b, ri in FUNK_LEITERN[art]]
-
-
 def funk_erlaubt(art: str):
     """Menge der erlaubten (Profil, Bit/Symbol, Rate-Index) – None = alles erlaubt."""
     return set(FUNK_LEITERN[art]) if art in FUNK_LEITERN else None
@@ -64,30 +58,9 @@ def stufe_text(pid: int, b: int, ri: int) -> str:
     return f"{OFDM_MOD_NAMES[b]} {OFDM_RATE_NAMES[ri]} · P{pid} · {zahl(ofdm_net_bps(pid, b, ri) / 1000)} kbit/s"
 
 
-def preset_text(art: str, tempo: str) -> str:
-    o = preset_ofdm(art, tempo)
-    return f"Stufe {TEMPO_STUFE[art][tempo]} von 10: " + stufe_text(o["pid"], o["b"], o["ri"])
-
-
 # (3.8) Tempo von Hand auch für Ton-Dateien: neben robust/normal/schnell jede der 10 Stufen
 TEMPO_STUFEN = tuple(f"Stufe {i}" for i in range(1, 11))
 TEMPO_WAHL = TEMPI + TEMPO_STUFEN
-
-
-def tempo_mode(art: str, tempo: str):
-    """(Band, Bit/Symbol, Rate-Index) für Funk-Art × Tempo („robust“ … oder „Stufe 1“ … „Stufe 10“) – sonst None."""
-    if art not in FUNK_LEITERN: return None
-    if tempo in TEMPI:
-        o = preset_ofdm(art, tempo); return (o["pid"], o["b"], o["ri"])
-    if tempo in TEMPO_STUFEN:
-        return FUNK_LEITERN[art][TEMPO_STUFEN.index(tempo)]
-    return None
-
-
-def tempo_text(art: str, tempo: str) -> str:
-    if tempo in TEMPI: return preset_text(art, tempo)
-    p, b, ri = tempo_mode(art, tempo)
-    return f"{tempo} von 10: " + stufe_text(p, b, ri)
 
 
 # (3.8.5) EINE Tempo-Leiter für Hand-Einstellungen (Live und Ton-Dateien) – Band × Modulation, nach Tempo geordnet;

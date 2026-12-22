@@ -1,10 +1,13 @@
-"""3.9.7: Laufwerke verschlüsseln (wie BitLocker) – Kern ohne Windows.
+"""3.9.7: Laufwerke verschlüsseln (wie BitLocker) – Kern ohne Windows. FORMAT 1 (eine XTS-Schicht, Passwort-Plätze):
+   so wurden Laufwerke bis zum 21.12. angelegt – sie müssen weiter aufgehen. Format 2 (S1 → S2 → S3 mit dem
+   Schlüsselbund, Wiederherstellungsschlüssel 512 Zeichen) prüft tests/test_laufwerk397b.py.
    XTS-Prüfvektor, Kopf/Schlüsselplätze, Wiederherstellungsschlüssel, virtuelle GPT (sgdisk), Umwandlung ohne
    Datenverlust auf einem echten NTFS-Abbild (ntfsprogs), Absturz an JEDER Stelle eines Umwandlungsschritts,
    gleichzeitiges Schreiben während der Umwandlung, Rückwandlung, Kopf-Sicherung, iSCSI-Ziel (libiscsi/qemu)."""
 import hashlib, os, random, shutil, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 from tropfen.laufwerk import kopf as K, traeger as T, volume as V, iscsi as I
+K.ALTFORMAT_ANLEGEN = True                     # dieser Test prüft das alte Format 1 – nur hier darf es neu entstehen
 from tropfen.laufwerk.xts import XTS
 fails = 0
 def ok(c, n):
@@ -43,7 +46,7 @@ ok(K.wh_aussehen(txt) and not K.wh_aussehen("mein passwort 123"), "Eingabe als S
 
 # ---------------------------------------------------------------- Anlegen, Entsperren, Schlüssel
 t = T.SpeicherTraeger(80 * MiB)
-lw, wh = V.Laufwerk.anlegen(t, "Test", [("passwort", "Sonne123", "Passwort")], kdf=KDF)
+lw, wh = V.Laufwerk.anlegen(t, "Test", [("passwort", "Sonne123", "Passwort")], kdf=KDF, fmt=1)
 ok(lw.offen and lw.kopf["zustand"] == "fertig" and lw.virt_sektoren == (80 * MiB - K.META + 2 * MiB) // 512, "neues Laufwerk angelegt")
 ok(bytes(t.buf[:48 * MiB]) == bytes(48 * MiB), "Anlegen schreibt NICHT in den Datenbereich")
 lw.schreiben(5000, b"A" * 4096); lw.schreiben(0, b"B" * 512)
@@ -85,7 +88,7 @@ t.buf[lw.meta_off + 100] ^= 0xFF; t.buf[t.size - K.HDR + 100] ^= 0xFF
 ok(V.kopf_einspielen(t, gesperrt_backup, wh2) and V.Laufwerk(t).entsperren(wh2), "gesperrt gemachte Sicherung lässt sich einspielen")
 # veraltete Sicherung: nach dem Beginn von „Tropfen entfernen“ passt eine „verschlüsselt“-Sicherung nicht mehr
 ta = T.SpeicherTraeger(96 * MiB)
-lwa, wha = V.Laufwerk.anlegen(ta, "Alt", [("passwort", "alt-123", "P")], kdf=KDF)
+lwa, wha = V.Laufwerk.anlegen(ta, "Alt", [("passwort", "alt-123", "P")], kdf=KDF, fmt=1)
 lwa.schreiben(lwa.lay["pad"] + 100, b"Z" * 4096)
 alt_backup = lwa.kopf_sichern()                          # Zustand „fertig“
 lwa.entschluesseln_starten()
@@ -104,7 +107,7 @@ class _Langsam(T.SpeicherTraeger):
         time.sleep(0.002)
         return super()._write(off, data)
 tc = _Langsam(80 * MiB)
-lwc, _whc = V.Laufwerk.anlegen(tc, "C", [("passwort", "c-123456", "P")], kdf=KDF)
+lwc, _whc = V.Laufwerk.anlegen(tc, "C", [("passwort", "c-123456", "P")], kdf=KDF, fmt=1)
 fehler_c = []
 def _laeufer(i):
     try:
@@ -121,8 +124,7 @@ ok(not fehler_c and lwc2.entsperren("zweit-123") and all(lwc2.kopf.get(f"feld{i}
    "gleichzeitige Kopf-Änderungen aus mehreren Threads: keine geht verloren")
 # Manipulation am Kopf wird bemerkt
 t2 = T.SpeicherTraeger(80 * MiB)
-lwm, whm = V.Laufwerk.anlegen(t2, "M", [("passwort", "x1y2z3", "P")], kdf=KDF)
-import json
+lwm, whm = V.Laufwerk.anlegen(t2, "M", [("passwort", "x1y2z3", "P")], kdf=KDF, fmt=1)
 blob = bytes(t2.buf[lwm.meta_off:lwm.meta_off + K.HDR]); dd = K.kopf_parsen(blob); dd["name"] = "geändert"
 raw2 = K.canon(dd); fake = (K.MAGIC + __import__("struct").pack("<HHI", 1, 0, len(raw2)) + hashlib.sha256(raw2).digest()).ljust(64, b"\0") + raw2
 for pos in (lwm.meta_off, t2.size - K.HDR):
@@ -134,7 +136,7 @@ except K.KopfFehler:
 
 # ---------------------------------------------------------------- Virtuelle GPT
 tg = T.SpeicherTraeger(96 * MiB)
-lwg, _ = V.Laufwerk.anlegen(tg, "GPT-Test", [("passwort", "abc123", "P")], kdf=KDF)
+lwg, _ = V.Laufwerk.anlegen(tg, "GPT-Test", [("passwort", "abc123", "P")], kdf=KDF, fmt=1)
 img = os.path.join(TMP, "virt.img")
 with open(img, "wb") as f:
     for lba in range(0, lwg.virt_sektoren, 4096):
@@ -148,7 +150,7 @@ if shutil.which("sgdisk"):
 else:
     print("(sgdisk fehlt – GPT-Prüfung übersprungen)")
 t4 = T.SpeicherTraeger(96 * MiB, bs=4096)
-lw4, _ = V.Laufwerk.anlegen(t4, "4K", [("passwort", "abc123", "P")], kdf=KDF)
+lw4, _ = V.Laufwerk.anlegen(t4, "4K", [("passwort", "abc123", "P")], kdf=KDF, fmt=1)
 lw4.schreiben(300, os.urandom(4096 * 3))
 ok(lw4.virt_sektoren == (96 * MiB - K.META + 2 * MiB) // 4096 and lw4.lesen(0, 1)[510:512] == b"\x55\xaa", "4096-Byte-Sektoren gehen auch")
 
@@ -170,7 +172,7 @@ if have_ntfs:
     ok(r.returncode == 0 and f"Volume Size in Clusters: {(S - K.META) // 4096 - 1}" in info, "NTFS-Abbild wie unter Windows um 32 MiB verkleinert")
     orig = open(nimg, "rb").read()
     tn = T.oeffnen(nimg)
-    lwn, whn = V.Laufwerk.anlegen(tn, "DATEN", [("passwort", "NtfsTest1", "P")], zustand="verschluesseln", kdf=KDF)
+    lwn, whn = V.Laufwerk.anlegen(tn, "DATEN", [("passwort", "NtfsTest1", "P")], zustand="verschluesseln", kdf=KDF, fmt=1)
     ok(open(nimg, "rb").read(S - K.META) == orig[:S - K.META], "Umwandeln anlegen: NTFS-Daten unberührt (nur Verwaltung am Ende)")
     D = lwn.lay["daten"]; pad = lwn.lay["pad"]
     def part_bytes(lwx):
@@ -217,7 +219,7 @@ if have_ntfs:
     for after in range(1, 14):
         for half in (False, True):
             base = T.SpeicherTraeger(S); base.buf[:] = orig
-            lwc, _ = V.Laufwerk.anlegen(base, "C", [("passwort", "pw123456", "P")], zustand="verschluesseln", kdf=KDF)
+            lwc, _ = V.Laufwerk.anlegen(base, "C", [("passwort", "pw123456", "P")], zustand="verschluesseln", kdf=KDF, fmt=1)
             ct = CrashTraeger(base, after, half)
             lwx = V.Laufwerk(ct); lwx.entsperren("pw123456")
             try:
@@ -231,7 +233,7 @@ if have_ntfs:
     ok(total_ok and crashes >= 20, f"Stromausfall an jeder Stelle eines Schritts ({crashes} Abstürze): nach Neustart alles heil")
     # NTFS selbst prüfen: Dateien über die virtuelle Partition auslesen
     base = T.SpeicherTraeger(S); base.buf[:] = orig
-    lwf, whf = V.Laufwerk.anlegen(base, "F", [("passwort", "pw123456", "P")], zustand="verschluesseln", kdf=KDF)
+    lwf, whf = V.Laufwerk.anlegen(base, "F", [("passwort", "pw123456", "P")], zustand="verschluesseln", kdf=KDF, fmt=1)
     while lwf.schritt(): pass
     pimg = os.path.join(TMP, "part.img"); open(pimg, "wb").write(part_bytes(lwf))
     good = all(hashlib.sha256(subprocess.run(["ntfscat", "-f", pimg, n], capture_output=True).stdout).hexdigest() == h for n, h in files.items())
@@ -289,7 +291,7 @@ else:
 cpath = os.path.join(TMP, "c.tlw")
 T.container_anlegen(cpath, 72 * MiB)
 tc = T.oeffnen(cpath)
-lwc, whc = V.Laufwerk.anlegen(tc, "Container", [("passwort", "Container1", "P")], kdf=KDF)
+lwc, whc = V.Laufwerk.anlegen(tc, "Container", [("passwort", "Container1", "P")], kdf=KDF, fmt=1)
 ok(os.path.getsize(cpath) == 72 * MiB, "Container-Datei angelegt")
 z = I.Ziel(lwc, "iqn.2026-12.de.tropfen:t", "tropfen", I.zufalls_geheimnis(), lwc.kopf["uuid"]).start()
 url = f"iscsi://tropfen%{z.chap_geheimnis}@127.0.0.1:{z.port}/{z.iqn}/0"

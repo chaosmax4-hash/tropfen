@@ -8,13 +8,15 @@ for _r in (os.path.join(_H, "..", ".."), os.path.join(_H, "..", "..", "Tropfen-R
         break
 from tropfen.data import qrbund, qr
 from tropfen.data.bundle import bundle_make, bundle_parse, bundle_to_json, bundle_fingerprint
+from tropfen.core.keys import parse_extra
 out = []
 for j in json.load(sys.stdin):
     try:
         if j["op"] == "make":
             d = bundle_make(*j["m"]); d["name"] = j.get("name", "")
             r = qrbund.make(json.loads(bundle_to_json(d)), j.get("min", 15), j.get("code"))
-            out.append({"ok": True, "r": [r["text"], d["fingerabdruck"]]})
+            m = j["m"]                          # (3.9.7, E4) Fingerabdruck aus der langsamen Ableitung (nicht das Dateifeld)
+            out.append({"ok": True, "r": [r["text"], bundle_fingerprint(m[0], m[1], m[2], parse_extra(m[3])), r["code"]]})
         elif j["op"] == "open":
             b = qrbund.open_qr(j["text"], j.get("code"), j.get("used", []))
             d, warn = bundle_parse(b)

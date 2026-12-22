@@ -18,9 +18,9 @@ outs = [E.before_encrypt([e], c) for c in cases]
 ok(outs[0].startswith("Hallo Viele Grüße aus der Funkrunde Nord! Wir sehen uns: Treffen wie immer um 20 Uhr.") and "DL1ABC (Rufzeichen)" in outs[0]
    and "do2xy (Rufzeichen)" in outs[0] and ":unbekannt" in outs[0] and "a:gruss" in outs[0], "Textbausteine + Ersetzung vor dem Verschlüsseln: " + outs[0][:90])
 back = [E.after_decrypt([e], o) for o in outs]
-ok("DL1ABC 📻" in back[0], "nach dem Entschlüsseln: Anzeige-Ersetzung")
+ok("DL1ABC [Funk]" in back[0], "nach dem Entschlüsseln: Anzeige-Ersetzung")
 for bad, msg in [({"format": "x"}, "keine"), ({"format": "tropfen-erweiterung", "v": 1, "id": "A B"}, "id"),
-                 ({"format": "tropfen-erweiterung", "v": 1, "id": "a", "vor_verschluesseln": [{"suche": "(?<=x)y", "ersetze": ""}]}, "Schreibweise"),
+                 ({"format": "tropfen-erweiterung", "v": 1, "id": "a", "vor_verschluesseln": [{"suche": "(?<=x)y", "ersetze": ""}]}, "Rückschau"),
                  ({"format": "tropfen-erweiterung", "v": 1, "id": "a", "vor_verschluesseln": [{"suche": "(", "ersetze": ""}]}, "ungültig")]:
     try: E.parse(bad); ok(False, "abgelehnt: " + msg)
     except E.ErweiterungError as x: ok(msg.lower() in str(x).lower(), f"abgelehnt ({x})")

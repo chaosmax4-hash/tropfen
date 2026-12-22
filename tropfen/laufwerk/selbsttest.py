@@ -3,19 +3,32 @@
   python -m tropfen laufwerk-selbsttest [Ordner]     (mit Administratorrechten; tools/laufwerk_selbsttest.bat)
 
 Ablauf (alles im Ordner, Standard: Desktop\\Tropfen-Laufwerk-Selbsttest):
-  1. Container 256 MiB anlegen, einbinden, NTFS, Dateien schreiben/lesen, trennen, mit Passwort wieder einbinden
+  1. Container 256 MiB anlegen (S1 → S2 → S3 mit einem Test-Schlüsselbund), einbinden, NTFS, Dateien schreiben/lesen,
+     trennen, falscher Schlüsselbund wird abgelehnt, mit dem Schlüsselbund wieder einbinden
   2. Tropfen UNTER BitLocker: BitLocker auf dem Container-Laufwerk einschalten, trennen, wieder einbinden,
      BitLocker entsperren, Dateien prüfen (nur wenn diese Windows-Ausgabe BitLocker hat)
-  3. Test-VHD (320 MiB, NTFS, Testdateien) OHNE Datenverlust verschlüsseln wie BitLocker, im Betrieb prüfen,
-     mit Wiederherstellungsschlüssel öffnen, Tropfen wieder entfernen, Dateien direkt prüfen
+  3. Test-VHD (320 MiB, NTFS, Testdateien) OHNE Datenverlust verschlüsseln wie BitLocker: zuerst „wird benutzt“
+     (eine offene Datei, ein Explorer-Fenster – erkennen, Explorer-Fenster schließen, „Trotzdem übernehmen“ wie
+     chkdsk /X), im Betrieb prüfen, mit dem Wiederherstellungsschlüssel (512 Zeichen) öffnen, Tropfen wieder entfernen,
+     Dateien direkt prüfen
+  4. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
+     Bereitstellungspunkt, sperren (Ordner leer bis auf Hinweis, Schreiben verboten), entsperren, Ordnerschutz entfernen
 Danach wird alles wieder entfernt (nur was der Test selbst angelegt hat). Protokoll: selbsttest-protokoll.txt"""
 import hashlib, os, platform, sys, time, traceback
 
-from tropfen.laufwerk import kopf as K, windows as W
+from tropfen.laufwerk import windows as W
 from tropfen.laufwerk.dienst import IQN_PREFIX, Verwaltung, cfg_laden, cfg_speichern
 from tropfen.version import VERSION
 
-PW = "Selbsttest-Passwort-397"
+def _test_bund() -> dict:
+    """Zufälliger Test-Schlüsselbund (nur für die Testlaufwerke, die am Ende wieder gelöscht werden)."""
+    from tropfen.core.keys import parse_extra
+    zusatz = "hex:" + os.urandom(64).hex()
+    return {"s1_master": "T1-" + os.urandom(9).hex(), "s2_master": "T2-" + os.urandom(9).hex(),
+            "s3_master": "T3-" + os.urandom(9).hex(), "extra_text": zusatz, "extra": parse_extra(zusatz)}
+
+
+BUND = _test_bund()
 
 
 class Lauf:
@@ -96,8 +109,9 @@ def test_container(L: Lauf, v: Verwaltung):
     e = None
     try:
         t0 = time.time()
-        e, wh = v.neu_container(pfad, 256 << 20, "TTEST-C", PW, gruendlich=False, fs="NTFS")
-        L.ok(bool(e.buchstabe), f"Container angelegt und als {e.buchstabe}: eingebunden ({time.time() - t0:.1f} s)")
+        e, wh = v.neu_container(pfad, 256 << 20, "TTEST-C", BUND, gruendlich=False, fs="NTFS")
+        L.ok(bool(e.buchstabe) and e.lw.format == 2,
+             f"Container (S1 → S2 → S3) angelegt und als {e.buchstabe}: eingebunden ({time.time() - t0:.1f} s)")
         root = e.buchstabe + ":\\"
         soll = _dateien(os.path.join(root, "daten"))
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Dateien auf dem Container-Laufwerk geschrieben und gelesen")
@@ -111,13 +125,15 @@ def test_container(L: Lauf, v: Verwaltung):
         L.log(f"Schreiben 64 MiB: {64 / max(dt, 0.001):.0f} MiB/s")
         _trennen(L, v, e)
         L.ok(not e.eingebunden and not os.path.exists(root + "daten"), "getrennt – Laufwerk ist weg")
-        L.ok(not v.entsperren(e, "falsches Passwort"), "falsches Passwort wird abgelehnt")
-        l2 = v.einbinden(e, PW)
+        falsch = dict(BUND, s3_master=BUND["s3_master"] + "x")
+        L.ok(not v.entsperren(e, falsch) and not v.entsperren(e, "irgendein Passwort"),
+             "falscher Schlüsselbund (nur Master S3 anders) und ein einzelnes Passwort werden abgelehnt")
+        l2 = v.einbinden(e, BUND)
         root = l2 + ":\\"
         ok = _pruefen(os.path.join(root, "daten"), soll)
         with open(os.path.join(root, "gross.bin"), "rb") as f:
             ok = ok and f.read() == big
-        L.ok(ok, f"mit Passwort wieder eingebunden ({l2}:) – alle Daten heil")
+        L.ok(ok, f"mit dem Schlüsselbund wieder eingebunden ({l2}:) – alle Daten heil")
         test_bitlocker_darauf(L, v, e, soll)
     finally:
         if e is not None:
@@ -155,7 +171,7 @@ for ($i = 0; $i -lt 240; $i++) { $b = Get-BitLockerVolume -MountPoint ($env:T_L 
         rp = W.ps("((Get-BitLockerVolume -MountPoint ($env:T_L + ':')).KeyProtector | Where-Object { $_.KeyProtectorType "
                   "-eq 'RecoveryPassword' } | Select-Object -First 1).RecoveryPassword", {"T_L": l}).strip()   # nicht ins Protokoll
         _trennen(L, v, e)
-        l2 = v.einbinden(e, PW)
+        l2 = v.einbinden(e, BUND)
         W.ps(r"""
 for ($i = 0; $i -lt 20; $i++) { $b = Get-BitLockerVolume -MountPoint ($env:T_L + ':') -ErrorAction SilentlyContinue; if ($b) { break }; Start-Sleep 1 }
 if ($b.LockStatus -eq 'Locked') { Unlock-BitLocker -MountPoint ($env:T_L + ':') -RecoveryPassword $env:T_RP | Out-Null }
@@ -165,6 +181,103 @@ if ($b.LockStatus -eq 'Locked') { Unlock-BitLocker -MountPoint ($env:T_L + ':') 
         e.buchstabe = l2
     except Exception as ex:
         L.ok(False, f"BitLocker auf dem Tropfen-Laufwerk: {ex}")
+
+
+def test_ordner(L: Lauf, v: Verwaltung):
+    """(3.9.7) Ordner wie BitLocker – echtes NTFS, echter Bereitstellungspunkt, echter Schreibschutz."""
+    from tropfen.laufwerk import ordner as O
+    pfad = os.path.join(L.ordner, "selbsttest-ordner.vhdx")
+    e = None
+    try:
+        d = _vhd(L, pfad, 400)
+        o = os.path.join(d["Letter"] + ":\\", "Mein Ordner")
+        soll = _dateien(os.path.join(o, "unter"), n=5, mib=12)
+        with open(os.path.join(o, "ä ö ü 中文.txt"), "w", encoding="utf-8") as f:
+            f.write("Umlaute und andere Schriften im Namen")
+        t0 = time.time()
+        e, wh = v.ordner_verschluesseln(o, "TTEST-O", BUND, fortschritt=L.log)
+        L.ok(e.vordner == o and os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll)
+             and os.path.exists(os.path.join(o, "ä ö ü 中文.txt")),
+             f"Ordner an seinem Platz verschlüsselt und entsperrt (Bereitstellungspunkt, {time.time() - t0:.1f} s)")
+        with open(os.path.join(o, "neu.txt"), "w", encoding="utf-8") as f:
+            f.write("im entsperrten Tropfen-Ordner gespeichert")
+        _trennen(L, v, e)
+        inhalt = sorted(os.listdir(o))
+        L.ok(inhalt == sorted([O.HINWEIS, O.DESKTOP_INI]) and not os.path.ismount(o),
+             f"gesperrt: im Ordner nur Hinweis + Schloss-Symbol ({inhalt})")
+        try:
+            with open(os.path.join(o, "darf-nicht.txt"), "w") as f:
+                f.write("x")
+            L.ok(False, "gesperrter Ordner: Schreiben hätte verboten sein müssen")
+            os.remove(os.path.join(o, "darf-nicht.txt"))
+        except PermissionError:
+            L.ok(True, "gesperrter Ordner: Schreiben verboten (auch für Administratoren)")
+        L.ok(not v.entsperren(e, dict(BUND, s2_master=BUND["s2_master"] + "x")), "falscher Schlüsselbund wird abgelehnt")
+        v.einbinden(e, BUND)
+        L.ok(os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll) and os.path.exists(os.path.join(o, "neu.txt")),
+             "mit dem Schlüsselbund entsperrt: alle Dateien wieder im Ordner")
+        v.ordner_zurueck(e, L.log)
+        L.ok(not os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll) and os.path.exists(os.path.join(o, "neu.txt"))
+             and not os.path.exists(O.container_fuer(o)),
+             "Ordnerschutz entfernt: normaler Ordner mit allen Dateien, Container gelöscht")
+        e = None
+    except Exception as ex:
+        L.ok(False, f"Ordner wie BitLocker: {ex} {getattr(ex, 'liste', '')}")
+        L.log(traceback.format_exc())
+    finally:
+        if e is not None:
+            try:
+                v.trennen(e, erzwingen=True)
+            except Exception as ex:
+                L.log(f"Aufräumen (trennen): {ex}")
+            e.schliessen()
+            v.container_merken(e.pfad, False)
+        _vhd_weg(L, pfad)
+
+
+def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
+    """(3.9.7) „Das Laufwerk wird benutzt“: eine offene Datei und ein Explorer-Fenster auf dem Laufwerk.
+       1) Umwandeln ohne Erzwingen → LaufwerkBenutzt, nichts kaputt; 2) Explorer-Fenster wird erkannt und geschlossen;
+       3) „Trotzdem übernehmen“ (wie chkdsk /X) mit der noch offenen Datei → klappt. Rückgabe wie umwandeln."""
+    lw = d["Letter"] + ":"
+    offen = open(os.path.join(root, "daten", "test0.bin"), "rb")          # hält das Laufwerk fest wie ein Programm
+    try:
+        t0 = time.time()
+        try:
+            v.umwandeln(d["Disk"], d["Part"], "TTEST-U", BUND, inventar=inv, fortschritt=L.log)
+            L.ok(False, "offene Datei: Umwandeln hätte „wird benutzt“ melden müssen")
+        except W.LaufwerkBenutzt as ex:
+            L.ok(ex.pfad.upper() == lw.upper(), f"offene Datei: „wird benutzt“ für {ex.pfad} nach {time.time() - t0:.1f} s")
+        typ = W.partition_info(d["Disk"], d["Part"]).get("typ", "")
+        L.ok(typ.lower() == W.K.GPT_BASIC.lower() and _pruefen(os.path.join(root, "daten"), _soll_cache.get(root, {})),
+             "nach „wird benutzt“: Partition unverändert normal, Daten lesbar")
+        try:                                       # Explorer-Fenster auf dem Laufwerk öffnen, erkennen, schließen
+            os.startfile(root)
+            gefunden = []
+            for _ in range(20):
+                time.sleep(0.5)
+                gefunden = [x for x in W.wer_benutzt(lw) if x.get("art") == "explorer"]
+                if gefunden:
+                    break
+            L.ok(bool(gefunden), f"Explorer-Fenster auf {lw} wird erkannt ({len(gefunden)})")
+            n = W.explorer_schliessen(lw)
+            time.sleep(1)
+            L.ok(n >= 1 and not [x for x in W.wer_benutzt(lw) if x.get("art") == "explorer"],
+                 f"Explorer-Fenster auf {lw} geschlossen ({n})")
+        except Exception as ex:
+            L.ok(False, f"Explorer-Fenster erkennen/schließen: {ex}")
+        t0 = time.time()
+        e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-U", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True)
+        L.ok(True, f"„Trotzdem übernehmen“ (wie chkdsk /X) trotz offener Datei: umgewandelt ({time.time() - t0:.1f} s)")
+        return e, wh
+    finally:
+        try:
+            offen.close()                          # nach dem erzwungenen Abmelden ist der Griff ungültig – egal
+        except OSError:
+            pass
+
+
+_soll_cache = {}
 
 
 def _vhd(L: Lauf, pfad: str, mib: int) -> dict:
@@ -212,12 +325,13 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         L.ok(d.get("Letter"), f"Test-VHD angelegt: Datenträger {d['Disk']}, Partition {d['Part']}, {d.get('Letter')}:")
         root = d["Letter"] + ":\\"
         soll = _dateien(os.path.join(root, "daten"), n=6, mib=48)
+        _soll_cache[root] = soll
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Testdateien (48 MiB) auf die normale NTFS-Partition geschrieben")
         time.sleep(3)                                   # Virenscanner die frischen Testdateien prüfen lassen
         inv = W.inventar()
-        t0 = time.time()
-        e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-U", PW, inventar=inv, fortschritt=L.log)
-        L.ok(e.buchstabe == d["Letter"], f"umgewandelt und sofort wieder da als {e.buchstabe}: ({time.time() - t0:.1f} s)")
+        e, wh = _benutzt_pruefen(L, v, d, root, inv)
+        L.ok(e.buchstabe == d["Letter"] and e.lw.format == 2 and len("".join(wh.split())) == 512,
+             f"umgewandelt (S1 → S2 → S3, Wiederherstellungsschlüssel 512 Zeichen) und sofort wieder da als {e.buchstabe}:")
         root = e.buchstabe + ":\\"
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Dateien gleich nach dem Umwandeln lesbar (Verschlüsselung läuft)")
         neu = os.urandom(5 << 20)
@@ -310,7 +424,8 @@ def main(argv=None) -> int:
     except W.WinFehler:
         iscsi_vorher = ""
     v = Verwaltung(log=L.log)
-    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln)):
+    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln),
+                     ("Ordner wie BitLocker", test_ordner)):
         L.log(f"--- {name} ---")
         try:
             fn(L, v)

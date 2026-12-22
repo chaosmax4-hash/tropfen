@@ -61,8 +61,10 @@ for (const st of [2, 3]) {
 // Schlüsselbund
 const bj = T.bundleToJson({ ...ANNA, name: 'Anna' });
 const rb = py([{ op: 'bundle', json: bj }, { op: 'mkbundle', name: 'Bert', kr: DEF }]);
-ok(rb[0].ok && rb[0].r.fp === T.fingerprint(ANNA) && rb[0].r.warn === null, `Schlüsselbund aus JS: Python liest ihn ohne Warnung (Prüfsumme, Fingerabdruck ${rb[0].r.fp})`);
-const kb = T.bundleParse(rb[1].r);
-ok(kb.name === 'Bert' && kb.s3_zusatzschluessel === 'ÖLLERS55' && !kb.warn && kb.fingerabdruck === T.fingerprint(DEF), 'Schlüsselbund aus Python (mit Name): JS liest ihn');
+ok(rb[0].ok && rb[0].r.pw === T.pruefwert(ANNA) && rb[0].r.fp === T.fingerprint(ANNA) && rb[0].r.warn === null && rb[0].r.fp !== rb[0].r.pw,
+   `Schlüsselbund aus JS: Python liest ihn ohne Warnung (Prüfsumme, Prüfwert); Fingerabdruck aus der langsamen Ableitung gleich: ${rb[0].r.fp} (E4)`);
+const kb = T.bundleParse(rb[1].r, "", true);
+ok(kb.name === 'Bert' && kb.s3_zusatzschluessel === 'ÖLLERS55' && !kb.warn && kb.fingerabdruck === T.fingerprint(DEF) && kb.fpv === T.FP_VERSION, 'Schlüsselbund aus Python (mit Name): JS liest ihn');
+ok(T.bundleParse(rb[1].r).fingerabdruck === "", 'ohne Wunsch kein (langsamer) Fingerabdruck beim Lesen – z. B. beim Sync');
 console.log(`\n${fails ? fails + ' FEHLER' : 'ALLE OK'} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 process.exit(fails ? 1 : 0);

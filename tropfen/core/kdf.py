@@ -42,7 +42,19 @@ def _kdf_chain(secret: bytes, salt: bytes, label: bytes, a2_params, sc_params) -
 
 @_secret_cache(maxsize=8)
 def kdf_root(stage: str, master: str) -> bytes:
-    """Wurzelschlüssel (512 Bit) für S1 bzw. S2 aus dem Master. Fester, stufenspezifischer Salt (deterministisch).
-       Nur innerhalb eines Auftrags zwischengespeichert (siehe _secret_cache)."""
+    """Wurzelschlüssel (512 Bit) für S1 – und für S2 bis Generation 3 (nur noch lesen). Fester, stufenspezifischer Salt
+       (deterministisch). Nur innerhalb eines Auftrags zwischengespeichert (siehe _secret_cache).
+       S1 allein (Stufe 1) hat keine andere Eingabe als den Master S1, darum bleibt dort der feste Salt."""
     label = b"Tropfen3/" + stage.encode()
     return _kdf_chain(nfkc(master), sha256(label + b"/salt")[:16], label, KDF_ROOT_A2, KDF_ROOT_SCRYPT)
+
+
+@_secret_cache(maxsize=8)
+def kdf_root2(master2: str, master1: str) -> bytes:
+    """(3.9.7, Grok E1) Wurzelschlüssel S2 ab Generation 4: der Salt kommt aus Master S1, ist also bei jedem
+       Schlüsselbund ein anderer. Vorher war er für alle Menschen gleich: eine einmal gerechnete Liste häufiger
+       Passwörter (Argon2id + scrypt je Eintrag) hätte gegen JEDEN Tropfen-Nutzer gepasst. Jetzt muss ein Angreifer
+       Master S1 und Master S2 zusammen raten und für jeden Schlüsselbund neu rechnen. Beide Seiten kommen ohne
+       zusätzliche Daten auf denselben Schlüssel – S1 wird ab Stufe 2 ohnehin immer gebraucht."""
+    label = b"Tropfen4/S2"
+    return _kdf_chain(nfkc(master2), sha256(label + b"/salt|" + _lp(nfkc(master1)))[:16], label, KDF_ROOT_A2, KDF_ROOT_SCRYPT)

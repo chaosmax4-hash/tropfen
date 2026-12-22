@@ -1,5 +1,4 @@
 """Anwendungs-Schicht: Encodieren/Decodieren als Aufträge (ohne GUI, testbar)."""
-import math
 from typing import Optional, Tuple
 from tropfen import deps
 from tropfen.deps import NUMPY_HINT
@@ -13,11 +12,12 @@ from tropfen.audio.ofdm import PTYPE_TEST, ofdm_rx
 from tropfen.audio.wavio import read_wav_mono, read_wav_np
 from tropfen.core.backends import _AES_BACKEND, _HAS_SCRYPT, _NPUBBYTES, _need_argon2, _need_x, _scrypt
 from tropfen.core.codec import _MAP32_DEC, b32_qwertz_decode, b32_qwertz_encode
-from tropfen.core.kdf import kdf_root
+from tropfen.core.kdf import kdf_root, kdf_root2
 from tropfen.core.keys import s3_secret
 from tropfen.core.primitives import clear_secret_caches
 from tropfen.core.s1 import S1Keys, cal_day, s1_decode, s1_encode, s1_keys
-from tropfen.core.s2 import s2_open, s2_seal
+from tropfen.core.primitives import ohne_ersatzzeichen
+from tropfen.core.s2 import s2_neu, s2_open, s2_open3, s2_seal
 from tropfen.core.s3 import S3_SALT_DIFF_MAX, s3_format, s3_open, s3_salt, s3_seal
 from tropfen.errors import CryptoError, DecodeError, IntegrityError, OFDMNotFound
 from tropfen.legacy.legacy2x import (ALT_S6V1_SALT_LEN, ALT_S6V2_SALT_LEN, alt_derive_s14_seeds, alt_derive_s5_seed,
@@ -45,7 +45,7 @@ def load_audio_message(path: str, auto: bool, bps: int, f0: float, f1: float):
         raise
     if not deps.HAS_NP and auto and (_bfsk_poor(rep) or looks_like_ofdm(path)):    # vermutlich OFDM
         if rep is not None: rep["ofdm_like"] = True
-        info += f" – ⚠ kein lesbares BFSK; falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}"
+        info += f" – Achtung: kein lesbares BFSK; falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}"
     return "bfsk", (cands, info, rep)
 
 
@@ -84,6 +84,33 @@ S1_MISMATCH_MSG = ("Prüfung S1 fehlgeschlagen: Master S1 oder Kalender (an/aus,
                    "oder der Text ist beschädigt.")
 S1_MISMATCH_AFTER_MAC = ("S2/S3 sind korrekt entschlüsselt (Prüfsumme stimmt), aber S1 passt nicht: "
                          "Master S1 oder Kalender (an/aus, Datum) stimmt nicht mit dem Encodieren überein.")
+S1_KALENDER = ("S2/S3 sind korrekt entschlüsselt (Prüfsumme stimmt), aber S1 passt nicht: "
+               "Kalender (an/aus, Datum) stimmt nicht mit dem Encodieren überein.")       # ab S2 Generation 4: Master S1 ist sicher richtig
+
+
+# (3.9.7, Grok C-23) lange Texte: S1 arbeitet Zeichen für Zeichen (gemessen ≈ 16 µs je Zeichen mit Selbsttest, beim
+# Entschlüsseln ≈ 2 µs je Geheimtext-Zeichen) – ab LANG_S1 ein eigener Abschnitt im Fortschritt, ab LANG_TEXT der
+# Hinweis auf den Datei-Weg (dort bleibt die Größe gleich; als Text wird es 4- bis 7-mal so lang)
+LANG_S1, LANG_TEXT = 20_000, 100_000
+S1_SCHRITT = "S1: langen Text umformen"
+
+
+def s1_dauer(zeichen: int, verschluesseln: bool) -> float:
+    return zeichen * (16e-6 if verschluesseln else 2.3e-6)
+
+
+def text_plan(until: int, zeichen: int, verschluesseln: bool, extra=()) -> list:
+    """kdf_plan, bei langen Texten mit dem Abschnitt für S1 (sonst käme er ungeplant dazu und der Balken spränge).
+       zeichen: Länge der Eingabe (beim Entschlüsseln des Geheimtexts – 4-mal so lang wie der Text)."""
+    lang = [("s1", s1_dauer(zeichen, verschluesseln), S1_SCHRITT)] if zeichen > LANG_S1 * (1 if verschluesseln else 4) else []
+    return kdf_plan(until, lang + list(extra))
+
+
+def lang_hinweis(zeichen: int, geheim: int) -> list:
+    """Hinweis für sehr lange Texte: als Datei geht es schneller und bleibt gleich groß."""
+    if zeichen < LANG_TEXT: return []
+    return [f"Langer Text ({zeichen} Zeichen): der Geheimtext ist {round(geheim / zeichen)}-mal so lang. Als Datei verschlüsselt "
+            "bleibt er gleich groß und es geht schneller."]
 
 
 def kdf_plan(until: int, extra=()) -> list:
@@ -98,7 +125,10 @@ def kdf_plan(until: int, extra=()) -> list:
 def file_plan(stage: int, size: int, verb: str) -> list:
     """Plan für Datei-Aufträge (verb: "enc" | "dec")."""
     T = resources.KDF_TIMES
-    plan = [("file-kdf", 0.05, "Datei: Schlüssel ableiten"), ("kdf:S2", T["chain_root"], "Schlüsselableitung S2")]
+    # (3.9.7) S1 kommt immer zuerst – seine Ableitung gehört in den Plan; sonst kam sie als ungeplanter Schritt dazu,
+    # die Summe wuchs und der Balken sprang zurück
+    plan = [("file-kdf", 0.05, "Datei: Schlüssel ableiten"), ("kdf:S1", T["chain_root"], "Schlüsselableitung S1"),
+            ("kdf:S2", T["chain_root"], "Schlüsselableitung S2")]
     if stage == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüsselableitung S3 (320 MiB)"))
     plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1)), "Datei"))
     return plan
@@ -113,7 +143,10 @@ def check_libs(until: int):
 
 
 def resolve_plaintext(raw: str, in_fmt: str) -> Tuple[str, str]:
-    """Klartext fürs Encodieren bestimmen. in_fmt: 'auto' | 'text' | 'bin'. Rückgabe (Text, Hinweis)."""
+    """Klartext fürs Encodieren bestimmen. in_fmt: 'auto' | 'text' | 'bin'. Rückgabe (Text, Hinweis).
+       (3.9.7, Grok C-08) „Auto“ verschlüsselt IMMER den Text, wie er dasteht: vorher wurde „01000001“ still zu „A“ –
+       nach dem Entschlüsseln stand dann etwas anderes da, als man geschrieben hatte. Bits als Eingabe gibt es mit
+       „Binär“ (ausdrücklich gewählt). Beim DECODIEREN bleibt Auto-Erkennung von Bits (Geheimtext ist nie Klartext)."""
     if in_fmt == "text":
         return raw, ""
     t = bits_as_text(raw) if looks_like_bits(raw) else None
@@ -125,7 +158,7 @@ def resolve_plaintext(raw: str, in_fmt: str) -> Tuple[str, str]:
                              "(Anzahl muss ein Vielfaches von 8 sein).")
         return t, "Eingabe als Binär (UTF-8) gelesen"
     if t:
-        return t, "Eingabe sah nach Bits aus und wurde als Binär (UTF-8) gelesen – sonst Eingabe-Format „Text“ wählen"
+        return raw, "Eingabe besteht nur aus 0 und 1 – als Text verschlüsselt (sind es Bits, „Binär“ wählen)"
     return raw, ""
 
 
@@ -142,17 +175,20 @@ def _encode_job(p: dict) -> dict:
     if not raw: raise ValueError("Eingabe ist leer.")
     text, note = resolve_plaintext(raw, p.get("in_fmt", "auto"))
     if not text: raise ValueError("Eingabe ist leer.")
+    ohne_ersatzzeichen(text, "Eingabe")                       # (Grok C-12) klare Meldung statt UnicodeEncodeError
     u = p["until"]; check_libs(u)
     K1 = s1_keys(kdf_root("S1", p["master1"]), cal_day(p["cal_active"], p["cal_ts"]))
+    if len(text) > LANG_S1: resources.stage("s1", S1_SCHRITT, s1_dauer(len(text), True))
     code = s1_encode(text, K1)
     if s1_decode(code, K1, strict=True) != text:
         raise RuntimeError("Selbsttest S1 fehlgeschlagen – der Text wäre nicht exakt wiederherstellbar.")
     if u >= 2:
-        root2 = kdf_root("S2", p["master2"])
+        root2 = kdf_root2(p["master2"], p["master1"])
         raw2 = s2_seal(code, root2)
         if s2_open(raw2, root2) != code: raise RuntimeError("Selbsttest S2 fehlgeschlagen.")
         raw_out = s3_seal(raw2, s3_secret(p.get("master3", ""), p.get("extra3"))) if u == 3 else raw2
         code = b32_qwertz_encode(raw_out)
+    hinweise = lang_hinweis(len(text), len(code))
     bits = apply_bit_ops(to_binary(code), p["inv"], p["rev"])
     wav = wav_info = sess = None; wavs = []
     if p.get("out_fmt") == "wav":
@@ -163,7 +199,8 @@ def _encode_job(p: dict) -> dict:
         else:
             resources.stage("bfsk", "BFSK-Audio erzeugen", 0.2 + len(bits) / 400000)
             wav = binary_to_wav(bits, p["sr"], p["bps"], p["f0"], p["f1"]); wavs = [wav]
-    return {"code": code, "bits": bits, "wav": wav, "wavs": wavs, "wav_info": wav_info, "session": sess, "note": note}
+    return {"code": code, "bits": bits, "wav": wav, "wavs": wavs, "wav_info": wav_info, "session": sess, "note": note,
+            "hinweise": hinweise}
 
 
 def looks_like_s1_text(s: str) -> bool:
@@ -188,6 +225,10 @@ S1_HINT = "\n" + N_("Hinweis: Der Text sieht nach einem S1-Text aus (Groß-/Klei
 class DecodeContext:
     """Leitet Schlüssel erst bei Bedarf ab (neu und Altformat getrennt) und kennt alle Prüfungen."""
     MAX_KDF_SALTS = 3              # so viele verschiedene S3-Salts darf die Auto-Suche teuer durchrechnen
+    # (3.9.7, Grok C-31) Die Ableitung des Altformats 2.x wächst mit der Länge des Masters (S5: 64 Zeichen Tabelle je
+    # Master-Zeichen; gemessen 100 000 Zeichen = 12 s und 470 MiB – bei JEDEM fehlgeschlagenen Entschlüsseln). Bis 4096
+    # Zeichen bleibt es unter 2 s; echte Master haben höchstens 512.
+    ALT_MAX_MASTER = 4096
 
     def __init__(self, p: dict):
         self.p = p
@@ -200,34 +241,26 @@ class DecodeContext:
         return s1_keys(kdf_root("S1", self.p["master1"]), cal_day(self.p["cal_active"], self.p["cal_ts"]))
 
     def root2(self) -> bytes:
+        return kdf_root2(self.p["master2"], self.p["master1"])
+
+    def root2_alt(self) -> bytes:                              # Generation 3 (bis 3.9.6): fester Salt
         return kdf_root("S2", self.p["master2"])
 
     def alt_seeds(self):
         if "seeds" not in self._alt_tried:
             self._alt_tried.add("seeds")
-            try: self._alt_seeds = alt_derive_s14_seeds(self.p["master1"])
-            except ValueError: self._alt_seeds = None            # leerer Master war in 2.x unmöglich
+            if len(self.p["master1"]) <= self.ALT_MAX_MASTER:
+                try: self._alt_seeds = alt_derive_s14_seeds(self.p["master1"])
+                except ValueError: self._alt_seeds = None        # leerer Master war in 2.x unmöglich
         return self._alt_seeds
 
     def alt_key5(self):
         if "key5" not in self._alt_tried:
             self._alt_tried.add("key5")
-            try: self._alt_key5 = alt_s5_key(alt_derive_s5_seed(self.p["master2"]))
-            except ValueError: self._alt_key5 = None
+            if len(self.p["master2"]) <= self.ALT_MAX_MASTER:
+                try: self._alt_key5 = alt_s5_key(alt_derive_s5_seed(self.p["master2"]))
+                except ValueError: self._alt_key5 = None
         return self._alt_key5
-
-    # ---- S3 ----
-    def open_s3_text(self, text: str) -> Tuple[bytes, int]:
-        try:
-            return self.open_s3(text)
-        except DecodeError as e:
-            raise DecodeError(str(e) + (S1_HINT if looks_like_s1_text(text) else "")) from None
-
-    def open_s2_text(self, text: str) -> Tuple[str, int]:
-        try:
-            return self.open_s2(text)
-        except DecodeError as e:
-            raise DecodeError(str(e) + (S1_HINT if looks_like_s1_text(text) else "")) from None
 
     def open_s3(self, data, *, auto: bool = False) -> Tuple[bytes, int]:
         """data: QWERTZ32 als str oder ASCII-Bytes. Rückgabe (innere S2-Bytes, Format 3|2|1).
@@ -257,10 +290,18 @@ class DecodeContext:
                               "Zusatzschlüssel (alte Schlüsseldatei) falsch oder der Text wurde verändert/beschädigt.") from None
 
     # ---- S2 ----
-    def open_s2_raw(self, raw2: bytes, prefer_alt: bool = False) -> Tuple[str, int]:
-        """Rückgabe (S1-Text, Format 3|2). Probiert v3 und Altformat; MAC entscheidet."""
+    def open_s2_raw(self, raw2: bytes, nur: Optional[int] = None) -> Tuple[str, int]:
+        """Rückgabe (S1-Text, Format 4|3|2). Das Kennzeichen in der Nonce sagt, ob Generation 4 möglich ist (sonst wird
+           ihre Wurzel gar nicht erst gerechnet); die Prüfsumme entscheidet. nur=3: neues S3 – innen 4 oder 3; nur=2:
+           Altformat. (S3 schon mit stimmender Prüfsumme geöffnet: Tropfen verpackt nie S2 von 2.x in neues S3.)"""
+        neu = s2_neu(raw2)
+
+        def v4():
+            try: return s2_open(raw2, self.root2()), 4
+            except CryptoError: return None
+
         def v3():
-            try: return s2_open(raw2, self.root2()), 3
+            try: return s2_open3(raw2, self.root2_alt()), 3
             except CryptoError: return None
 
         def alt():
@@ -268,12 +309,20 @@ class DecodeContext:
             if k is None: return None
             try: return alt_s5_open(raw2, k), 2
             except (CryptoError, ValueError, UnicodeDecodeError): return None
-        for f in ((alt, v3) if prefer_alt else (v3, alt)):
+        for f in ((v4,) if neu and nur != 2 else ()) + {None: (v3, alt), 3: (v3,), 2: (alt,)}[nur]:
             r = f()
             if r is not None: return r
+        if nur is not None and not (nur == 2 and len(self.p["master2"]) > self.ALT_MAX_MASTER):
+            raise DecodeError("S3 stimmt, aber S2 passt nicht – Master S1 oder Master S2 falsch." if neu else
+                              "S3 stimmt, aber S2 passt nicht – Master S2 falsch.")
         hint = ""
         if s3_format(len(raw2)) == 3 and s3_salt(raw2)[1] <= 48:
             hint = "\n" + N_("Hinweis: Der Text sieht nach einem S3-Text aus – „Bis Stufe“ = 3 wählen.")
+        if neu:
+            raise DecodeError("S2: Prüfsumme (Poly1305) passt nicht – Master S1 oder Master S2 falsch oder Text beschädigt." + hint)
+        if len(self.p["master2"]) > self.ALT_MAX_MASTER:
+            raise DecodeError(f"S2: Prüfsumme (Poly1305) passt nicht – Master S2 falsch oder Text beschädigt (nur das neue "
+                              f"Format geprüft; Altformat 2.x geht bis {self.ALT_MAX_MASTER} Zeichen Master)." + hint)
         raise DecodeError("S2: Prüfsumme (Poly1305) passt nicht – Master S2 falsch oder Text beschädigt "
                           "(neues Format und Altformat 2.x geprüft)." + hint)
 
@@ -303,19 +352,21 @@ class DecodeContext:
     def decode_s1(self, text: str, hint: Optional[int], after_mac: bool) -> Tuple[str, int]:
         """Rückgabe (Klartext, Format 3|2). Passt die S1-Struktur weder im neuen noch im Altformat, gibt es eine
            harte DecodeError-Meldung – nie einen „decodierten“ Zeichensalat."""
-        order = (2, 3) if hint == 2 else (3, 2)
+        # S2 mit stimmender Prüfsumme geöffnet: S1 hat sicher dieselbe Generation (nichts Altes zusätzlich ableiten)
+        order = ({4: 3}.get(hint, hint),) if after_mac and hint in (2, 3, 4) else (3, 2)      # S1 selbst ist seit 3.0 gleich
+        if len(text) > 4 * LANG_S1: resources.stage("s1", S1_SCHRITT, s1_dauer(len(text), False))
         for fmt in order:
             try:
                 return self._s1_strict(text, fmt), fmt
             except IntegrityError:
                 continue
         if after_mac:
-            raise DecodeError(S1_MISMATCH_AFTER_MAC)
+            raise DecodeError(S1_KALENDER if hint == 4 else S1_MISMATCH_AFTER_MAC)
         raise DecodeError(S1_MISMATCH_MSG + (QWERTZ32_HINT if looks_like_qwertz32(text) else ""))
 
 
 _S3_NAMES = {3: "S3 v3", 2: "S3 Altformat (2.1, S6 v2)", 1: "S3 Altformat (2.0, S6 v1)"}
-_S2_NAMES = {3: "S2 v3", 2: "S2 Altformat (2.x, S5)"}
+_S2_NAMES = {4: "S2 v4", 3: "S2 v3", 2: "S2 Altformat (2.x, S5)"}
 _S1_NAMES = {3: "S1 v3", 2: "S1 Altformat (2.x, S1–S4)"}
 
 
@@ -395,14 +446,18 @@ def _decode_job(p: dict) -> dict:
         # Passt die Länge zu S3, wird zuerst S3 versucht (MAC entscheidet), sonst bzw. danach S2.
         def attempt(data, auto=True):
             s_ = data.decode("latin1") if isinstance(data, (bytes, bytearray)) else data
-            raw_len = len(b32_qwertz_decode(s_.lower(), strip_foreign=True))
-            err3 = None
-            if s3_format(raw_len) is not None:
+            roh_ = b32_qwertz_decode(s_.lower(), strip_foreign=True)
+            err3, inner, fmt = None, None, s3_format(len(roh_))
+            if fmt is not None:
                 try:
                     inner, f3 = ctx.open_s3(data, auto=auto)
-                    return f3, ctx.open_s2_raw(inner, prefer_alt=(f3 != 3))
                 except DecodeError as e:
+                    # (3.9.7, Grok C-31) drei gleiche Salt-Kopien = Kennzeichen des neuen S3 (Zufall läge bei ≈384
+                    # abweichenden Bits): sicher S3 v3 – weder S2 noch das Altformat kommen in Frage
+                    if fmt == 3 and s3_salt(roh_)[1] <= S3_SALT_DIFF_MAX: raise
                     err3 = e
+                if inner is not None:                       # S3-Prüfsumme stimmt: innen S2 derselben Generation
+                    return f3, ctx.open_s2_raw(inner, nur=3 if f3 == 3 else 2)
             try:
                 return None, ctx.open_s2(data)
             except DecodeError as e2:

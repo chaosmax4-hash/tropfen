@@ -4,6 +4,7 @@ import json, os, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(1, os.path.join(HERE, "stubs_full"))
 from tropfen.data import kontakte, sync
+PW, PW2 = "treppe-wolke-geige-salz-mond", "Blau Tiger rennt schnell nach Hause"   # stark genug für neue Tresore (3.9.7)
 
 FAST = dict(t=1, m=8192, p=1)
 ok = 0
@@ -36,15 +37,54 @@ except sync.SyncError:
     check(True, "veränderter Kopf (AAD) wird abgelehnt")
 check(sync.unseal(blob, "pass wort") == st, "NFKC: gleiches Passwort")
 
+# --- (22.12.) Version 2: zuerst das echte S1 für Daten, dann S2 – und alte Tresore (v1, nur S2) öffnen weiter
+import base64 as _b64m, zlib as _zl
+from tropfen.core.backends import _xdec as _xd, _xenc as _xe
+from tropfen.core.s1daten import S1Daten as _S1D
+from tropfen.data.bundle import bundle_make as _bm, bundle_to_json as _btj
+_bd = _bm("A1 ä", "A2", "A3", ""); _bd["name"] = "Anna"
+st2 = sync.check_state({"items": {sync.item_id("Anna"): {"k": "bund", "name": "Anna", "t": 5, "dev": "ab" * 8, "del": False,
+                                                         "bund": json.loads(_btj(_bd))}}})
+check(len(st2["items"]) == 1, "Prüf-Inhalt: ein gültiger Schlüsselbund")
+blob2 = sync.seal(st2, "pass wort")
+o2 = json.loads(blob2)
+check(o2["v"] == 2 == sync.VERSION, "neuer Tresor hat Version 2")
+kopf2 = {k: o2[k] for k in ("format", "v", "kdf", "t", "m", "p", "salt")}
+salt2, nonce2 = _b64m.b64decode(o2["salt"]), _b64m.b64decode(o2["nonce"])
+k2, k1 = sync._keys2("pass wort", salt2, o2["t"], o2["m"], o2["p"])
+unter_s2 = _xd(_b64m.b64decode(o2["ct"]), sync.canon(kopf2), nonce2, k2)
+try:
+    _zl.decompress(unter_s2); roh = True
+except _zl.error:
+    roh = False
+check(unter_s2 is not None and not roh and json.loads(_zl.decompress(_S1D(k1, b"Tropfen/sync2").entschluesseln(unter_s2, nonce2))) == st2,
+      "unter S2 liegt das echte S1 (ohne S1 kein lesbarer Inhalt)")
+from tropfen.errors import CryptoError as _CE
+try:
+    _xd(_b64m.b64decode(o2["ct"]), sync.canon(kopf2), nonce2, sync._key("pass wort", salt2, o2["t"], o2["m"], o2["p"]))
+    roh_offen = True
+except _CE:
+    roh_offen = False
+check(not roh_offen, "der Argon2id-Schlüssel selbst öffnet S2 nicht (eigene Teilschlüssel für S1 und S2)")
+kopf1 = dict(kopf2, v=1)
+alt1 = sync.canon(dict(kopf1, nonce=o2["nonce"], ct=_b64m.b64encode(_xe(_zl.compress(sync.canon(st2), 9), sync.canon(kopf1), nonce2,
+       sync._key("pass wort", salt2, o2["t"], o2["m"], o2["p"]))).decode()))
+check(sync.unseal(alt1, "pass wort") == st2, "alter Tresor (Version 1, nur S2) öffnet weiter – beim nächsten Speichern wird er Version 2")
+o3 = dict(o2, v=3)
+try:
+    sync.unseal(json.dumps(o3).encode(), "pass wort"); check(False, "unbekannte Version")
+except sync.SyncError as e:
+    check("aktualisieren" in str(e), "unbekannte Version 3 wird mit Hinweis abgelehnt")
+
 # --- zwei Geräte über einen Cloud-Ordner
 A, B, cloud = dev_dir(), dev_dir(), tempfile.mkdtemp()
 kontakte.save("Anna", "AnnaGeheimEins", "A2", "A3", "", folder=A)
 kontakte.save("Bert", "B1", "B2", "B3", "", folder=A)
 kontakte.save("Carla", "C1", "C2", "C3", "", folder=B)
 T = sync.FolderTarget(cloud)
-sA = sync.sync_once(T, "pw", A); time.sleep(0.01)
-sB = sync.sync_once(T, "pw", B); time.sleep(0.01)
-sync.sync_once(T, "pw", A)
+sA = sync.sync_once(T, PW, A); time.sleep(0.01)
+sB = sync.sync_once(T, PW, B); time.sleep(0.01)
+sync.sync_once(T, PW, A)
 names = lambda f: sorted(n for n, _fp, _p in kontakte.list_all(f))
 check(names(A) == names(B) == ["Anna", "Bert", "Carla"], "Ordner: beide Geräte haben alle drei Bunde")
 check(open(os.path.join(cloud, sync.FILE_NAME), "rb").read().startswith(b'{"ct":'), "Ablage ist verschlüsselt")
@@ -53,24 +93,24 @@ check(b"AnnaGeheimEins" not in open(os.path.join(cloud, sync.FILE_NAME), "rb").r
 # Änderung + Löschung wandern
 kontakte.save("Anna", "A1neu", "A2", "A3", "", folder=B); time.sleep(0.01)
 kontakte.delete("Bert", folder=A); time.sleep(0.01)
-sync.sync_once(T, "pw", B); sync.sync_once(T, "pw", A); sync.sync_once(T, "pw", B)
+sync.sync_once(T, PW, B); sync.sync_once(T, PW, A); sync.sync_once(T, PW, B)
 check(names(A) == names(B) == ["Anna", "Carla"], "Löschung wandert zu allen Geräten")
 check(kontakte.load("Anna", A)[0]["s1_master"] == "A1neu", "Änderung wandert (Anna auf A aktualisiert)")
 # zweiter Abgleich ohne Änderung schreibt nichts
 m = os.path.getmtime(os.path.join(cloud, sync.FILE_NAME)); time.sleep(0.02)
-r = sync.sync_once(T, "pw", A)
+r = sync.sync_once(T, PW, A)
 check(not r["hochgeladen"] and os.path.getmtime(os.path.join(cloud, sync.FILE_NAME)) == m, "ohne Änderung kein Hochladen")
 
 # Konfliktkopie vom Cloud-Dienst
 C = dev_dir(); kontakte.save("Dora", "D1", "D2", "D3", "", folder=C)
 sync.export_blob  # vorhanden
-open(os.path.join(cloud, "tropfen-sync (Konflikt PC2).trps"), "wb").write(sync.seal(sync.local_state(sync.load_device(C), C), "pw"))
-sync.sync_once(T, "pw", A)
+open(os.path.join(cloud, "tropfen-sync (Konflikt PC2).trps"), "wb").write(sync.seal(sync.local_state(sync.load_device(C), C), PW))
+sync.sync_once(T, PW, A)
 check("Dora" in names(A) and not any("Konflikt" in f for f in os.listdir(cloud)), "Konfliktkopie wird eingelesen und aufgeräumt")
 
 # Gerät zu Gerät (Datei)
 D = dev_dir()
-st2 = sync.import_blob(sync.export_blob("pw2", A), "pw2", D)
+st2 = sync.import_blob(sync.export_blob(PW2, A), PW2, D)
 check(names(D) == names(A) and st2["neu"] == len(names(A)), "Gerät zu Gerät: Export/Import")
 
 # Zusammenführen ist reihenfolgeunabhängig
@@ -89,11 +129,11 @@ url = f"http://127.0.0.1:{srv.server_address[1]}/derk"
 E, F = dev_dir(), dev_dir()
 kontakte.save("Emil", "E1", "E2", "E3", "", folder=E)
 kontakte.save("Fritz", "F1", "F2", "F3", "", folder=F)
-sync.sync_once(sync.ServerTarget(url, "tok"), "pw", E); sync.sync_once(sync.ServerTarget(url, "tok"), "pw", F)
-sync.sync_once(sync.ServerTarget(url, "tok"), "pw", E)
+sync.sync_once(sync.ServerTarget(url, "tok"), PW, E); sync.sync_once(sync.ServerTarget(url, "tok"), PW, F)
+sync.sync_once(sync.ServerTarget(url, "tok"), PW, E)
 check(names(E) == names(F) == ["Emil", "Fritz"], "Server: beide Geräte abgeglichen")
 try:
-    sync.sync_once(sync.ServerTarget(url, "falsch"), "pw", E); check(False, "Token")
+    sync.sync_once(sync.ServerTarget(url, "falsch"), PW, E); check(False, "Token")
 except sync.SyncError as e:
     check("401" in str(e), "Server: falsches Token abgelehnt")
 # gleichzeitiges Schreiben: veraltetes ETag -> 412 -> erneuter Versuch klappt
@@ -104,9 +144,39 @@ try:
     t1.write(b"x"); check(False, "412")
 except sync.ConflictError:
     check(True, "Server: veraltetes ETag -> Konflikt erkannt")
-sync.sync_once(sync.ServerTarget(url, "tok"), "pw", E); sync.sync_once(sync.ServerTarget(url, "tok"), "pw", F)
+sync.sync_once(sync.ServerTarget(url, "tok"), PW, E); sync.sync_once(sync.ServerTarget(url, "tok"), PW, F)
 check("Gustav" in names(F), "Server: nach Konflikt richtig abgeglichen")
 srv.shutdown()
+
+# --- (3.9.7) Sicherheits-Prüfung E3: Tresor stärker, Schutz vor manipulierten Dateien, neue Tresore nur mit starkem Passwort
+check(json.loads(sync.seal({"items": {}}, PW, t=1, m=8192))["m"] == 8192 and json.loads(sync.seal({"items": {}}, PW))["m"] == 256 * 1024,
+      "neue Tresore: Argon2id 256 MiB (vorher 64 MiB)")
+alt64 = sync.seal({"items": {}}, "pass wort", m=64 * 1024)
+check(sync.unseal(alt64, "pass wort") == {"items": {}}, "alter Tresor (64 MiB) öffnet weiter")
+echt = sync._argon2id_raw
+def _kein_kdf(*a, **k): raise AssertionError("Schlüsselableitung lief trotz unzulässiger Werte")
+sync._argon2id_raw = _kein_kdf
+for t, m, p, was in ((10, 1 << 20, 1, "1 GiB, 10 Durchgänge"), (7, 8192, 1, "7 Durchgänge"), (1, 1 << 20, 1, "1 GiB"),
+                     (4, 256 * 1024, 1, "mehr Arbeit als 3 x 256 MiB"), (3, 65536, 8, "8 Threads")):
+    o = json.loads(alt64); o.update(t=t, m=m, p=p)
+    try:
+        sync.unseal(json.dumps(o).encode(), "pass wort"); check(False, f"manipulierte Werte ({was}) abgelehnt")
+    except sync.SyncError as e:
+        check("Schlüssel-Parameter" in str(e), f"manipulierte Werte ({was}) abgelehnt, bevor gerechnet wird")
+sync._argon2id_raw = echt
+leer = sync.FolderTarget(tempfile.mkdtemp(prefix="tropfen397sync_"))
+for pw in ("pw", "Sommer2024!", "hund katze maus baum"):
+    try:
+        sync.sync_once(leer, pw, A); check(False, f"schwaches Passwort für neuen Tresor: {pw}")
+    except sync.SyncError as e:
+        check("zu schwach" in str(e) and not leer.read(), f"neuer Tresor mit „{pw}“ abgelehnt, nichts geschrieben")
+try:
+    sync.export_blob("pw", A); check(False, "Export mit schwachem Passwort")
+except sync.SyncError as e:
+    check("zu schwach" in str(e), "Export (neuer Tresor) mit schwachem Passwort abgelehnt")
+altes = sync.FolderTarget(tempfile.mkdtemp(prefix="tropfen397sync_"))
+altes.write(sync.seal(sync.local_state(sync.load_device(A), A), "pw", m=65536))
+check(isinstance(sync.sync_once(altes, "pw", A), dict), "BESTEHENDER Tresor mit altem, schwachem Passwort synchronisiert weiter")
 
 # --- Plugin-Vektoren (für src/sync.js): fester Tresor
 vec = sync.seal({"items": {}}, "Vektor", salt=bytes(range(16)), nonce=bytes(range(24)), t=1, m=8192, p=1)

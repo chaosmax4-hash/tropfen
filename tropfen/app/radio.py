@@ -8,8 +8,8 @@
    * Kanaltest-Antwort: Ergebnis als Bericht-Rahmen (+ auf Wunsch gleich der Gegentest)."""
 import math, os, tempfile
 
-from tropfen import deps, resources
-from tropfen.deps import NUMPY_HINT, _need_numpy, np
+from tropfen import resources
+from tropfen.deps import _need_numpy, np
 from tropfen.audio.channeltest import (ctrl_signal, ofdm_recommend, ofdm_test_rx, ofdm_test_tx, parse_ctrl,
                                        report_from)
 from tropfen.audio.ofdm import (OFDM_MAX_PAYLOAD, PTYPE_BUNDLE, PTYPE_CTRL, PTYPE_FOUNTAIN, PTYPE_LINK, PTYPE_RAW,
@@ -214,7 +214,7 @@ def load_summary(res: dict) -> str:
     else: was = _t("Teile einer Sitzung") if res["partial"] else _t("nichts Lesbares")
     txt = _t(f"Gefunden: {was}")
     if res["partial"]: txt += ". " + " ".join(res["partial"])
-    if res["errors"]: txt += ". " + _t(f"⚠ {len(res['errors'])} Rahmen nicht lesbar ({_t(str(res['errors'][0]))})")
+    if res["errors"]: txt += ". " + _t(f"Achtung: {len(res['errors'])} Rahmen nicht lesbar ({_t(str(res['errors'][0]))})")
     return txt
 
 
@@ -232,12 +232,3 @@ def test_reply_wav(meas: dict, margin_db: float, sr: int, lead_s: float, with_te
     x, rep = test_reply_signal(meas, margin_db, sr, lead_s, with_test)
     return to_wav_bytes(x, sr), rep, len(x) / sr
 
-
-def payload_for_itype(itype: int, payload: bytes):
-    """Fertige Sitzung -> wie ein einzelner Rahmen behandeln (ptype), Dateien gesondert."""
-    if itype == ITYPE_FILE: return None
-    return {"payload": payload, "ptype": PTYPE_OF_ITYPE[itype]}
-
-
-def numpy_ready():
-    if not deps.HAS_NP: raise ValueError(NUMPY_HINT)

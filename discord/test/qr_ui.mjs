@@ -57,20 +57,25 @@ ok(true, "zweites Öffnen desselben QR: „schon benutzt“");
 // Web-App zeigt QR, App (Python) liest ihn
 await wp.goto(base + "#bunde"); await wp.reload();
 await wp.click("text=▦ QR");
-await wp.uncheck("input[type=checkbox]");
+ok(!(await wp.evaluate(() => /ohne Code|zusätzlich mit Code/.test(document.body.innerText))), "Web-App: keine Wahl „ohne Code“ mehr (immer mit Code)");
 await wp.click("text=QR zeigen");
 await wp.waitForSelector(".trpf-qr canvas");
 const wlink = await wp.$eval(".trpf-qr canvas", c => c.dataset.qr);
-const [r] = py([{ op: "open", text: wlink }]);
-ok(r[1] === "Anna", "App (Python) liest den QR aus der Web-App");
+const wcode = ((await wp.$eval(".trpf-qrinfo", e => e.textContent)).match(/Code: (\S+)/) || [])[1];
+const [r] = py([{ op: "open", text: wlink, code: wcode }]);
+ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(wcode || "") && r[1] === "Anna", "App (Python) liest den QR aus der Web-App (mit dem gezeigten Code)");
 // Plugin: App-QR als Link einfügen
-const [[appLink, appFp]] = py([{ op: "make", m: ["Z1", "Z2", "Z3", ""], name: "Zora" }]);
+const [[appLink, appFp, appCode]] = py([{ op: "make", m: ["Z1", "Z2", "Z3", ""], name: "Zora" }]);
 const srv2 = await serve(); const p2 = await browser.newPage(); p2.on("pageerror", e => errs.push(e.message));
 await p2.goto(`http://127.0.0.1:${srv2.address().port}/`);
 await p2.evaluate(async () => { BdApi.Data.save("Tropfen", "settings", { notice: 1 }); const P = await loadBD(); window.plug = new P(); window.plug.start(); });
 await p2.waitForFunction(() => plug.t && plug.t._engine.mode, null, { timeout: 20000 });
 await p2.evaluate(() => plug.t._openPanel(null, null, { name: "paste" }));
 await p2.fill(".trpf-panel textarea", appLink);
+await p2.click("text=Übernehmen");
+await p2.waitForSelector(".trpf-panel input[placeholder^='Code zum QR']:visible", { timeout: 20000 });   // erst der Code, dann übernehmen
+ok(!(await p2.evaluate(() => plug.t._keyrings.some(k => k.name === "Zora"))), "Plugin: App-QR ohne Code wird nicht übernommen (fragt nach dem Code)");
+await p2.fill(".trpf-panel input[placeholder^='Code zum QR']", appCode);
 await p2.click("text=Übernehmen");
 await p2.waitForFunction(() => plug.t._keyrings.some(k => k.name === "Zora"), null, { timeout: 20000 });
 ok(await p2.evaluate(() => plug.t._keyrings.find(k => k.name === "Zora").fingerabdruck) === appFp, "Plugin übernimmt App-QR-Link (gleicher Fingerabdruck)");

@@ -85,6 +85,10 @@ export const host = {
   load: k => call("load", k),
   save: (k, v) => call("save", k, JSON.parse(JSON.stringify(v ?? null))),
   watch: f => watchers.add(f),
+  // (3.9.7) Tresor: der Schlüssel gilt für die Browser-Sitzung (chrome.storage.session – nur im Arbeitsspeicher); die
+  // Sync-Einstellungen des Erweiterungs-Fensters liegen in derselben Ablage und werden mit geschützt
+  sitzung: { laden: () => call("load", "tresor_sitzung"), speichern: v => call("save", "tresor_sitzung", v) },
+  weitere: ["panel_sync"],
   messageActions: () => byKeys("sendMessage", "editMessage"),
   uploadActions: () => byKeys("uploadFiles", "cancel") || null,
   messageStore: () => store("MessageStore"),
