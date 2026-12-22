@@ -1,0 +1,26 @@
+name: Probe
+# Vorübergehend: nur die Prüfung der Browser-Erweiterung, mit zwei Fassungen des Test-Browsers (wird vor dem Zusammenführen gelöscht)
+on:
+  push:
+    branches: [upload-397b]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        pw: ["1.48.2", "1.63.0"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - run: cd discord && npm install --no-audit --no-fund && npm install --no-save --no-audit --no-fund playwright@${{ matrix.pw }} && npx playwright install --with-deps chromium
+      - run: cd discord && xvfb-run -a node test/web.mjs
