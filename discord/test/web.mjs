@@ -144,15 +144,17 @@ const TE = fs.mkdtempSync(path.join(os.tmpdir(), "exterl")); fs.cpSync(EXT, TE, 
 const [bc, sw, extId] = await oeffnen(TE);
 for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await sleep(100);
 ok(JSON.stringify((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts()))[0]?.matches) === '["http://127.0.0.1/*"]', "erlaubte Website: genau dort angemeldet");
-const pg = await bc.newPage(); pg.on("pageerror", e => perr.push(e.message)); await pg.goto(SITE);
+const konsole = [], pg = await bc.newPage(); pg.on("pageerror", e => perr.push(e.message)); pg.on("console", m => konsole.push(m.type() + ": " + m.text().slice(0, 200))); pg.on("worker", w => { konsole.push("Rechen-Thread da"); w.on("close", () => konsole.push("Rechen-Thread weg")); }); await pg.goto(SITE);
 const SCHLOSS = 'button[title^="Mit Tropfen ver-/entschlüsseln"]', fenster = async () => { for (let i = 0; i < 200; i++) { const f = pg.frames().find(x => x.url().includes("panel.html")); if (f && await f.locator("nav button").count().catch(() => 0)) return f; await sleep(100); } throw new Error("Tropfen-Fenster kam nicht"); };
+// Klappt ein Schritt nicht: dazuschreiben, was das Fenster gerade zeigt und meldet (sonst sieht man auf GitHub nur „Timeout“)
+const zeigen = async e => { console.log("Error: Fenster zeigt " + JSON.stringify((await fr.locator("#app").innerText().catch(x => x.message)).slice(-500)) + " – Konsole: " + JSON.stringify(konsole.slice(-8))); throw e; };
 const weg = async () => { for (let i = 0; i < 600 && pg.frames().some(x => x.url().includes("panel.html")); i++) await sleep(100); };
 await pg.click("#t"); await pg.locator(SCHLOSS).click(); let fr = await fenster();
 ok((await fr.locator("section textarea").first().inputValue()) === "Hallo aus dem Webformular", "am Textfeld öffnet Tropfen mit dem Feldinhalt");
 ok((await fr.locator("#app").innerText()).includes("sie konnte ihn mitlesen"), "Warnung: dieser Text stand schon lesbar im Feld der Website");
 ok(await pg.evaluate(() => document.querySelector("iframe") === null && ![...document.querySelectorAll("*")].some(e => e.shadowRoot)), "die Seite kommt an das Fenster nicht heran (geschlossener Schattenbaum)");
 await fr.locator("section select").nth(1).selectOption("2"); await fr.getByRole("button", { name: "Verschlüsseln", exact: true }).click();
-await fr.getByRole("button", { name: "Trotzdem einsetzen" }).waitFor({ timeout: 60000 }); ok((await pg.inputValue("#t")) === "Hallo aus dem Webformular", "öffentliche Standard-Schlüssel: nichts ungefragt ins Feld gesetzt, sondern gewarnt");
+await fr.getByRole("button", { name: "Trotzdem einsetzen" }).waitFor({ timeout: 60000 }).catch(zeigen); ok((await pg.inputValue("#t")) === "Hallo aus dem Webformular", "öffentliche Standard-Schlüssel: nichts ungefragt ins Feld gesetzt, sondern gewarnt");
 await fr.getByRole("button", { name: "Trotzdem einsetzen" }).click(); await weg();
 const ct = await pg.inputValue("#t"), [bk] = py("pyref.py", [{ op: "dec", until: 2, code: ct, kr: STDKR }]);
 ok(bk === "Hallo aus dem Webformular" && ct !== bk, "Erweiterung: Geheimtext steht im Feld, die App entschlüsselt ihn");
