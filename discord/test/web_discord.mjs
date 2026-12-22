@@ -79,7 +79,7 @@ await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click();
 const f = pop.locator("section input");
 await f.nth(0).fill("Anna"); await f.nth(1).fill(ANNA.s1_master); await f.nth(2).fill(ANNA.s2_master); await f.nth(3).fill(ANNA.s3_master); await f.nth(4).fill(ANNA.s3_zusatzschluessel);
 await pop.getByText("Speichern").click();
-await pop.waitForFunction(() => /gespeichert/.test(document.querySelector(".msg").textContent));
+await until(pop, () => /gespeichert/.test(document.querySelector(".msg").textContent));
 const shared = await sw.evaluate(async () => (await chrome.storage.local.get("tropfen.keyrings"))["tropfen.keyrings"]);
 ok(Array.isArray(shared) && shared.some(k => k.name === "Anna"), "Panel: Schlüsselbund „Anna“ liegt im gemeinsamen Speicher (chrome.storage.local)");
 
@@ -127,7 +127,7 @@ await pop.reload(); await pop.getByRole("button", { name: "Schlüsselbunde", exa
 const g = pop.locator("section input");
 await g.nth(0).fill("Bert"); await g.nth(1).fill("b1"); await g.nth(2).fill("b2"); await g.nth(3).fill("b3"); await g.nth(4).fill("b4");
 await pop.getByText("Speichern").click();
-await pop.waitForFunction(() => /gespeichert/.test(document.querySelector(".msg").textContent));
+await until(pop, () => /gespeichert/.test(document.querySelector(".msg").textContent));
 await pg.click(".trpf-btn:not(.trpf-livebtn)", { button: "right" });
 await until(pg, () => [...document.querySelectorAll(".trpf-row .n")].some(e => e.textContent.includes("Bert")), null, { timeout: 10000 }).then(() => ok(true, "neuer Bund aus dem Panel erscheint sofort in Discord (ohne Neuladen)"), () => ok(false, "neuer Bund aus dem Panel erscheint sofort in Discord"));
 await pg.keyboard.press("Escape");
@@ -142,7 +142,7 @@ const PWT = "wolke-treppe-geige-salz-mond", lokal = () => sw.evaluate(async () =
 await sw.evaluate(async () => { await chrome.storage.local.set({ "tropfen.dc.sync": { token: "ghp_PLUGIN" }, "tropfen.sync": { token: "ghp_PANEL" } }); });
 await pop.reload(); await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); await pop.getByRole("button", { name: "Schützen…" }).click();
 await pop.locator("section input[type=password]").nth(0).fill(PWT); await pop.locator("section input[type=password]").nth(1).fill(PWT); await pop.locator("section input[type=checkbox]").uncheck(); await pop.getByRole("button", { name: "Jetzt verschlüsseln" }).click();
-ok(await pop.waitForFunction(() => /Fertig – deine/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true, () => false), "Panel: Schutz eingeschaltet");
+ok(await until(pop, () => /Fertig – deine/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true, () => false), "Panel: Schutz eingeschaltet");
 const st = await lokal(); ok(!/Anna|Bert|ghp_|Kätzchen/.test(st) && /tropfen\.tresor/.test(st), "gemeinsame Ablage: Schlüsselbunde und die Sync-Einstellungen von Panel UND Discord nicht mehr lesbar");
 ok(await pop.evaluate(() => !Object.entries(localStorage).some(([k, v]) => /keyrings|sync$/.test(k) || /Anna|ghp_/.test(v))), "auch im Fenster-Speicher der Erweiterung liegt keine zweite Fassung");
 await sleep(500); await pg.evaluate(() => document.querySelectorAll(".trpf-bg").forEach(b => b.close && b.close()));
@@ -155,9 +155,9 @@ ok(await until(pg, m => !document.querySelector(`.trpf-box[data-mid="${m}"]`)?.i
 await pg.reload(); ok(await pg.waitForSelector(".trpf-bg input[type=password]", { timeout: 40000 }).then(() => true, () => false), "gesperrt: Discord im Browser fragt nach dem Passwort");
 await pg.locator(".trpf-bg input[type=password]").fill(PWT); await pg.locator(".trpf-bg button", { hasText: "Entsperren" }).click(); const mid9 = await pg.evaluate(c => addMsg("111", c), codeS2);
 ok(await until(pg, m => document.querySelector(`.trpf-box[data-mid="${m}"]`)?.innerText.includes("Zweite Nachricht (S2)"), mid9, { timeout: 40000 }).then(() => true, () => false), "entsperrt in Discord …");
-await pop.reload(); await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); ok(await pop.waitForFunction(() => /Anna/.test(document.body.innerText) && !/Passwort eingeben/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true, () => false), "… gilt auch im Panel");
+await pop.reload(); await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); ok(await until(pop, () => /Anna/.test(document.body.innerText) && !/Passwort eingeben/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true, () => false), "… gilt auch im Panel");
 await pop.getByRole("button", { name: "Schützen…" }).click(); await pop.getByRole("button", { name: "Schutz ausschalten" }).click(); await pop.getByRole("button", { name: "Wirklich ausschalten" }).click();
-await pop.waitForFunction(() => /wieder lesbar/.test(document.body.innerText), null, { timeout: 40000 }).catch(() => {}); const aus = await lokal(); ok(/Anna/.test(aus) && /ghp_PLUGIN/.test(aus) && /ghp_PANEL/.test(aus), "ausschalten: alles wieder da, auch die Einstellungen des Discord-Fensters");
+await until(pop, () => /wieder lesbar/.test(document.body.innerText), null, { timeout: 40000 }).catch(() => {}); const aus = await lokal(); ok(/Anna/.test(aus) && /ghp_PLUGIN/.test(aus) && /ghp_PANEL/.test(aus), "ausschalten: alles wieder da, auch die Einstellungen des Discord-Fensters");
 ok(!errs.length, "keine Fehler " + errs.join(" | "));
 await bc.close();
 console.log(fails ? `\n${fails} FEHLER` : "\nDiscord im Browser: alle Prüfungen bestanden"); process.exit(fails ? 1 : 0);
