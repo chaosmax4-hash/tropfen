@@ -29,7 +29,7 @@ jobs:
           gh release view "$T" --repo "$R" > /dev/null
           gh release upload "$T" apk/*.apk --repo "$R" --clobber
           mkdir -p alle && gh release download "$T" --repo "$R" -D alle --skip-existing
-          (cd alle && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          python3 tools/release_pruefsummen.py alle          # Prüfsummen + Stand je Datei (APK: ihr eigener versionCode)
           gh release upload "$T" alle/SHA256SUMS.txt --repo "$R" --clobber
 
       - name: Zweig apk-upload wieder löschen
