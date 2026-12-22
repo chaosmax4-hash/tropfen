@@ -1,0 +1,34 @@
+# Einmalig, nur auf dem Zweig „upload-397b“: verwandelt das hochgeladene Paket (_upload/paket.tar.xz) in die echten Dateien.
+# Grund: Auf der Upload-Seite von GitHub geht immer nur ein Ordner auf einmal, geändert sind aber über 50 Dateien in mehr als
+# 20 Ordnern. Geprüft wird zweimal: die Prüfsumme des Pakets und danach, dass genau der getestete Stand herauskommt (Baum-Prüfsumme).
+# Nach main kommt diese Datei nicht – sie wird vor dem Zusammenführen gelöscht.
+name: Upload auspacken
+on:
+  push:
+    branches: [upload-397b]
+    paths: ["_upload/**"]
+permissions:
+  contents: write
+jobs:
+  auspacken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prüfen, auspacken, vergleichen, speichern
+        run: |
+          set -euo pipefail
+          test -f _upload/paket.tar.xz || { echo "kein Paket da – nichts zu tun"; exit 0; }
+          echo "4eece3f6fe21f389835c07fe9cdac801be31d11957d8c51ab923be5fad8bc854  _upload/paket.tar.xz" | sha256sum -c
+          cp _upload/paket.tar.xz "$RUNNER_TEMP/"
+          git rm -q -r _upload discord/test/klickprobe.mjs discord/test/klickprobe2.mjs discord/test/klickprobe3.mjs discord/test/klickprobe4.mjs discord/test/web2probe.mjs discord/test/webprobe.mjs
+          tar -xJf "$RUNNER_TEMP/paket.tar.xz"
+          git add -A
+          cp .git/index "$RUNNER_TEMP/index"; export GIT_INDEX_FILE="$RUNNER_TEMP/index"          # vergleichen ohne die Hilfsdateien
+          git rm -q --cached .github/workflows/upload-auspacken.yml .github/workflows/probe.yml
+          test "$(git write-tree)" = "0200afd61412da6187b81196dd4a079018da5d15" || { echo "::error::Ergebnis ist nicht der getestete Stand"; exit 1; }
+          unset GIT_INDEX_FILE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Paket ausgepackt (geprüft: genau der getestete Stand)"
+          git push

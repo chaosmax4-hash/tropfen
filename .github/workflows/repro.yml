@@ -7,6 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Kommt zu einem Vorschlag (Pull Request) ein neuer Stand dazu, wird die Prüfung des alten abgebrochen
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   vergleich:
     runs-on: ubuntu-latest
@@ -22,7 +26,7 @@ jobs:
           node build.mjs && node build-web.mjs ..
           cp dist/Tropfen.plugin.js /tmp/a.js
           git -C .. status --short -- web browser-extension discord/Tropfen.plugin.js discord/vencord/tropfen/tropfen.js
-          (cd .. && sha256sum web/* browser-extension/* > /tmp/h1)
+          (cd .. && find web browser-extension -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/h1)
           node build.mjs && node build-web.mjs ..
           cmp dist/Tropfen.plugin.js /tmp/a.js && (cd .. && sha256sum -c /tmp/h1 --quiet)
           echo "zweimal gebaut: byte-gleich ✓"
