@@ -51,6 +51,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy
+      - name: Schlüsselbunde schützen mit dem echten Windows-Konto (DPAPI)
+        run: python tests/test_tresor397.py
       - name: PowerShell-Skripte mit dem Windows-PowerShell-Parser prüfen
         shell: powershell
         run: |

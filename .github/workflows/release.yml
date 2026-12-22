@@ -9,11 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release-Tag, z. B. v3.9"
+        description: "Ans Release hängen (Tag), z. B. v3.9.7 – gebaut wird der oben gewählte Zweig (main)"
         required: true
-      quelle:
-        description: "Bauen aus (leer = der Tag; z. B. main, um Plugin/Web/Erweiterung im Release zu erneuern)"
-        required: false
 
 permissions:
   contents: write
@@ -30,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.quelle || github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.sha }}          # genau der Commit im Herkunftsnachweis, siehe pc-pakete.yml
 
       - name: Pakete bauen
         run: |

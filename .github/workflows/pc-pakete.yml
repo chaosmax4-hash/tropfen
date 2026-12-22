@@ -2,7 +2,9 @@
 # Apple Silicon und Intel), Linux (AppImage + tar.gz) – ohne installiertes Python. Hängt alles ans Release.
 # Code-Signatur (54): Wird ein Zertifikat als Secret WINDOWS_CERT_PFX_B64 (+ WINDOWS_CERT_PASSWORD) hinterlegt,
 # werden EXE und MSI signiert; sonst unsigniert (Windows SmartScreen fragt dann einmal nach).
-# Neu bauen ohne neuen Tag: Actions -> PC-Pakete -> Run workflow, tag = v3.9.7, quelle = main (Dateien werden ersetzt).
+# Neu bauen ohne neuen Tag: Actions -> PC-Pakete -> Run workflow (Zweig main), tag = v3.9.7 (Dateien werden ersetzt).
+# Gebaut wird immer genau der Commit, für den der Ablauf läuft (github.sha): Der Herkunftsnachweis nennt diesen Commit, und
+# android/selbst-bauen/Unterschreiben.java verlässt sich darauf. Ein frei wählbarer anderer Stand („quelle“) würde ihn entwerten.
 name: PC-Pakete
 on:
   release:
@@ -10,11 +12,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release-Tag, z. B. v3.9"
+        description: "Ans Release hängen (Tag), z. B. v3.9.7 – gebaut wird der oben gewählte Zweig"
         required: true
-      quelle:
-        description: "Bauen aus (leer = der Tag; z. B. main, um die PC-Pakete dieses Releases aus main neu zu bauen)"
-        required: false
 permissions:
   contents: write
   id-token: write
@@ -36,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.quelle || github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.py }}
@@ -115,7 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.quelle || github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.sha }}
       - name: SHA256SUMS.txt für alle Dateien des Releases (mit Stand je Datei)
         env:
           GH_TOKEN: ${{ github.token }}
