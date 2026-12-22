@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pw: ["1.63.0"]
+        pw: ["1.48.2", "1.63.0"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -23,4 +23,4 @@ jobs:
         with:
           node-version: "22"
       - run: cd discord && npm install --no-audit --no-fund && npm install --no-save --no-audit --no-fund playwright@${{ matrix.pw }} && npx playwright install --with-deps chromium
-      - run: cd discord && xvfb-run -a node test/web2probe.mjs
+      - run: cd discord && for i in 1 2 3 4; do xvfb-run -a node test/web.mjs > /tmp/w$i.log 2>&1 || { cat /tmp/w$i.log; exit 1; }; tail -2 /tmp/w$i.log; done
