@@ -5,21 +5,22 @@ const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
-const WEB_VERSION = "1.0.9";
+const WEB_VERSION = "1.0.10";
 // (3.9.7, Grok C-29) EINE Sprachdatei für alles: die der App. Fehlt der App-Ordner (nur discord/ kopiert), gilt die Kopie.
 for (const [von, nach] of [[`${D}/../tropfen/i18n/en.json`, `${D}/src/lang/en.json`]])
   if (fs.existsSync(von) && (!fs.existsSync(nach) || !fs.readFileSync(von).equals(fs.readFileSync(nach)))) { fs.copyFileSync(von, nach); console.log("Sprachdatei übernommen:", nach); }
 const PLUGIN_VERSION = (fs.readFileSync(`${D}/build.mjs`, "utf8").match(/const VERSION = "([\d.]+)"/) || [])[1] || "0";
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
-const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], bundle: true, format: "iife", write: false, target: "es2020", legalComments: "none", minify: true });
+const WASM = { __TROPFEN_WASM__: JSON.stringify(wasmB64) };          // Rechenkern fest im Rechen-Teil (src/worker.js kern())
+const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], define: WASM, bundle: true, format: "iife", write: false, target: "es2020", legalComments: "none", minify: true });
 const virt = { name: "virt", setup(b) {
   b.onResolve({ filter: /^tropfen:/ }, a => ({ path: a.path, namespace: "virt" }));
-  b.onLoad({ filter: /.*/, namespace: "virt" }, a => ({ contents: "export default " + JSON.stringify(a.path === "tropfen:wasm" ? wasmB64 : w.outputFiles[0].text) + ";", loader: "js" }));
+  b.onLoad({ filter: /.*/, namespace: "virt" }, a => ({ contents: "export default " + JSON.stringify(w.outputFiles[0].text) + ";", loader: "js" }));
 } };
 const banner = { js: `// Tropfen Web ${WEB_VERSION} – gebaut aus github.com/chaosmax4-hash/tropfen (discord/src, discord/web-src); MIT-Lizenz` };
 // Web-App
 const web = `${OUT}/web`; fs.mkdirSync(web, { recursive: true });
-await esbuild.build({ entryPoints: [`${D}/web-src/entry.js`], bundle: true, format: "iife", globalName: "Tropfen", target: "es2020", plugins: [virt],
+await esbuild.build({ entryPoints: [`${D}/web-src/entry.js`], bundle: true, format: "iife", globalName: "Tropfen", target: "es2020", plugins: [virt], define: WASM,
   outfile: `${web}/app.js`, legalComments: "none", charset: "utf8", minify: true, banner });
 for (const f of ["index.html", "demo.html", "style.css", "icon.svg", "icon192.png", "icon512.png", "manifest.webmanifest"]) fs.copyFileSync(`${D}/web-src/${f}`, `${web}/${f}`);
 // (20) reproduzierbar: Cache-Version = Prüfsumme der Dateien statt Uhrzeit
@@ -28,14 +29,14 @@ for (const f of ["app.js", "index.html", "demo.html", "style.css", "manifest.web
 fs.writeFileSync(`${web}/sw.js`, fs.readFileSync(`${D}/web-src/sw.js`, "utf8").replace("__VER__", WEB_VERSION + "-" + hash.digest("hex").slice(0, 10)));
 // Browser-Erweiterung
 const ext = `${OUT}/browser-extension`; fs.mkdirSync(ext, { recursive: true });
-await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],
+await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt], define: WASM,
   outfile: `${ext}/panel.js`, legalComments: "none", charset: "utf8", minify: true, banner });
 await esbuild.build({ entryPoints: [`${D}/ext-src/engine-frame.js`], bundle: true, format: "iife", target: "es2020", outfile: `${ext}/engine-frame.js`, legalComments: "none", charset: "utf8" });
 for (const f of ["panel.html", "content.js", "background.js", "discord-bridge.js", "engine.html"]) fs.copyFileSync(`${D}/ext-src/${f}`, `${ext}/${f}`);
 // (3.9.6) Discord im Browser: Tropfen-Plugin als Seiten-Skript + Rechen-Thread als eigene Datei (Erweiterungs-Regeln erlauben kein blob:)
 await esbuild.build({ entryPoints: [`${D}/ext-src/discord-main.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],
   outfile: `${ext}/discord-main.js`, legalComments: "none", charset: "utf8", minify: true, banner,
-  define: { __TROPFEN_PLUGIN_VERSION__: JSON.stringify(PLUGIN_VERSION) } });
+  define: { ...WASM, __TROPFEN_PLUGIN_VERSION__: JSON.stringify(PLUGIN_VERSION) } });
 fs.writeFileSync(`${ext}/worker.js`, w.outputFiles[0].text);
 for (const f of ["style.css", "icon.svg"]) fs.copyFileSync(`${D}/web-src/${f}`, `${ext}/${f}`);
 for (const n of [16, 32, 48, 128]) if (fs.existsSync(`${D}/ext-src/icon${n}.png`)) fs.copyFileSync(`${D}/ext-src/icon${n}.png`, `${ext}/icon${n}.png`);

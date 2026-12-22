@@ -2,6 +2,7 @@
 import { createRequire } from "module"; import { execFileSync, spawn } from "child_process";
 import http from "http"; import fs from "fs"; import os from "os"; import path from "path";
 const ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+import { webserver } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const D = path.dirname(new URL(import.meta.url).pathname), OUT = fs.existsSync(`${D}/../out/web`) ? `${D}/../out` : `${D}/../..`;   // frisch gebaut, sonst die Dateien im Repo
@@ -9,10 +10,7 @@ const py = (f, jobs) => { const r = JSON.parse(execFileSync("python3", [`${D}/${
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ANNA = { s1_master: "Anna-S1 ÄÖÜ", s2_master: "Kätzchen 2", s3_master: "drei×Drei", s3_zusatzschluessel: "Wolke 7" };
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
-const srv = http.createServer((q, r) => { let f = q.url.split("?")[0]; if (f.endsWith("/")) f += "index.html"; const p = path.join(OUT, "web", f);
-  if (!fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" }); r.end(fs.readFileSync(p)); }).listen(0, "127.0.0.1");
-await new Promise(r => srv.on("listening", r));
+const srv = await webserver(path.join(OUT, "web"));
 const base = `http://127.0.0.1:${srv.address().port}/`;
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ acceptDownloads: true, locale: "de-DE" });
@@ -113,36 +111,71 @@ ok(/Treffen um 8\?/.test(await page.locator("#b .bubble").innerText()) && !(awai
 ok(!errs.length, "keine Fehler (Web) " + errs.join(" | "));
 await browser.close();
 
-// Browser-Erweiterung (Chromium, entpackt geladen)
-const ext = path.resolve(`${OUT}/browser-extension`), udd = fs.mkdtempSync(path.join(os.tmpdir(), "ext"));
-const bc = await chromium.launchPersistentContext(udd, { headless: false, locale: "de-DE", args: ["--headless=new", "--lang=de-DE", `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
-let [sw] = bc.serviceWorkers(); if (!sw) sw = await bc.waitForEvent("serviceworker", { timeout: 15000 });
-const extId = sw.url().split("/")[2];
-ok(!!extId, "Erweiterung geladen (" + extId + ")");
-const [msgCode] = py("pyref.py", [{ op: "enc", until: 2, text: "Nachricht im Web-Chat", kr: { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" } }]);
-const site = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(`<html><body><textarea id="t" rows="4" cols="40">Hallo aus dem Webformular</textarea><div class="chat"><p id="m">${msgCode}</p></div></body></html>`); }).listen(0, "127.0.0.1");
-await new Promise(r => site.on("listening", r));
-const pg = await bc.newPage(); const perr = []; pg.on("pageerror", e => perr.push(e.message));
-await pg.goto(`http://127.0.0.1:${site.address().port}/`);
-await pg.click("#t"); await sleep(400);
-await pg.locator('button[title="Mit Tropfen ver-/entschlüsseln"]').click();
-const fr = pg.frameLocator("iframe");
-await fr.locator("nav button").first().waitFor({ timeout: 20000 });
+// Browser-Erweiterung (Chromium, entpackt geladen). (3.9.7, B15) Ohne Erlaubnis läuft sie auf keiner Website – den Erlauben-Dialog
+// des Browsers kann ein Test nicht anklicken, deshalb: einmal wie ausgeliefert, einmal mit „erlaubter“ Testseite im Manifest.
+const EXT = path.resolve(`${OUT}/browser-extension`), oeffnen = async dir => {
+  const bc = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "ext")), { headless: false, locale: "de-DE", args: ["--headless=new", "--lang=de-DE", `--disable-extensions-except=${dir}`, `--load-extension=${dir}`] });
+  let [sw] = bc.serviceWorkers(); if (!sw) sw = await bc.waitForEvent("serviceworker", { timeout: 15000 });
+  return [bc, sw, sw.url().split("/")[2]];
+};
+const STDKR = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };
+const [msgCode] = py("pyref.py", [{ op: "enc", until: 2, text: "Nachricht im Web-Chat", kr: STDKR }]);
+const site = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(`<html><body><textarea id="t" rows="4" cols="40">Hallo aus dem Webformular</textarea><textarea id="leer"></textarea><div class="chat"><p id="m">${msgCode}</p></div><script>window.MIT = []; addEventListener("message", e => MIT.push(JSON.stringify(e.data)));</script></body></html>`); }).listen(0, "127.0.0.1");
+await new Promise(r => site.on("listening", r)); const SITE = `http://127.0.0.1:${site.address().port}/`, perr = [];
+{
+  const [bc, sw, id] = await oeffnen(EXT); ok(!!id, "Erweiterung geladen (" + id + ")");
+  const m = JSON.parse(fs.readFileSync(EXT + "/manifest.json", "utf8")); ok(!JSON.stringify([m.content_scripts, m.host_permissions, m.permissions]).includes("*://") && !JSON.stringify(m).includes("<all_urls>") && m.content_scripts.every(c => c.matches.every(x => /discord\.com/.test(x))), "Manifest: von sich aus nur Discord, keine anderen Websites");
+  const pg = await bc.newPage(); await pg.goto(SITE); await pg.click("#t"); await pg.hover("#m"); await sleep(700);
+  ok(await pg.locator("button").count() === 0 && (await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length === 0, "nicht erlaubte Website: Tropfen fasst sie nicht an");
+  // Fenster von einer fremden Seite eingebaut → leer
+  await pg.evaluate(u => { const f = document.createElement("iframe"); f.src = u; f.id = "klau"; document.body.append(f); const g = document.createElement("iframe"); g.src = u + "?inline=" + "ab".repeat(16); document.body.append(g); }, `chrome-extension://${id}/panel.html`); await sleep(1500);
+  const fremd = pg.frames().filter(f => f.url().includes("panel.html")); ok(fremd.length === 2 && (await Promise.all(fremd.map(f => f.evaluate(() => document.body.innerText + document.querySelectorAll("button,textarea").length)))).every(x => x === "Tropfen0"), "eine Seite kann das Tropfen-Fenster nicht selbst einbauen (bleibt leer)");
+  // Leiste im Symbol-Fenster: Website des offenen Tabs, Erlauben fragt genau nach dieser Adresse
+  const pop = await bc.newPage(); pop.on("pageerror", e => perr.push(e.message)); await pop.addInitScript(u => { window.FRAGE = []; chrome.tabs.query = async () => [{ url: u }]; chrome.permissions.request = async o => { FRAGE.push(o); return true; }; }, "https://web.whatsapp.com/chat?x=1");
+  await pop.goto(`chrome-extension://${id}/panel.html`); await pop.getByRole("button", { name: "Auf dieser Website erlauben" }).click();
+  ok(JSON.stringify(await pop.evaluate(() => FRAGE)) === '[{"origins":["https://web.whatsapp.com/*"]}]' && (await pop.locator("#app").innerText()).includes("Tropfen ist hier aus"), "Symbol-Fenster: „Auf dieser Website erlauben“ fragt nur nach dieser einen Website");
+  await pop.getByRole("button", { name: "Info" }).click(); await pop.getByText("Geheimtext auf der Seite erkennen").waitFor(); await pop.locator("label", { hasText: "Auf discord.com" }).locator("input").uncheck(); await sleep(200);
+  ok((await sw.evaluate(() => chrome.storage.local.get("tropfen.seiten")))["tropfen.seiten"].discord === false && (await pop.locator("#app").innerText()).includes("noch keine"), "Info: Liste der Websites und die Schalter");
+  const d = await bc.newPage(); await bc.route("https://discord.com/**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Discord</body></html>" })); await d.goto("https://discord.com/app"); await sleep(1500);
+  ok(await d.locator("#tropfen-engine").count() === 0 && await d.evaluate(() => !window.__tropfenWeb), "Discord-Schalter aus: Tropfen startet dort nicht"); await bc.close();
+}
+const TE = fs.mkdtempSync(path.join(os.tmpdir(), "exterl")); fs.cpSync(EXT, TE, { recursive: true });
+{ const m = JSON.parse(fs.readFileSync(TE + "/manifest.json", "utf8")); m.host_permissions.push("http://127.0.0.1/*"); fs.writeFileSync(TE + "/manifest.json", JSON.stringify(m)); }
+const [bc, sw, extId] = await oeffnen(TE);
+for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await sleep(100);
+ok(JSON.stringify((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts()))[0]?.matches) === '["http://127.0.0.1/*"]', "erlaubte Website: genau dort angemeldet");
+const pg = await bc.newPage(); pg.on("pageerror", e => perr.push(e.message)); await pg.goto(SITE);
+const SCHLOSS = 'button[title^="Mit Tropfen ver-/entschlüsseln"]', fenster = async () => { for (let i = 0; i < 200; i++) { const f = pg.frames().find(x => x.url().includes("panel.html")); if (f && await f.locator("nav button").count().catch(() => 0)) return f; await sleep(100); } throw new Error("Tropfen-Fenster kam nicht"); };
+const weg = async () => { for (let i = 0; i < 600 && pg.frames().some(x => x.url().includes("panel.html")); i++) await sleep(100); };
+await pg.click("#t"); await pg.locator(SCHLOSS).click(); let fr = await fenster();
 ok((await fr.locator("section textarea").first().inputValue()) === "Hallo aus dem Webformular", "am Textfeld öffnet Tropfen mit dem Feldinhalt");
-await fr.locator("section select").nth(1).selectOption("2");
-await fr.getByRole("button", { name: "Verschlüsseln", exact: true }).click();
-await pg.waitForFunction(() => !document.querySelector("iframe"), null, { timeout: 60000 });
-const ct = await pg.inputValue("#t");
-const [bk] = py("pyref.py", [{ op: "dec", until: 2, code: ct, kr: { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" } }]);
+ok((await fr.locator("#app").innerText()).includes("sie konnte ihn mitlesen"), "Warnung: dieser Text stand schon lesbar im Feld der Website");
+ok(await pg.evaluate(() => document.querySelector("iframe") === null && ![...document.querySelectorAll("*")].some(e => e.shadowRoot)), "die Seite kommt an das Fenster nicht heran (geschlossener Schattenbaum)");
+await fr.locator("section select").nth(1).selectOption("2"); await fr.getByRole("button", { name: "Verschlüsseln", exact: true }).click();
+await fr.getByRole("button", { name: "Trotzdem einsetzen" }).waitFor({ timeout: 60000 }); ok((await pg.inputValue("#t")) === "Hallo aus dem Webformular", "öffentliche Standard-Schlüssel: nichts ungefragt ins Feld gesetzt, sondern gewarnt");
+await fr.getByRole("button", { name: "Trotzdem einsetzen" }).click(); await weg();
+const ct = await pg.inputValue("#t"), [bk] = py("pyref.py", [{ op: "dec", until: 2, code: ct, kr: STDKR }]);
 ok(bk === "Hallo aus dem Webformular" && ct !== bk, "Erweiterung: Geheimtext steht im Feld, die App entschlüsselt ihn");
-await pg.hover("#m"); await sleep(300);
-await pg.locator("button", { hasText: /Tropfen: (entschlüsseln|decrypt)/ }).click();
-const fr2 = pg.frameLocator("iframe");
-await fr2.locator("nav button").first().waitFor({ timeout: 20000 });
-await fr2.getByRole("button", { name: "Entschlüsseln", exact: true }).click();
+// eigener Schlüsselbund, leeres Feld: direkt einsetzen; die Seite sieht keine Nachricht davon
+const EIGENER = { s1_master: "e1-geheim", s2_master: "e2-geheim", s3_master: "e3-geheim", s3_zusatzschluessel: "" };
+await sw.evaluate(k => chrome.storage.local.set({ "tropfen.keyrings": [{ id: "kE", name: "Eigener", ...k }] }), EIGENER);
+await pg.click("#leer"); await pg.locator(SCHLOSS).click(); fr = await fenster(); ok((await fr.locator("#app").innerText()).includes("bekommt nur den Geheimtext"), "leeres Feld: Tropfen bittet, den Text gleich hier zu schreiben");
+await fr.locator("section textarea").first().fill("nur für uns"); await fr.locator("section select").nth(1).selectOption("2"); await fr.getByRole("button", { name: "Verschlüsseln", exact: true }).click(); await weg();
+const ct2 = await pg.inputValue("#leer"), [bk2] = py("pyref.py", [{ op: "dec", until: 2, code: ct2, kr: EIGENER }]); ok(bk2 === "nur für uns", "eigener Schlüsselbund: Geheimtext kommt direkt ins Feld");
+ok(await pg.evaluate(() => MIT.length) === 0, "über die Seite selbst läuft keine Nachricht – sie bekommt nichts mit");
+await pg.hover("#m"); await sleep(300); await pg.locator("button", { hasText: /Tropfen: (entschlüsseln|decrypt)/ }).click(); fr = await fenster();
+await fr.getByRole("button", { name: "Entschlüsseln", exact: true }).click();
 // langsame Rechner (GitHub): Entschlüsseln mit Argon2 kann dauern – bis zu 30 s auf das Ergebnis warten
-for (let i = 0; i < 60 && (await fr2.locator("section textarea").nth(1).inputValue()) !== "Nachricht im Web-Chat"; i++) await pg.waitForTimeout(500);
-ok((await fr2.locator("section textarea").nth(1).inputValue()) === "Nachricht im Web-Chat", "Geheimtext auf der Seite: „Tropfen“ beim Überfahren → entschlüsselt");
+for (let i = 0; i < 60 && (await fr.locator("section textarea").nth(1).inputValue()) !== "Nachricht im Web-Chat"; i++) await pg.waitForTimeout(500);
+ok((await fr.locator("section textarea").nth(1).inputValue()) === "Nachricht im Web-Chat", "Geheimtext auf der Seite: „Tropfen“ beim Überfahren → entschlüsselt");
+await fr.getByRole("button", { name: "Schließen" }).click(); await weg(); ok(!pg.frames().some(x => x.url().includes("panel.html")), "„Schließen“ im Fenster");
+// Seite klickt den Knopf selbst (Skript) → nichts; abgeschaltet → kein Knopf
+await pg.click("#t"); await pg.evaluate(s => document.querySelector(s).click(), SCHLOSS); await sleep(600); ok(!pg.frames().some(x => x.url().includes("panel.html")), "Klicks aus der Seite heraus (Skript) öffnen nichts");
+await sw.evaluate(() => chrome.storage.local.set({ "tropfen.seiten": { schloss: false, suche: false } })); await sleep(300); await pg.click("#leer"); await pg.click("#t"); await pg.mouse.move(5, 5); await pg.hover("#m"); await sleep(500);
+ok(await pg.locator("button:visible").count() === 0, "Schalter aus: kein Schloss, kein Suchen auf der Seite"); await sw.evaluate(() => chrome.storage.local.remove("tropfen.seiten"));
+// Rechtsklick auf einer Seite ohne laufendes content.js (wie bei einmaliger Erlaubnis)
+await sw.evaluate(async () => chrome.scripting.unregisterContentScripts()); await pg.reload(); await sw.evaluate(async t => { const [tab] = await chrome.tabs.query({ url: "http://127.0.0.1/*" }); chrome.contextMenus.onClicked.dispatch({ menuItemId: "tropfen", selectionText: t }, tab); }, msgCode);
+fr = await fenster(); ok((await fr.locator("section textarea").first().inputValue()) === msgCode, "Rechtsklick → „Mit Tropfen …“: geht ohne dauerhafte Erlaubnis, mit dem markierten Text");
 const pop = await bc.newPage(); await pop.goto(`chrome-extension://${extId}/panel.html`);
 await pop.locator("nav button").first().waitFor({ timeout: 20000 }).catch(() => {});
 ok(await pop.locator("nav button").count() === 7, "Erweiterungs-Popup (panel.html) lädt");

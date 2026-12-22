@@ -252,9 +252,13 @@ TEIL B – SO GEHT'S
    Ordner: „Ordner verschlüsseln…“ packt einen ganzen Ordner in EINE .trpf (oder verschlüsselt auf Wunsch jede Datei
    einzeln). Beim Entschlüsseln entsteht der Ordner wieder, mit allen Unterordnern.
    Ziehen & Ablegen: Dateien und Ordner einfach aufs Fenster ziehen; das Ergebnis lässt sich mit „Ergebnis zeigen“
-   im Ordner öffnen oder (Windows) aus dem Fenster ziehen. Windows: „Explorer-Einbindung…“ fügt „Mit Tropfen
-   verschlüsseln“ zum Rechtsklick-Menü hinzu, „Senden an → Tropfen“, Doppelklick auf .trpf und Laufwerke im
-   Rechtsklick (siehe unten).
+   im Ordner öffnen oder (Windows) aus dem Fenster ziehen.
+   Rechtsklick und Doppelklick (von selbst eingetragen, nur für dich, ohne Adminrechte; an und aus mit dem Knopf
+   „Explorer / Rechtsklick…“ bzw. „Rechtsklick…“ ganz oben):
+   • Windows: „Mit Tropfen verschlüsseln“, „Senden an → Tropfen“, Doppelklick auf .trpf, Laufwerke (siehe unten).
+   • Linux: Doppelklick auf .trpf und „Mit Tropfen verschlüsseln/entschlüsseln“ in Dolphin, Nemo und Thunar; in Dateien
+     (GNOME) und Caja steht es unter „Skripte“. Eingetragen wird nur, was auf dem Rechner da ist.
+   • macOS: im Finder unter „Schnellaktionen“ bzw. „Dienste“; Doppelklick auf .trpf öffnet Tropfen.app.
    Im Bild verstecken: die Datei wird mit Stufe 2/3 verschlüsselt und unsichtbar in ein Bild eingebaut (im niedrigsten
    Bit von Rot, Grün und Blau). Im Chat sieht man nur ein Foto.
    • So geht's: „Im Bild verstecken…“ → Datei wählen → Tarnbild wählen (Foto: JPG, PNG, WebP …; Abbrechen = schlichtes
@@ -324,7 +328,7 @@ TEIL B – SO GEHT'S
      (Windows 11: zuerst „Weitere Optionen anzeigen“). Doppelklick auf eine .tlw-Datei entsperrt den Container. Windows
      fragt einmal nach Adminrechten; ist das Fenster „Laufwerke“ schon offen, übernimmt es den Auftrag ohne neue
      Nachfrage. Geht ein Laufwerk nicht ohne Datenverlust (C:, BitLocker, kein NTFS), sagt Tropfen warum und schlägt
-     einen Container darauf vor. Tropfen trägt das beim Start ein; „Explorer-Einbindung…“ schaltet es ab (und wieder an).
+     einen Container darauf vor. Tropfen trägt das beim Start ein; „Explorer / Rechtsklick…“ schaltet es ab (und wieder an).
    Zusammen mit BitLocker:
    • Tropfen ÜBER BitLocker: den Container auf ein BitLocker-Laufwerk legen (z. B. auf C:). Auf der Platte liegt dann
      BitLocker außen und Tropfen innen – wer an die Daten will, braucht beide Schlüssel.
@@ -796,7 +800,14 @@ TEIL B – SO GEHT'S
      .trpf-Anhänge werden automatisch entschlüsselt, Rechtsklick auf das Schloss öffnet das Panel (Schlüsselbunde,
      Dateien, Sync, Hilfe …). Die Schlüsselbunde teilt Discord mit dem Symbol-Fenster der Erweiterung – einmal anlegen,
      überall da.
-   • Markierten Text auf jeder Webseite verschlüsseln; Geheimtext beim Überfahren mit „Tropfen: entschlüsseln“ öffnen.
+   • Andere Websites (WhatsApp Web, Mail, Foren …): Von sich aus darf Tropfen auf keine. Du erlaubst sie einzeln: Website
+     öffnen, auf das Tropfen-Symbol klicken, „Auf dieser Website erlauben“ (oder „Auf allen Websites“ unter „Info“).
+     Dann gibt es dort ein Schloss an Textfeldern und beim Überfahren von Geheimtext den Knopf „Tropfen: entschlüsseln“.
+     Beides lässt sich unter „Info“ abschalten, ebenso der Start auf discord.com. Ohne Erlaubnis geht immer: Rechtsklick
+     auf ein Textfeld oder markierten Text → „Mit Tropfen ver-/entschlüsseln“.
+   • Den Text am besten gleich im Tropfen-Fenster schreiben: Was im Feld einer Website steht, kann sie schon beim Tippen
+     mitlesen – Tropfen warnt dann. Mit den öffentlichen Standard-Schlüsseln oder nur Stufe 1 wird nichts ungefragt
+     eingesetzt. Entschlüsselter Text bleibt im Tropfen-Fenster, die Website bekommt ihn nicht.
    • Im Symbol-Fenster alles wie die Web-App: Text, Dateien, Schlüsselbunde, Sync, Hilfe und Live (Live öffnet
      sich in einem eigenen Tab, weil Browser das Mikrofon nur dort erlauben).
    • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“ → den Ordner
@@ -1019,8 +1030,10 @@ TEIL D – SICHERHEIT UND TECHNIK
      3.9.2 nimmt Tropfen ML-KEM-1024 (höchste NIST-Stufe 5, wie von der NSA für Staatsgeheimnisse verlangt), wenn beide
      Seiten 3.9.2 oder neuer haben; mit älteren Gegenstellen ML-KEM-768 (Stufe 3). Die Anzeige sagt, welches benutzt
      wurde („X25519 + ML-KEM-1024“).
-   • Signaturen benutzt Tropfen nicht (deine Schlüssel liegen nie bei einem Server). Die Download-Prüfsummen
-     (SHA256SUMS.txt) beruhen auf SHA-256 und sind nicht betroffen.
+   • Für Nachrichten und Dateien benutzt Tropfen keine Signaturen (deine Schlüssel liegen nie bei einem Server).
+     Unterschrieben sind nur die Updates (RSA 3072, Kapitel 29). Die könnte ein großer Quantenrechner fälschen, deine
+     Nachrichten verrät das nicht; bis dahin bekommt Tropfen einen neuen Update-Schlüssel. Die Download-Prüfsummen
+     (SHA-256) sind nicht betroffen.
    Was DU tun kannst, damit es so bleibt:
    1) Beide Seiten auf Tropfen 3.9.2 (oder neuer) bringen – dann ML-KEM-1024 beim Schlüsseltausch.
    2) Immer „Bis Stufe“ 3 und eigene, gewürfelte Schlüssel („Alles neu erzeugen…“); die Standardwerte nie für Geheimes.
@@ -1196,7 +1209,11 @@ S3 – Hochsicherheit
    Updates – immer aktuell (seit 3.9.4): Tropfen schaut beim Start und danach alle 6 Stunden bei GitHub nach dem
    neuesten Release, lädt es im Hintergrund und prüft es gegen SHA256SUMS.txt. Nur mit passender Prüfsumme wird es
    eingespielt – still und ohne Rückfrage. Auch neue Dateien mit gleicher Versionsnummer kommen von selbst: Tropfen
-   vergleicht dafür den Stand (Datum und Uhrzeit, er steht oben im Titel dieser Hilfe):
+   vergleicht dafür den Stand (Datum und Uhrzeit, er steht oben im Titel dieser Hilfe).
+   Unterschriebene Updates (seit 3.9.7): Prüfsummen im selben Release schützen nicht, wenn jemand das GitHub-Konto
+   übernimmt. Darum unterschreibt der Autor die Liste der Pakete auf seinem eigenen PC (UNTERSCHRIFT.txt im Release,
+   derselbe Schlüssel wie bei der Android-App). Sobald dein Tropfen einmal eine gültige Unterschrift gesehen hat, spielt es
+   nichts mehr von selbst ein, das nicht unterschrieben ist – dann steht unten nur ein Hinweis mit dem Link. So kommt es an:
     |  Windows-Installer (.msi)          beim Beenden still installiert
     |  Windows portabel (.zip)           beim Beenden wird der Programmordner ersetzt
     |  Linux AppImage                    Datei sofort ersetzt, gilt ab dem nächsten Start
@@ -1253,9 +1270,13 @@ TEIL E – WAS IST NEU
      mit den öffentlichen Standard-Schlüsseln verschlüsselt.
    • Keine verlorenen Daten: gleiche Quell- und Zieldatei wird erkannt, ein veränderter Schlüsselbund wird nur nach
      Rückfrage übernommen, unlesbare Schlüsselbunde bleiben beim Abgleich erhalten, zu große Bilder werden abgelehnt.
+   • Rechtsklick und Doppelklick jetzt auch auf Linux (Dolphin, Nemo, Thunar, Dateien/Nautilus, Caja) und macOS (Finder).
+   • Browser-Erweiterung: läuft nur noch auf Websites, die du erlaubst (Kapitel 16), und warnt, bevor etwas Lesbares in
+     einem Website-Feld landet. Nach dem Update auf jeder Website einmal „Auf dieser Website erlauben“ klicken.
    • Nichts friert mehr ein: lange Texte, Regeln in Erweiterungen und das Verstecken im Bild lassen das Fenster frei;
      „Abbrechen“ gibt es jetzt auch in der Web-App und im Plugin.
-   • Updates kommen auch bei gleicher Versionsnummer von selbst (Kapitel 29).
+   • Updates kommen auch bei gleicher Versionsnummer von selbst und sind auf dem PC des Autors unterschrieben: Auch wer
+     das GitHub-Konto übernimmt, kann dir nichts unterschieben (Kapitel 29).
    3.9.6:
    • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – wie das Discord-Plugin
      (Schloss im Chat, automatisch entschlüsseln, Dateien, Panel, Live), ohne BetterDiscord/Vencord. Schlüsselbunde

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tropfen",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "Tropfen-Verschlüsselung in jedem Textfeld und automatisch in Discord im Browser: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde, Geräte-Sync – kompatibel zur Tropfen-App.",
   "icons": {
     "16": "icon16.png",
@@ -24,21 +24,6 @@
     "scripting"
   ],
   "content_scripts": [
-    {
-      "matches": [
-        "<all_urls>"
-      ],
-      "exclude_matches": [
-        "https://discord.com/*",
-        "https://ptb.discord.com/*",
-        "https://canary.discord.com/*"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "run_at": "document_idle",
-      "all_frames": false
-    },
     {
       "matches": [
         "https://discord.com/*",
@@ -68,13 +53,11 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "panel.html",
-        "panel.js",
-        "style.css",
-        "icon.svg"
+        "panel.html"
       ],
       "matches": [
-        "<all_urls>"
+        "https://*/*",
+        "http://*/*"
       ]
     },
     {
@@ -94,5 +77,9 @@
   "host_permissions": [
     "https://cdn.discordapp.com/*",
     "https://media.discordapp.net/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ]
 }

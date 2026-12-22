@@ -49,6 +49,7 @@ SCHEMA = {
     "updates": _ONE("auto", "hinweis", "aus"), "update_geprueft": _NUM(0, 1e11),       # 3.9: Updates
     "schutz_gefragt": _BOOL,                                  # (3.9.7) einmal gefragt: Schlüsselbunde auf dem Gerät verschlüsseln?
     "update_paket": _STR(80),                                 # (3.9.7) zuletzt eingespieltes Paket gleicher Nummer: „sha256 Anzahl“
+    "update_unterschrieben": _BOOL,                           # (3.9.7) schon eine gültige Unterschrift gesehen: ohne sie nichts mehr von selbst
     "sprache": _STR(12),                                             # 3.9: Sprache ("auto", "de", "en", …)
     "ui_modus": _ONE("system", "hell", "dunkel"), "ui_scale": _NUM(0.8, 2.5), "ui_kontrast": _BOOL,   # 3.9: Aussehen
     "explorer_dateien": _BOOL, "explorer_laufwerke": _BOOL,           # 3.9.7: Explorer-Rechtsklick (Windows)

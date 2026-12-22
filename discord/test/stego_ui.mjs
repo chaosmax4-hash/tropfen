@@ -1,14 +1,11 @@
 // (32) Datei im Bild verstecken: Web-App versteckt, Plugin findet das Versteck unter einem PNG im Chat und entschlüsselt
-import { createRequire } from "module"; import http from "http"; import fs from "fs"; import path from "path";
-import { serve } from "./serve.mjs";
+import { createRequire } from "module"; import fs from "fs"; import path from "path";
+import { serve, webserver } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const D = path.dirname(new URL(import.meta.url).pathname), OUT = fs.existsSync(`${D}/../out/web`) ? `${D}/../out` : `${D}/../..`;   // frisch gebaut, sonst die Dateien im Repo
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
-const ws = http.createServer((q, r) => { let f = q.url.split("?")[0]; if (f.endsWith("/")) f += "index.html"; const p = path.join(OUT, "web", f);
-  if (!fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" }); r.end(fs.readFileSync(p)); }).listen(0, "127.0.0.1");
-await new Promise(r => ws.on("listening", r));
+const ws = await webserver(path.join(OUT, "web"));
 const browser = await chromium.launch(); const errs = [];
 const ctx = await browser.newContext({ locale: "de-DE", acceptDownloads: true });
 const wp = await ctx.newPage(); wp.on("pageerror", e => errs.push(e.message));

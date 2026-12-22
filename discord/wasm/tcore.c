@@ -512,7 +512,7 @@ __attribute__((export_name("argon2id"))) int argon2id(const u8 *pw, size_t pn, c
                     input.v[0] = pass; input.v[1] = l; input.v[2] = sl; input.v[3] = mm; input.v[4] = t; input.v[5] = 2;
                 }
                 if (pass == 0 && sl == 0) { start = 2; if (indep) next_addresses(&addr, &input, &zero); }
-                size_t cur = (size_t)l * lane_len + sl * seg_len + start;
+                size_t cur = (size_t)l * lane_len + (size_t)sl * seg_len + start;
                 size_t prev = (cur % lane_len == 0) ? cur + lane_len - 1 : cur - 1;
                 for (i = start; i < seg_len; i++, cur++, prev++) {
                     if (cur % lane_len == 1) prev = cur - 1;

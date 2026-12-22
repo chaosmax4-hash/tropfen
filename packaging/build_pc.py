@@ -16,3 +16,16 @@ except ImportError:
 if icon and os.path.exists(icon): args[4:4] = ["--icon", icon]
 if sys.platform != "darwin": args = [a for a in args if a not in ("--osx-bundle-identifier", "io.github.chaosmax4-hash.tropfen")]
 print(" ".join(args)); subprocess.check_call(args, cwd=ROOT)
+
+# (3.9.7) macOS: Dateityp .trpf anmelden – Doppelklick im Finder öffnet Tropfen (Tk meldet die Datei der App, gui/app.py run()).
+# Danach neu (ohne Zertifikat) signieren: eine Änderung an Info.plist macht die Signatur von PyInstaller ungültig.
+if sys.platform == "darwin":
+    import plistlib
+    app = os.path.join(ROOT, "dist", "Tropfen.app"); p = os.path.join(app, "Contents", "Info.plist"); T = "io.github.chaosmax4-hash.tropfen.trpf"
+    with open(p, "rb") as f: d = plistlib.load(f)
+    d["UTExportedTypeDeclarations"] = [{"UTTypeIdentifier": T, "UTTypeDescription": "Tropfen-Datei (verschlüsselt)", "UTTypeConformsTo": ["public.data"],
+                                        "UTTypeTagSpecification": {"public.filename-extension": ["trpf"], "public.mime-type": "application/x-tropfen"}}]
+    d["CFBundleDocumentTypes"] = [{"CFBundleTypeName": "Tropfen-Datei", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner", "LSItemContentTypes": [T]},
+                                  {"CFBundleTypeName": "Datei zum Verschlüsseln", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "None", "LSItemContentTypes": ["public.data", "public.folder"]}]
+    with open(p, "wb") as f: plistlib.dump(d, f)
+    subprocess.check_call(["codesign", "--force", "--deep", "--sign", "-", app]); subprocess.check_call(["codesign", "--verify", "--deep", app])

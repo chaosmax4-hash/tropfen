@@ -15,6 +15,7 @@ import hashlib, os, re, struct, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tropfen.version import STAND, VERSION
 SUMS = "SHA256SUMS.txt"
+UNTERSCHRIFT = "UNTERSCHRIFT.txt"                         # (3.9.7) kommt vom PC des Autors und nennt die Prüfsummen selbst
 STAND_RX = re.compile(r"^# Stand (\d{10}) [ *](.+?)\s*$")
 VERSION_CODE = 0x0101021B                                 # Android: android:versionCode
 
@@ -74,7 +75,7 @@ def schreiben(ordner: str, stand: int = STAND) -> str:
     kopf, zeilen = [f"# Tropfen {VERSION}"], []
     for n in sorted(os.listdir(ordner)):
         p = os.path.join(ordner, n)
-        if not os.path.isfile(p) or n.startswith(SUMS): continue
+        if not os.path.isfile(p) or n.startswith((SUMS, UNTERSCHRIFT)): continue
         h = sha256(p); a = alt.get(n)
         s = a[1] if a and a[0] == h and a[1] else apk_stand(p) if n.endswith(".apk") else stand if not a or a[0] != h else 0
         if s: kopf.append(f"# Stand {s}  {n}")

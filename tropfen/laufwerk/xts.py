@@ -100,12 +100,34 @@ class XTS:
         return self._run(data, first_sector, True)
 
 
+class KaskadeXTS:
+    """Laufwerk-Format 2 bis zum 22.12.2026 vormittags: DREI XTS-AES-256-Schichten mit unabhängigen Schlüsseln (S1 nur dem
+       Namen nach). Nur noch für vorhandene Laufwerke – neue bekommen Kaskade. Entschlüsselt wird rückwärts."""
+
+    def __init__(self, key: bytes, bs: int, use_numpy: bool = True):
+        if len(key) != 3 * KEY_LEN:
+            raise ValueError("Kaskade S1 → S2 → S3 braucht 3 × 64 Byte Schlüssel")
+        self.bs = bs
+        self.schichten = [XTS(key[i * KEY_LEN:(i + 1) * KEY_LEN], bs, use_numpy) for i in range(3)]
+        self.fast = all(x.fast for x in self.schichten)
+
+    def encrypt(self, data, first_sector: int) -> bytes:
+        for x in self.schichten:
+            data = x.encrypt(data, first_sector)
+        return data
+
+    def decrypt(self, data, first_sector: int) -> bytes:
+        for x in reversed(self.schichten):
+            data = x.decrypt(data, first_sector)
+        return data
+
+
 class Kaskade:
-    """(3.9.7, Laufwerk-Format 2) S1 → S2 → S3 wie bei Nachrichten und Dateien. S1 ist das ECHTE S1 mit seinen vier
+    """(3.9.7, Laufwerk-Format 3) S1 → S2 → S3 wie bei Nachrichten und Dateien. S1 ist das ECHTE S1 mit seinen vier
        Schritten 1a–1d und Tropfens Alphabet (core/s1daten.py) – je Sektor ein eigener Abschnitt (Sektornummer), so
        hat jede Stelle eigene Transposition und Maske. S2 und S3 sind je eine XTS-AES-256-Schicht. Drei unabhängige
        Schlüssel (3 × 64 Byte). Entschlüsselt wird rückwärts (S3 → S2 → S1). Gleiche Schnittstelle wie XTS.
-       (Anfangs war die erste Schicht nur eine weitere XTS-Schicht, also S1 nur dem Namen nach.)
+       (Anfangs war die erste Schicht nur eine weitere XTS-Schicht, siehe KaskadeXTS.)
        Warum S2/S3 XTS und nicht XChaCha wie bei Nachrichten? Eine Platte braucht ein Verfahren, das die Länge behält
        und denselben Sektor beliebig oft neu schreiben darf; ein Stromverfahren würde dabei den Schlüsselstrom
        wiederverwenden. S1 für Daten behält die Länge ebenfalls (keine Füllpaare)."""

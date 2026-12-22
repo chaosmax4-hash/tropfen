@@ -162,14 +162,14 @@ except W.LaufwerkBenutzt as ex:
 ok(Fake.wer_benutzt("E:")[0]["art"] == "explorer", "Attrappe: zeigt, wer das Laufwerk offen hält")
 STATE["benutzt"] = 99                                     # bleibt belegt – nur „Trotzdem übernehmen“ (wie chkdsk /X) hilft
 eb, whb = vb.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar(), erzwingen=True)
-ok(eb.eingebunden and STATE.get("erzwungen") and eb.lw.format == 2 and K.wh2_lesen(whb) is not None,
+ok(eb.eingebunden and STATE.get("erzwungen") and eb.lw.format == 3 and K.wh2_lesen(whb) is not None,
    "nochmal (schon verkleinert) mit „Trotzdem übernehmen“: umgewandelt, Format 2 (S1 → S2 → S3), 512-Zeichen-Schlüssel")
 vb.trennen(eb, erzwingen=True)
 ok(not eb.eingebunden and not eb.lw.offen, "erzwungen umgewandeltes Laufwerk sicher getrennt (Umwandlung ruht)")
 vb2 = D.Verwaltung(log=lambda m: None, kdf=KDF); vb2.anbinden = True
 eb2 = next(x for x in vb2.suchen(Fake.inventar()) if x.quelle == "partition")
 falsch = dict(BUND, s2_master=BUND["s2_master"] + "x")
-ok(eb2.lw.format == 2 and not vb2.entsperren(eb2, falsch) and not vb2.entsperren(eb2, "Geheim-123")
+ok(eb2.lw.format == 3 and not vb2.entsperren(eb2, falsch) and not vb2.entsperren(eb2, "Geheim-123")
    and vb2.entsperren(eb2, BUND), "wiedergefunden: nur mit dem ganzen Schlüsselbund offen (ein Teil falsch = zu)")
 eb2.lw.sperren()
 shutil.copyfile(vorher, DISK); os.remove(vorher)         # zurück auf den Anfang für den Hauptablauf (Format 2:
@@ -370,7 +370,7 @@ if root is not None:
     sd = G.SchluesselDialog(w, e5); root.update()
     arten = sorted(x["art"] for x in e5.lw.kopf["slots"])
     texte = {c.cget("text") for c in alle(sd) if c.winfo_class() == "TButton"}
-    ok(len(sd.tree.get_children()) == 2 and arten == ["bund", "wiederherstellung2"] and e5.lw.format == 2
+    ok(len(sd.tree.get_children()) == 2 and arten == ["bund", "wiederherstellung2"] and e5.lw.format == 3
        and "Schlüsselbund hinzufügen…" in texte and "Passwort hinzufügen…" not in texte,
        "Schlüssel-Fenster: Schlüsselbund + Wiederherstellungsschlüssel (512), kein Passwort-Knopf")
     alt_jn = G.messagebox.askyesno

@@ -17,8 +17,13 @@ def main():
         sys.exit(auftrag_geben(sys.argv[1][len("--laufwerk-"):], sys.argv[2] if len(sys.argv) > 2 else ""))
     # (3.9.7) Deinstallation (MSI, nur beim echten Entfernen – nicht beim Update): alle Explorer-Einträge weg
     if len(sys.argv) > 1 and sys.argv[1] == "--explorer-entfernen":
-        from tropfen.gui import winshell
-        winshell.uninstall(); sys.exit(0)
+        if sys.platform.startswith("win"):
+            from tropfen.gui import winshell
+            winshell.uninstall()
+        else:
+            from tropfen.gui import posixshell
+            posixshell.uninstall_files()
+        sys.exit(0)
     if len(sys.argv) > 1 and sys.argv[1] == "laufwerk-selbsttest":
         from tropfen.laufwerk.selbsttest import main as lw_test
         sys.exit(lw_test(sys.argv[2:]))

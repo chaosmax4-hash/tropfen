@@ -154,7 +154,7 @@ soll = neu_soll
 
 # ---------------------------------------------------------------- Umwandeln
 e, wh = v.ordner_verschluesseln(privat, "Privat", BUND)
-ok(e.lw.format == 2 and K.wh2_lesen(wh) is not None and e.ordner == privat and e.vordner == privat and not e.buchstabe,
+ok(e.lw.format == 3 and K.wh2_lesen(wh) is not None and e.ordner == privat and e.vordner == privat and not e.buchstabe,
    "Ordner verschlüsselt (S1 → S2 → S3, Wiederherstellungsschlüssel 512 Zeichen) und gleich im Ordner entsperrt")
 ok(hashes(privat) == soll and os.path.isdir(os.path.join(privat, "leerer Ordner")),
    "entsperrt: alle Dateien und Ordner am alten Platz, Inhalt gleich")

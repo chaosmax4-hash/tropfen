@@ -20,7 +20,7 @@ Prüfsumme: geschützt wird danach durch S2 und S3.
 
 Gleich in Python (diese Datei) und JavaScript (Klasse S1Daten in discord/src/core.js) – Prüfwerte in
 tests/vectors/s1daten.json (geprüft von tests/test_s1daten397.py und discord/test/s1daten397.mjs).
-Benutzt von: .trpf-Dateien (Version 3), der Direktverbindung, Tropfen-Laufwerken (Format 2, je Sektor), dem
+Benutzt von: .trpf-Dateien (Version 3), der Direktverbindung, Tropfen-Laufwerken (ab Format 3, je Sektor), dem
 Geräte-Sync-Tresor (Version 2) und dem Einmal-QR (Version 2).
 Schnell ohne numpy: Tabelle (bytes.translate), Spalten als Slices, Maske als Rechnung auf großen Ganzzahlen. Laufwerke:
 alle Sektoren einer Anfrage zusammen (eine Tabelle, eine Addition), mit numpy noch einmal schneller."""
@@ -116,7 +116,8 @@ class S1Daten:
 
     def _masken_aller(self, erster: int, anzahl: int, bs: int) -> bytes:
         """Masken vieler Sektoren hintereinander – je Sektor wie _maske, nur ohne die Zwischenschritte."""
-        davor, danach = b"Tropfen3/KeyStream|" + (26).to_bytes(4, "big") + b"abschnitt=", _lp(self.k_mask)
+        etikett = b"abschnitt="                                        # dazu die Sektornummer als 16 Hex-Zeichen (_maske)
+        davor, danach = b"Tropfen3/KeyStream|" + (len(etikett) + 16).to_bytes(4, "big") + etikett, _lp(self.k_mask)
         shake, k = hashlib.shake_256, (bs + 271) // 272
         rest = bs - 272 * (k - 1)
         zaehler = [danach + z for z in (_ZAEHLER[:k] if k <= 64 else [i.to_bytes(8, "big") for i in range(k)])]

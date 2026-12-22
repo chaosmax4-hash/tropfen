@@ -1,6 +1,9 @@
 // (3.9.6) discord.com: unsichtbaren Erweiterungs-Rahmen einhängen (Rechenwerk, Speicher, Downloads für Tropfen in der Seite).
-(() => {
+// (3.9.7) Abschaltbar im Erweiterungs-Fenster („Info“ → „Auf discord.com von selbst starten“): dann bleibt Discord unberührt.
+(async () => {
   if (document.getElementById("tropfen-engine")) return;
+  const k = "tropfen.seiten", v = await chrome.storage.local.get(k).catch(() => ({}));
+  if (v[k] && v[k].discord === false) { document.documentElement.dataset.tropfen = "aus"; return; }
   const f = document.createElement("iframe");
   f.id = "tropfen-engine";
   f.src = chrome.runtime.getURL("engine.html");

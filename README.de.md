@@ -51,7 +51,7 @@ Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen
 | Laufwerke und Ordner verschlüsseln (wie BitLocker, auch über/unter BitLocker) | ja: Windows, Linux** | – | – | – | – |
 | Hilfe mit Kapiteln und Suche | ja | ja | ja | ja | ja |
 | Deutsch / Englisch, Erweiterungen | ja | ja | ja | ja | ja |
-| ⟳ Updates automatisch von GitHub (mit Prüfsumme) | ja (macOS: Hinweis) | ja | ja: BetterDiscord, im Browser (Vencord: Hinweis) | ja | ja: fester Ordner, von der App aktuell gehalten |
+| ⟳ Updates automatisch von GitHub (mit Prüfsumme und Unterschrift) | ja (macOS: Hinweis) | ja | ja: BetterDiscord, im Browser (Vencord: Hinweis) | ja | ja: fester Ordner, von der App aktuell gehalten |
 
 \* **Discord im Browser** (discord.com): Die Browser-Erweiterung startet Tropfen dort von selbst – alles wie im
 Discord-Plugin, ohne BetterDiscord oder Vencord. Schlüsselbunde teilt sie mit dem Symbol-Fenster der Erweiterung.
@@ -66,7 +66,7 @@ obendrauf.
 
 ## Herunterladen
 
-Alles liegt unter **[Releases](../../releases/latest)** – mit `SHA256SUMS.txt` zum Prüfen.
+Alles liegt unter **[Releases](../../releases/latest)** – mit `SHA256SUMS.txt` zum Prüfen. Automatische Updates sind auf dem PC des Autors unterschrieben, nicht bei GitHub ([so geht es](docs/SPEC.md#7c-signed-updates-397), Englisch).
 
 | Plattform | Datei | Hinweis |
 |---|---|---|
@@ -144,9 +144,9 @@ links Klartext, in der Mitte das, was ein Mitleser sieht, rechts wieder Klartext
 
 ![Tropfen Web – Demo Anna und Bert](docs/bilder/web-demo.png)
 
-**Browser-Erweiterung** (Chrome, Edge, Firefox): Auf jeder Web-Seite erscheint beim Überfahren eines Geheimtexts
-der Knopf „Tropfen: entschlüsseln“ – ein Klick, und die Nachricht steht im Klartext daneben. Die Seite selbst bekommt den Klartext nie.
-Im Symbol-Fenster gibt es alles wie in der Web-App.
+**Browser-Erweiterung** (Chrome, Edge, Firefox): Läuft nur auf Websites, die du erlaubst – ein Klick auf das Symbol,
+„Auf dieser Website erlauben“. Dort gibt es ein Schloss an Textfeldern und beim Überfahren eines Geheimtexts den Knopf
+„Tropfen: entschlüsseln“. Die Seite selbst bekommt den Klartext nie. Im Symbol-Fenster gibt es alles wie in der Web-App.
 
 **Discord im Browser:** Auf discord.com startet Tropfen mit der Erweiterung automatisch – ein Schloss neben dem Chat-Feld,
 empfangene Nachrichten und `.trpf`-Anhänge werden von selbst entschlüsselt, Rechtsklick auf das Schloss öffnet das Panel,

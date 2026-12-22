@@ -9,6 +9,18 @@ import { RECHNEN } from "./tresor.js";
 
 let LIVE = null;
 let POST = () => {};
+/** eigene Funktion o[k] – oder Fehler (nie etwas Geerbtes wie „constructor“) */
+function eigene(o, k) {
+  const f = Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
+  if (typeof f !== "function") throw new Error(`unbekannte Aufgabe: ${k}`);
+  return f;
+}
+/** Rechenkern (wasm/tcore.wasm): beim Bauen fest eingesetzt (build.mjs) – er kommt nie von außen */
+function kern() {
+  const bin = atob(typeof __TROPFEN_WASM__ === "string" ? __TROPFEN_WASM__ : ""), o = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i);
+  return o;
+}
 
 function splitParts(text, kr, until, limit) {
   const len = t => T.outLength(T.s1Only(t, kr), until);
@@ -30,7 +42,7 @@ function splitParts(text, kr, until, limit) {
 }
 
 export const OPS = {
-  async init(wasm) { await T.initCore(wasm); return true; },
+  async init() { await T.initCore(kern()); return true; },
   ping() { return "pong"; },
   idxSeal(kr, entries) { return IX.seal(kr, entries); },
   idxOpen(kr, box) { return IX.open(kr, box); },
@@ -66,7 +78,7 @@ export const OPS = {
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },
   forget() { T.forgetKeys(); return true; },
-  tresor(was, ...a) { return RECHNEN[was](...a); },                  // (3.9.7) Schlüsselbunde auf dem Gerät verschlüsselt (tresor.js)
+  tresor(was, ...a) { return eigene(RECHNEN, was)(...a); },                  // (3.9.7) Schlüsselbunde auf dem Gerät verschlüsselt (tresor.js)
   tarBuild(files, dirs) { return T.tarBuild(files, dirs); },
   // Geräte-Sync (Argon2id 256 MiB + Zusammenführen im Rechen-Thread)
   sync_run(keyrings, dev, blobs, pw) {
@@ -89,9 +101,7 @@ export const OPS = {
 
 export function setLivePost(fn) { POST = fn; }
 export async function runOp(op, args) {
-  const f = OPS[op];
-  if (!f) throw new Error(`unbekannte Aufgabe: ${op}`);
-  return f(...args);
+  return eigene(OPS, op)(...args);
 }
 
 if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) {

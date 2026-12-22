@@ -133,9 +133,12 @@ PART B – HOW TO
    Very long texts (100,000 characters or more): the ciphertext gets 4 to 7 times as long; encrypted as a file it stays
    the same size and is faster. At most 16 million characters.
    “Encrypt folder…” packs a whole folder into one .trpf (or encrypts every file separately); decrypting restores it.
-   Drag files onto the window; on Windows also right-click → “Encrypt with Tropfen”, “Send to → Tropfen”, double-click
-   on .trpf and drives in the right-click menu (“Explorer integration…”, see below). “Show result” opens the folder; you
-   can also drag the result out.
+   Drag files onto the window. “Show result” opens the folder; on Windows you can also drag the result out.
+   Right-click and double-click (added by itself, only for you, without admin rights; on and off with the button “Explorer /
+   right-click…” or “Right-click…” at the top): Windows – “Encrypt with Tropfen”, “Send to → Tropfen”, double-click on .trpf,
+   drives (see below). Linux – double-click on .trpf and “Encrypt/Decrypt with Tropfen” in Dolphin, Nemo and Thunar; in Files
+   (GNOME) and Caja it is under “Scripts”; only what is on the computer is added. macOS – in Finder under “Quick Actions” or
+   “Services”; a double-click on .trpf opens Tropfen.app.
    Hide in image: the file is encrypted (stage 2/3) and hidden invisibly in a picture (lowest bit of red, green, blue).
    • “Hide in image…” → choose the file → choose a cover picture (photo: JPG, PNG, WebP …; Cancel = plain colour
      picture) → where to save. The result is always a PNG.
@@ -198,7 +201,7 @@ PART B – HOW TO
      options”). Double-clicking a .tlw file unlocks the container. Windows asks once for admin rights; if the “Drives”
      window is already open, it takes over the request without asking again. If a drive cannot be converted without
      losing data (C:, BitLocker, not NTFS), Tropfen says why and suggests a container on it. Tropfen adds these entries
-     when it starts; “Explorer integration…” turns them off (and on again).
+     when it starts; “Explorer / right-click…” turns them off (and on again).
    Together with BitLocker:
    • Tropfen ABOVE BitLocker: put the container on a BitLocker drive (e.g. on C:). On disk, BitLocker is outside and
      Tropfen inside – anyone who wants the data needs both keys.
@@ -363,8 +366,15 @@ PART B – HOW TO
    canary.) – exactly like the Discord plugin, without BetterDiscord or Vencord: a lock next to the chat box, received
    messages and .trpf attachments are decrypted automatically, right-click on the lock opens the panel. Keyrings are shared
    with the extension's toolbar window – create once, available everywhere.
-   Browser extension (Chrome, Edge, Firefox): lock button on text fields, “Tropfen: decrypt” on ciphertext in any page; the
-   toolbar window has everything of the web app (Live opens in its own tab – browsers allow the microphone only there).
+   Browser extension (Chrome, Edge, Firefox): the toolbar window has everything of the web app (Live opens in its own tab –
+   browsers allow the microphone only there). Other websites (WhatsApp Web, mail, forums …): Tropfen has no access by
+   itself, you allow them one by one – open the website, click the Tropfen icon, “Allow on this website” (or “Allow on all
+   websites” under “Info”). Then there is a lock on text fields and the button “Tropfen: decrypt” when you point at
+   ciphertext. Both can be switched off under “Info”, and so can the start on discord.com. Without permission this always
+   works: right-click a text field or selected text → “Encrypt/decrypt with Tropfen”.
+   Best write your text right in the Tropfen window: a website can read what is typed into its own field – Tropfen warns
+   you then. With the public default keys or only stage 1, nothing is inserted without asking. Decrypted text stays in the
+   Tropfen window, the website does not get it.
    Load it once: Chrome/Edge → Extensions → Developer mode → “Load unpacked” → the folder “Browser-Erweiterung” that the
    Tropfen app keeps up to date (chapter 22); Firefox (128 or newer) → about:debugging.
    Everything is on every platform except sound files (WAV, BFSK/OFDM) and the channel test: those are in the PC and
@@ -534,6 +544,10 @@ PART D – SECURITY AND TECHNOLOGY
    Always up to date (since 3.9.4): at start and then every 6 hours Tropfen looks for the newest GitHub release,
    downloads it in the background and checks it against SHA256SUMS.txt; only then it is installed silently. New files
    with the same version number come by themselves too: Tropfen compares the build time (shown in the title of this help).
+   Signed updates (since 3.9.7): checksums in the same release do not help if somebody takes over the GitHub account. So
+   the author signs the list of packages on his own PC (UNTERSCHRIFT.txt in the release, the same key as for the Android
+   app). Once your Tropfen has seen a valid signature, it never again installs anything unsigned by itself – you only get
+   a note with the link.
    The MSI, the portable Windows version and the Python version are replaced when you quit, the Linux AppImage at once
    (from the next start), Android at the next start (the first time Android asks once), the BetterDiscord plugin replaces itself and reloads, the web app
    always loads the newest version. The browser extension lives in a fixed folder “Browser-Erweiterung” (Python version:
@@ -566,9 +580,13 @@ PART E – WHAT IS NEW
    recovery key; in the app, on the phone, in the Discord plugin, web app and browser extension (chapter 7). Discord plugin:
    if the keyring of a channel is deleted or locked, nothing is sent (before, the public default keys were used silently).
    No lost data: the same source and target file is noticed, a changed keyring is only taken over after asking, unreadable
-   keyrings survive the sync, pictures that are too large are refused. Nothing freezes any more: long texts, rules in
+   keyrings survive the sync, pictures that are too large are refused. Right-click and double-click now also on Linux (Dolphin,
+   Nemo, Thunar, Files/Nautilus, Caja) and macOS (Finder). Browser extension: only runs on websites that you allow
+   (chapter 15; after the update click “Allow on this website” once per website) and warns before something readable gets into
+   a website’s field. Nothing freezes any more: long texts, rules in
    extensions and hiding in pictures leave the window free; the web app and the plugin have “Cancel” too. Updates come by
-   themselves even if the version number stays the same (chapter 22).
+   themselves even if the version number stays the same, and they are signed on the author’s own PC: somebody who takes over
+   the GitHub account cannot slip you anything (chapter 22).
    3.9.6: Discord in the browser – the browser extension brings Tropfen to discord.com automatically, like the Discord
    plugin (lock in the chat, automatic decryption, files, panel, live), without BetterDiscord/Vencord; keyrings shared with
    the extension window. The extension now lives in a fixed folder “Browser-Erweiterung” that the Tropfen app keeps up to

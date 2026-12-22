@@ -15,7 +15,12 @@ offene Schritt beim nächsten Entsperren aus dem Journal wiederholt."""
 import os, threading, time, uuid as _uuid
 
 from tropfen.laufwerk import kopf as K
-from tropfen.laufwerk.xts import XTS, Kaskade
+from tropfen.laufwerk.xts import XTS, Kaskade, KaskadeXTS
+
+
+def sektor_verfahren(kopf: dict, master: bytes, bs: int):
+    """Das Verfahren, mit dem GENAU dieses Laufwerk verschlüsselt ist (Feld „chiffre“, siehe kopf.verfahren)."""
+    return {"eine": XTS, "drei": KaskadeXTS, "s1": Kaskade}[K.verfahren(kopf)](master, bs)
 
 
 class Laufwerk:
@@ -27,6 +32,9 @@ class Laufwerk:
         self.meta_sec = self.lay["meta_start"]
         self.kopien = self._kopien_lesen()
         if not self.kopien:
+            if self.zu_neu(traeger):
+                raise K.KopfFehler("Dieses Laufwerk stammt von einer neueren Tropfen-Version – bitte Tropfen aktualisieren. "
+                                   "Es wurde nichts verändert.")
             raise K.KopfFehler("Kein Tropfen-Laufwerk (kein gültiger Kopf gefunden)")
         self.kopf = max(self.kopien, key=lambda pd: pd[1].get("seq", 0))[1]
         if self.kopf.get("sektoren") != self.lay["sektoren"] or self.kopf.get("bs") != self.bs:
@@ -52,6 +60,17 @@ class Laufwerk:
             if d:
                 out.append((pos, d))
         return out
+
+    @staticmethod
+    def zu_neu(traeger) -> bool:
+        """Liegt an einer der beiden Stellen ein Kopf einer neueren Tropfen-Version?"""
+        for pos in (K.aufteilung(traeger.size, traeger.bs)["meta_start"] * traeger.bs, traeger.size - K.HDR):
+            try:
+                if K.kopf_zu_neu(traeger.read(pos, K.HDR)):
+                    return True
+            except OSError:
+                pass
+        return False
 
     @staticmethod
     def erkennen(traeger):
@@ -100,7 +119,7 @@ class Laufwerk:
         return int(self.kopf.get("v", 1))
 
     def entsperren(self, geheimnis) -> bool:
-        """Schlüsselbund (dict, Format 2), Wiederherstellungsschlüssel (Text: 512 Zeichen bzw. 48 Ziffern bei
+        """Schlüsselbund (dict, ab Format 2), Wiederherstellungsschlüssel (Text: 512 Zeichen bzw. 48 Ziffern bei
            Format 1), Schlüssel-Bytes (auto/datei) oder – nur Format 1 – Passwort. True = offen."""
         if self.offen:
             return True
@@ -114,7 +133,7 @@ class Laufwerk:
             arten = ("wiederherstellung",)
         else:
             arten = ("passwort",)
-        gesehen = set()                       # beide Kopien haben meist dieselben Plätze: jeden nur einmal probieren
+        gesehen, heil = set(), 0              # beide Kopien haben meist dieselben Plätze: jeden nur einmal probieren
         kaputt = []                           # (Grok A7) beschädigte Plätze überspringen – die anderen gehen weiter
         for _pos, d in sorted(self.kopien, key=lambda pd: -pd[1].get("seq", 0)):
             for s in d.get("slots", []):
@@ -129,7 +148,9 @@ class Laufwerk:
                     if m:
                         self._mit_master(m)
                         return True
-        if kaputt:
+                    heil += 1
+        # (Grok R-3) Ein heiler Platz, der nicht aufging, heißt: falscher Schlüssel – auch wenn daneben einer beschädigt ist
+        if kaputt and not heil:
             raise K.KopfFehler(f"Kein passender Schlüsselplatz – {len(kaputt)} Platz/Plätze dafür sind beschädigt und wurden "
                                f"übersprungen ({kaputt[0]}). Mit einem anderen Schlüssel (z. B. dem Wiederherstellungsschlüssel) "
                                "versuchen.")
@@ -141,11 +162,12 @@ class Laufwerk:
             raise K.KopfFehler("Kopf ist nicht echt (wurde verändert oder ist beschädigt)")
         kopf = max(echt, key=lambda pd: pd[1].get("seq", 0))[1]
         fmt = int(kopf.get("v", 1))
-        if len(m) != K.MASTER_LEN.get(fmt, -1):          # Format 2 = drei Schichten (S1, S2, S3), Format 1 = eine
+        if len(m) != K.MASTER_LEN.get(fmt, -1):          # ab Format 2 drei Schichten (S1, S2, S3), Format 1 = eine
             raise K.KopfFehler("Hauptschlüssel passt nicht zum Laufwerk-Format")
+        xts = sektor_verfahren(kopf, m, self.bs)         # unbekanntes Verfahren: Fehler, bevor irgendetwas offen ist
         self.kopf = kopf
         self.master = m
-        self.xts = Kaskade(m, self.bs) if fmt == 2 else XTS(m, self.bs)
+        self.xts = xts
         self._journal_laden()
 
     def mit_schluessel(self, master: bytes):
@@ -208,17 +230,17 @@ class Laufwerk:
     @classmethod
     def anlegen(cls, traeger, name: str, schutz, zustand: str = "fertig", extra: dict = None, kdf: dict = None,
                 mit_wh: bool = True, fmt: int = K.FORMAT):
-        """Neues Tropfen-Laufwerk auf dem Träger. schutz = [(art, geheimnis, bezeichnung), …] – bei Format 2
+        """Neues Tropfen-Laufwerk auf dem Träger. schutz = [(art, geheimnis, bezeichnung), …] – ab Format 2
            („bund“, Schlüsselbund S1/S2/S3 + Zusatzschlüssel). zustand „fertig“ (Inhalt egal, z. B. neuer Container)
            oder „verschluesseln“ (vorhandene Daten bleiben, werden im Hintergrund verschlüsselt).
-           mit_wh: Wiederherstellungsschlüssel anlegen (Format 2: 512 Zeichen, Format 1: 48 Ziffern).
+           mit_wh: Wiederherstellungsschlüssel anlegen (ab Format 2: 512 Zeichen, Format 1: 48 Ziffern).
            Gibt (Laufwerk, Wiederherstellungsschlüssel-Text oder "") zurück.
            Schreibt NUR in den Verwaltungsbereich (letzte 32 MiB) – der Datenbereich bleibt unberührt."""
         if zustand not in ("fertig", "verschluesseln"):
             raise ValueError(zustand)
         if fmt not in K.FORMATE:
             raise ValueError(fmt)
-        if fmt == 1 and not K.ALTFORMAT_ANLEGEN:
+        if fmt != K.FORMAT and not K.ALTFORMAT_ANLEGEN:
             raise K.KopfFehler("Neue Laufwerke gibt es nur mit S1 → S2 → S3 und dem ganzen Schlüsselbund. Das alte Format "
                                "(ein Passwort, eine Schicht) wird nur noch geöffnet, nicht mehr angelegt.")
         if not schutz and not mit_wh:
@@ -229,7 +251,7 @@ class Laufwerk:
         master, vid = K.master_neu(fmt), os.urandom(16)
         slots = [K.slot_neu(vid, master, art, g, bez, kdf) for art, g, bez in schutz]
         wh_txt = ""
-        if mit_wh and fmt == 2:
+        if mit_wh and fmt >= 2:
             wh_txt = K.wh2_neu()
             slots.append(K.slot_neu(vid, master, "wiederherstellung2", wh_txt, "Wiederherstellungsschlüssel"))
         elif mit_wh:
@@ -237,11 +259,11 @@ class Laufwerk:
             slots.append(K.slot_neu(vid, master, "wiederherstellung", wh_raw, "Wiederherstellungsschlüssel"))
         body = {"v": fmt, "uuid": vid.hex(), "name": str(name)[:60] or "Tropfen", "bs": bs,
                 "sektoren": lay["sektoren"], "daten": lay["daten"], "meta": K.META,
-                "chiffre": K.CIPHER2 if fmt == 2 else K.CIPHER,
+                "chiffre": {1: K.CIPHER, 2: K.CIPHER2}.get(fmt, K.CIPHER3),
                 "zustand": zustand, "seq": 0, "erstellt": K.jetzt(), "slots": slots,
                 "disk_guid": str(_uuid.uuid4()), "part_guid": str(_uuid.uuid4())}
         body.update(extra or {})
-        x = Kaskade(master, bs) if fmt == 2 else XTS(master, bs)
+        x = sektor_verfahren(body, master, bs)
         head, tail = K.gpt_bauen(bs, lay["virt"], lay["pad"], lay["pad"] + lay["daten"] - 1,
                                  body["disk_guid"], body["part_guid"], body["name"])
         traeger.write(meta_off + K.OFF_HEAD, x.encrypt(head, meta_sec + K.OFF_HEAD // bs))
@@ -497,9 +519,9 @@ class Laufwerk:
         raise K.KopfFehler("Altes Passwort stimmt nicht")
 
     def wh_erneuern(self) -> str:
-        """Neuen Wiederherstellungsschlüssel erzeugen (der alte gilt danach nicht mehr). Format 2: 512 Zeichen."""
+        """Neuen Wiederherstellungsschlüssel erzeugen (der alte gilt danach nicht mehr). Ab Format 2: 512 Zeichen."""
         self._offen_pruefen()
-        if self.format == 2:
+        if self.format >= 2:
             txt = K.wh2_neu()
             s = K.slot_neu(self.vid, self.master, "wiederherstellung2", txt, "Wiederherstellungsschlüssel")
         else:
@@ -575,11 +597,14 @@ def kopf_einspielen(traeger, blob: bytes, geheimnis) -> bool:
     lay = K.aufteilung(traeger.size, traeger.bs)
     if d.get("sektoren") != lay["sektoren"] or d.get("bs") != traeger.bs:
         raise K.KopfFehler("Sicherung gehört zu einem anderen Laufwerk (Größe passt nicht)")
+    if Laufwerk.zu_neu(traeger):
+        raise K.KopfFehler("Auf dem Laufwerk liegt ein Kopf einer neueren Tropfen-Version – bitte Tropfen aktualisieren. "
+                           "Es wurde nichts verändert.")
     vorhanden = Laufwerk.erkennen(traeger)
     if vorhanden and vorhanden["uuid"] != d["uuid"]:
         raise K.KopfFehler("Auf dem Träger liegt ein anderes Tropfen-Laufwerk")
     vid = bytes.fromhex(d["uuid"])
-    m = None
+    m, kaputt, heil = None, [], 0
     for s in d.get("slots", []):
         if isinstance(geheimnis, dict):
             art_ok = s["art"] == "bund"
@@ -590,11 +615,19 @@ def kopf_einspielen(traeger, blob: bytes, geheimnis) -> bool:
         else:
             art_ok = s["art"] == ("wiederherstellung" if K.wh_aussehen(geheimnis) else "passwort")
         if art_ok:
-            m = K.slot_oeffnen(vid, s, geheimnis)
+            try:                              # (Grok R-2) ein beschädigter Platz hält die anderen nicht auf – wie beim Entsperren
+                m = K.slot_oeffnen(vid, s, geheimnis)
+            except K.KopfFehler as e:
+                kaputt.append(str(e)); continue
             if m:
                 break
+            heil += 1
+    if not m and kaputt and not heil:
+        raise K.KopfFehler(f"In der Sicherung ist jeder passende Schlüsselplatz beschädigt ({kaputt[0]}). Mit einem anderen "
+                           "Schlüssel (z. B. dem Wiederherstellungsschlüssel) versuchen. Es wurde nichts verändert.")
     if not m or not K.kopf_echt(d, m):
         return False
+    K.verfahren(d)                            # unbekanntes Verfahren: gar nicht erst zurückschreiben
     meta_off = lay["meta_start"] * traeger.bs
     # Passt die Sicherung noch zum Laufwerk? Hat danach „Tropfen entfernen“ begonnen, steht im Journal (mit demselben
     # Hauptschlüssel gesichert) ein Entschlüsseln-Eintrag. Eine ältere Sicherung („verschlüsselt“) würde den schon

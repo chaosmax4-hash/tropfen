@@ -14,7 +14,7 @@ mit EINER normalen Partition genau über dem Datenbereich.
 Der Kopf (zwei Kopien, je 64 KiB) ist JSON. Der Hauptschlüssel liegt darin nur verpackt (AES-256-GCM) in
 Schlüsselplätzen. Nach dem Entsperren wird der ganze Kopf mit HMAC-SHA-256 geprüft.
 
-Format 2 (seit 3.9.7, neue Laufwerke): wie bei Nachrichten und Dateien S1 → S2 → S3. Jeder Sektor geht durch das
+Format 3 (seit 3.9.7, neue Laufwerke): wie bei Nachrichten und Dateien S1 → S2 → S3. Jeder Sektor geht durch das
 ECHTE S1 (1a–1d mit Tropfens Alphabet, core/s1daten.py, je Sektor eigener Abschnitt) und danach durch zwei
 XTS-AES-256-Schichten (S2, S3) – drei unabhängige Zufallsschlüssel (Hauptschlüssel = 3 × 64 Byte). Aufgehen tut er nur
 mit dem GANZEN Schlüsselbund: Master S1, Master S2, Master S3 + Zusatzschlüssel – kein einzelnes Passwort.
@@ -24,7 +24,11 @@ mit dem GANZEN Schlüsselbund: Master S1, Master S2, Master S3 + Zusatzschlüsse
   verpackte Schichten ließen sich einzeln knacken – dann zählte nur das schwächste Geheimnis).
   Dazu: Wiederherstellungsschlüssel „wiederherstellung2“ – 512 Zeichen aus allen Tropfen-Alphabeten (639 Zeichen,
   ≈ 4 772 Bit) oder gar keiner, „auto“ (Windows DPAPI, nur wenn
-  gewünscht) und Schlüsseldatei. Ein Passwort-Platz und der 48-Ziffern-Schlüssel gehen bei Format 2 nicht.
+  gewünscht) und Schlüsseldatei. Ein Passwort-Platz und der 48-Ziffern-Schlüssel gehen ab Format 2 nicht.
+Format 2 (nur am 22.12.2026) gab es unter EINER Nummer in zwei Fassungen: bis zum Vormittag drei XTS-Schichten (CIPHER2),
+danach schon wie Format 3. Das war ein Fehler (Grok R-1): mit falschem Verfahren geöffnet, zeigt ein Laufwerk Datensalat,
+und Schreiben zerstört es. Darum entscheidet überall das mit HMAC geprüfte Feld „chiffre“ (verfahren), nie die Nummer
+allein – und jede Änderung am Sektor-Verfahren bekommt eine neue Nummer. Beide Fassungen gehen weiter auf.
 Format 1 (3.9.7 vom 21.12.): EINE XTS-Schicht, Passwort-Plätze – wird weiter geöffnet, neu angelegt nur noch für Tests."""
 import base64, binascii, datetime, hashlib, hmac, json, os, struct, unicodedata, uuid as _uuid
 
@@ -35,11 +39,11 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 MiB = 1 << 20
 MAGIC = b"TROPFEN-LAUFWERK"                 # 16 Byte
 JMAGIC = b"TROPFEN-JOURNAL\x00"            # 16 Byte
-FORMAT = 2                                  # neue Laufwerke: S1 → S2 → S3 mit Schlüsselbund
-FORMATE = (1, 2)                            # lesbar
-ALTFORMAT_ANLEGEN = False                   # (Grok B10/L-01) Format 1 (ein Passwort, eine Schicht) NEU anlegen: nur in
+FORMAT = 3                                  # neue Laufwerke: echtes S1 → S2 → S3 mit Schlüsselbund
+FORMATE = (1, 2, 3)                         # lesbar
+ALTFORMAT_ANLEGEN = False                   # (Grok B10/L-01) ältere Formate (1: ein Passwort, eine Schicht; 2) NEU anlegen: nur in
                                             # Tests, die das alte Format prüfen – sonst nie (S1 → S2 → S3 immer)
-MASTER_LEN = {1: 64, 2: 192}                # Format 1: eine XTS-Schicht, Format 2: drei (S1, S2, S3)
+MASTER_LEN = {1: 64, 2: 192, 3: 192}        # Format 1: eine Schicht, ab Format 2: drei (S1, S2, S3)
 META = 32 * MiB                             # Verwaltungsbereich am Ende des Trägers
 HDR = 64 << 10                              # eine Kopf-Kopie
 OFF_HEAD = 1 * MiB                          # virtueller GPT-Anfang (1 MiB, verschlüsselt)
@@ -51,7 +55,9 @@ CHUNK = 16 * MiB                            # so viel wird pro Schritt umgewande
 VIRT_PAD = 1 * MiB                          # GPT-Anfang und -Ende der virtuellen Platte
 MIN_DATA = 16 * MiB
 CIPHER = "aes-256-xts"
-CIPHER2 = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"
+CIPHER2 = "S1>S2>S3 aes-256-xts"            # Format 2 bis zum 22.12. vormittags: drei XTS-Schichten
+CIPHER3 = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"
+VERFAHREN = {(1, CIPHER): "eine", (2, CIPHER2): "drei", (2, CIPHER3): "s1", (3, CIPHER3): "s1"}
 
 # Partitionstyp „Tropfen-Laufwerk“: Windows bindet ihn nicht ein (kein „Datenträger formatieren?“).
 GPT_TROPFEN = "045826eb-5fc4-44b8-b2ca-223fc7fb4a7b"
@@ -86,6 +92,16 @@ def jetzt() -> str:
 
 def hkdf(ikm: bytes, salt: bytes, info: bytes, n: int = 32) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=n, salt=salt, info=info).derive(ikm)
+
+
+def verfahren(kopf: dict) -> str:
+    """Sektor-Verfahren eines Laufwerks: „eine“ XTS-Schicht, „drei“ XTS-Schichten oder „s1“ (echtes S1, dann zwei
+       XTS-Schichten). Unbekannte Kombination → KopfFehler: lieber gar nicht öffnen als mit dem falschen Verfahren."""
+    v = VERFAHREN.get((kopf.get("v", 1), kopf.get("chiffre")))
+    if not v:
+        raise KopfFehler("Dieses Laufwerk benutzt ein Verfahren, das diese Tropfen-Version nicht kennt – bitte Tropfen "
+                         "aktualisieren. Es wurde nichts verändert.")
+    return v
 
 
 def canon(d: dict) -> bytes:
@@ -253,7 +269,7 @@ def slot_neu(vid: bytes, master: bytes, art: str, secret, name: str = "", kdf: d
         raise KopfFehler("Laufwerke mit S1 → S2 → S3 haben nur den Wiederherstellungsschlüssel mit 512 Zeichen")
     if art == "bund":
         if len(master) != MASTER_LEN[2]:
-            raise KopfFehler("Schlüsselbund-Plätze gibt es nur bei Laufwerken mit S1 → S2 → S3 (Format 2)")
+            raise KopfFehler("Schlüsselbund-Plätze gibt es nur bei Laufwerken mit S1 → S2 → S3")
         kdf = _bund_kdf(kdf)
         kek = _bund_kek(secret, salt, kdf)
     else:
@@ -345,7 +361,7 @@ def slot_oeffnen(vid: bytes, slot: dict, secret):
 
 
 def master_neu(fmt: int = FORMAT) -> bytes:
-    """Zufälliger Hauptschlüssel: Format 1 = 64 Byte (eine XTS-Schicht), Format 2 = 3 × 64 Byte (S1, S2, S3).
+    """Zufälliger Hauptschlüssel: Format 1 = 64 Byte (eine XTS-Schicht), ab Format 2 = 3 × 64 Byte (S1, S2, S3).
        XTS verlangt zwei verschiedene Hälften je Schicht."""
     teile = []
     for _ in range(MASTER_LEN[fmt] // 64):
@@ -372,6 +388,12 @@ def kopf_bytes(body: dict, master: bytes) -> bytes:
         raise KopfFehler("Kopf zu groß (zu viele Schlüsselplätze)")
     head = MAGIC + struct.pack("<HHI", int(b.get("v", FORMAT)), 0, len(raw)) + hashlib.sha256(raw).digest()
     return (head + b"\x00" * (64 - len(head)) + raw).ljust(HDR, b"\x00")
+
+
+def kopf_zu_neu(blob: bytes) -> bool:
+    """Kopf einer NEUEREN Tropfen-Version? Der darf nie als „kein Tropfen-Laufwerk“ gelten – sonst würde angeboten, das
+       Laufwerk neu zu verschlüsseln, und die Schlüssel wären weg."""
+    return len(blob) >= 64 and blob[:16] == MAGIC and struct.unpack_from("<H", blob, 16)[0] > max(FORMATE)
 
 
 def kopf_parsen(blob: bytes):

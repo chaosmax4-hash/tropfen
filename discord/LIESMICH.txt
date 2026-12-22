@@ -1,5 +1,12 @@
-TROPFEN FÜR DISCORD 1.4.9  (BetterDiscord, Vencord und Discord im Browser)
-=========================================================================
+TROPFEN FÜR DISCORD 1.4.10  (BetterDiscord, Vencord und Discord im Browser)
+==========================================================================
+
+NEU IN 1.4.10 (zur Tropfen-App 3.9.7, Stand 22.12. abends)
+  • Unterschriebene Updates: Das Plugin nimmt ein Update nur noch von selbst an, wenn es auf dem PC des Autors
+    unterschrieben wurde (sobald es einmal eine gültige Unterschrift gesehen hat). Wer das GitHub-Konto übernimmt, kann
+    dir also nichts unterschieben. Eine falsche Unterschrift wird sofort gemeldet.
+  • Browser-Erweiterung: läuft nur noch auf Websites, die du erlaubst, und warnt, bevor etwas Lesbares in einem
+    Website-Feld landet. Nach dem Update auf jeder Website einmal „Auf dieser Website erlauben“ klicken.
 
 NEU IN 1.4.9 (zur Tropfen-App 3.9.7, Stand 22.12.)
   • Direktverbindung: Der gemeinsame Schlüsselbund wird jetzt mit CPace (IETF) erkannt – über die Luft geht nichts

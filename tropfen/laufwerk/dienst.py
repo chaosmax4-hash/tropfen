@@ -305,6 +305,9 @@ class Verwaltung:
         if not e.lw.entsperren(geheimnis):
             return False
         e.info = e.lw.info()
+        if K.verfahren(e.lw.kopf) != "s1":
+            self.log(f"{e.name}: älteres Verfahren, noch ohne das echte S1 – das Laufwerk geht ganz normal weiter. Für den "
+                     "vollen Schutz: „Tropfen entfernen“ und neu verschlüsseln (Container: Daten in einen neuen kopieren).")
         return True
 
     def einbinden(self, e: Eintrag, geheimnis=None, wunsch: str = "", formatieren: str = "", label: str = "",
@@ -509,12 +512,12 @@ class Verwaltung:
     @staticmethod
     def _schutz(schutz) -> tuple:
         """(3.9.7) Wie das neue Laufwerk aufgeht → (Schlüsselplätze, Format).
-           dict = Schlüsselbund (s1_master, s2_master, s3_master, extra) → Format 2: S1 → S2 → S3, alle Master nötig.
+           dict = Schlüsselbund (s1_master, s2_master, s3_master, extra) → Format 3: S1 → S2 → S3, alle Master nötig.
            str  = Passwort → Format 1 (alte Art, eine Schicht) – wird abgelehnt, außer Tests schalten
                   kopf.ALTFORMAT_ANLEGEN ein (Grok B10)."""
         if isinstance(schutz, dict):
             name = str(schutz.get("name") or "").strip()
-            return [("bund", schutz, ("Schlüsselbund " + name).strip() if name else "Schlüsselbund")], 2
+            return [("bund", schutz, ("Schlüsselbund " + name).strip() if name else "Schlüsselbund")], K.FORMAT
         return [("passwort", schutz, "Passwort")], 1
 
     def neu_container(self, pfad: str, groesse: int, name: str, schutz, gruendlich: bool = False,

@@ -123,6 +123,7 @@ async function discordReady() {
 
 export async function boot() {
   if (window.__tropfenWeb) return window.__tropfenWeb;
+  if (document.documentElement.dataset.tropfen === "aus") return null;      // (3.9.7) im Erweiterungs-Fenster abgeschaltet
   const st = window.__tropfenWeb = { status: "lädt" };
   const ready = await discordReady();
   await connect();

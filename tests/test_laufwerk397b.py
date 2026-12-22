@@ -1,15 +1,15 @@
-"""3.9.7: Laufwerke FORMAT 2 – S1 → S2 → S3 wie bei Nachrichten und Dateien, der ganze Schlüsselbund statt eines
+"""3.9.7: Laufwerke FORMAT 3 – S1 → S2 → S3 wie bei Nachrichten und Dateien, der ganze Schlüsselbund statt eines
    Passworts, Wiederherstellungsschlüssel gar nicht oder mit 512 Zeichen aus allen Alphabeten.
-   Prüft: drei XTS-Schichten mit unabhängigen Schlüsseln, Entsperren NUR mit dem ganzen Schlüsselbund (jeder einzelne
+   Prüft: echtes S1 und zwei XTS-Schichten mit unabhängigen Schlüsseln, Laufwerke früherer Fassungen, Entsperren NUR mit dem ganzen Schlüsselbund (jeder einzelne
    falsche Teil hält zu), Wiederherstellungsschlüssel 512 Zeichen aus allen 639 Tropfen-Zeichen oder gar keiner, kein
    Passwort- und kein 48-Ziffern-Platz, Schlüssel verwalten, Kopf-Sicherung, Umwandlung ohne Datenverlust auf echtem
    NTFS mit gleichzeitigem Schreiben und Stromausfall an jeder Stelle, Rückwandlung, Container über iSCSI.
    Format 1 (bis 21.12.) prüft weiter tests/test_laufwerk397.py."""
-import hashlib, math, os, random, shutil, subprocess, sys, tempfile, threading, time
+import base64, hashlib, json, math, os, random, shutil, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 from tropfen.core.keys import parse_extra
 from tropfen.laufwerk import kopf as K, traeger as T, volume as V, iscsi as I
-from tropfen.laufwerk.xts import XTS, Kaskade
+from tropfen.laufwerk.xts import XTS, Kaskade, KaskadeXTS
 fails = 0
 def ok(c, n):
     global fails
@@ -42,6 +42,39 @@ ok(s1.sektoren_ver(data, 77, 512) != data and s1.sektoren_ent(s1.sektoren_ver(da
 ok(kas.encrypt(data, 77) != XTS(k[:64], 512).encrypt(data, 77) and kas.encrypt(data, 78) != kas.encrypt(data, 77),
    "drei Schichten ≠ eine Schicht; anderer Sektor → anderer Geheimtext")
 
+# ---------------------------------------------------------------- (Grok R-1) Laufwerke früherer Fassungen gehen richtig auf
+fest = b"".join(hashlib.sha512(bytes([i])).digest() for i in range(3)); muster = bytes(range(256)) * 4
+ok(hashlib.sha256(KaskadeXTS(fest, 512).encrypt(muster, 77)).hexdigest() == "3e958639826cd5f9b696b73c880d3e0ea2389bba10318aaefaf789f63b1e502b"
+   and KaskadeXTS(fest, 512).decrypt(KaskadeXTS(fest, 512).encrypt(muster, 77), 77) == muster, "drei XTS-Schichten rechnen genau wie die Fassung vom 22.12. vormittags")
+ALT = json.load(open(os.path.join(HERE, "vectors", "laufwerk_alt.json"), encoding="utf-8"))
+def altes(name, aendern=None):
+    e, t = ALT["laufwerke"][name], T.SpeicherTraeger(ALT["groesse"]); kopf = base64.b64decode(e["kopf"]).ljust(K.HDR, b"\0")
+    if aendern: kopf = aendern(kopf)
+    t.write(t.size - K.META, kopf); t.write(t.size - K.HDR, kopf); t.write(ALT["sektor"] * 512, base64.b64decode(e["daten"])); return t, e
+for name in ALT["laufwerke"]:
+    t, e = altes(name); a = V.Laufwerk(t); klar = base64.b64decode(ALT["klartext"]); lba = a.lay["pad"] + ALT["sektor"]
+    ok(a.format == (3 if "Format 3" in name else 2) and a.entsperren(B) and a.lesen(lba, 2) == klar, f"angelegt mit {name}: geht auf und zeigt die richtigen Daten")
+    a.schreiben(lba + 1, b"neu" * 170 + b"!!"); b = V.Laufwerk(t)
+    ok(b.entsperren(e["wh"]) and b.lesen(lba, 2) == klar[:512] + b"neu" * 170 + b"!!", f"{name}: schreiben und mit dem Wiederherstellungsschlüssel wieder lesen")
+# Schlägt „3.9.7 Format 3“ hier fehl, hat sich das Sektor-Verfahren geändert: dann braucht es eine NEUE Formatnummer
+def umschreiben(**kw):
+    def f(kopf):
+        d = K.kopf_parsen(kopf); lw_ = V.Laufwerk(altes(name)[0]); assert lw_.entsperren(B); d.update(kw); return K.kopf_bytes(d, lw_.master)
+    return f
+def fehler(f):
+    try: f()
+    except K.KopfFehler as x: return str(x)
+    return ""
+name = "256f65b drei XTS-Schichten"
+t, e = altes(name, umschreiben(chiffre="S1>S2>S3>S4 etwas Neues")); a = V.Laufwerk(t)
+ok("nicht kennt" in fehler(lambda: a.entsperren(B)) and not a.offen, "unbekanntes Verfahren: Fehler statt Datensalat")
+t, e = altes(name, umschreiben(v=3)); a = V.Laufwerk(t)
+ok("nicht kennt" in fehler(lambda: a.entsperren(B)) and not a.offen, "Nummer und Verfahren passen nicht zusammen: Fehler statt Datensalat")
+t, e = altes(name, umschreiben(v=4)); vorher = t.read(t.size - K.META, K.META)
+ok("neueren Tropfen-Version" in fehler(lambda: V.Laufwerk(t)) and V.Laufwerk.zu_neu(t) and "neueren Tropfen-Version" in fehler(lambda: V.kopf_einspielen(t, base64.b64decode(e["kopf"]).ljust(K.HDR, b"\0"), B))
+   and t.read(t.size - K.META, K.META) == vorher, "Laufwerk einer neueren Tropfen-Version: klare Meldung, nichts verändert")
+ok(fehler(lambda: V.Laufwerk.anlegen(T.SpeicherTraeger(48 * MiB), "x", [("bund", B, "")], kdf=KDF, fmt=2)), "Format 2 wird nicht mehr neu angelegt")
+
 # ---------------------------------------------------------------- Wiederherstellungsschlüssel 512 Zeichen
 ok(len(K.WH2_ALPHABET) == 639 and len(set(K.WH2_ALPHABET)) == 639, "Alphabet: alle 639 Tropfen-Zeichen, keins doppelt")
 for teil, probe in (("Hiragana", "あ"), ("Katakana", "ア"), ("Russisch", "ж"), ("Chinesisch", "的"), ("Hebräisch", "א"),
@@ -58,7 +91,7 @@ ok(K.wh2_lesen("".join(wh.split())[:-1]) is None and K.wh2_lesen("".join(wh.spli
 # ---------------------------------------------------------------- Anlegen, Entsperren nur mit dem ganzen Schlüsselbund
 t = T.SpeicherTraeger(64 * MiB)
 lw, wh = V.Laufwerk.anlegen(t, "Test2", [("bund", B, "Schlüsselbund Anna")], kdf=KDF)
-ok(lw.format == 2 and lw.kopf["chiffre"] == K.CIPHER2 and len(lw.master) == 192, "Format 2: S1 > S2 > S3, Hauptschlüssel 3 × 64 Byte")
+ok(lw.format == 3 and lw.kopf["chiffre"] == K.CIPHER3 and len(lw.master) == 192, "Format 3: S1 > S2 > S3, Hauptschlüssel 3 × 64 Byte")
 arten = sorted(s["art"] for s in lw.kopf["slots"])
 ok(arten == ["bund", "wiederherstellung2"], f"Plätze: Schlüsselbund + Wiederherstellung 512 ({arten})")
 lw.schreiben(5000, b"A" * 4096)
@@ -120,6 +153,21 @@ t.write(lwk.meta_off, bytes(K.HDR)); t.write(t.size - K.HDR, bytes(K.HDR))
 ok(V.Laufwerk.erkennen(t) is None, "beide Kopf-Kopien zerstört: kein Laufwerk mehr erkennbar")
 ok(not V.kopf_einspielen(t, sich, bund(m2="falsch")), "Sicherung einspielen mit falschem Schlüsselbund: abgelehnt")
 ok(V.kopf_einspielen(t, sich, B) and V.Laufwerk(t).entsperren(B), "Sicherung mit dem Schlüsselbund eingespielt")
+# (Grok R-2, R-3) ein beschädigter Platz hält die anderen nicht auf
+def platz_kaputt(blob, arten):
+    d = K.kopf_parsen(blob); d["slots"] = [dict(x, salz="!!!") if x["art"] in arten else x for x in d["slots"]]
+    raw = K.canon(d); kopf = blob[:16] + blob[16:20] + len(raw).to_bytes(4, "little") + hashlib.sha256(raw).digest()
+    return (kopf.ljust(64, b"\0") + raw).ljust(K.HDR, b"\0")
+kaputt_bund = platz_kaputt(sich, ("bund",)); assert K.kopf_parsen(kaputt_bund)
+def frisch(blob=None):
+    t2 = T.SpeicherTraeger(t.size)
+    if blob: t2.write(t2.size - K.META, blob); t2.write(t2.size - K.HDR, blob)
+    return t2
+ok("jeder passende Schlüsselplatz beschädigt" in fehler(lambda: V.kopf_einspielen(frisch(), kaputt_bund, B)), "Sicherung, einziger passender Platz beschädigt: klarer Grund")
+zwei = K.kopf_parsen(sich); zwei["slots"] = [dict(x, id="0badc0de", salz="!!!") for x in zwei["slots"] if x["art"] == "bund"] + zwei["slots"]
+lwz = V.Laufwerk(t); assert lwz.entsperren(B); zwei = K.kopf_bytes(zwei, lwz.master); t2 = frisch()
+ok(V.kopf_einspielen(t2, zwei, B) and V.Laufwerk(t2).entsperren(B), "Sicherung mit einem beschädigten und einem heilen Platz: lässt sich einspielen")
+ok(V.Laufwerk(frisch(zwei)).entsperren(bund(m2="falsch")) is False, "beschädigter Platz neben einem heilen: falscher Schlüsselbund heißt „falsch“, nicht „beschädigt“")
 lwr = V.Laufwerk(t); lwr.entsperren(B); ok(lwr.lesen(5000, 8) == b"A" * 4096, "danach Daten wieder lesbar")
 
 # Format 1 geht weiter auf (alte Laufwerke vom 21.12.)

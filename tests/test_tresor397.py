@@ -138,6 +138,10 @@ T.sperren(d); T.oeffnen(PW, d)
 ok(not os.path.exists(K.datei_klar("Bert", kd)) and len([f for f in dateien(d) if ".alt-" in f]) == 1, "zwei verschiedene Fassungen: die neuere gilt, die ältere bleibt verschlüsselt daneben")
 
 # ---------------------------------------------------------------- 4. Konto-Schutz
+if T.konto_dienst() in ("dpapi", "keychain"):              # Windows/macOS (auch auf GitHub): der ECHTE Schutz des Systems
+    d, kd = neu("echt"); T.einrichten(d, konto=True); T.sperren(d); auf_ = T.oeffnen_konto(d)
+    ok(auf_ and K.load("Bert", kd)[0] == vorher["Bert"] and b"S1-" not in alles(d), f"echter Konto-Schutz dieses Systems ({T.KONTO_NAMEN[T.konto_dienst()]}): verschlüsselt und ohne Eingabe wieder offen")
+    T.ausschalten(d); ok(T.zustand(d) == "aus" and K.load("Bert", kd)[0] == vorher["Bert"], "… und wieder ausgeschaltet")
 BIN = os.path.join(D, "bin"); os.makedirs(BIN); LAGER = os.path.join(D, "lager.json"); PFAD = os.environ["PATH"]
 ATTRAPPE = f'''#!{sys.executable}
 import json, os, shlex, sys
