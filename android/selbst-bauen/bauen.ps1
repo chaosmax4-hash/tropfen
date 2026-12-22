@@ -3,6 +3,7 @@
 #   Java 21 (Eclipse Temurin), Android-Kommandozeilenwerkzeuge + SDK, Gradle 9.6.0, ggf. Python 3.13 (python.org)
 # Danach baut Gradle die APK (64 Bit) und – für sehr alte Handys – die 32-Bit-APK (Python 3.11, lädt dafür einmal
 # Python 3.11 in den Werkzeug-Ordner). Nur 64 Bit: APK_BAUEN.bat 64
+# Zum Schluss die Unterschrift für die Auto-Updates (UNTERSCHRIFT.txt). Nur diese: NUR_UNTERSCHREIBEN.bat
 # Ein Handy mit USB-Debugging am Kabel bekommt die 64-Bit-APK gleich installiert.
 param([string]$Nur = "")
 $ErrorActionPreference = 'Stop'
@@ -50,6 +51,20 @@ if ((Test-Path "$Root\keystore\keystore.properties") -and (Test-Path "$Src\andro
 }
 
 function Schritt($t) { Write-Host ""; Write-Host "==> $t" -ForegroundColor Cyan; "==> $t" | Out-File $Log -Append -Encoding utf8 }
+# (3.9.7) Unterschrift für die Auto-Updates (Groks Prüfung): Für jedes Paket im GitHub-Release muss belegt sein, dass es aus
+# genau diesem Quelltext gebaut wurde. Dann unterschreibt der Tropfen-Schlüssel die Prüfsummen (Unterschreiben.java).
+function Unterschreiben($wohin) {
+    Schritt "Unterschrift für die Auto-Updates"
+    $rcU = Nativ "`"$W\jdk\bin\java.exe`" `"$Src\android\selbst-bauen\Unterschreiben.java`" `"$Src`" `"$Root\src.zip`" `"$wohin`""
+    if ($rcU -eq 0) {
+        Write-Host "FERTIG: $wohin\UNTERSCHRIFT.txt" -ForegroundColor Green
+        Write-Host "    zusammen mit der APK ins GitHub-Release ziehen" -ForegroundColor Green
+    } elseif ($rcU -eq 3) {
+        Write-Host "Unterschrift: noch nicht möglich (siehe oben). Später NUR_UNTERSCHREIBEN.bat doppelklicken." -ForegroundColor Yellow
+    } else {
+        Write-Host "Unterschrift hat nicht geklappt (siehe oben)." -ForegroundColor Yellow
+    }
+}
 function Laden($url, $ziel) {
     if (Test-Path $ziel) { return }
     Write-Host "    lade $url"
@@ -76,10 +91,17 @@ try {
     $frei = (Get-PSDrive ($Root.Substring(0,1))).Free / 1073741824          # in GiB
     if ($frei -lt 6) { Write-Host "Achtung: nur $([math]::Round($frei,1)) GB frei – gebraucht werden etwa 6 GB." -ForegroundColor Yellow }
 
+    # (3.9.7) Liegt dieses Paket in „<Version>\Selbst bauen\…“, kommen die fertigen Dateien auch gleich in den Versions-Ordner
+    $Ziel = $null
+    $sb = Split-Path $Root -Parent
+    if ((Split-Path $sb -Leaf) -eq 'Selbst bauen') { $Ziel = Split-Path $sb -Parent }
+    $Wohin = if ($Ziel) { $Ziel } else { $Root }
+
     Schritt "1/5 Java 21"
     Laden 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk' "$W\jdk21.zip"
     Auspacken "$W\jdk21.zip" "$W\jdk"
     $env:JAVA_HOME = "$W\jdk"; $env:Path = "$W\jdk\bin;$env:Path"
+    if ($Nur -eq 'unterschrift') { Unterschreiben $Wohin; return }
 
     Schritt "2/5 Android-SDK"
     $Sdk = "$W\android-sdk"
@@ -137,11 +159,6 @@ try {
     if (-not (Test-Path "$Src\android\keystore\tropfen.jks")) {
         throw "Tropfen-Schlüssel fehlt (keystore\tropfen.jks neben APK_BAUEN.bat oder Desktop\TropfenAPK) – ohne ihn ließe sich die APK nicht über die alte App installieren."
     }
-    # (3.9.7) Liegt dieses Paket in „<Version>\Selbst bauen\…“, kommen die fertigen APKs auch gleich in den Versions-Ordner
-    $Ziel = $null
-    $sb = Split-Path $Root -Parent
-    if ((Split-Path $sb -Leaf) -eq 'Selbst bauen') { $Ziel = Split-Path $sb -Parent }
-
     Schritt "5/5 APK bauen (beim ersten Mal 10–30 Minuten)"
     Set-Content "$Src\android\local.properties" ("sdk.dir=" + ($Sdk -replace '\\', '/')) -Encoding ascii
     Push-Location "$Src\android"
@@ -197,6 +214,8 @@ try {
             "32-Bit-APK FEHLER: $($_.Exception.Message)" | Out-File $Log -Append -Encoding utf8
         }
     }
+
+    Unterschreiben $Wohin
 
     $adb = "$Sdk\platform-tools\adb.exe"
     $geraete = @(cmd /c "`"$adb`" devices 2>nul" | Select-String "`tdevice$")

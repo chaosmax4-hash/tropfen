@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Tropfen-Kern in JS/WebAssembly: Discord-Plugin (BetterDiscord/Vencord), Web-App, Browser-Erweiterung",
   "scripts": {
-    "build": "node build.mjs && node build-web.mjs ..",
+    "build": "node build.mjs --repo && node build-web.mjs ..",
+    "kern": "node build.mjs --kern",
     "fuzz": "node test/fuzz.mjs 2000",
     "test": "node build.mjs && node build-web.mjs && node test/run_all.mjs"
   },

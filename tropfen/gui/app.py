@@ -15,7 +15,7 @@ from tropfen.audio.channeltest import report_rec, report_text
 from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file, peek_file
 from tropfen.data import kontakte, tresor
 from tropfen.gui import syncdlg, tresordlg
-from tropfen.data.config import load_config, save_config
+from tropfen.data.config import SCHEMA, load_config, save_config
 from tropfen.data.filetypes import detect_file, human_size, typ_text
 from tropfen.errors import Cancelled
 from tropfen.audio.bfsk import check_audio_encodable, effective_bps, wav_load
@@ -125,8 +125,8 @@ class App(_TkBase):
         # (3.9.7) Schnellzugriff – immer sichtbar (das Fenster ist länger als der Bildschirm; der Rest kommt beim Scrollen)
         schnell = ttk.Frame(main); schnell.pack(fill="x", pady=(6, 0))
         ttk.Button(schnell, text="Laufwerke verschlüsseln…", command=self.laufwerke_open).pack(side="left")
-        if sys.platform.startswith("win"):
-            ttk.Button(schnell, text="Explorer / Rechtsklick…", command=self.explorer_dialog).pack(side="left", padx=6)
+        if not getattr(tk, "TKWEB", False):                    # Android hat dafür „Teilen → Tropfen“
+            ttk.Button(schnell, text="Explorer / Rechtsklick…" if sys.platform.startswith("win") else "Rechtsklick…", command=self.explorer_dialog).pack(side="left", padx=6)
         ttk.Label(schnell, text="Dateien, Ordner, Bild-Versteck und mehr: weiter unten (Mausrad oder Leiste rechts)")\
             .pack(side="left", padx=8)
         ttk.Button(schnell, text="A+", width=3, command=lambda: self._ui_set(scale=min(2.5, round(self._ui["scale"] + 0.1, 2)))).pack(side="right")
@@ -197,17 +197,18 @@ class App(_TkBase):
             ttk.Button(fr, text="Würfeln", command=lambda v=var, k=key: self._roll(v, k)).grid(row=0, column=2, padx=6,
                                                                                             sticky="w")
             lbl = ttk.Label(fr, text=""); lbl.grid(row=0, column=3, sticky="w", padx=6)
+            fr.columnconfigure(3, weight=1)                  # übriger Platz gehört dem Hinweis – so steht er in allen drei Kästen gleich
             self._strength_lbl[key] = (lbl, var)
             var.trace_add("write", lambda *a: self._refresh_secrets())
             if key == "S3":                                  # Zusatzschlüssel: frei eintippbar (Text, hex:…, datei:…)
                 ttk.Label(fr, text="Zusatzschlüssel:", width=14, anchor="e").grid(row=1, column=0, padx=6, pady=4)
                 ttk.Entry(fr, textvariable=self.extra3, width=60).grid(row=1, column=1, sticky="w")
-                bx = ttk.Frame(fr); bx.grid(row=1, column=2, sticky="w")
+                bx = ttk.Frame(fr); bx.grid(row=1, column=2, columnspan=2, sticky="w")
                 ttk.Button(bx, text="Würfeln", command=lambda: self._roll(self.extra3, "S3", "Zusatzschlüssel"))\
                     .pack(side="left", padx=(6, 2))
                 ttk.Button(bx, text="Aus Datei…", command=self.extra_from_file).pack(side="left", padx=2)
                 ttk.Button(bx, text="Leeren", command=lambda: self.extra3.set("")).pack(side="left", padx=2)
-                self.extra_lbl = ttk.Label(fr, text=""); self.extra_lbl.grid(row=1, column=3, sticky="w", padx=6)
+                self.extra_lbl = ttk.Label(bx, text=""); self.extra_lbl.pack(side="left", padx=6)
                 self.extra3.trace_add("write", lambda *a: self._refresh_secrets())
 
         sel = ttk.Frame(main); sel.pack(fill="x", pady=4)
@@ -798,9 +799,12 @@ class App(_TkBase):
 
     # ---- Einstellungen merken (nie Geheimnisse) ----
     def _settings_values(self) -> dict:
-        v = {"audio_mode": self.audio_mode.get(), "auto_fix": self.auto_fix.get(), "until": self._until_val(),
-             "out_fmt": self.outFormat.get(), "decoder": self._decoder(),
-             "spitze": next((k for k, x in SPITZE_NAMES.items() if x == self.spitze.get()), "leistung")}
+        # (3.9.7) Grundlage ist alles, was in self._config steht; die Bedienelemente überschreiben ihre Werte. Vorher wurde nur
+        # eine feste Liste übernommen – neue Einstellungen (update_paket, schutz_gefragt) gingen beim Beenden still verloren.
+        v = {k: x for k, x in self._config.items() if k in SCHEMA and k != "ansicht" and (k == "s3_standard" or not k.startswith("s_"))}
+        v.update(audio_mode=self.audio_mode.get(), auto_fix=self.auto_fix.get(), until=self._until_val(),
+                 out_fmt=self.outFormat.get(), decoder=self._decoder(),
+                 spitze=next((k for k, x in SPITZE_NAMES.items() if x == self.spitze.get()), "leistung"))
         for k, var, typ in (("sr", self.sr, int), ("bps", self.bps, int), ("f0", self.f0, float), ("f1", self.f1, float)):
             try: v[k] = typ(str(var.get()).replace(",", "."))
             except ValueError: pass
@@ -810,20 +814,11 @@ class App(_TkBase):
                      ofdm_lead_s=o["lead_s"], frame_s=o["frame_s"], max_wav_s=o["max_wav_s"], extra_pct=o["extra_pct"])
         except ValueError:
             pass
-        v.update({k: x for k, x in self._config.items()
-                  if k.startswith(("live_", "ptt_", "link_")) or k in ("guard_s", "auto_reply", "quick_card", "quick_in", "quick_out")})
         if self._live is not None: v.update(self._live.settings())
         v.update(self.quick.settings())
         k = self._wav_stufe()
         if k is not None: v["wav_stufe"] = k
-        if self._config.get("bund_name"): v["bund_name"] = self._config["bund_name"]
-        if self._config.get("hinweis_gesehen"): v["hinweis_gesehen"] = True
-        for k in ("updates", "update_geprueft", "explorer_laufwerke", "explorer_dateien"):
-            if k in self._config: v[k] = self._config[k]
-        for k in ("ui_modus", "ui_scale", "ui_kontrast", "sprache"):
-            if k in self._config: v[k] = self._config[k]
         v["wav_cr"] = self._wav_ri(); v["ton_details"] = bool(self.show_details.get()); v["s3_standard"] = True
-        if self._config.get("last_dir"): v["last_dir"] = self._config["last_dir"]
         return v
 
     def save_settings(self):
@@ -1102,8 +1097,15 @@ class App(_TkBase):
     def _explorer_laufwerke(self):
         """(3.9.7) Windows: Laufwerke direkt im Explorer verschlüsseln/sperren (Rechtsklick auf ein Laufwerk →
            „Tropfen“) und .tlw-Container per Doppelklick – einmal eintragen (nur für diesen Benutzer, ohne
-           Adminrechte), bei Sprachwechsel neu beschriftet. Aus: Einstellung „explorer_laufwerke“: false."""
-        if not sys.platform.startswith("win"): return
+           Adminrechte), bei Sprachwechsel neu beschriftet. Aus: Einstellung „explorer_laufwerke“: false.
+           Linux und macOS: Dateien und Ordner im Dateimanager (posixshell.py), Einstellung „explorer_dateien“."""
+        if not sys.platform.startswith("win"):
+            if getattr(tk, "TKWEB", False) or os.environ.get("TROPFEN_CONFIG"): return      # Handy; eigener Ort (Tests, tragbar): nichts eintragen
+            try:
+                from tropfen.gui import posixshell
+                if self._config.get("explorer_dateien", True) is not False and not posixshell.files_installed(): posixshell.install_files()
+            except Exception: pass                                # nie den Start stören
+            return
         try:
             from tropfen.gui import winshell
             cmd = winshell.launch_command()
@@ -1116,6 +1118,7 @@ class App(_TkBase):
 
     def explorer_dialog(self):
         """(3.9.7) Explorer-Rechtsklick einstellen: Dateien/Ordner, Laufwerke und (Windows 11) das ganze Menü."""
+        if not sys.platform.startswith("win"): return self._rechtsklick_dialog()
         from tropfen.gui import winshell
         t = tk.Toplevel(self); t.title("Explorer / Rechtsklick"); t.transient(self)
         f = ttk.Frame(t, padding=12); f.pack(fill="both", expand=True)
@@ -1143,6 +1146,30 @@ class App(_TkBase):
                 self._set_status("Explorer / Rechtsklick: übernommen.", "ok")
             except Exception as e:
                 self._fail("Explorer / Rechtsklick", e)
+        z = ttk.Frame(f); z.pack(fill="x", pady=(10, 0))
+        ttk.Button(z, text="Übernehmen", command=uebernehmen).pack(side="right")
+        ttk.Button(z, text="Abbrechen", command=t.destroy).pack(side="right", padx=6)
+        return t
+
+    def _rechtsklick_dialog(self):
+        """(3.9.7) Linux und macOS: Rechtsklick und Doppelklick im Dateimanager an- und abschalten (posixshell.py)."""
+        from tropfen.gui import posixshell as px
+        t = tk.Toplevel(self); t.title("Rechtsklick im Dateimanager"); t.transient(self)
+        f = ttk.Frame(t, padding=12); f.pack(fill="both", expand=True)
+        an = tk.BooleanVar(value=px.files_installed()); da = [n for _k, n in px.dateimanager()]
+        ttk.Checkbutton(f, variable=an, text="Rechtsklick auf Dateien und Ordner: „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf").pack(anchor="w", pady=2)
+        ttk.Label(f, wraplength=620, justify="left", foreground="#888", text="Der Eintrag steht im Finder unter „Schnellaktionen“ bzw. „Dienste“."
+                  if px.MAC else _t(f"Gefunden: {', '.join(da)}.") + " " + _t("In Dateien (GNOME) und Caja steht der Eintrag unter „Skripte“.") if da else
+                  "Kein bekannter Dateimanager gefunden (Dolphin, Nemo, Thunar, Dateien/Nautilus, Caja) – der Doppelklick auf .trpf geht trotzdem.").pack(anchor="w", pady=(4, 0))
+        ttk.Label(f, wraplength=620, justify="left", foreground="#888", text="Nur für diesen Benutzer, ohne Adminrechte, jederzeit wieder aus.").pack(anchor="w", pady=(4, 0))
+
+        def uebernehmen():
+            try:
+                if an.get(): px.install_files()
+                else: px.uninstall_files()
+                self._config["explorer_dateien"] = bool(an.get()); self.save_settings(); t.destroy()
+                self._set_status("Rechtsklick im Dateimanager: übernommen. Offene Fenster des Dateimanagers eventuell neu öffnen.", "ok")
+            except Exception as e: self._fail("Rechtsklick im Dateimanager", e)
         z = ttk.Frame(f); z.pack(fill="x", pady=(10, 0))
         ttk.Button(z, text="Übernehmen", command=uebernehmen).pack(side="right")
         ttk.Button(z, text="Abbrechen", command=t.destroy).pack(side="right", padx=6)
@@ -1186,7 +1213,8 @@ class App(_TkBase):
                     pass
         pend = self.__dict__.get("_pending_update")
         m = re.fullmatch(r"([0-9a-f]{64}) (\d{1,3})", str(self._config.get("update_paket") or ""))
-        st = {"geprueft": self._config.get("update_geprueft", 0), "paket": [m.group(1), int(m.group(2))] if m else None}
+        st = {"geprueft": self._config.get("update_geprueft", 0), "paket": [m.group(1), int(m.group(2))] if m else None,
+              "unterschrieben": self._config.get("update_unterschrieben") is True}
         kennung = lambda info: (info["version"], info.get("stand", 0))      # was schon geladen ist (Nummer + Stand)
         def bg():
             try:
@@ -1199,7 +1227,7 @@ class App(_TkBase):
                     path = update.prepare(path, k); update.eingespielt(st, info)
                 ext = None
                 if mode == "auto" and k != "android":                  # (3.9.6) Browser-Erweiterung im festen Ordner aktuell halten
-                    try: ext = update.sync_extension(st.get("rel"))
+                    try: ext = update.sync_extension(st.get("rel"), state=st)
                     except Exception: ext = None
                 if ext: self._ext_updated = (ext, update.extension_dir())
                 res = (info, path, None)
@@ -1210,8 +1238,9 @@ class App(_TkBase):
         def done(info, path, err):
             self._config["update_geprueft"] = st.get("geprueft", 0)
             if st.get("paket"): self._config["update_paket"] = f"{st['paket'][0]} {min(st['paket'][1], 999)}"
+            if st.get("unterschrieben"): self._config["update_unterschrieben"] = True
             if err is not None:
-                if force: self._set_status(f"Update-Prüfung nicht möglich: {err}", "warn")
+                if force or isinstance(err, update.unterschrift.UnterschriftFalsch): self._set_status(f"Update-Prüfung nicht möglich: {err}", "warn")
                 return
             ext = self.__dict__.pop("_ext_updated", None)
             if ext and not info:
@@ -1230,6 +1259,8 @@ class App(_TkBase):
             elif path:
                 self._pending_update = (path, k, kennung(info))
                 self._set_status(f"Tropfen {v} ist geladen und geprüft – wird beim Beenden still eingespielt.", "ok")
+            elif info.get("ohne_unterschrift"):
+                self._set_status(f"Tropfen {v} ist da, aber noch nicht unterschrieben – wird nicht von selbst eingespielt: {info['url']}", "warn")
             else:
                 self._set_status(f"Neue Version: Tropfen {v} – {info['url']}", "warn")
         threading.Thread(target=bg, daemon=True).start()
@@ -1248,7 +1279,7 @@ class App(_TkBase):
         self._config["sprache"] = code
         try: self.save_settings()
         except Exception: pass
-        messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nLanguage changes the next time Tropfen starts.")
+        messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nThe language changes the next time Tropfen starts.\n语言将在下次启动 Tropfen 时更改。\n言語は次に Tropfen を起動したときに変わります。")
 
     def _ui_set(self, **kw):
         self._ui.update(kw)
@@ -2084,6 +2115,8 @@ class App(_TkBase):
             text = HELP_TEXT_EN
         lines = text.strip("\n").split("\n")
         if getattr(tk, "TKWEB", False): lines = help_reflow(lines)     # Android: Absätze statt fester Zeilen
+        if i18n.LANG not in ("de", "en"):
+            ttk.Label(t, text="Die Hilfe gibt es auf Deutsch und Englisch.").pack(anchor="w", padx=8, pady=(6, 0))
         # Kopfleiste: Kapitel springen, Suchen
         bar = ttk.Frame(t); bar.pack(fill="x", padx=8, pady=(6, 2))
         ttk.Label(bar, text="Kapitel:").pack(side="left")
@@ -2190,6 +2223,9 @@ def run(view=None, open_paths=None, verb="--oeffnen"):
         global CURRENT
         CURRENT = app
         if open_paths: app.after(400, lambda: app.open_paths(open_paths, verb))
+        if sys.platform == "darwin":                              # (3.9.7) Doppelklick auf .trpf oder aufs Dock-Symbol gezogen
+            try: app.createcommand("::tk::mac::OpenDocument", lambda *p: app.after(200, lambda: app.open_paths(list(p))))
+            except tk.TclError: pass
         app.mainloop()
     except Exception:
         import traceback

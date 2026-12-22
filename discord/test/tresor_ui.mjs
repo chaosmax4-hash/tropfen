@@ -2,7 +2,7 @@
 // Einschalten, sperren, Start mit Passwort-Frage, Wiederherstellungsdatei, Benutzerkonto der Discord-App; und: ein gesperrter
 // oder gelöschter Schlüsselbund wird nie still durch die öffentlichen Standard-Schlüssel ersetzt.
 import { createRequire } from "module"; import { execFileSync } from "child_process"; import fs from "fs"; import os from "os"; import path from "path";
-import { serve } from "./serve.mjs"; import http from "http";
+import { serve, webserver } from "./serve.mjs"; 
 const require = createRequire(import.meta.url), OUT = new URL("../out", import.meta.url).pathname;
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const py = jobs => JSON.parse(execFileSync("python3", [new URL("./pyref.py", import.meta.url).pathname], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString());
@@ -72,9 +72,7 @@ await start({ fn: a => { window.DiscordNative = { safeStorage: { encryptString: 
 ok(await page.waitForFunction(() => plug.t._keyrings.length === 1, null, { timeout: 20000 }).then(() => true, () => false) && await page.locator(".trpf-bg").count() === 0, "nächster Start: öffnet ohne Frage");
 
 // ---------- Web-App
-const typ = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".webmanifest": "application/json" };
-const ws = http.createServer((q, s) => { const f = path.join(OUT, "web", q.url.split("?")[0] === "/" ? "index.html" : q.url.split("?")[0]); if (!fs.existsSync(f)) { s.writeHead(404); s.end(); return; } s.writeHead(200, { "content-type": typ[path.extname(f)] || "application/octet-stream" }); s.end(fs.readFileSync(f)); }).listen(0, "127.0.0.1");
-await new Promise(r => ws.once("listening", r)); const W = `http://127.0.0.1:${ws.address().port}/`, cx = await browser.newContext({ locale: "de-DE", serviceWorkers: "block" }), w = await cx.newPage(); w.on("pageerror", e => errs.push("Web: " + e.message)); w.on("dialog", d => d.accept());
+const ws = await webserver(path.join(OUT, "web")); const W = `http://127.0.0.1:${ws.address().port}/`, cx = await browser.newContext({ locale: "de-DE", serviceWorkers: "block" }), w = await cx.newPage(); w.on("pageerror", e => errs.push("Web: " + e.message)); w.on("dialog", d => d.accept());
 await w.goto(W); await w.evaluate(a => { localStorage.setItem("tropfen.keyrings", JSON.stringify([{ id: "kA", name: "Anna", ...a }])); localStorage.setItem("tropfen.sync", JSON.stringify({ token: "ghp_GEHEIM" })); localStorage.setItem("tropfen.settings", JSON.stringify({ stage: 2, kr: "kA" })); }, ANNA);
 await w.goto(W + "#bunde"); await w.reload(); const wt = re => w.waitForFunction(s => new RegExp(s).test(document.querySelector("#app, main, body").innerText), re, { timeout: 40000 }).then(() => true, () => false), wk = n => w.locator("#app, main, body").first().getByRole("button", { name: n });
 ok(await wt("auf diesem Gerät lesbar"), "Web-App: sagt ehrlich „lesbar“"); await wk("Schützen…").click(); await w.locator("section input[type=password]").nth(0).fill(PW); await w.locator("section input[type=password]").nth(1).fill(PW);

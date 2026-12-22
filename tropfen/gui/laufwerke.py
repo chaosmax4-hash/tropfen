@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 from tropfen.laufwerk.dienst import Verwaltung, WIN
+from tropfen.laufwerk.kopf import CIPHER3
 from tropfen.version import VERSION
 from tropfen.i18n import roh, t as _t
 
@@ -357,6 +358,8 @@ class Fenster:
                 txt = _t(RUHT[z])
             if e.fehler and not benannt:
                 txt += _t(" – Fehler, siehe unten")
+            elif e.lw is not None and z == "fertig" and e.lw.kopf.get("chiffre") != CIPHER3:
+                txt += _t(" (älteres Verfahren)")
             ort = e.ordner if e.ordner else e.pfad if e.quelle == "container" else \
                 _t("Datenträger {0}, Partition {1}").replace("{0}", str(e.disk)).replace("{1}", str(e.part))
             if e.ordner and e.lw is not None and e.lw.kopf.get("ordner_zustand", "fertig") != "fertig":
@@ -698,9 +701,9 @@ class Fenster:
 
     @staticmethod
     def _fmt(e) -> int:
-        """Format des Laufwerks: 2 = S1 → S2 → S3 mit Schlüsselbund, 1 = alte Laufwerke (eine Schicht, Passwort)."""
+        """Art des Laufwerks: 2 = S1 → S2 → S3 mit Schlüsselbund (Format 2 und 3), 1 = alte Laufwerke (eine Schicht, Passwort)."""
         try:
-            return e.lw.format if e.lw is not None else 2
+            return min(2, e.lw.format) if e.lw is not None else 2
         except Exception:
             return 2
 
@@ -763,7 +766,7 @@ class Fenster:
             messagebox.showerror("Kopf-Sicherung einspielen", _t("Das ist keine gültige Kopf-Sicherung."))
             return
         g = self._geheimnis_fragen(e, "Kopf-Sicherung einspielen", _t("Wie zur Zeit der Sicherung."),
-                                   fmt=int(d.get("v", 1)))
+                                   fmt=min(2, int(d.get("v", 1))))
         if not g:
             return
         self._bg("Kopf-Sicherung wird eingespielt …", lambda: self.v.kopf_wiederherstellen(e, blob, g),
@@ -1353,7 +1356,7 @@ class BundWahl(ttk.Frame):
 
 
 class EntsperrDialog(tk.Toplevel):
-    """(3.9.7) Entsperren: Format 2 mit dem Schlüsselbund ODER dem Wiederherstellungsschlüssel (512 Zeichen, Datei oder
+    """(3.9.7) Entsperren: ab Format 2 mit dem Schlüsselbund ODER dem Wiederherstellungsschlüssel (512 Zeichen, Datei oder
        einfügen); Format 1 (alte Laufwerke) mit Passwort oder 48 Ziffern. res: dict (Schlüsselbund) oder Text."""
 
     def __init__(self, parent, titel: str, text: str, fmt: int = 2, fehler: str = ""):
@@ -1950,7 +1953,7 @@ class SchluesselDialog(tk.Toplevel):
         self.tree.pack(fill="both", expand=True)
         b = ttk.Frame(f)
         b.pack(fill="x", pady=(8, 0))
-        self.fmt = e.lw.format
+        self.fmt = min(2, e.lw.format)
         if self.fmt == 2:                    # (3.9.7) S1 → S2 → S3: nur Schlüsselbunde und der 512-Zeichen-Schlüssel
             knoepfe = (("Schlüsselbund hinzufügen…", self.bund_neu), ("Neuer Wiederherstellungsschlüssel (512)…", self.wh_neu),
                        ("Wiederherstellungsschlüssel abschaffen", self.wh_weg), ("Entfernen", self.weg))

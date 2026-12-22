@@ -110,7 +110,7 @@ def test_container(L: Lauf, v: Verwaltung):
     try:
         t0 = time.time()
         e, wh = v.neu_container(pfad, 256 << 20, "TTEST-C", BUND, gruendlich=False, fs="NTFS")
-        L.ok(bool(e.buchstabe) and e.lw.format == 2,
+        L.ok(bool(e.buchstabe) and e.lw.format == 3,
              f"Container (S1 → S2 → S3) angelegt und als {e.buchstabe}: eingebunden ({time.time() - t0:.1f} s)")
         root = e.buchstabe + ":\\"
         soll = _dateien(os.path.join(root, "daten"))
@@ -330,7 +330,7 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         time.sleep(3)                                   # Virenscanner die frischen Testdateien prüfen lassen
         inv = W.inventar()
         e, wh = _benutzt_pruefen(L, v, d, root, inv)
-        L.ok(e.buchstabe == d["Letter"] and e.lw.format == 2 and len("".join(wh.split())) == 512,
+        L.ok(e.buchstabe == d["Letter"] and e.lw.format == 3 and len("".join(wh.split())) == 512,
              f"umgewandelt (S1 → S2 → S3, Wiederherstellungsschlüssel 512 Zeichen) und sofort wieder da als {e.buchstabe}:")
         root = e.buchstabe + ":\\"
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Dateien gleich nach dem Umwandeln lesbar (Verschlüsselung läuft)")

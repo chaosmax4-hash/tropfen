@@ -1,7 +1,7 @@
 // Punkt 38: Sprachen im Plugin (Discord-Attrappe) und in der Web-App/Demo – Englisch automatisch, Nutzertexte bleiben unberührt
 import { createRequire } from "module";
-import http from "http"; import fs from "fs"; import path from "path";
-import { serve } from "./serve.mjs";
+import fs from "fs"; import path from "path";
+import { serve, webserver } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
@@ -51,10 +51,7 @@ ok(await page.locator(".trpf-panel .trpf-hl.h2").count() >= 40 && /HILFE & DOKUM
 srv.close();
 
 // ---- Web-App + Demo (Browser-Sprache Englisch)
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
-const ws = http.createServer((q, r) => { let f = q.url.split("?")[0]; if (f.endsWith("/")) f += "index.html"; const p = path.join(OUT, "web", f);
-  if (!fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" }); r.end(fs.readFileSync(p)); }).listen(0, "127.0.0.1");
-await new Promise(r => ws.on("listening", r));
+const ws = await webserver(path.join(OUT, "web"));
 const ctx = await browser.newContext({ locale: "en-US" });
 const wp = await ctx.newPage(); wp.on("pageerror", e => errs.push(e.message));
 await wp.goto(`http://127.0.0.1:${ws.address().port}/`);

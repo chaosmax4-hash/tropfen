@@ -1,6 +1,7 @@
 // (3.9.2) Web-App: Live-Link (Ton) wie Plugin und App – Fake-Mikrofon = Live-Funk-Sendung der Tropfen-App:
 // empfangen, mit dem Bund entschlüsseln, anzeigen; Senden; Hilfe-Tab mit Kapiteln und Suche.
-import { createRequire } from "module"; import { execFileSync } from "child_process"; import fs from "fs"; import http from "http"; import path from "path"; import os from "os";
+import { createRequire } from "module"; import { execFileSync } from "child_process"; import fs from "fs"; import path from "path"; import os from "os";
+import { webserver } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
@@ -9,10 +10,7 @@ const TMPD = fs.mkdtempSync(os.tmpdir() + "/tropfen-weblive-");
 const ANNA = { id: "kA", name: "Anna", s1_master: "Anna-S1 ÄÖÜ", s2_master: "Kätzchen 2", s3_master: "drei×Drei", s3_zusatzschluessel: "Wolke 7", kalender: null, fingerabdruck: "" };
 const WAV = `${TMPD}/funk.wav`;
 execFileSync("python3", [path.join(D, "py_funkwav.py"), JSON.stringify(ANNA), "Live-Funk aus der Tropfen-App an die Web-App \u{1F4E1}", WAV]);
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
-const ws = http.createServer((q, r) => { let f = q.url.split("?")[0]; if (f.endsWith("/")) f += "index.html"; const p = path.join(OUT, "web", f);
-  if (!fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" }); r.end(fs.readFileSync(p)); }).listen(0, "127.0.0.1");
-await new Promise(r => ws.on("listening", r));
+const ws = await webserver(path.join(OUT, "web"));
 const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required"] });
 const ctx = await browser.newContext({ locale: "de-DE" }); await ctx.grantPermissions(["microphone"]);
 const page = await ctx.newPage();

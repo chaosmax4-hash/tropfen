@@ -1,7 +1,7 @@
 // Sprachen (Punkt 38) – gleiches Verfahren und gleiche Sprachdateien wie die App (tropfen/i18n):
 // {"format":"tropfen-sprache","v":1,"sprache":"en","name":"English","texte":{"Deutscher Text":"Übersetzung"}}
 // Der Programmtext bleibt deutsch; t() übersetzt beim Anzeigen (ganzer Text, Muster mit {0}…, bekannter Anfang).
-// Eingebaute Sprachen trägt src/lang/index.js ein (eigene Datei, damit dieses Modul ohne JSON-Import auch in Node läuft).
+// Eingebaute Sprachen trägt src/lang/index.js ein (eigene Datei: sie kommt aus dem Bau, dieses Modul läuft auch so in Node).
 export const BUILTIN = {};
 
 export function validLang(d) {
@@ -109,12 +109,16 @@ export function zitat(t, s) {
 /** Sprachcode aus einer Locale ("en-US" -> "en") */
 export const short = loc => String(loc || "").slice(0, 2).toLowerCase();
 
-/** Sprache wählen: code "auto" -> locale; eigene Dateien (custom: {code: data}) vor eingebauten. Deutsch -> Identität. */
+/** Sprache wählen: code "auto" -> locale; eigene Dateien (custom: {code: data}) vor eingebauten. Deutsch -> Identität.
+ *  (3.9.7, wie in der App) Was einer Sprache fehlt, kommt aus der englischen Datei; „automatisch“ mit einer Sprache, die es hier
+ *  nicht gibt (Französisch, Spanisch …), heißt Englisch. */
 export function pick(code, locale, custom = {}) {
   let c = (code || "auto").toLowerCase();
-  if (c === "auto") c = short(locale) || "de";
+  if (c === "auto") { c = short(locale) || "de"; if (c !== "de" && !custom[c] && !BUILTIN[c]) c = "en"; }
   if (c === "de") return createT(null);
-  return createT(custom[c] || BUILTIN[c] || null);
+  const d = custom[c] || BUILTIN[c], en = BUILTIN.en;
+  if (c === "en" || !en || !validLang(d)) return createT(d || null);
+  return createT({ ...d, texte: { ...en.texte, ...Object.fromEntries(Object.entries(d.texte).filter(([, v]) => typeof v === "string" && v)) } });
 }
 
 export function languages(custom = {}) {

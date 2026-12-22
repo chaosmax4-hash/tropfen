@@ -27,7 +27,8 @@ def make_handler(folder: str, token: str):
         def _path(self):
             name = self.path.split("?", 1)[0].strip("/")
             if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name) or name.startswith("."): return None
-            return os.path.join(folder, name + ".trps")
+            p = os.path.normpath(os.path.join(folder, name + ".trps"))
+            return p if p.startswith(os.path.join(folder, "")) else None        # doppelt genäht: nie aus dem Ordner heraus
 
         def _cors(self):
             # Browser (Tropfen Web / Erweiterung) dürfen zugreifen – der Tresor ist ohnehin verschlüsselt, das Token schützt

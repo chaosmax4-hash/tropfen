@@ -1,9 +1,6 @@
 // Rechenwerk: Web Worker (Discord bleibt flüssig) – geht das nicht, ersatzweise im Hauptthread.
 import WORKER_SRC from "tropfen:worker-src";
-import WASM_B64 from "tropfen:wasm";
 import { runOp } from "./worker.js";
-
-function b64(s) { const bin = atob(s), o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
 
 export class Engine {
   constructor() { this.mode = null; this.worker = null; this.seq = 0; this.wait = new Map(); this.chain = Promise.resolve(); this.busy = 0; }
@@ -11,7 +8,6 @@ export class Engine {
    *  deren Thread nicht an die Sicherheitsregeln der Seite gebunden ist. Sonst Blob-Worker, sonst Hauptthread. */
   async start(makeWorker) {
     this.mk = makeWorker;                              // für den Neustart nach „Abbrechen“
-    const wasm = b64(WASM_B64);
     const tries = [];
     if (makeWorker) tries.push(() => makeWorker());
     tries.push(() => {
@@ -29,7 +25,7 @@ export class Engine {
           else { const e = new Error(ev.data.err); e.kind = ev.data.kind; w.rej(e); }
         };
         this.worker.onerror = ev => { for (const w of this.wait.values()) w.rej(new Error(ev.message || "Worker-Fehler")); this.wait.clear(); };
-        await Promise.race([this._post("init", [wasm]), new Promise((_, rej) => setTimeout(() => rej(new Error("Worker antwortet nicht")), 10000))]);
+        await Promise.race([this._post("init", []), new Promise((_, rej) => setTimeout(() => rej(new Error("Worker antwortet nicht")), 10000))]);
         this.mode = "worker";
         return this.mode;
       } catch (e) {
@@ -37,7 +33,7 @@ export class Engine {
         this.worker = null; this.wait.clear();
       }
     }
-    await runOp("init", [wasm]);
+    await runOp("init", []);
     this.mode = "local";
     return this.mode;
   }

@@ -13,6 +13,11 @@ TROPFEN-APK SELBST BAUEN (Windows)
 Die APK ist mit demselben Tropfen-Schlüssel signiert wie deine bisherige selbst gebaute APK (Ordner „keystore“) –
 sie installiert sich also einfach über die alte Version, Schlüsselbunde bleiben erhalten.
 
+Zum Schluss entsteht UNTERSCHRIFT.txt (ab 3.9.7): Der Tropfen-Schlüssel unterschreibt die Prüfsummen der fertigen Pakete im
+GitHub-Release – aber nur, wenn GitHub belegt, dass sie aus genau diesem Quelltext gebaut sind. Diese Datei zusammen mit der
+APK ins Release ziehen. Danach nimmt Tropfen auf allen Geräten nur noch unterschriebene Updates von selbst an, auch wenn
+jemand das GitHub-Konto übernimmt. Bauen die Pakete bei GitHub noch, später einfach NUR_UNTERSCHREIBEN.bat doppelklicken.
+
 Geht etwas schief: das Protokoll steht in bau-log.txt – einfach Claude Bescheid sagen.
 
 Neuer Quelltext: liegt hier eine neue src.zip, packt APK_BAUEN.bat sie beim nächsten Mal von selbst neu aus
@@ -28,5 +33,5 @@ dann im Ordner „keystore“ eine Datei keystore.properties mit zwei Zeilen anl
 Der Schlüssel bleibt derselbe – die neue APK installiert sich weiter über die alte. Den Ordner „keystore“ nie
 weitergeben (wer ihn mit Passwort hat, kann gefälschte Updates bauen).
 
-Im Repository (android/selbst-bauen) liegen nur diese drei Dateien. Benutzt wird das Paket „APK selbst bauen“:
+Im Repository (android/selbst-bauen) liegen nur diese fünf Dateien. Benutzt wird das Paket „APK selbst bauen“:
 derselbe Ordner plus src.zip (git archive --prefix=src/) und keystore\tropfen.jks.

@@ -190,10 +190,15 @@ export async function startApp(root, opts = {}) {
   const live = createLiveUI({ h, web: true, t: s => T(s), get tr() { return T; }, toast: (t, bad) => say(t, bad), download: (d, n) => download(d, n),
     allKeyrings: () => all(), krById: id => all().find(k => k.id === id), chanKr: () => null, curCid: () => "",
     addKeyring: k => addKeyring(k).then(r => { draw(); return r; }), getSettings: () => settings, saveSettings, stage: () => settings.stage || 3 });
+  // (3.9.7) Erweiterung: Leiste „Auf dieser Website erlauben“ (ext-src/seiten.js) – unabhängig vom Rest neu gezeichnet
+  const kopf = h("div", {}), kopfLaden = async () => { if (opts.leiste) { try { kopf.replaceChildren(await opts.leiste({ h, zeichnen: kopfLaden }) || ""); } catch (e) { console.warn("[Tropfen]", e); } } };
+  let zuKnopf = null;
   function draw() {
-    root.replaceChildren(
+    root.replaceChildren(kopf,
       h("nav", {}, tabs.map(([k, t]) => h("button", { class: tab === k ? "on" : "", onclick: () => { tab = k; editK = null; if (!opts.embedded) location.hash = k; draw(); } }, t))),
       gesperrt() && !spaeter && !["bunde", "sync"].includes(tab) ? schutzKarte(() => { spaeter = true; draw(); }) : "", view(), status, abbrKnopf);
+    // Fenster über einer Website: „Schließen“ gleich oben neben dem Namen, nicht erst am Ende
+    if (opts.schliessen) { zuKnopf?.remove(); (document.querySelector("header") || root).append(zuKnopf = h("button", { class: "zu", onclick: opts.schliessen }, "Schließen")); }
   }
   // (3.9.7) „Schützen…“: Schlüsselbunde auf diesem Gerät verschlüsseln, entsperren, Passwort … (gleiche Schritte wie in App und Plugin)
   const schutzUI = () => tresorUI({ h, T, tresor, download, pick, klassen: { hinweis: "note", warnung: "msg bad" },
@@ -214,18 +219,24 @@ export async function startApp(root, opts = {}) {
       const sel = krSel(settings.kr || "", true), st = h("select", { onchange: () => { settings.stage = +st.value; saveSettings(); } },
         [3, 2, 1].map(s => h("option", { value: s, selected: settings.stage === s }, s === 3 ? "S3 – höchste Sicherheit" : s === 2 ? "S2 – schnell, stark" : "S1 – nur Tarnung")));
       sel.onchange = () => { settings.kr = sel.value; saveSettings(); };
-      box.append(inp, h("div", { class: "row" }, h("label", {}, "Schlüsselbund ", sel), h("label", {}, "Stufe ", st)),
+      const ein = h("div", {});
+      if (opts.hinweis) box.append(h("div", { class: opts.hinweis.startsWith("Achtung") ? "msg bad" : "note" }, opts.hinweis));
+      box.append(inp, ein, h("div", { class: "row" }, h("label", {}, "Schlüsselbund ", sel), h("label", {}, "Stufe ", st)),
         h("div", { class: "row" },
           h("button", { class: "pri", onclick: async () => {
-            say("Verschlüssele …");
+            say("Verschlüssele …"); ein.replaceChildren();
             try { const kr = krFuer(sel.value), hw = []; out.value = await engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr, +st.value);
               const lang = langHinweis(inp.value.length, out.value.length);
-              say(fill("Verschlüsselt: S{0} mit „{1}“.", st.value, kr.name) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : "") + [...hw, ...lang].map(x => " – " + T(x)).join(""), kr === STD || hw.length > 0); opts.onResult && opts.onResult(out.value); }
+              say(fill("Verschlüsselt: S{0} mit „{1}“.", st.value, kr.name) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : "") + [...hw, ...lang].map(x => " – " + T(x)).join(""), kr === STD || hw.length > 0);
+              if (opts.einsetzen) {                       // Fenster über einer Website: Schwaches nicht ungefragt in ihr Feld setzen
+                const schwach = kr === STD ? "Die Standard-Schlüssel sind öffentlich – jeder mit Tropfen kann das lesen." : +st.value === 1 ? "Stufe 1 ist nur Tarnung, keine echte Verschlüsselung." : "";
+                if (schwach) ein.replaceChildren(h("div", { class: "msg bad" }, "Noch nicht im Feld der Website."), h("div", { class: "msg bad" }, schwach), h("button", { onclick: () => opts.einsetzen(out.value) }, "Trotzdem einsetzen")); else await opts.einsetzen(out.value);
+              } }
             catch (e) { say(e.message, true); }
           } }, "Verschlüsseln"),
           h("button", { onclick: async () => {
             say("Entschlüssele …");
-            try { const r = await decodeAny(inp.value, sel.value), hw = []; out.value = EXT.afterDecrypt(exts, r.plain, hw); say(`Entschlüsselt: S${r.stage} · ${r.kr}` + hw.map(x => " – " + T(x)).join(""), hw.length > 0); opts.onResult && opts.onResult(r.plain, true); }
+            try { const r = await decodeAny(inp.value, sel.value), hw = []; out.value = EXT.afterDecrypt(exts, r.plain, hw); say(`Entschlüsselt: S${r.stage} · ${r.kr}` + hw.map(x => " – " + T(x)).join(""), hw.length > 0); }
             catch (e) { out.value = ""; say(e.kind === "auth" ? "Kein Schlüsselbund passt." : e.message, true); }
           } }, "Entschlüsseln"),
           h("button", { onclick: () => { navigator.clipboard?.writeText(out.value); say("Kopiert."); } }, "Kopieren"),
@@ -399,7 +410,7 @@ export async function startApp(root, opts = {}) {
     } else {
       box.append(h("h3", {}, "Tropfen Web"),
         h("p", {}, "Alles läuft in deinem Browser – nichts wird an einen Server geschickt (außer beim Sync an den Ablageort, den du wählst, und dort nur verschlüsselt). Funktioniert auch offline, wenn die Seite einmal geladen war; „Zum Startbildschirm hinzufügen“ installiert sie wie eine App."),
-        h("p", {}, "Gleiche Formate wie die Tropfen-App (PC/Android) 3.9.7 und das Discord-Plugin 1.4.9: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
+        h("p", {}, "Gleiche Formate wie die neueste Tropfen-App (PC/Android) und das neueste Discord-Plugin: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde .json, Sync-Tresor .trps, Live-Link über Ton."),
         h("p", { class: "note" }, "Hinweise: Standard-Schlüssel sind öffentlich (nur Tarnung). Die Verschlüsselung ist geprüft, aber nicht unabhängig auditiert – keine Gewähr (MIT-Lizenz). Live-Funk/Direktverbindung über Ton: Tab „Live“."),
         h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen" }, "Quelltext & Downloads auf GitHub")));
       const lg = h("select", { onchange: () => { settings.lang = lg.value; saveSettings(); location.reload(); } },
@@ -424,6 +435,7 @@ export async function startApp(root, opts = {}) {
       // (3.9.7) Laufwerke verschlüsseln gibt es nur in der Windows-App – hier erklären, wo und wie
       box.append(h("h3", {}, "Laufwerke verschlüsseln (wie BitLocker)"),
         h("p", {}, "Ganze Festplatten, USB-Sticks oder Container-Dateien mit XTS-AES-256 verschlüsseln – vorhandene Daten bleiben erhalten, auch über oder unter BitLocker. Das geht in der Tropfen-App (Knopf „Laufwerke verschlüsseln…“): unter Windows per Klick, unter Linux mit open-iscsi. Browser und Discord dürfen keine Laufwerke einbinden. Alles Weitere: Hilfe, Kapitel 6."));
+      if (opts.abschnitt) { const s = h("div", {}), neu = () => opts.abschnitt({ h, zeichnen: () => { neu(); kopfLaden(); } }).then(x => s.replaceChildren(x), e => console.warn("[Tropfen]", e)); box.append(s); neu(); }
       if (isExt) box.append(h("h3", {}, "⟳ Updates"), updBox());
       box.append(h("h3", {}, "Sprache / Language"), h("div", { class: "row" }, lg, h("button", { onclick: () => lgFile.click() }, "Sprachdatei laden …"), lgFile));
     }
@@ -468,7 +480,7 @@ export async function startApp(root, opts = {}) {
     setTimeout(updCheck, 4000); setInterval(updCheck, isExt ? UPD.INTERVAL : 3600 * 1000);
     document.addEventListener("visibilitychange", () => { if (updCheck.neu && document.hidden && !live.running) location.reload(); });
   }
-  draw(); if (ladeFehler) say(ladeFehler, true);
+  draw(); kopfLaden(); if (ladeFehler) say(ladeFehler, true);
   fpFill();                                                    // (3.9.7, E4) ältere Fingerabdrücke im Hintergrund neu
   if (ablage.beobachten) ablage.beobachten(async k => {        // Erweiterung: Tropfen auf discord.com (oder ein zweites Fenster) hat etwas geändert
     if (k === "tresor_sitzung" && !(await ablage.sitzung.laden())) await tresor.sperren();

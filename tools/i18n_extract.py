@@ -21,9 +21,10 @@ Protokollzeilen, Vergleichswörter) werden nicht mehr gesammelt; JavaScript wird
 import ast, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Alle Fenster der App von selbst – ein neues Fenster kann so nicht vergessen werden (die Hilfe hat je Sprache eine eigene Fassung)
+# Alle Fenster der App von selbst – ein neues Fenster kann so nicht vergessen werden (die Hilfe hat je Sprache eine eigene
+# Fassung; posixshell.py schreibt Dateien für Dateimanager, übersetzt wird dort nur, was in t(…) steht)
 PY_UI = sorted("tropfen/gui/" + f for f in os.listdir(os.path.join(ROOT, "tropfen", "gui"))
-               if f.endswith(".py") and f not in ("__init__.py", "help.py", "help_en.py")) + [
+               if f.endswith(".py") and f not in ("__init__.py", "help.py", "help_en.py", "posixshell.py")) + [
          "tropfen/audio/link.py", "tropfen/audio/live.py", "tropfen/audio/looptest.py", "tropfen/deps.py",
          "android/app/src/main/python/tropfen_android/main.py"]
 # Meldungen, die die Oberfläche zeigt (Schritt über dem Balken, Protokoll im Fenster): Texte in say(…) und log(…),
@@ -32,16 +33,17 @@ PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t"), "tropfen/laufwerk/
            "tropfen/audio/channeltest.py": ("_t",), "tropfen/audio/ofdm.py": ("_t",), "tropfen/audio/session.py": ("_t",),
            "tropfen/app/radio.py": ("_t",), "tropfen/app/ofdm_settings.py": ("_t",), "tropfen/data/filetypes.py": ("t",),
            "tropfen/resources.py": ("_t",), "tropfen/audio/live.py": ("_t",), "tropfen/audio/link.py": ("_t",),
+           "tropfen/gui/posixshell.py": ("t",),
            # Protokoll des Laufwerke-Fensters: Meldungen des iSCSI-Ziels und des Trägers
            "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",)}
-PY_ERR = ["tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
+PY_ERR = ["tropfen/gui/posixshell.py", "tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
-      "discord/src/engine.js", "discord/src/webdiscord.js", "discord/src/selfupdate.js", "discord/src/worker.js", "discord/src/muster.js", "discord/src/qr.js",
+      "discord/src/engine.js", "discord/src/webdiscord.js", "discord/src/selfupdate.js", "discord/src/unterschrift.js", "discord/src/worker.js", "discord/src/muster.js", "discord/src/qr.js",
       "discord/src/tresor.js", "discord/src/tresorui.js",
       "discord/src/funk/linkkeys.js", "discord/src/funk/session.js", "discord/src/funk/channeltest.js",
       "discord/ext-src/discord-bridge.js", "discord/ext-src/discord-main.js", "discord/ext-src/engine-frame.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
-      "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js"]
+      "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js", "discord/ext-src/seiten.js"]
 # JavaScript-Dateien ohne eigene Oberflächentexte. Jede andere neue Datei muss oben in JS stehen – sonst schlägt „fehlend“ an.
 JS_OHNE = {"discord/src/hilfe_text.js", "discord/src/staerke_listen.js", "discord/src/i18n.js", "discord/src/icons.js", "discord/src/staerke.js",
            "discord/src/bd.js", "discord/src/searchidx.js", "discord/src/funk/fft.js", "discord/src/funk/ldpc.js", "discord/src/funk/ofdm.js",
@@ -64,7 +66,7 @@ User-Agent|Bearer |not found|Escape|Enter|#text|vincent burel|cable input|cable 
 Running|Stopped|Disabled|Missing|System|Number|Letter|Nr|Reserved|Recovery|Label|Size|Bus|Teile
 nicht abgemeldet|alte Tropfen-Sitzungen: 0,|kein lesbares BFSK|Achtung|background:|Unbekannter Laufwerks-Auftrag: |bund:|datei:|Sprachnachricht-
 Tropfen-Direktschluessel|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fingerabdruck|Tropfen-Schutz|Tropfen-Tresor
-.txt,text/plain|msg bad|note|msg
+.txt,text/plain|msg bad|note|msg|row note
 Anna: |Bert: """.replace("\n", "|").split("|"))                                 # (Namen vor Chat-Nachrichten: nie übersetzen)
 
 
@@ -187,7 +189,7 @@ def _js_strings(path):
         for m in re.finditer(r">([^<>{}]+)<|(?:title|placeholder|aria-label|content)=\"([^\"]+)\"", src):
             v = (m.group(1) or m.group(2) or "").strip()
             if v: yield v
-        src = "\n".join(re.findall(r"<script[^>]*>(.*?)</script>", src, re.S))
+        src = "\n".join(re.findall(r"<script\b[^>]*>(.*?)</script\b[^>]*>", src, re.S | re.I))
     src = re.sub(r"^\s*(import|export \* from)[^\n]*\n", "\n", src, flags=re.M)
     yield from _js_zerlegen(src)
 

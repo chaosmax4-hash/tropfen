@@ -41,7 +41,8 @@ root2₃ = chain(nfkc(m2), SHA-256("Tropfen3/S2/salt")[0:16], "Tropfen3/S2", (2,
 ```
 `m1`, `m2` = Master S1, Master S2. The salt of `root2` depends on Master S1, so it differs from keyring to keyring without
 any extra data to exchange: one precomputed list of common passwords no longer fits every user, and a guess needs both
-masters together. `root1` keeps a fixed salt, because stage 1 has no other input (S1 alone is not encryption).
+masters together. It is still the same for every message of one keyring (the per-message nonce separates the messages), so it is
+no substitute for strong secrets. `root1` keeps a fixed salt, because stage 1 has no other input (S1 alone is not encryption).
 
 ### 2.3 S3 secret and per-message keys
 ```
@@ -287,6 +288,35 @@ tag means a different keyring: with the exchange allowed A calls again with `mod
 comparison code), otherwise both sides stop with a REJECT (`8 zero bytes ‖ zlib(JSON {"grund", "pake": 1})`).
 An active caller can test exactly one password per call (PAKE property); a passive listener none.
 
+## 7c. Signed updates (3.9.7)
+
+The release asset `UNTERSCHRIFT.txt` is the list of packages signed on the author's PC (`android/selbst-bauen/Unterschreiben.java`)
+with the RSA-3072 key of the Android app (certificate SHA-256 `881d50ad…5d0d9c`); the private key is never on GitHub.
+
+```
+# Tropfen-Unterschrift v1
+# Version 3.9.7
+# Commit <40 hex>
+# Stand 2026122214  <file name>
+<sha256>  <file name>
+…
+# Unterschrift RSA-3072 SHA-256
+<Base64 of the signature>
+```
+
+Signed message: all bytes before the line `# Unterschrift …` (UTF-8, LF). RSASSA-PKCS1-v1_5 with SHA-256, e = 65537; the verifier
+builds the whole expected block and compares it. The first line separates these messages from APK signatures made with the same key.
+The version line must match the release tag. Unknown lines are ignored, anything after the signature is an error.
+
+Updaters (app, plugin, extension folder) take SHA-256 and `Stand` only from this list. An installation that has seen one valid
+signature never installs unsigned files by itself again; until then `SHA256SUMS.txt` alone is accepted. If a file on GitHub is
+newer than the signed list, the updater waits. APKs are not listed: Android itself refuses an update signed with another key.
+
+Before signing, the tool requires GitHub's build provenance (Sigstore) for every file: certificate chain to the pinned Sigstore
+root, signing time inside the certificate's lifetime, this repository, workflow `pc-pakete.yml` or `release.yml` on `main` or the
+release tag, GitHub-hosted runner, file name, SHA-256, and exactly the commit that is in the local `src.zip`. The Rekor inclusion
+proof is not checked. Test cases: `tests/vectors/unterschrift397.json`.
+
 ## 8. One-time QR (keyring transfer, 3.9)
 A static QR code (byte mode, error correction M; `tropfen/data/qr.py` = `discord/src/qr.js`, identical matrices) whose text is
 ```
@@ -356,11 +386,14 @@ bis 64 · kanonisches JSON. Das JSON enthält `v` (Format), `uuid`, `name`, `bs`
 gültige Kopie (höchstes `seq`, echte HMAC) gilt.
 
 **Formate**
-- Format 2 (neu): Hauptschlüssel 3 × 64 Byte. Jeder Sektor: zuerst das echte S1 für Daten (§4.4: Wurzel = Schlüssel 1,
+- Format 3 (neu): Hauptschlüssel 3 × 64 Byte. Jeder Sektor: zuerst das echte S1 für Daten (§4.4: Wurzel = Schlüssel 1,
   Kontext `"Tropfen-LW/S1-Daten"`, Abschnitt = u64_be(Sektornummer)), dann XTS-AES-256 mit Schlüssel 2 (S2), dann mit
-  Schlüssel 3 (S3), Tweak = Sektornummer (`chiffre = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"`; bis 22.12. war
-  S1 hier eine weitere XTS-Schicht). Schlüsselplätze: `bund`, `wiederherstellung2`, `auto`, `datei` – kein `passwort`,
-  kein 48-Ziffern-Schlüssel.
+  Schlüssel 3 (S3), Tweak = Sektornummer (`chiffre = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"`). Schlüsselplätze:
+  `bund`, `wiederherstellung2`, `auto`, `datei` – kein `passwort`, kein 48-Ziffern-Schlüssel.
+- Format 2 (nur am 22.12.2026, wird weiter geöffnet): wie Format 3, aber in zwei Fassungen unter derselben Nummer. Mit
+  `chiffre = "S1>S2>S3 aes-256-xts"` ist die erste Schicht ebenfalls XTS-AES-256 (Schlüssel 1), mit der Angabe von oben
+  ist es Format 3. Maßgeblich ist immer das mit `mac` geprüfte Feld `chiffre`; passt es nicht zur Nummer oder ist es
+  unbekannt, bleibt das Laufwerk zu. Prüfwerte beider Fassungen: `tests/vectors/laufwerk_alt.json`.
 - Format 1 (alt, wird weiter geöffnet): Hauptschlüssel 64 Byte, eine XTS-Schicht; Plätze `passwort`, `wiederherstellung`
   (48 Ziffern = 16 Byte), `auto`, `datei`.
 
@@ -383,7 +416,7 @@ Hauptschlüssel, AAD = "Tropfen-LW|" ‖ uuid ‖ "|" ‖ id ‖ "|" ‖ art).
 gesperrten Griff schreiben, Partitionstyp `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b` + versteckt, dann im Hintergrund in
 16-MiB-Schritten mit Journal verschlüsseln (Stromausfall: geht an derselben Stelle weiter).
 
-**Ordner wie BitLocker**: neben dem Ordner `Name.tropfen.tlw` (versteckt, Format 2, Kopf `art = "ordner"`,
+**Ordner wie BitLocker**: neben dem Ordner `Name.tropfen.tlw` (versteckt, Format 3, Kopf `art = "ordner"`,
 `ordner = Pfad`). Entsperrt: Volume der Tropfen-Platte als NTFS-Bereitstellungspunkt IM Ordner (`Add-PartitionAccessPath`,
 kein Buchstabe). Gesperrt: Bereitstellung aufgehoben, im Ordner nur `GESPERRT - mit Tropfen entsperren.txt` und
 `desktop.ini` (beide mit Marke `[Tropfen-Ordner]` – nur eigene Dateien werden je gelöscht), Ordner-ACE „Jeder: verweigern

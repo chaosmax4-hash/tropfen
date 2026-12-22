@@ -964,7 +964,7 @@ export function createTropfen(host) {
       const z = syncCfg, inp = (v, ph, type = "text") => h("input", { type, value: v || "", placeholder: ph || "" });
       const art = h("select", {}, ARTEN.map(([k, l]) => h("option", { value: k, selected: (z.art || "gist") === k }, l)));
       const token = inp(z.token, "GitHub-Token bzw. Server-Token", "password"), gid = inp(z.gist_id, "leer = neu anlegen"),
-        repo = inp(z.repo, "besitzer/name"), url = inp(z.url, "http://192.168.1.10:8765/derk"), pw = inp(z.pw, "auf allen Geräten gleich", "password");
+        repo = inp(z.repo, "besitzer/name"), url = inp(z.url, "http://192.168.1.10:8765/anna"), pw = inp(z.pw, "auf allen Geräten gleich", "password");
       const keep = h("input", { type: "checkbox", checked: !!z.pw }), auto = h("input", { type: "checkbox", checked: !!z.auto });
       const rows = { gist: [h("label", {}, "Token:", token), h("label", {}, "Gist-ID:", gid)],
         repo: [h("label", {}, "Token:", token), h("label", {}, "Repository:", repo)],
@@ -1146,7 +1146,10 @@ export function createTropfen(host) {
     updBusy = true;
     try {
       const rel = await UPD.latestRelease((m, u, hd) => host.http(m, u, hd));
-      const bytes = await UPD.fetchVerified((m, u, hd) => host.http(m, u, hd), rel, "Tropfen.plugin.js");
+      const merk = { unterschrieben: settings.updUnterschrieben === true };
+      let bytes;
+      try { bytes = await UPD.fetchVerified((m, u, hd) => host.http(m, u, hd), rel, "Tropfen.plugin.js", merk); }
+      finally { if (merk.unterschrieben && settings.updUnterschrieben !== true) { settings.updUnterschrieben = true; saveSettings(); } }
       const text = new TextDecoder().decode(bytes), ver = UPD.pluginVersionOf(text);
       if (!ver || UPD.vcmp(ver, PLUGIN_VERSION) <= 0) { if (manual) toast(`Tropfen-Plugin ${PLUGIN_VERSION} ist aktuell.`); return; }
       if (host.writeSelf) {
@@ -1157,7 +1160,7 @@ export function createTropfen(host) {
         toast(`Neue Tropfen-Version ${ver}: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen (${UPD.RELEASES}).`, false, 12000);
       }
     } catch (e) {
-      if (manual) toast("Update: " + e.message, true, 8000);
+      if (manual || e.unterschriftFalsch) toast("Update: " + e.message, true, 8000);      // falsche Unterschrift: immer sagen
     } finally { updBusy = false; }
   }
 

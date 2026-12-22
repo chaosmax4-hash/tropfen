@@ -37,7 +37,7 @@ const res = await page.evaluate(async ({ file, digest }) => {
   BdApi.Plugins = { folder: "/bd/plugins", get: () => ({ filename: "Tropfen.plugin.js" }) };
   let good = true;
   BdApi.Net.fetch = async (u) => {
-    if (u.includes("api.github.com")) return new Response(JSON.stringify({ tag_name: "v9.9.9", assets: [{ name: "Tropfen.plugin.js", browser_download_url: "https://github.com/chaosmax4-hash/tropfen/releases/download/v9.9.9/plugin", digest }] }), { status: 200 });
+    if (new URL(u).hostname === "api.github.com") return new Response(JSON.stringify({ tag_name: "v9.9.9", assets: [{ name: "Tropfen.plugin.js", browser_download_url: "https://github.com/chaosmax4-hash/tropfen/releases/download/v9.9.9/plugin", digest }] }), { status: 200 });
     if (u === "https://github.com/chaosmax4-hash/tropfen/releases/download/v9.9.9/plugin") return new Response(good ? file : file + "//manipuliert", { status: 200 });
     return new Response("", { status: 404 });
   };

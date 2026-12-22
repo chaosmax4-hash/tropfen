@@ -88,7 +88,7 @@ class SyncDialog:
             "gist": "Gist-ID leer lassen: beim ersten Abgleich wird ein privater Gist angelegt – die ID dann auf den anderen "
                     "Geräten eintragen.",
             "repo": "Als „besitzer/name“, z. B. chaosmax4-hash/tropfen-sync (privates Repository).",
-            "server": "z. B. http://192.168.1.10:8765/derk – Server starten mit: python tools/sync_server.py --token GEHEIM"}[k])
+            "server": "z. B. http://192.168.1.10:8765/anna – Server starten mit: python tools/sync_server.py --token GEHEIM"}[k])
 
     def _last(self):
         s = self.dev.get("letzter", "")

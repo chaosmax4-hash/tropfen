@@ -20,10 +20,13 @@
    Beenden erst vollständig daneben gelegt und dann umbenannt (nie halb kopiert, keine alten Dateien bleiben übrig).
    (3.9.7) Stand: Werden Dateien mit GLEICHER Versionsnummer neu veröffentlicht, steht in SHA256SUMS.txt je Datei ein
    neuerer Stand (tools/release_pruefsummen.py). Ist das eigene Paket dort neuer als dieses Programm (version.STAND), kommt
-   es genauso von selbst – ohne neue Versionsnummer. Ältere Tropfen-Versionen überlesen diese Zeilen."""
+   es genauso von selbst – ohne neue Versionsnummer. Ältere Tropfen-Versionen überlesen diese Zeilen.
+   (3.9.7) Unterschrift: Liegt im Release UNTERSCHRIFT.txt (data/unterschrift.py), zählen nur die dort unterschriebenen
+   Prüfsummen. Wer einmal eine gültige gesehen hat, spielt nichts ohne Unterschrift mehr von selbst ein."""
 import hashlib, json, os, platform, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
 from typing import Optional
 
+from tropfen.data import unterschrift
 from tropfen.version import STAND, VERSION
 
 REPO = "chaosmax4-hash/tropfen"
@@ -89,6 +92,32 @@ def stand_aus(sums: str, name: Optional[str]) -> int:
     return int(m.group(1)) if m else 0
 
 
+def summe_aus(sums: str, name: Optional[str]) -> Optional[str]:
+    """SHA-256 einer Datei aus SHA256SUMS.txt (oder None)."""
+    sha = None
+    for line in (sums or "").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == name: sha = parts[0].lower()
+    return sha
+
+
+def angaben(assets: dict, name: str, ver: str, state: dict, get) -> tuple:
+    """(sha256 oder None, Stand) eines Pakets im Release `ver`; None = nicht von selbst einspielen.
+       Mit Unterschrift, sobald das Release eine hat; hatte diese Installation schon einmal eine gültige gesehen
+       (state["unterschrieben"]), reicht SHA256SUMS.txt allein nicht mehr. Eine falsche Unterschrift wirft
+       UnterschriftFalsch. Die APK ist ausgenommen: Android lässt nur dieselbe App-Unterschrift über die alte App."""
+    sums = get(assets["SHA256SUMS.txt"], limit=1 << 20).decode("utf-8", "replace") if "SHA256SUMS.txt" in assets else ""
+    frei = (summe_aus(sums, name), stand_aus(sums, name))
+    if name.endswith(".apk"): return frei
+    if unterschrift.NAME in assets:
+        liste = unterschrift.lesen(get(assets[unterschrift.NAME], limit=unterschrift.HOECHSTENS), ver)
+        state["unterschrieben"] = True
+        sha, stand = liste.get(name, (None, 0))
+        # Datei nach dem Unterschreiben neu gebaut: warten, bis auch sie unterschrieben ist (nicht erst laden und dann ablehnen)
+        return (None, frei[1]) if sha and frei[0] and frei[0] != sha else (sha, stand)
+    return (None, frei[1]) if state.get("unterschrieben") else frei
+
+
 class _Weiterleitung(urllib.request.HTTPRedirectHandler):
     """Prüft jede Weiterleitung, BEVOR ihr gefolgt wird (vorher erst danach – die Anfrage war dann schon gestellt)."""
 
@@ -149,19 +178,14 @@ def check(state: dict, force: bool = False, get=_get, k: Optional[str] = "auto")
     if k == "auto": k = kind()
     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", []) if "name" in a}
     want = asset_name(ver, k)
-    sha, stand = None, 0
-    if want in assets and "SHA256SUMS.txt" in assets:
-        sums = get(assets["SHA256SUMS.txt"], limit=1 << 20).decode("utf-8", "replace")
-        stand = stand_aus(sums, want)
-        for line in sums.splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[1].lstrip("*") == want: sha = parts[0].lower()
+    sha, stand = angaben(assets, want, ver, state, get) if want in assets else (None, 0)
     if gleich:
         if not sha or stand <= STAND: return None
         paket = state.get("paket") or ["", 0]
         if paket[0] == sha and paket[1] >= HOECHSTENS: return None
     return {"version": ver, "url": rel.get("html_url", "https://github.com/chaosmax4-hash/tropfen/releases"), "kind": k,
-            "asset": {"name": want, "url": assets[want]} if want in assets else None, "sha256": sha, "stand": stand, "gleich": gleich}
+            "asset": {"name": want, "url": assets[want]} if want in assets else None, "sha256": sha, "stand": stand, "gleich": gleich,
+            "ohne_unterschrift": bool(want in assets and not sha and state.get("unterschrieben"))}
 
 
 def eingespielt(state: dict, info: dict) -> None:
@@ -380,20 +404,17 @@ def extension_version(folder: str) -> Optional[str]:
         return None
 
 
-def sync_extension(rel: Optional[dict], folder: Optional[str] = None, get=_get) -> Optional[str]:
-    """Neuere Erweiterung aus dem Release (geprüft gegen SHA256SUMS) in den festen Ordner bringen. Rückgabe: neue Version."""
+def sync_extension(rel: Optional[dict], folder: Optional[str] = None, get=_get, state: Optional[dict] = None) -> Optional[str]:
+    """Neuere Erweiterung aus dem Release (geprüft wie jedes Paket, siehe angaben) in den festen Ordner bringen. Rückgabe: neue Version."""
     if not rel or is_android() or rel.get("draft") or rel.get("prerelease"): return None
     folder = folder or extension_dir()
     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", []) if "name" in a}
     name = next((n for n in sorted(assets) if EXT_RX.match(n)), None)
-    if not name or "SHA256SUMS.txt" not in assets: return None
+    if not name: return None
     ver = EXT_RX.match(name).group(1)
     have = extension_version(folder)
     if have and vtuple(ver) <= vtuple(have): return None
-    sha = None
-    for line in get(assets["SHA256SUMS.txt"], limit=1 << 20).decode("utf-8", "replace").splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[1].lstrip("*") == name: sha = parts[0].lower()
+    sha = angaben(assets, name, str(rel.get("tag_name", "")).lstrip("vV"), {} if state is None else state, get)[0]
     if not sha: return None
     data = get(assets[name], limit=64 << 20)
     if hashlib.sha256(data).hexdigest() != sha: raise ValueError("Erweiterung: Prüfsumme stimmt nicht – nicht übernommen.")

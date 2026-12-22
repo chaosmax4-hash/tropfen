@@ -122,8 +122,13 @@ ok(winshell.installed() and winshell.drives_installed() and app._config.get("exp
 appmod.sys, winshell.launch_command = alt_sys, alt_lc
 # Deinstallation (MSI ruft das nur beim echten Entfernen auf, nicht beim Update)
 sys.argv = ["Tropfen.exe", "--explorer-entfernen"]
+class WinSys:                                                # wie sys, aber auf Windows (sonst nimmt main den Linux-Weg)
+    platform = "win32"
+    def __getattr__(self, name): return getattr(sys, name)
+M.sys = WinSys()
 try: M.main(); code = None
 except SystemExit as ex: code = ex.code
+finally: M.sys = sys
 rest = sorted({k for k, _n in REG if "Tropfen" in k or k.endswith((".tlw", ".trpf"))})
 ok(code == 0 and not rest, f"Tropfen.exe --explorer-entfernen: alle Explorer-Einträge weg (Rest: {rest})")
 wxs = open(os.path.join(HERE, "..", "packaging", "windows", "tropfen.wxs"), encoding="utf-8").read()

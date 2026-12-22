@@ -170,6 +170,7 @@ def pruefen(path):
                 if not any(a in ("lit", "tr") for a, _w in v): continue
                 roh = render(v)
                 fertig = i18n.t(roh) if uebersetzt else roh
+                if "语言" in roh: continue                       # „Sprache wechselt beim nächsten Start“ steht absichtlich in allen Sprachen da
                 if DE.search(re.sub(r"https?://\S+", "", fertig)) and DE.search(render(v, False)):
                     funde.append(f"{os.path.relpath(path, ROOT)}:{n.lineno} {nm}: {fertig[:160]!r}"); break
     return funde

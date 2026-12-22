@@ -31,7 +31,7 @@ a voice message.
 | **Sound files** | OFDM radio modem up to 29.7 kbit/s with channel test and error protection 1/3 … 5/6, or simple BFSK |
 | **Discord** | plugin for BetterDiscord/Vencord: encrypts and decrypts messages automatically, live link, help |
 | **Web and browser** | web app (offline, installable) and extension for Chrome, Edge, Firefox – with everything: text, files, pictures, live link, talk key, help |
-| **Languages** | German and English, more with language files; extensions without program code |
+| **Languages** | English, German, Simplified Chinese (简体中文) and Japanese (日本語), more with language files; extensions without program code |
 
 All versions understand each other – what the PC encrypts can be opened by the phone, the plugin and the web app.
 
@@ -39,7 +39,7 @@ All versions understand each other – what the PC encrypts can be opened by the
 
 | | PC | Android | Discord (plugin or in the browser*) | Web app | Browser extension |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Text S1 / S2 / S3 | yes | yes | yes, automatic in the chat | yes | yes, in every text field |
+| Text S1 / S2 / S3 | yes | yes | yes, automatic in the chat | yes | yes, in text fields on websites you allow |
 | Files and folders (.trpf) | yes | yes | yes | yes | yes |
 | Hide a file in a photo | yes | yes | yes | yes | yes |
 | Keyrings, fingerprint, ▦ one-time QR | yes | yes | yes | yes | yes |
@@ -50,7 +50,7 @@ All versions understand each other – what the PC encrypts can be opened by the
 | Encrypt drives and folders (like BitLocker, also above/below BitLocker) | yes: Windows, Linux** | – | – | – | – |
 | Help with chapters and search | yes | yes | yes | yes | yes |
 | German / English, extensions | yes | yes | yes | yes | yes |
-| ⟳ Automatic updates from GitHub (with checksum) | yes (macOS: note) | yes | yes: BetterDiscord, in the browser (Vencord: note) | yes | yes: fixed folder, kept current by the app |
+| ⟳ Automatic updates from GitHub (with checksum and signature) | yes (macOS: note) | yes | yes: BetterDiscord, in the browser (Vencord: note) | yes | yes: fixed folder, kept current by the app |
 
 \* **Discord in the browser** (discord.com): the browser extension starts Tropfen there by itself – everything as in the
 Discord plugin, without BetterDiscord or Vencord. It shares its keyrings with the extension's popup window.
@@ -64,7 +64,7 @@ itself is not possible – use BitLocker for it and a Tropfen container on top.
 
 ## Download
 
-Everything is under **[Releases](../../releases/latest)** – with `SHA256SUMS.txt` to check it.
+Everything is under **[Releases](../../releases/latest)** – with `SHA256SUMS.txt` to check it. Automatic updates are signed on the author's own PC, not on GitHub ([how it works](docs/SPEC.md#7c-signed-updates-397)).
 
 | Platform | File | Note |
 |---|---|---|
@@ -82,7 +82,7 @@ Everything is under **[Releases](../../releases/latest)** – with `SHA256SUMS.t
 
 ## What it looks like
 
-The interface follows the language of your system (German or English). Most of the pictures below show the German version.
+The interface follows the language of your system (English, German, Chinese or Japanese; English for all others). Most of the pictures below show the German version.
 
 ![How Tropfen works](docs/bilder/so-funktionierts.png)
 
@@ -144,9 +144,9 @@ left, in the middle what someone in between sees, plain text again on the right:
 
 ![Tropfen web app – demo with Anna and Bert](docs/bilder/web-demo.png)
 
-**Browser extension** (Chrome, Edge, Firefox): on every web page the button “Tropfen: decrypt” appears when you point at a
-secret text – one click and the message is shown next to it. The page itself never gets the plain text. The popup window has
-everything the web app has.
+**Browser extension** (Chrome, Edge, Firefox): only runs on websites that you allow – one click on the icon, “Allow on this
+website”. There you get a lock on text fields and the button “Tropfen: decrypt” when you point at a secret text. The page itself
+never gets the plain text. The popup window has everything the web app has.
 
 **Discord in the browser:** on discord.com Tropfen starts automatically with the extension – a lock next to the chat field,
 received messages and `.trpf` attachments are decrypted by themselves, a right-click on the lock opens the panel, exactly as in
@@ -252,7 +252,7 @@ More: button **“Help / documentation”** in the program (or F1), with search.
 | [discord/LIESMICH.txt](discord/LIESMICH.txt) | Discord plugin (BetterDiscord/Vencord), live link (German) |
 | [docs/](docs/README.md) | extensions, live link on macOS/Linux, reproducible builds, pictures (German) |
 
-The help inside the program is complete in both languages.
+The help inside the program is complete in English and German.
 
 ## For developers
 

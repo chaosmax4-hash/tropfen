@@ -77,7 +77,14 @@ NEU IN 3.9.7
     (IETF) – ein Mithörer kann keine Passwörter mehr raten. Fingerabdruck aus der langsamen Ableitung (neue Werte).
     Geräte-Sync-Tresor stärker. Für die Direktverbindung brauchen beide Seiten diesen Stand – wer 3.9.7 vom 21.12.
     hat, installiert das neue Paket einmal von Hand (gleiche Nummer, deshalb kein automatisches Update).
-  • Discord-Plugin 1.4.9, Web-App und Erweiterung 1.0.9 (Hilfe auf dem neuen Stand).
+  • „Schützen…“: Gespeicherte Schlüsselbunde liegen auf Wunsch verschlüsselt auf dem Gerät (Benutzerkonto oder Passwort,
+    dazu ein Wiederherstellungsschlüssel).
+  • Unterschriebene Updates: Der Autor unterschreibt die Pakete auf seinem eigenen PC. Hat dein Tropfen einmal eine
+    gültige Unterschrift gesehen, spielt es nichts mehr von selbst ein, das nicht unterschrieben ist (Hilfe, Kapitel 29).
+  • Laufwerke vom 22.12. (Format 2, in zwei Fassungen) werden sicher erkannt und gehen richtig auf; neue haben Format 3.
+  • Rechtsklick und Doppelklick auch auf Linux (Dolphin, Nemo, Thunar, Dateien, Caja) und macOS (Finder).
+  • Browser-Erweiterung nur noch auf Websites, die du erlaubst, mit Warnung vor lesbarem Text in Website-Feldern.
+  • Discord-Plugin 1.4.10, Web-App und Erweiterung 1.0.10 (Hilfe auf dem neuen Stand).
 
 NEU IN 3.9.6
   • Discord im Browser: Die Browser-Erweiterung bringt Tropfen automatisch auf discord.com – alles wie im Discord-Plugin
@@ -148,7 +155,7 @@ NEU IN 3.9
     Schlüsselbunde wandern automatisch mit. Ablageort frei wählbar: Ordner (OneDrive, Dropbox, Google Drive, USB …),
     privater GitHub-Gist, privates GitHub-Repository, eigener Sync-Server (tools/sync_server.py) – oder Tresor als
     Datei exportieren/importieren. Kommandozeile: tropfen sync --ordner … / --gist / --repo / --server / --export.
-  • Sprache: Deutsch oder Englisch (oben rechts, „automatisch“ = wie das System), weitere Sprachen per Datei
+  • Sprache: Deutsch, Englisch, Chinesisch oder Japanisch (oben rechts, „automatisch“ = wie das System), weitere per Datei
     (tools/i18n_extract.py vorlage). Hilfe auf Englisch, wenn Englisch gewählt ist.
   • ▦ Einmal-QR (bei den gespeicherten Schlüsselbunden): Schlüsselbund als QR-Code – 5/15/60 Minuten gültig, je Gerät nur
     einmal annehmbar, auf Wunsch mit 8-stelligem Code. Handy-Kamera öffnet Tropfen Web; sonst den Link einfügen.

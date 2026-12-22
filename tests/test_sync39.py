@@ -125,7 +125,7 @@ from http.server import ThreadingHTTPServer
 srvdir = tempfile.mkdtemp()
 srv = ThreadingHTTPServer(("127.0.0.1", 0), sync_server.make_handler(srvdir, "tok"))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-url = f"http://127.0.0.1:{srv.server_address[1]}/derk"
+url = f"http://127.0.0.1:{srv.server_address[1]}/anna"
 E, F = dev_dir(), dev_dir()
 kontakte.save("Emil", "E1", "E2", "E3", "", folder=E)
 kontakte.save("Fritz", "F1", "F2", "F3", "", folder=F)

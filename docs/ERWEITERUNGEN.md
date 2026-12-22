@@ -17,6 +17,8 @@ an Schlüssel oder Dateien kommen.
 "name": "Nederlands", "texte": {"Deutscher Text": "Übersetzung", …}}`. `{0}`, `{1}` … stehen für eingesetzte Werte. Optional:
 `"dezimal": ","` – Dezimalzeichen der Sprache (ohne Angabe ein Punkt wie im Englischen: „7.1 kbit/s“); der Text-Schlüssel
 `„“` legt die Anführungszeichen um Namen fest (Englisch: `“”`). Vorlage mit allen Texten: `python tools/i18n_extract.py vorlage`.
+Fehlt ein Text oder ist er leer, steht dort der englische. Eingebaut sind Deutsch, Englisch, Chinesisch (vereinfacht) und
+Japanisch (`tropfen/i18n/*.json`); eine eigene Datei mit demselben Kürzel (z. B. `zh.json`) geht vor.
 
 **Muster** (3.9.7) laufen in Tropfens eigener Mustersprache (`tropfen/data/muster.py` = `discord/src/muster.js`): wie
 übliche reguläre Ausdrücke, aber in **linearer Zeit** – kein Muster und kein Text (auch keine empfangene Nachricht) kann

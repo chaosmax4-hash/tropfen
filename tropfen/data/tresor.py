@@ -276,10 +276,14 @@ def name_im_tresor(name: str, ordner: str = None):
 
 
 def lesen(path: str, art: str, ordner: str = None, grenze: int = MAX_DATEI) -> bytes:
-    """Geheime Datei lesen – verschlüsselt oder (Tresor aus, noch nicht umgezogen) wie sie ist."""
+    """Geheime Datei lesen – verschlüsselt oder (Tresor aus) wie sie ist. (Grok O-9) Ist der Tresor gesperrt, wird eine
+       lesbare Datei daneben nicht still benutzt (abgebrochener Umzug oder untergeschoben): erst entsperren – dabei zieht
+       _umziehen sie in den Tresor."""
     if os.path.getsize(path) > grenze + 64: raise ValueError("zu groß")
     with open(path, "rb") as f: b = f.read()
-    return auspacken(b, art, ordner) if b.startswith(MAGIC) else b
+    if b.startswith(MAGIC): return auspacken(b, art, ordner)
+    if zustand(ordner) == "zu": raise TresorZu()
+    return b
 
 
 def schreiben(path: str, data: bytes, art: str, ordner: str = None) -> str:

@@ -1,7 +1,7 @@
 // 3.9.7, Grok „High 1“: Schlüsselbunde auf dem Gerät verschlüsselt (src/tresor.js) – gleiche Werte wie die App (tresor.py),
 // Ablage nie mehr lesbar, gesperrt wird nichts überschrieben, Abbruch an jeder Stelle verliert nichts, zwei Fenster, Konto-Schutz.
 import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process';
-import * as T from '../src/core.js'; import * as TR from '../src/tresor.js'; import { OPS } from '../src/worker.js';
+import * as T from '../src/core.js'; import * as TR from '../src/tresor.js'; import { OPS, runOp } from '../src/worker.js';
 await T.initCore(fs.readFileSync(new URL('../wasm/tcore.wasm', import.meta.url)));
 const py = jobs => JSON.parse(execFileSync('python3', [new URL('./py_tresor.py', import.meta.url).pathname], { input: JSON.stringify(jobs), maxBuffer: 1 << 26 })).map(x => x.ok ? x.r : { fehler: x.err });
 let fails = 0; const ok = (c, n) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) fails++; };
@@ -99,4 +99,10 @@ for (const [name, tun, an] of [['Einschalten', u => u.einrichten({ pw: PW, wh })
   await x.speichern('tresor', { ...d, v: 2 }); const w = neu(x); ok(await w.start() === 'zu' && w.fehler.includes('aktualisieren') && (await fehler(() => w.schreiben('keyrings', []))).includes('aktualisieren'), 'neuere Fassung: Hinweis, nichts wird überschrieben');
   await x.speichern('tresor', { ...d, id: 5 }); ok(await neu(x).start() === 'zu', 'beschädigter Eintrag: gesperrt statt „aus“'); await x.speichern('tresor', d); const g = neu(x); await g.start(); ok(await g.oeffnen(PW) && x.text === v, 'Eintrag wieder heil: alles da');
 }
+// Der Rechen-Teil führt nur Aufgaben aus seiner festen Liste aus – nichts Geerbtes und nichts Unbekanntes
+for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty", "gibtsnicht", ""]) {
+  const a = await runOp(name, []).then(() => "", e => e.message), b = await runOp("tresor", [name]).then(() => "", e => e.message);
+  ok(a === "unbekannte Aufgabe: " + name && b === a, `Aufgabe „${name}“ abgelehnt`);
+}
+ok(await runOp("ping", []) === "pong", "bekannte Aufgabe geht");
 console.log(fails ? fails + ' FEHLER' : 'Tresor: ALLE OK'); process.exit(fails ? 1 : 0);

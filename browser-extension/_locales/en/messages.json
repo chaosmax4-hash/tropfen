@@ -1,0 +1,14 @@
+{
+  "beschreibung": {
+    "message": "Encrypt text and files (S1/S2/S3) – in any text field and in Discord. Works with the Tropfen app and the Discord plugin."
+  },
+  "menue": {
+    "message": "Encrypt/decrypt with Tropfen"
+  },
+  "schloss": {
+    "message": "Encrypt/decrypt with Tropfen – best write the text there first, then the website only sees ciphertext"
+  },
+  "entschluesseln": {
+    "message": "Tropfen: decrypt"
+  }
+}

@@ -2,15 +2,14 @@
 // Braucht die gebauten Fassungen (node build-web.mjs ..  → ../web und ../browser-extension).
 import { createRequire } from "module"; import { execFileSync } from "child_process"; import http from "http"; import fs from "fs";
 import os from "os"; import path from "path";
+import { webserver } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const D = path.dirname(new URL(import.meta.url).pathname), ROOT = path.resolve(D, "..", "..");
 const DST = process.argv[2] || "/tmp/tropfen-bilder"; fs.mkdirSync(DST, { recursive: true });
 const WEB = path.join(ROOT, "web"), EXT = path.join(ROOT, "browser-extension");
 const py = jobs => JSON.parse(execFileSync("python3", [path.join(D, "pyref.py")], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString());
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
-const ws = http.createServer((q, r) => { let f = q.url.split("?")[0]; if (f.endsWith("/")) f += "index.html"; const p = path.join(WEB, f); if (!fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" }); r.end(fs.readFileSync(p)); }).listen(0, "127.0.0.1");
-await new Promise(r => ws.on("listening", r));
+const ws = await webserver(WEB);
 const base = `http://127.0.0.1:${ws.address().port}/`;
 const b = await chromium.launch();
 // Web-App am PC: Text verschlüsselt, Dateien (mit Bild-Versteck)
@@ -68,14 +67,21 @@ const site = http.createServer((qq, r) => { r.writeHead(200, { "content-type": "
  <div class="m"><span class="n">Bert:</span><span class="t">${m2.r}</span></div>
  <textarea id="t" rows="3">Antwort schreiben …</textarea></div></body></html>`); }).listen(0, "127.0.0.1");
 await new Promise(r => site.on("listening", r));
+// (3.9.7) Die Erweiterung läuft nur auf erlaubten Websites: für das Bild eine Kopie, der die Beispielseite schon erlaubt ist
+const EXTB = fs.mkdtempSync(path.join(os.tmpdir(), "exterl")); fs.cpSync(EXT, EXTB, { recursive: true });
+{ const m = JSON.parse(fs.readFileSync(EXTB + "/manifest.json", "utf8")); m.host_permissions.push("http://127.0.0.1/*"); fs.writeFileSync(EXTB + "/manifest.json", JSON.stringify(m)); }
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), "ext"));
 const bc = await chromium.launchPersistentContext(udd, { headless: false, locale: "de-DE", viewport: { width: 1100, height: 720 }, deviceScaleFactor: 2,
-  args: ["--headless=new", "--lang=de-DE", `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+  args: ["--headless=new", "--lang=de-DE", `--disable-extensions-except=${EXTB}`, `--load-extension=${EXTB}`] });
 let [sw] = bc.serviceWorkers(); if (!sw) sw = await bc.waitForEvent("serviceworker", { timeout: 15000 });
+for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await new Promise(r => setTimeout(r, 100));
 const pg = await bc.newPage(); await pg.goto(`http://127.0.0.1:${site.address().port}/`); await pg.waitForTimeout(800);
 await pg.hover("#m"); await pg.waitForTimeout(400);
 await pg.locator("button", { hasText: /Tropfen: (entschlüsseln|decrypt)/ }).click();
-const fr = pg.frameLocator("iframe"); await fr.locator("nav button").first().waitFor({ timeout: 20000 });
+// das Fenster liegt in einem geschlossenen Schattenbaum – nur über die Rahmen-Liste erreichbar
+let fr = null;
+for (let i = 0; i < 200 && !fr; i++) { const f = pg.frames().find(x => x.url().includes("panel.html")); if (f && await f.locator("nav button, section textarea").count().catch(() => 0)) fr = f; else await pg.waitForTimeout(100); }
+if (!fr) throw new Error("Tropfen-Fenster kam nicht");
 await fr.getByRole("button", { name: "Entschlüsseln", exact: true }).click();
 for (let i = 0; i < 60 && !(await fr.locator("section textarea").nth(1).inputValue()).includes("Bahnhof"); i++) await pg.waitForTimeout(500);
 await pg.waitForTimeout(600);
