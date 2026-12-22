@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: "22"
       - run: cd discord && npm install --no-audit --no-fund && npm install --no-save --no-audit --no-fund playwright@${{ matrix.pw }} && npx playwright install --with-deps chromium
-      - run: cd discord && xvfb-run -a node test/klickprobe.mjs
+      - run: cd discord && xvfb-run -a node test/webprobe.mjs
