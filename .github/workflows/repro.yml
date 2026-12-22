@@ -1,8 +1,9 @@
 name: Reproduzierbar
-# (Punkt 20) Plugin, Web-App und Erweiterung zweimal frisch bauen und mit den Dateien im Repository vergleichen.
+# (Punkt 20) Plugin, Web-App und Erweiterung frisch bauen: Es muss byte-gleich dasselbe herauskommen wie im Repository – von dort nimmt sie
+# das Release. (3.9.7) Vorher gab es bei einem Unterschied nur einen Hinweis, und es gab immer einen (andere clang- und pako-Fassung).
 on:
   push:
-    paths: ["discord/**", ".github/workflows/repro.yml"]
+    paths: ["discord/**", "web/**", "browser-extension/**", "tropfen/i18n/**", ".github/workflows/repro.yml"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -13,21 +14,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   vergleich:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04                 # clang 18.1.3 – damit ist der Rechenkern (discord/wasm/tcore.wasm) gebaut
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Zweimal bauen und vergleichen
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Neu bauen und mit dem Repository vergleichen
         working-directory: discord
         run: |
-          npm ci || npm install
-          export ESBUILD="$PWD/node_modules/esbuild"
-          node build.mjs && node build-web.mjs ..
-          cp dist/Tropfen.plugin.js /tmp/a.js
-          git -C .. status --short -- web browser-extension discord/Tropfen.plugin.js discord/vencord/tropfen/tropfen.js
-          (cd .. && find web browser-extension -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/h1)
-          node build.mjs && node build-web.mjs ..
-          cmp dist/Tropfen.plugin.js /tmp/a.js && (cd .. && sha256sum -c /tmp/h1 --quiet)
-          echo "zweimal gebaut: byte-gleich ✓"
-          cmp dist/Tropfen.plugin.js Tropfen.plugin.js || echo "::warning::discord/Tropfen.plugin.js im Repository weicht vom frischen Build ab (vor dem Commit npm run build ausführen)"
+          npm ci --no-audit --no-fund
+          npm run build
+          if [ -n "$(git -C .. status --short)" ]; then
+            git -C .. status --short; git -C .. diff --stat
+            echo "::error::Der frische Build ist nicht gleich dem Repository – vor dem Commit „npm ci && npm run build“ ausführen"; exit 1
+          fi
+          echo "frisch gebaut: byte-gleich mit dem Repository"
+          sha256sum Tropfen.plugin.js vencord/tropfen/tropfen.js ../web/app.js ../browser-extension/*.js
+      - name: Rechenkern aus dem C-Quelltext übersetzen und vergleichen
+        working-directory: discord
+        run: |
+          clang --version | head -1
+          node build.mjs --kern
+          git diff --exit-code --stat -- wasm || { echo "::error::wasm/tcore.wasm ist nicht das, was clang 18 aus tcore.c macht"; exit 1; }
+          echo "Rechenkern: byte-gleich"
