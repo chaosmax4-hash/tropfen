@@ -145,7 +145,10 @@ const [bc, sw, extId] = await oeffnen(TE);
 for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await sleep(100);
 ok(JSON.stringify((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts()))[0]?.matches) === '["http://127.0.0.1/*"]', "erlaubte Website: genau dort angemeldet");
 const konsole = [], pg = await bc.newPage(); pg.on("pageerror", e => perr.push(e.message)); pg.on("console", m => konsole.push(m.type() + ": " + m.text().slice(0, 200))); pg.on("worker", w => { konsole.push("Rechen-Thread da"); w.on("close", () => konsole.push("Rechen-Thread weg")); }); await pg.goto(SITE);
-const SCHLOSS = 'button[title^="Mit Tropfen ver-/entschlüsseln"]', fenster = async () => { for (let i = 0; i < 200; i++) { const f = pg.frames().find(x => x.url().includes("panel.html")); if (f && await f.locator("nav button").count().catch(() => 0)) return f; await sleep(100); } throw new Error("Tropfen-Fenster kam nicht"); };
+// Das Fenster ist ein eigener Prozess: Im Dokument steht der Knopf schon, bevor der Browser das Fenster zum ersten Mal gezeichnet hat –
+// ein Klick in diesem Augenblick geht verloren (so auf GitHub). Kein Mensch klickt, bevor er etwas sieht: also erst zeichnen lassen.
+const gezeichnet = async f => { await f.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await sleep(250); return f; };
+const SCHLOSS = 'button[title^="Mit Tropfen ver-/entschlüsseln"]', fenster = async (p = pg) => { for (let i = 0; i < 200; i++) { const f = p.frames().find(x => x.url().includes("panel.html")); if (f && await f.locator("nav button").count().catch(() => 0)) return gezeichnet(f); await sleep(100); } throw new Error("Tropfen-Fenster kam nicht"); };
 // Klappt ein Schritt nicht: dazuschreiben, was das Fenster gerade zeigt und meldet (sonst sieht man auf GitHub nur „Timeout“)
 const zeigen = async e => { console.log("Error: Fenster zeigt " + JSON.stringify((await fr.locator("#app").innerText().catch(x => x.message)).slice(-500)) + " – Konsole: " + JSON.stringify(konsole.slice(-8))); throw e; };
 const weg = async () => { for (let i = 0; i < 600 && pg.frames().some(x => x.url().includes("panel.html")); i++) await sleep(100); };
