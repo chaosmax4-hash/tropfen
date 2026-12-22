@@ -97,3 +97,8 @@ jobs:
             throw "MSI ließ sich nicht bauen"
           }
           Write-Host ("MSI gebaut: {0} Bytes" -f (Get-Item probe.msi).Length)
+      # (3.9.7) Laufwerke, Ordner wie BitLocker und das Umwandeln einmal wirklich durchspielen: echtes NTFS, echter
+      # iSCSI-Initiator, nur Test-Container und Test-VHDs in einem eigenen Ordner
+      - name: Laufwerk-Selbsttest auf echtem Windows (nur Testdateien)
+        timeout-minutes: 15
+        run: python -m tropfen laufwerk-selbsttest "$env:RUNNER_TEMP\lw"
