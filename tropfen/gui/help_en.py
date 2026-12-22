@@ -69,7 +69,8 @@ PART A – GETTING STARTED
 
 3. The main window from top to bottom
    Header: version and “Ready: S1 ✓ S2 ✓ S3 ✓” (✗ = a package is missing, chapter 22), help, light/dark theme,
-      language (German, English or your own language file – applies after a restart), “Contrast” and A− / A+.
+      language (German, English, 简体中文, 日本語 or your own language file – applies after a restart), “Contrast” and
+      A− / A+.
    Input: what should be encrypted or decrypted. Input format “Auto” recognises 0/1 bits by itself when decrypting;
    when encrypting, “Auto” always encrypts the text as it is.
    Live radio (live bar): sound connection to the other side – “Listen from” / “Send to”, speed and error protection
@@ -387,8 +388,10 @@ PART B – HOW TO
    can freeze Tropfen, and they work exactly the same in app, plugin and web; a text too long or too costly for the
    rules stays unchanged and the status line says so), and extra languages. App: put them into the folder
    shown by “Extensions…” and restart; plugin and web app: “Load extension …”. Format: docs/ERWEITERUNGEN.md.
-   Language: “Language: automatic” follows the system (plugin: Discord, web: the browser). German and English are built
-   in; anyone can add a language file (template: python tools/i18n_extract.py vorlage).
+   Language: “Language: automatic” follows the system (plugin: Discord, web: the browser; English if its language is not
+   here). German, English, Simplified Chinese (简体中文) and Japanese (日本語) are built in; anyone can add a language file
+   (template: python tools/i18n_extract.py vorlage). What a language lacks is shown in English. This help is available in
+   German and English.
 
 17. Command line
    tropfen --hilfe shows all commands, for example:
@@ -581,7 +584,8 @@ PART E – WHAT IS NEW
    if the keyring of a channel is deleted or locked, nothing is sent (before, the public default keys were used silently).
    No lost data: the same source and target file is noticed, a changed keyring is only taken over after asking, unreadable
    keyrings survive the sync, pictures that are too large are refused. Right-click and double-click now also on Linux (Dolphin,
-   Nemo, Thunar, Files/Nautilus, Caja) and macOS (Finder). Browser extension: only runs on websites that you allow
+   Nemo, Thunar, Files/Nautilus, Caja) and macOS (Finder). The interface now also speaks Simplified Chinese (简体中文) and
+   Japanese (日本語), in the app, on the phone, in the plugin, web app and extension (chapter 16). Browser extension: only runs on websites that you allow
    (chapter 15; after the update click “Allow on this website” once per website) and warns before something readable gets into
    a website’s field. Nothing freezes any more: long texts, rules in
    extensions and hiding in pictures leave the window free; the web app and the plugin have “Cancel” too. Updates come by

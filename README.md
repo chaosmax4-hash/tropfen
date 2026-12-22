@@ -31,7 +31,7 @@ a voice message.
 | **Sound files** | OFDM radio modem up to 29.7 kbit/s with channel test and error protection 1/3 … 5/6, or simple BFSK |
 | **Discord** | plugin for BetterDiscord/Vencord: encrypts and decrypts messages automatically, live link, help |
 | **Web and browser** | web app (offline, installable) and extension for Chrome, Edge, Firefox – with everything: text, files, pictures, live link, talk key, help |
-| **Languages** | German and English, more with language files; extensions without program code |
+| **Languages** | English, German, Simplified Chinese (简体中文) and Japanese (日本語), more with language files; extensions without program code |
 
 All versions understand each other – what the PC encrypts can be opened by the phone, the plugin and the web app.
 
@@ -82,7 +82,7 @@ Everything is under **[Releases](../../releases/latest)** – with `SHA256SUMS.t
 
 ## What it looks like
 
-The interface follows the language of your system (German or English). Most of the pictures below show the German version.
+The interface follows the language of your system (English, German, Chinese or Japanese; English for all others). Most of the pictures below show the German version.
 
 ![How Tropfen works](docs/bilder/so-funktionierts.png)
 
@@ -252,7 +252,7 @@ More: button **“Help / documentation”** in the program (or F1), with search.
 | [discord/LIESMICH.txt](discord/LIESMICH.txt) | Discord plugin (BetterDiscord/Vencord), live link (German) |
 | [docs/](docs/README.md) | extensions, live link on macOS/Linux, reproducible builds, pictures (German) |
 
-The help inside the program is complete in both languages.
+The help inside the program is complete in English and German.
 
 ## For developers
 

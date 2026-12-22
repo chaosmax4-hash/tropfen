@@ -1,0 +1,14 @@
+{
+  "beschreibung": {
+    "message": "テキストとファイルを暗号化（S1/S2/S3）– どの入力欄でも、Discord でも。Tropfen アプリや Discord プラグインと通じます。"
+  },
+  "menue": {
+    "message": "Tropfen で暗号化/復号"
+  },
+  "schloss": {
+    "message": "Tropfen で暗号化/復号 – テキストはそこで書くのが一番です。サイトには暗号文しか見えません"
+  },
+  "entschluesseln": {
+    "message": "Tropfen：復号"
+  }
+}

@@ -120,8 +120,8 @@ TEIL A – LOSLEGEN
    • Direktverbindung: zwei Tropfen-Programme verbinden sich per Ton – mit demselben Schlüsselbund oder per
      Schlüsseltausch –, Chat, Dateien jeder Größe und Sprachnachrichten in beide Richtungen (Kapitel 10).
    • Schlüsselbunde je Person, Einmal-QR zum Weitergeben, verschlüsselter Geräte-Sync (Kapitel 7 und 8).
-   • Eine Ansicht für alles; Einzelwerte für Fachleute unter „Details zeigen“. Deutsch und Englisch, weitere Sprachen
-     und Erweiterungen per Datei (Kapitel 17).
+   • Eine Ansicht für alles; Einzelwerte für Fachleute unter „Details zeigen“. Deutsch, Englisch, Chinesisch und
+     Japanisch, weitere Sprachen und Erweiterungen per Datei (Kapitel 17).
    • Nachrichten aus Tropfen 2.0/2.1 werden beim Decodieren automatisch erkannt (alte Stufe 4/5/6 = neue Stufe 1/2/3).
 
 2. Erste Schritte in 5 Minuten
@@ -155,7 +155,8 @@ TEIL A – LOSLEGEN
 3. Das Hauptfenster von oben nach unten
    Kopfzeile: Versionsnummer und „Bereit: S1 ✓ S2 ✓ S3 ✓“ – zeigt, ob alle Bausteine für die drei Stufen da sind (✗ =
       ein Paket fehlt, Kapitel 29). Daneben: „Hilfe / Dokumentation“ (dieses Fenster), Hell/Dunkel/„Wie System“, Sprache
-      (Deutsch, English oder eigene Sprachdatei – gilt nach Neustart), „Kontrast“ und A− / A+ für die Schriftgröße.
+      (Deutsch, English, 简体中文, 日本語 oder eigene Sprachdatei – gilt nach Neustart), „Kontrast“ und A− / A+ für die
+      Schriftgröße.
    Eingabe: hier steht, was verschlüsselt oder entschlüsselt werden soll. „Eingabe-Format“ Auto erkennt 0/1-Bits beim
    Entschlüsseln selbst; verschlüsselt wird bei Auto immer der Text, wie er dasteht.
    Live-Funk (Live-Leiste): Ton-Verbindung zu einer Gegenstelle – „Hören von“ / „Senden an“, Tempo und Fehlerschutz je
@@ -837,8 +838,10 @@ TEIL B – SO GEHT'S
    • Zusätzliche Sprachen für die Oberfläche.
    Bewusst KEIN ausführbarer Code – eine Erweiterung kann nichts Gefährliches tun. Gleiches Format im Discord-Plugin und
    in der Web-App („Erweiterung laden …“). Beschreibung und Beispiel: docs/ERWEITERUNGEN.md.
-   Sprachen: oben rechts „Sprache: automatisch“ (wie das System), Deutsch, English oder eine eigene Sprachdatei im
-   Ordner „sprachen“ des Einstellungsordners. Vorlage: python tools/i18n_extract.py vorlage. Gilt nach einem Neustart.
+   Sprachen: oben rechts „Sprache: automatisch“ (wie das System; gibt es dessen Sprache hier nicht: Englisch), Deutsch,
+   English, 简体中文 (Chinesisch), 日本語 (Japanisch) oder eine eigene Sprachdatei im Ordner „sprachen“ des
+   Einstellungsordners. Vorlage: python tools/i18n_extract.py vorlage. Was einer Sprache fehlt, steht auf Englisch da. Gilt
+   nach einem Neustart. Diese Hilfe gibt es auf Deutsch und Englisch.
 
 18. Kommandozeile
    Ohne Oberfläche, z. B. für Skripte:  python Tropfen.pyw <befehl> …   (nach „pip install .“ einfach: tropfen <befehl>)
@@ -1232,7 +1235,7 @@ S3 – Hochsicherheit
 30. Standardwerte
    Master S1: A1B2C3D4 · Master S2: DULLUNGEN · Master S3: DACHADUS · Zusatzschlüssel: ÖLLERS55
    – alle öffentlich bekannt (stehen im Programm), bitte für echte Geheimnisse ersetzen
-   („Alles neu erzeugen…“). Kalender aus. Bis Stufe: 2. Audio-Verfahren: BFSK mit sr=48000, bps=1000, f0=750, f1=2500.
+   („Alles neu erzeugen…“). Kalender aus. Bis Stufe: 3. Audio-Verfahren: BFSK mit sr=48000, bps=1000, f0=750, f1=2500.
    OFDM: Band P0 (Funk 3 kHz), 64-QAM, Coderate 3/4 (9,2 kbit/s), Pegel 0 dB, Vorlauf 0,5 s, Decoder „Genau“,
    Rahmenlänge 12 s, WAV max. 0 (frei), Zusatzpakete 10 %. Kanaltest: Sicherheitsabstand 2 dB (+ gemessene Schwankung).
    Live-Funk: 48000 Hz, PTT VOX, Vor-/Nachlauf 0,15 s, automatisch antworten an, Wartezeit 1 s.
@@ -1240,7 +1243,6 @@ S3 – Hochsicherheit
    Empfangsordner Downloads/Tropfen-Empfang; Fenster Live-Funk: Stufen „frei“, Schlüsseltausch aus, Vollduplex aus.
    Live-Leiste: Ein- und Ausgang „Standard“, Sendetaste: nichts schalten, Schlüsseltausch an, Stufen = gewählte
    Tempo je Richtung „Auto“ mit Fehlerschutz 1/2, Halbduplex, Wartezeit 0,6 s. Ton-Datei: Stufe 6, Fehlerschutz 1/2.
-   „Bis Stufe“: 3 (S3).
 
 TEIL E – WAS IST NEU
 
@@ -1271,6 +1273,8 @@ TEIL E – WAS IST NEU
    • Keine verlorenen Daten: gleiche Quell- und Zieldatei wird erkannt, ein veränderter Schlüsselbund wird nur nach
      Rückfrage übernommen, unlesbare Schlüsselbunde bleiben beim Abgleich erhalten, zu große Bilder werden abgelehnt.
    • Rechtsklick und Doppelklick jetzt auch auf Linux (Dolphin, Nemo, Thunar, Dateien/Nautilus, Caja) und macOS (Finder).
+   • Oberfläche jetzt auch auf Chinesisch (简体中文) und Japanisch (日本語) – in App, Handy, Discord-Plugin, Web-App und
+     Browser-Erweiterung (Kapitel 17).
    • Browser-Erweiterung: läuft nur noch auf Websites, die du erlaubst (Kapitel 16), und warnt, bevor etwas Lesbares in
      einem Website-Feld landet. Nach dem Update auf jeder Website einmal „Auf dieser Website erlauben“ klicken.
    • Nichts friert mehr ein: lange Texte, Regeln in Erweiterungen und das Verstecken im Bild lassen das Fenster frei;

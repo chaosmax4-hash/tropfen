@@ -68,6 +68,8 @@ def _mime_xml() -> str:
   <mime-type type="{MIME}">
     <comment>Tropfen file (encrypted)</comment>
     <comment xml:lang="de">Tropfen-Datei (verschlüsselt)</comment>
+    <comment xml:lang="ja">Tropfen ファイル（暗号化済み）</comment>
+    <comment xml:lang="zh_CN">Tropfen 文件（已加密）</comment>
     <icon name="tropfen"/>
     <magic priority="60"><match type="string" offset="0" value="TRPF"/></magic>
     <glob pattern="*.trpf"/>

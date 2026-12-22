@@ -964,7 +964,7 @@ export function createTropfen(host) {
       const z = syncCfg, inp = (v, ph, type = "text") => h("input", { type, value: v || "", placeholder: ph || "" });
       const art = h("select", {}, ARTEN.map(([k, l]) => h("option", { value: k, selected: (z.art || "gist") === k }, l)));
       const token = inp(z.token, "GitHub-Token bzw. Server-Token", "password"), gid = inp(z.gist_id, "leer = neu anlegen"),
-        repo = inp(z.repo, "besitzer/name"), url = inp(z.url, "http://192.168.1.10:8765/derk"), pw = inp(z.pw, "auf allen Geräten gleich", "password");
+        repo = inp(z.repo, "besitzer/name"), url = inp(z.url, "http://192.168.1.10:8765/anna"), pw = inp(z.pw, "auf allen Geräten gleich", "password");
       const keep = h("input", { type: "checkbox", checked: !!z.pw }), auto = h("input", { type: "checkbox", checked: !!z.auto });
       const rows = { gist: [h("label", {}, "Token:", token), h("label", {}, "Gist-ID:", gid)],
         repo: [h("label", {}, "Token:", token), h("label", {}, "Repository:", repo)],

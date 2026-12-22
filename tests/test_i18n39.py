@@ -1,4 +1,6 @@
-"""Punkt 38: Sprachen – Übersetzung (Python) und gleiche Ergebnisse wie im Plugin/Web (JavaScript, gleiche Datei)."""
+"""Punkt 38: Sprachen – Übersetzung (Python) und gleiche Ergebnisse wie im Plugin/Web (JavaScript, gleiche Dateien).
+(3.9.7) Dazu Chinesisch und Japanisch: vollständig, nichts Deutsches übrig, gleiche Platzhalter, Zeilen und Leerzeichen am Rand;
+die Browser-Erweiterung hat für jede Sprache dieselben Texte (_locales)."""
 import json, os, re, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -16,6 +18,28 @@ bad = [k for k, v in EN["texte"].items() if v and sorted(re.findall(r"\{\d+\}", 
 ok(not bad, "Platzhalter in jeder Übersetzung vollständig " + repr(bad[:3]))
 done = sum(1 for v in EN["texte"].values() if v)
 ok(done / len(EN["texte"]) > 0.9, f"Englisch zu {100 * done // len(EN['texte'])} % übersetzt (Rest: Namen, Schlüssel, Code)")
+
+# (3.9.7) weitere eingebaute Sprachen: genau die Schlüssel der englischen Datei, alles übersetzt
+SPRACHEN = {n[:-5]: json.load(open(os.path.join(i18n.HERE, n), encoding="utf-8")) for n in sorted(os.listdir(i18n.HERE)) if n.endswith(".json")}
+ok(set(SPRACHEN) == {"en", "ja", "zh"} and all(d["format"] == "tropfen-sprache" and d["sprache"] == c for c, d in SPRACHEN.items()),
+   "eingebaut: " + ", ".join(f"{c} ({d['name']})" for c, d in SPRACHEN.items()))
+DEUTSCH = re.compile(r"[äöüÄÖÜß„]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|"
+                     r"nur|alle|wie|als|bei|nach|Datei|Schlüssel|Fehler|Stufe|Ordner|Nachricht)\b")
+MEHRSPRACHIG = [k for k in EN["texte"] if k.startswith("Die Sprache wechselt beim nächsten Start")]      # steht absichtlich in allen Sprachen da
+GLEICH = {k for k, v in EN["texte"].items() if not re.search(r"[A-Za-z]{2}", re.sub(r"\{\d+\}|Tropfen|BitLocker|Gist|ID|kbit/s|Web|Anna|Bert|DELETE", "", v))}
+CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+for c in ("ja", "zh"):
+    tx = SPRACHEN[c]["texte"]
+    ok(list(tx) == list(EN["texte"]) and all(tx.values()), f"{c}: jeder Text übersetzt, nichts zu viel ({len(tx)})")
+    schlecht = [k for k, v in tx.items() if sorted(re.findall(r"\{\d+\}", k)) != sorted(re.findall(r"\{\d+\}", v)) or EN["texte"][k].count("\n") != v.count("\n")
+                or (EN["texte"][k][:1] == " ") != (v[:1] == " ") and v[:1] not in "（，、"]
+    ok(not schlecht, f"{c}: gleiche Platzhalter, Zeilen und Leerzeichen am Anfang wie im Englischen {schlecht[:3]}")
+    rest = [v for k, v in tx.items() if k not in MEHRSPRACHIG and DEUTSCH.search(v)]
+    ok(not rest, f"{c}: nichts Deutsches übrig {rest[:3]}")
+    lat = [v for k, v in tx.items() if k not in GLEICH and not CJK.search(v)]
+    ok(not lat, f"{c}: nichts nur Englisches übrig {lat[:3]}")
+    ok(i18n.set_language(c) == c and i18n.t("Bereit.") == tx["Bereit."] and i18n.zitat("x") == {"ja": "「x」", "zh": "“x”"}[c] and i18n.zahl(2.5) == "2.5",
+       f"{c} wählbar: {i18n.t('Bereit.')} {i18n.zitat('x')}")
 
 ok(i18n.set_language("de") == "de" and i18n.t("Bereit.") == "Bereit.", "Deutsch: unverändert")
 ok(i18n.set_language("en") == "en", "Englisch wählbar")
@@ -36,10 +60,14 @@ os.makedirs(i18n.user_dir(), exist_ok=True)
 json.dump({"format": "tropfen-sprache", "v": 1, "sprache": "nl", "name": "Nederlands", "texte": {"Bereit.": "Klaar.", "Verschlüssele {0} ({1}) …": "Versleutel {0} ({1}) …"}},
           open(os.path.join(i18n.user_dir(), "nl.json"), "w", encoding="utf-8"))
 ok(i18n.available().get("nl") == "Nederlands" and "en" in i18n.available(), "eigene Sprachdatei wird gefunden " + repr(i18n.available()))
-ok(i18n.set_language("nl") == "nl" and i18n.t("Bereit.") == "Klaar." and i18n.t("Abbrechen") == "Abbrechen", "eigene Sprache aktiv, Fehlendes bleibt deutsch")
+ok(i18n.set_language("nl") == "nl" and i18n.t("Bereit.") == "Klaar." and i18n.t("Abbrechen") == "Cancel", "eigene Sprache aktiv, Fehlendes steht auf Englisch da")
 ok(i18n.set_language("xx") == "de", "unbekannte Sprache -> Deutsch")
 os.environ["LANG"] = "en_GB.UTF-8"; os.environ.pop("LC_ALL", None); os.environ.pop("LC_MESSAGES", None)
-if not sys.platform.startswith("win"): ok(i18n.set_language("auto") == "en", "automatisch wie das System (LANG=en_GB)")
+if sys.platform.startswith("linux"):
+    ok(i18n.set_language("auto") == "en", "automatisch wie das System (LANG=en_GB)")
+    for v, soll in (("zh_CN.UTF-8", "zh"), ("ja_JP.UTF-8", "ja"), ("de_AT.UTF-8", "de"), ("fr_FR.UTF-8", "en"), ("C.UTF-8", "de")):
+        os.environ["LANG"] = v
+        ok(i18n.set_language("auto") == soll, f"LANG={v} -> {i18n.LANG}")
 
 # genaueres Muster gewinnt (mehr fester Text), egal in welcher Reihenfolge die Datei sie hat
 SPEZ = {"Partition {0} auf Datenträger {1}": "Partition {0} on disk {1}",
@@ -54,19 +82,31 @@ i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF, i18n._WORT, i18n._GLEICH = _alt; i1
 # gleiche Ergebnisse in JavaScript (discord/src/i18n.js) – nur im Gesamt-Repo
 js_dir = os.path.join(ROOT, "discord")
 if os.path.exists(os.path.join(js_dir, "src", "i18n.js")) and os.path.exists(os.path.join(js_dir, "node_modules")):
-    js_en = json.load(open(os.path.join(js_dir, "src", "lang", "en.json"), encoding="utf-8"))
-    ok(js_en == EN, "Plugin/Web benutzen dieselbe Sprachdatei wie die App")
-    i18n.set_language("en")
+    lang = os.path.join(js_dir, "src", "lang")
+    ok({n for n in os.listdir(lang) if n.endswith(".json")} == {c + ".json" for c in SPRACHEN} and
+       all(json.load(open(os.path.join(lang, c + ".json"), encoding="utf-8")) == d for c, d in SPRACHEN.items()), "Plugin/Web benutzen dieselben Sprachdateien wie die App")
     sample = list(cases) + [k.replace("{0}", "X Y").replace("{1}", "7").replace("{2}", "z") for k in list(EN["texte"])[::7]]
-    src = ("import {createT} from './src/i18n.js'; import fs from 'fs';"
-           "const en=JSON.parse(fs.readFileSync('src/lang/en.json','utf8')); const t=createT(en);"
-           "const s=JSON.parse(fs.readFileSync(0,'utf8')); process.stdout.write(JSON.stringify(s.map(t)));")
+    # wie im fertigen Plugin: Modul aus build-sprachen.mjs, deutsche Texte nur einmal, wieder zusammengesetzt von src/lang/index.js
+    src = ("import {pick, BUILTIN} from './src/i18n.js'; import {modul} from './build-sprachen.mjs'; import fs from 'fs';"
+           "const u = s => 'data:text/javascript,' + encodeURIComponent(s), sp = u(modul(process.cwd()));"
+           "await import(u(fs.readFileSync('src/lang/index.js','utf8').replace('../i18n.js', new URL('file://' + process.cwd() + '/src/i18n.js')).replace('tropfen:sprachen', sp)));"
+           "const s=JSON.parse(fs.readFileSync(0,'utf8')), o={};"
+           "for (const c of Object.keys(BUILTIN)) { const t=pick(c); o[c]=s.map(t); }"
+           "o.nl=s.map(pick('nl','',{nl:{format:'tropfen-sprache',v:1,sprache:'nl',name:'N',texte:{'Bereit.':'Klaar.'}}}));"
+           "o.wahl=['zh-TW','ja','de-AT','fr-FR','en-US',''].map(x=>pick('auto',x).lang);"
+           "process.stdout.write(JSON.stringify(o));")
     try:
-        r = subprocess.run(["node", "--input-type=module", "-e", src.replace("./src/lang/en.json", "src/lang/en.json")], cwd=js_dir,
+        r = subprocess.run(["node", "--input-type=module", "-e", src], cwd=js_dir,
                            input=json.dumps(sample), capture_output=True, text=True, timeout=60)
-        jsr = json.loads(r.stdout)
-        diff = [(a, b, i18n.t(a)) for a, b in zip(sample, jsr) if b != i18n.t(a)]
-        ok(not diff, f"JavaScript übersetzt {len(sample)} Proben genauso wie Python " + repr(diff[:2]))
+        jsr = json.loads(r.stdout or "{}")
+        ok(set(jsr) == set(SPRACHEN) | {"nl", "wahl"}, "JavaScript kennt dieselben Sprachen " + r.stderr[-300:])
+        for c in SPRACHEN:
+            i18n.set_language(c)
+            diff = [(a, b, i18n.t(a)) for a, b in zip(sample, jsr[c]) if b != i18n.t(a)]
+            ok(not diff, f"{c}: JavaScript übersetzt {len(sample)} Proben genauso wie Python " + repr(diff[:2]))
+        ok(jsr["nl"][0] == "Klaar." and "Cancel" in jsr["nl"][4], f"JavaScript: eigene Sprachdatei, Fehlendes auf Englisch ({jsr['nl'][4]!r})")
+        ok(jsr["wahl"] == ["zh", "ja", "de", "en", "en", "de"], f"JavaScript: automatische Wahl {jsr['wahl']}")
+        i18n.set_language("en")
         src2 = ("import {createT} from './src/i18n.js';"
                 "const t=createT({format:'tropfen-sprache',v:1,sprache:'xy',name:'X',texte:%s});"
                 "process.stdout.write(JSON.stringify([t('Partition 2 auf Datenträger 5 ist wieder ein normales Laufwerk (G:)'),"
@@ -76,4 +116,17 @@ if os.path.exists(os.path.join(js_dir, "src", "i18n.js")) and os.path.exists(os.
            "JavaScript: genaueres Übersetzungsmuster gewinnt ebenso " + (r2.stderr[-200:] if r2.returncode else ""))
     except Exception as e:
         print("SKIP JS-Vergleich:", e)
+
+# Browser-Erweiterung: Texte außerhalb des Fensters (Beschreibung, Rechtsklick, Schloss) in jeder Sprache
+ext = os.path.join(js_dir, "ext-src")
+if os.path.isdir(ext):
+    loc = {n: json.load(open(os.path.join(ext, "_locales", n, "messages.json"), encoding="utf-8")) for n in sorted(os.listdir(os.path.join(ext, "_locales")))}
+    man = open(os.path.join(ext, "manifest.json"), encoding="utf-8").read()
+    benutzt = set(re.findall(r"__MSG_(\w+)__", man)) | set(re.findall(r"""(?:getMessage|\bT)\("(\w+)"\)""", "".join(
+        open(os.path.join(ext, f), encoding="utf-8").read() for f in ("content.js", "background.js"))))
+    ok(set(loc) == {"de", "en", "ja", "zh_CN"} and json.loads(man)["default_locale"] == "en" and all(set(m) == benutzt and all(x["message"] for x in m.values()) for m in loc.values()),
+       f"Erweiterung: {', '.join(loc)} haben alle {len(benutzt)} benutzten Texte")
+    ok(all(len(m["beschreibung"]["message"]) <= 132 for m in loc.values()), "Erweiterung: Beschreibung höchstens 132 Zeichen (Grenze der Läden)")
+    fertig = os.path.join(ROOT, "browser-extension", "_locales")
+    ok(all(json.load(open(os.path.join(fertig, n, "messages.json"), encoding="utf-8")) == m for n, m in loc.items()) and set(os.listdir(fertig)) == set(loc), "Erweiterung: gebaute Fassung hat dieselben Texte")
 print("ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)

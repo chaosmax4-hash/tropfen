@@ -59,7 +59,7 @@ NEU IN 1.4.1 (zur Tropfen-App 3.9.1)
 NEU IN 1.4 (zur Tropfen-App 3.9)
 - Suche: entschlüsselte Nachrichten bleiben durchsuchbar (Panel → „In entschlüsselten Nachrichten suchen“),
   gespeichert nur verschlüsselt. Suchbegriffe: "genaue Worte", -ohne, kanal:name, von:1.1.2026, bis:31.1.2026.
-- Sprache Deutsch/Englisch (automatisch wie Discord) und eigene Sprachdateien.
+- Sprache Deutsch/Englisch/Chinesisch/Japanisch (automatisch wie Discord) und eigene Sprachdateien.
 - ▦ Einmal-QR: Schlüsselbund als QR-Code zeigen (kurz gültig, je Gerät nur einmal, immer mit Code);
   einen QR-Link aus der Handy-Kamera unter „Einfügen (JSON-Text) …“ übernehmen.
 - Datei im Bild verstecken & senden; unter PNG-Bildern in Tropfen-Kanälen „Versteck prüfen“.

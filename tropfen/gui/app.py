@@ -197,17 +197,18 @@ class App(_TkBase):
             ttk.Button(fr, text="Würfeln", command=lambda v=var, k=key: self._roll(v, k)).grid(row=0, column=2, padx=6,
                                                                                             sticky="w")
             lbl = ttk.Label(fr, text=""); lbl.grid(row=0, column=3, sticky="w", padx=6)
+            fr.columnconfigure(3, weight=1)                  # übriger Platz gehört dem Hinweis – so steht er in allen drei Kästen gleich
             self._strength_lbl[key] = (lbl, var)
             var.trace_add("write", lambda *a: self._refresh_secrets())
             if key == "S3":                                  # Zusatzschlüssel: frei eintippbar (Text, hex:…, datei:…)
                 ttk.Label(fr, text="Zusatzschlüssel:", width=14, anchor="e").grid(row=1, column=0, padx=6, pady=4)
                 ttk.Entry(fr, textvariable=self.extra3, width=60).grid(row=1, column=1, sticky="w")
-                bx = ttk.Frame(fr); bx.grid(row=1, column=2, sticky="w")
+                bx = ttk.Frame(fr); bx.grid(row=1, column=2, columnspan=2, sticky="w")
                 ttk.Button(bx, text="Würfeln", command=lambda: self._roll(self.extra3, "S3", "Zusatzschlüssel"))\
                     .pack(side="left", padx=(6, 2))
                 ttk.Button(bx, text="Aus Datei…", command=self.extra_from_file).pack(side="left", padx=2)
                 ttk.Button(bx, text="Leeren", command=lambda: self.extra3.set("")).pack(side="left", padx=2)
-                self.extra_lbl = ttk.Label(fr, text=""); self.extra_lbl.grid(row=1, column=3, sticky="w", padx=6)
+                self.extra_lbl = ttk.Label(bx, text=""); self.extra_lbl.pack(side="left", padx=6)
                 self.extra3.trace_add("write", lambda *a: self._refresh_secrets())
 
         sel = ttk.Frame(main); sel.pack(fill="x", pady=4)
@@ -1278,7 +1279,7 @@ class App(_TkBase):
         self._config["sprache"] = code
         try: self.save_settings()
         except Exception: pass
-        messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nLanguage changes the next time Tropfen starts.")
+        messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nThe language changes the next time Tropfen starts.\n语言将在下次启动 Tropfen 时更改。\n言語は次に Tropfen を起動したときに変わります。")
 
     def _ui_set(self, **kw):
         self._ui.update(kw)
@@ -2114,6 +2115,8 @@ class App(_TkBase):
             text = HELP_TEXT_EN
         lines = text.strip("\n").split("\n")
         if getattr(tk, "TKWEB", False): lines = help_reflow(lines)     # Android: Absätze statt fester Zeilen
+        if i18n.LANG not in ("de", "en"):
+            ttk.Label(t, text="Die Hilfe gibt es auf Deutsch und Englisch.").pack(anchor="w", padx=8, pady=(6, 0))
         # Kopfleiste: Kapitel springen, Suchen
         bar = ttk.Frame(t); bar.pack(fill="x", padx=8, pady=(6, 2))
         ttk.Label(bar, text="Kapitel:").pack(side="left")

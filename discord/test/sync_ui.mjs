@@ -12,7 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 18765 + Math.floor(Math.random() * 1000);
 const srvp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
 await sleep(800);
-const URL_ = `http://127.0.0.1:${port}/derk`, PW = "gemeinsames Sync-Passwort mit Treppe und Wolke";
+const URL_ = `http://127.0.0.1:${port}/anna`, PW = "gemeinsames Sync-Passwort mit Treppe und Wolke";
 const PC = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pc")), "schluesselbuende");
 const [, st0, listPC] = py([{ op: "save", dir: PC, bunde: [["Anna", "Anna-S1 Ä", "Kätzchen 2", "drei×Drei", "Wolke 7"], ["Bert", "B1x", "B2x", "B3x", ""]] },
   { op: "srvsync", dir: PC, url: URL_, token: "tok", pw: PW }, { op: "list", dir: PC }]);

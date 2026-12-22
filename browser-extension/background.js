@@ -25,7 +25,7 @@ chrome.permissions.onAdded.addListener(() => abgleich(true));
 chrome.permissions.onRemoved.addListener(() => abgleich());
 chrome.runtime.onStartup.addListener(() => abgleich());
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: "tropfen", title: /^de/i.test(navigator.language) ? "Mit Tropfen ver-/entschlüsseln" : "Encrypt/decrypt with Tropfen", contexts: ["selection", "editable"] }, () => void chrome.runtime.lastError);
+  chrome.contextMenus.create({ id: "tropfen", title: chrome.i18n.getMessage("menue"), contexts: ["selection", "editable"] }, () => void chrome.runtime.lastError);
   abgleich(true);
 });
 

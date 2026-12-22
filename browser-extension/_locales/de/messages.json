@@ -1,0 +1,14 @@
+{
+  "beschreibung": {
+    "message": "Text und Dateien verschlüsseln (S1/S2/S3) – in jedem Textfeld und in Discord. Passt zur Tropfen-App und zum Discord-Plugin."
+  },
+  "menue": {
+    "message": "Mit Tropfen ver-/entschlüsseln"
+  },
+  "schloss": {
+    "message": "Mit Tropfen ver-/entschlüsseln – am besten den Text erst dort schreiben, dann sieht die Website nur Geheimtext"
+  },
+  "entschluesseln": {
+    "message": "Tropfen: entschlüsseln"
+  }
+}

@@ -34,9 +34,10 @@ export function hilfeView(h, lang = "de") {
       const i = (last + k) % rows.length;
       if (rows[i].textContent.toLowerCase().includes(s)) { last = i; hit = rows[i]; hit.classList.add("hit"); jump(hit); return; }
     }
-    info.textContent = lang === "de" ? "nicht gefunden" : "not found";
+    info.replaceChildren(h("span", {}, "nicht gefunden"));
   }
   return h("div", { class: "trpf-hilfe" },
+    /^(de|en)/.test(String(lang || "de")) ? null : h("div", { class: "trpf-hilfe-info" }, "Die Hilfe gibt es auf Deutsch und Englisch."),
     h("div", { class: "trpf-hilfe-bar" },
       h("label", {}, "Kapitel:", sel),
       h("label", {}, "Suchen:", q), h("button", { onclick: find }, "Suchen"),

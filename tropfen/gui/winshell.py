@@ -56,9 +56,9 @@ def install_files(cmd: str = None) -> list:
     cmd = cmd or launch_command()
     C = r"Software\Classes"
     _set(winreg, rf"{C}\.trpf", APP_ID)
-    _set(winreg, rf"{C}\{APP_ID}", "Tropfen-Datei (verschlüsselt)")
-    _set(winreg, rf"{C}\{APP_ID}\shell\open\command", f'{cmd} --oeffnen "%1"')
     from tropfen.i18n import LANG, t
+    _set(winreg, rf"{C}\{APP_ID}", t("Tropfen-Datei (verschlüsselt)"))
+    _set(winreg, rf"{C}\{APP_ID}\shell\open\command", f'{cmd} --oeffnen "%1"')
     icon = cmd.split('"')[1] if '"' in cmd else cmd
     for base, label, verb in ((rf"{C}\*\shell\{MENU_ENC}", "Mit Tropfen verschlüsseln", "--verschluesseln"),
                               (rf"{C}\{APP_ID}\shell\{MENU_DEC}", "Mit Tropfen entschlüsseln", "--oeffnen")):

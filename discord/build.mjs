@@ -1,12 +1,11 @@
 // Baut: dist/Tropfen.plugin.js (BetterDiscord) und dist/vencord/tropfen/ (Vencord-Userplugin)
 import { createRequire } from "module"; import fs from "fs"; import path from "path"; import { execFileSync } from "child_process";
+import { modul, uebernehmen } from "./build-sprachen.mjs";
 const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const VERSION = "1.4.10";
-// (3.9.7, Grok C-29) EINE Sprachdatei für alles: die der App. Fehlt der App-Ordner (nur discord/ kopiert), gilt die Kopie.
-for (const [von, nach] of [[`${D}/../tropfen/i18n/en.json`, `${D}/src/lang/en.json`]])
-  if (fs.existsSync(von) && (!fs.existsSync(nach) || !fs.readFileSync(von).equals(fs.readFileSync(nach)))) { fs.copyFileSync(von, nach); console.log("Sprachdatei übernommen:", nach); }
+uebernehmen(D);
 execFileSync("clang", ["--target=wasm32", "-O3", "-nostdlib", "-mbulk-memory", "-Wl,--no-entry", "-Wl,--export-dynamic",
   "-Wl,--initial-memory=1048576", "-Wl,--max-memory=1073741824", "-Wl,-z,stack-size=262144", "-o", `${D}/wasm/tcore.wasm`, `${D}/wasm/tcore.c`]);
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
@@ -15,6 +14,7 @@ const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], define: WAS
 const workerSrc = w.outputFiles[0].text;
 const virt = { name: "virt", setup(b) {
   b.onResolve({ filter: /^tropfen:/ }, a => ({ path: a.path, namespace: "virt" }));
+  b.onLoad({ filter: /sprachen$/, namespace: "virt" }, () => ({ contents: modul(D), loader: "js" }));
   b.onLoad({ filter: /.*/, namespace: "virt" }, a => ({ contents: "export default " + JSON.stringify(workerSrc) + ";", loader: "js" }));
 } };
 const META = `/**

@@ -1,4 +1,5 @@
-"""Sprachen (Punkt 38): Deutsch (Quelltext) + Englisch, weitere über Sprachdateien der Community.
+"""Sprachen (Punkt 38): Deutsch (Quelltext), Englisch, Chinesisch (vereinfacht) und Japanisch (3.9.7); weitere über
+Sprachdateien der Community. Fehlt einer Sprache ein Text, steht dort der englische – nicht der deutsche.
 
 Format (gleich in App, Discord-Plugin, Web-App und Browser-Erweiterung):
   {"format": "tropfen-sprache", "v": 1, "sprache": "en", "name": "English", "texte": {"Deutscher Text": "Übersetzung", …}}
@@ -154,21 +155,38 @@ def _compile(texte: dict):
     return tab, [v for v, _n in pat], pref, wort, [v for v, _n in gleich]
 
 
+def _laden(code: str):
+    """Sprachdatei: eigene vor denen aus Erweiterungen vor den eingebauten – oder None"""
+    return _read(os.path.join(user_dir(), code + ".json")) or _ext_langs().get(code) or _read(os.path.join(HERE, code + ".json"))
+
+
 def set_language(code: str = "auto") -> str:
-    """Sprache wählen ('auto' = wie das System). Unbekannt -> Deutsch. Rückgabe: tatsächlicher Code."""
+    """Sprache wählen ('auto' = wie das System; gibt es dessen Sprache hier nicht, z. B. Französisch: Englisch).
+       Unbekannter Code -> Deutsch. Rückgabe: tatsächlicher Code."""
     global LANG, DEZ, _TAB, _PAT, _PREF, _WORT, _GLEICH
     code = (code or "auto").lower()
-    if code == "auto": code = system_lang()
+    auto = code == "auto"
+    if auto: code = system_lang()
     _CACHE.clear(); _TAB, _PAT, _PREF, _WORT, _GLEICH = {}, [], [], [], []
     if code == "de":
         LANG, DEZ = "de", ","; return LANG
-    d = _read(os.path.join(user_dir(), code + ".json")) or _ext_langs().get(code) or _read(os.path.join(HERE, code + ".json"))
+    d = _laden(code)
+    if not d and auto and re.fullmatch(r"[a-z]{2}", code):      # („C.UTF-8“ = gar keine Sprache eingestellt: bleibt Deutsch)
+        code = "en"; d = _laden(code)
     if not d:
         LANG, DEZ = "de", ","; return LANG
     LANG = code
     DEZ = _dezimal(d)
-    _TAB, _PAT, _PREF, _WORT, _GLEICH = _compile(d["texte"])
+    _TAB, _PAT, _PREF, _WORT, _GLEICH = _compile(ergaenzt(d["texte"], code))
     return LANG
+
+
+def ergaenzt(texte: dict, code: str) -> dict:
+    """(3.9.7) Texte einer Sprache; was ihr fehlt (neuere Meldung, eigene Sprachdatei mit nur einem Teil), kommt aus der
+       englischen Datei. Wer Chinesisch oder Japanisch wählt, liest eher Englisch als Deutsch."""
+    if code == "en": return texte
+    en = _read(os.path.join(HERE, "en.json")) or {"texte": {}}
+    return {**en["texte"], **{k: v for k, v in texte.items() if isinstance(v, str) and v}}
 
 
 def _dezimal(d: dict) -> str:

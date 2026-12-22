@@ -75,16 +75,16 @@ const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 19765 + Math.
 const sp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
 await sleep(700);
 const PC = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pc")), "schluesselbuende");
-py("py_sync.py", [{ op: "save", dir: PC, bunde: [["Bert", "B1x", "B2x", "B3x", ""]] }, { op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/derk`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }]);
+py("py_sync.py", [{ op: "save", dir: PC, bunde: [["Bert", "B1x", "B2x", "B3x", ""]] }, { op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/anna`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }]);
 await page.getByText("⟳ Sync").click();
 await page.locator("section select").first().selectOption("server");
-await page.locator('section input[placeholder^="https://"]').fill(`http://127.0.0.1:${port}/derk`);
+await page.locator('section input[placeholder^="https://"]').fill(`http://127.0.0.1:${port}/anna`);
 await page.locator('section input[placeholder="Token"]').fill("tok");
 await page.locator('section input[placeholder^="auf allen"]').fill("treppe-wolke-geige-salz-mond");
 await page.getByText("⟳ Jetzt abgleichen").click();
 await page.waitForFunction(() => /✓|Achtung/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
 ok(/✓ 1 neu/.test(await page.locator(".msg").innerText()), "Sync (eigener Server, CORS): Web holt „Bert“ von der App – " + await page.locator(".msg").innerText());
-const [, listPC] = py("py_sync.py", [{ op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/derk`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }, { op: "list", dir: PC }]);
+const [, listPC] = py("py_sync.py", [{ op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/anna`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }, { op: "list", dir: PC }]);
 ok(JSON.stringify(listPC.map(x => x[0])) === '["Anna","Bert"]', "App bekommt „Anna“ aus dem Browser");
 sp.kill();
 // offline (Service Worker)
@@ -113,8 +113,11 @@ await browser.close();
 
 // Browser-Erweiterung (Chromium, entpackt geladen). (3.9.7, B15) Ohne Erlaubnis läuft sie auf keiner Website – den Erlauben-Dialog
 // des Browsers kann ein Test nicht anklicken, deshalb: einmal wie ausgeliefert, einmal mit „erlaubter“ Testseite im Manifest.
-const EXT = path.resolve(`${OUT}/browser-extension`), oeffnen = async dir => {
-  const bc = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "ext")), { headless: false, locale: "de-DE", args: ["--headless=new", "--lang=de-DE", `--disable-extensions-except=${dir}`, `--load-extension=${dir}`] });
+// Sprache: das Fenster richtet sich nach navigator.language (locale), Schloss und Rechtsklick nach der Sprache des Browsers (LANGUAGE)
+// viewport: Der unsichtbare Test-Browser ist in Wahrheit nur 800x600 groß. Klicks weiter unten gibt er (Chromium 130 immer, neuere
+// manchmal) der Seite statt dem Fenster darüber – einen echten Browser betrifft das nicht, dort klickt man nur, was man sieht.
+const EXT = path.resolve(`${OUT}/browser-extension`), oeffnen = async (dir, locale = "de-DE") => {
+  const bc = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "ext")), { headless: false, locale, viewport: { width: 780, height: 580 }, env: { ...process.env, LANGUAGE: locale.replace("-", "_") }, args: ["--headless=new", `--lang=${locale}`, `--disable-extensions-except=${dir}`, `--load-extension=${dir}`] });
   let [sw] = bc.serviceWorkers(); if (!sw) sw = await bc.waitForEvent("serviceworker", { timeout: 15000 });
   return [bc, sw, sw.url().split("/")[2]];
 };
@@ -145,8 +148,8 @@ const [bc, sw, extId] = await oeffnen(TE);
 for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await sleep(100);
 ok(JSON.stringify((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts()))[0]?.matches) === '["http://127.0.0.1/*"]', "erlaubte Website: genau dort angemeldet");
 const konsole = [], pg = await bc.newPage(); pg.on("pageerror", e => perr.push(e.message)); pg.on("console", m => konsole.push(m.type() + ": " + m.text().slice(0, 200))); pg.on("worker", w => { konsole.push("Rechen-Thread da"); w.on("close", () => konsole.push("Rechen-Thread weg")); }); await pg.goto(SITE);
-// Das Fenster ist ein eigener Prozess: Im Dokument steht der Knopf schon, bevor der Browser das Fenster zum ersten Mal gezeichnet hat –
-// ein Klick in diesem Augenblick geht verloren (so auf GitHub). Kein Mensch klickt, bevor er etwas sieht: also erst zeichnen lassen.
+// Das Fenster ist ein eigener Prozess: Im Dokument steht der Knopf schon, bevor der Browser das Fenster zum ersten Mal gezeichnet hat.
+// Kein Mensch klickt, bevor er etwas sieht – also erst zeichnen lassen.
 const gezeichnet = async f => { await f.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await sleep(250); return f; };
 const SCHLOSS = 'button[title^="Mit Tropfen ver-/entschlüsseln"]', fenster = async (p = pg) => { for (let i = 0; i < 200; i++) { const f = p.frames().find(x => x.url().includes("panel.html")); if (f && await f.locator("nav button").count().catch(() => 0)) return gezeichnet(f); await sleep(100); } throw new Error("Tropfen-Fenster kam nicht"); };
 // Klappt ein Schritt nicht: dazuschreiben, was das Fenster gerade zeigt und meldet (sonst sieht man auf GitHub nur „Timeout“)
@@ -193,5 +196,16 @@ ok(await lt.getByRole("button", { name: "Live starten" }).count() === 1 && /ML-K
 await pop.getByText("Hilfe", { exact: true }).click();
 ok(await pop.locator(".trpf-hl.h2").count() >= 40, "Erweiterung: Hilfe mit allen Kapiteln");
 ok(!perr.length, "keine Fehler (Erweiterung) " + perr.join(" | "));
-await bc.close(); site.close(); srv.close();
+await bc.close();
+// (3.9.7) dieselbe Erweiterung auf Chinesisch und Japanisch: Beschreibung, Schloss auf der Seite und das Fenster selbst
+for (const [locale, ordner, reiter, knopf] of [["zh-CN", "zh_CN", "密钥环", "加密"], ["ja-JP", "ja", "キーリング", "暗号化"]]) {
+  const [bc, sw] = await oeffnen(TE, locale), M = JSON.parse(fs.readFileSync(`${EXT}/_locales/${ordner}/messages.json`, "utf8"));
+  for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await sleep(100);
+  const pg = await bc.newPage(); await pg.goto(SITE); await pg.click("#leer"); const schloss = pg.locator("button[title]"); await schloss.waitFor();
+  const titel = await schloss.getAttribute("title"), beschr = await sw.evaluate(() => chrome.runtime.getManifest().description); await schloss.click();
+  const f = await fenster(pg), text = await f.locator("#app").innerText();
+  ok(titel === M.schloss.message && beschr === M.beschreibung.message && text.includes(reiter) && await f.getByRole("button", { name: knopf, exact: true }).count() === 1 && !/[äöüßÄÖÜ„]|Schlüssel| und | der /.test(text), `Erweiterung auf ${locale}: ${titel.slice(0, 24)} … | ${text.split("\n").slice(0, 7).join(" ")}`);
+  await bc.close();
+}
+site.close(); srv.close();
 console.log(fails ? `\n${fails} FEHLER` : "\nalle Web-/Erweiterungs-Prüfungen bestanden"); process.exit(fails ? 1 : 0);

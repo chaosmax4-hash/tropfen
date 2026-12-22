@@ -32,7 +32,7 @@ Kabel oder Sprach-Chat – jetzt auch als Sprachnachricht.
 | **Ton-Dateien** | OFDM-Funkmodem bis 29,7 kbit/s mit Kanaltest, Fehlerschutz 1/3 … 5/6, oder einfaches BFSK |
 | **Discord** | Plugin für BetterDiscord/Vencord: Nachrichten automatisch ver- und entschlüsseln, Live-Link, Hilfe |
 | **Web & Browser** | Web-App (offline, installierbar) und Erweiterung für Chrome, Edge, Firefox – mit allem: Text, Dateien, Bild-Versteck, Live-Link, Sprechtaste, Hilfe |
-| **Sprachen** | Deutsch und Englisch, weitere per Sprachdatei; Erweiterungen ohne Programmcode |
+| **Sprachen** | Deutsch, Englisch, Chinesisch (简体中文) und Japanisch (日本語), weitere per Sprachdatei; Erweiterungen ohne Programmcode |
 
 Alle Versionen verstehen sich gegenseitig – was der PC verschlüsselt, öffnen Handy, Plugin und Web-App.
 

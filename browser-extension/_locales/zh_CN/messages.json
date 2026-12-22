@@ -1,0 +1,14 @@
+{
+  "beschreibung": {
+    "message": "加密文本和文件（S1/S2/S3）– 可用于任何文本框和 Discord。与 Tropfen 应用和 Discord 插件互通。"
+  },
+  "menue": {
+    "message": "用 Tropfen 加密/解密"
+  },
+  "schloss": {
+    "message": "用 Tropfen 加密/解密 – 最好直接在那里写文本，这样网站只看得到密文"
+  },
+  "entschluesseln": {
+    "message": "Tropfen：解密"
+  }
+}

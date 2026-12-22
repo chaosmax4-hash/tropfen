@@ -3,7 +3,7 @@
 // Text und Ergebnis laufen über den Hintergrund der Erweiterung – die Seite sieht nur, was am Ende im Feld steht: Geheimtext.
 (() => {
   if (window.__tropfenCS) return; window.__tropfenCS = true;
-  const DE = /^de/i.test(navigator.language);
+  const T = chrome.i18n.getMessage;                          // Texte je Sprache des Browsers: _locales/*/messages.json
   let btn = null, field = null, overlay = null, ziel = null, an = { schloss: true, suche: true };
   const einstellen = v => { an = { schloss: true, suche: true, ...(v || {}) }; if (!an.schloss && btn) btn.style.display = "none"; if (!an.suche && hov) hov.style.display = "none"; };
   const editable = el => el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && /^(text|search|email|url|)$/i.test(el.type || "")) || el.isContentEditable);
@@ -48,7 +48,7 @@
     field = el;
     if (!btn) {
       btn = document.createElement("button"); btn.type = "button"; btn.append(schloss());
-      btn.title = DE ? "Mit Tropfen ver-/entschlüsseln – am besten den Text erst dort schreiben, dann sieht die Website nur Geheimtext" : "Encrypt/decrypt with Tropfen – best write the text there first, then the website only sees ciphertext";   // (38)
+      btn.title = T("schloss");
       btn.style.cssText = "position:fixed;z-index:2147483646;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:#3b6fe0;color:#fff;font-size:13px;cursor:pointer;opacity:.85";
       btn.addEventListener("mousedown", e => e.preventDefault());
       btn.addEventListener("click", e => { if (e.isTrusted && field) openPanel(getText(field), field); });      // nur echte Klicks, nicht aus der Seite nachgemacht
@@ -67,7 +67,7 @@
     const t = (el.innerText || "").slice(0, 20000), m = t.length < 20000 && Q32.exec(t.replace(/\s+/g, ""));
     if (!m || el.children.length > 20) return;
     if (!hov) {
-      hov = document.createElement("button"); hov.type = "button"; hov.textContent = DE ? "Tropfen: entschlüsseln" : "Tropfen: decrypt";
+      hov = document.createElement("button"); hov.type = "button"; hov.textContent = T("entschluesseln");
       hov.style.cssText = "position:fixed;z-index:2147483646;padding:2px 7px;border:0;border-radius:6px;background:#1e8e4e;color:#fff;font:12px system-ui;cursor:pointer";
       hov.addEventListener("click", e => { if (e.isTrusted) { openPanel(hovText, null); hov.style.display = "none"; } });
       document.documentElement.append(hov);

@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
+  "default_locale": "en",
   "name": "Tropfen",
   "version": "__VER__",
-  "description": "Tropfen-Verschlüsselung in jedem Textfeld und automatisch in Discord im Browser: Text S1/S2/S3, Dateien .trpf, Schlüsselbunde, Geräte-Sync – kompatibel zur Tropfen-App.",
+  "description": "__MSG_beschreibung__",
   "icons": {
     "16": "icon16.png",
     "32": "icon32.png",
