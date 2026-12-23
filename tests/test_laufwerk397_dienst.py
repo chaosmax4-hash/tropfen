@@ -68,8 +68,8 @@ class Fake:
     @staticmethod
     def verkleinern(disk, prt, size):
         STATE["calls"].append("verkleinern")
-        part_file_roundtrip(lambda p: subprocess.run(["ntfsresize", "-f", "-f", "-s", str(size), p], check=True,
-                                                     capture_output=True, input=b"y\n"))
+        part_file_roundtrip(lambda p: (subprocess.run(["ntfsresize", "-f", "-f", "-s", str(size), p], check=True, capture_output=True, input=b"y\n"),
+                                       subprocess.run(["ntfsfix", "-d", p], check=True, capture_output=True)))       # Windows markiert danach nichts als fehlerhaft
         STATE["size"] = size
     @staticmethod
     def partition_info(disk, prt): return {"stil": "GPT", "offset": POFF, "laenge": STATE["size"], "nr": prt, "typ": STATE["typ"]}
@@ -95,30 +95,31 @@ class Fake:
         # wie windows.Gesperrt: STATE["benutzt"] > 0 = ein Programm hält das Laufwerk offen. Ohne erzwingen → LaufwerkBenutzt
         # (nichts verändert); mit erzwingen wie chkdsk /X: abmelden, dann gesperrt (erzwungen=True)
         versuche, gesperrt, h, erzwungen = 1, True, None, False
-        def __init__(self, pfad, erzwingen=False, muss_sperren=False, vor_abmelden=None):
+        def __init__(self, pfad, erzwingen=False, muss_sperren=False):
             if STATE.get("benutzt"):
                 if not erzwingen:
                     STATE["benutzt"] -= 1; STATE["calls"].append("benutzt")
                     raise W.LaufwerkBenutzt("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster).", "E:")
                 self.erzwungen = True; STATE["erzwungen"] = STATE.get("erzwungen", 0) + 1
             STATE["calls"].append("gesperrt")
-            if vor_abmelden: vor_abmelden("griff")
         def dasd(self): return True
         def close(self): pass
     @staticmethod
     def schattenkopien(pfad): return STATE.get("schatten", 0)
     @staticmethod
-    def belegung(h, daten, stueck):                          # Windows kennt manchmal mehr Belegtes als die Platte: hier das vorletzte Stück
-        with T.PosixTraeger(DISK, 512, base=POFF, size=STATE["size"], nur_lesen=True) as t: k = N.belegung(t, daten, stueck)
-        k[STATE.get("mehr", -1)] = 1
-        return k
+    def fehlerhaft(pfad): return STATE.get("fehler", False)
     @staticmethod
-    def belegung_eingehaengt(pfad, daten, stueck):           # das eingebundene Tropfen-Laufwerk, durch die Verschlüsselung hindurch
-        lw = STATE["lw"]
+    def belegung_eingehaengt(pfad, daten, stueck):
+        if "fake" in pfad:                                   # vor dem Umwandeln: Eben wurde noch etwas gelöscht – Windows nennt ein Stück mehr
+            with T.PosixTraeger(DISK, 512, base=POFF, size=STATE["size"], nur_lesen=True) as t: k = N.belegung(t, daten, stueck)[0]
+            k[STATE.get("mehr", -1)] = 1
+            if STATE.get("quer"): raise N.Unklar("Windows nennt die Belegung anders als erwartet")
+            return k
+        lw = STATE["lw"]                                     # das eingebundene Tropfen-Laufwerk, durch die Verschlüsselung hindurch
         class Sicht(T.Traeger):
             bs, size = 512, daten
             def _read(self, off, n): return lw.lesen(lw.lay["pad"] + off // 512, n // 512)
-        return N.belegung(Sicht(), daten, stueck)
+        return N.belegung(Sicht(), daten, stueck)[0]
     @staticmethod
     def tempo_messen(disk, ab, laenge): return 200e6, 0.012
     @staticmethod
@@ -270,26 +271,30 @@ def warten(e, gut):
         if gut() or e.fehler: break
         time.sleep(0.05)
     return gut() and not e.fehler
-with T.PosixTraeger(DISK, 512, base=POFF, size=PSIZE, nur_lesen=True) as t: LEER, MEHR = [i for i, b in enumerate(N.belegung(t, PSIZE - K.META, K.CHUNK)) if not b][:2]
+with T.PosixTraeger(DISK, 512, base=POFF, size=PSIZE, nur_lesen=True) as t: LEER, MEHR = [i for i, b in enumerate(N.belegung(t, PSIZE - K.META, K.CHUNK)[0]) if not b][:2]
 with open(DISK, "r+b") as f:                                 # alte Reste gelöschter Dateien im freien Platz
     for i in (LEER, MEHR): f.seek(POFF + i * K.CHUNK); f.write((b"alter Rest einer Datei. " * (K.CHUNK // 24 + 1))[:K.CHUNK])
+STATE["fehler"] = True
+try: v.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar()); ok(False, "fehlerhaftes Dateisystem umgewandelt")
+except W.WinFehler as ex: ok("chkdsk" in str(ex) and not STATE["calls"] and dateien_heil(), "Dateisystem hat Fehler: erst reparieren – nichts verändert")
+STATE["fehler"] = False
 STATE["mehr"] = MEHR; meld = []; v5 = D.Verwaltung(log=meld.append, kdf=KDF); v5.anbinden = True; davor = roh(); inv5 = Fake.inventar()
 x = v5.dauer_schaetzen(inv5["disks"][0], inv5["disks"][0]["Teile"][0])
 ok(x["belegt"] == 50 * MiB and x["groesse"] == PSIZE and 0.5 < x["schnell"] < x["gruendlich"] < 20, f"Dauer geschätzt: {x['schnell']:.1f} s, gründlich {x['gruendlich']:.1f} s")
 e5, wh5 = v5.umwandeln(0, 2, "DATEN", BUND, inventar=inv5, gruendlich=False)
-ok(any(m.startswith("Belegt: ") for m in meld) and any(m.startswith("Bei 1 Stücken") and "uneinig" in m for m in meld) and warten(e5, lambda: e5.lw.kopf["zustand"] == "fertig"), "nur belegt: umgewandelt" + "".join(" – " + m for m in meld if m.startswith("Belegt")))
+ok(any(m.startswith("Belegt: ") for m in meld) and warten(e5, lambda: e5.lw.kopf["zustand"] == "fertig"), "nur belegt: umgewandelt" + "".join(" – " + m for m in meld if m.startswith("Belegt")))
 j = roh(); stueck = lambda b, i: b[i * K.CHUNK:(i + 1) * K.CHUNK]
 ok(stueck(j, LEER) == stueck(davor, LEER) and stueck(j, MEHR) != stueck(davor, MEHR) and stueck(j, 0) != stueck(davor, 0) and e5.tempo >= 0, "das leere Stück wurde übersprungen, das nur laut Windows belegte nicht")
 STATE["lw"] = e5.lw; v5.entfernen_starten(e5)
 ok(e5.lw.kopf["v"] == 4 and e5.lw.karte is not None and warten(e5, lambda: e5.meldung == "entschluesselt"), "Tropfen entfernen: Belegung vom eingebundenen Laufwerk, im Betrieb entschlüsselt"); v5.entfernen_abschliessen(e5)
 j = roh(); ok(stueck(j, LEER) == stueck(davor, LEER) and dateien_heil() and STATE["typ"] == K.GPT_BASIC, "… wieder normales NTFS mit allen Dateien")
-for gr, schatten in ((True, 0), (False, 2)):
-    STATE.update(calls=[], attr=0, schatten=schatten); meld.clear(); davor = roh(); e5, _ = v5.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar(), gruendlich=gr, fortschritt=meld.append)
+for gr, schatten, quer in ((True, 0, 0), (False, 2, 0), (False, 0, 1)):
+    STATE.update(calls=[], attr=0, schatten=schatten, quer=quer); meld.clear(); davor = roh(); e5, _ = v5.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar(), gruendlich=gr, fortschritt=meld.append)
     gut = warten(e5, lambda: e5.lw.kopf["zustand"] == "fertig"); j = roh()
-    ok(gut and stueck(j, LEER) != stueck(davor, LEER) and b"alter Rest" not in j, "gründlich: auch der alte Rest im freien Platz ist weg" if gr else "Schattenkopien da: alles wird umgewandelt, auch ohne „Gründlich“")
+    ok(gut and stueck(j, LEER) != stueck(davor, LEER) and b"alter Rest" not in j, "gründlich: auch der alte Rest im freien Platz ist weg" if gr else "Schattenkopien da: alles wird umgewandelt, auch ohne „Gründlich“" if schatten else "Windows nennt keine Belegung: alles wird umgewandelt")
     if schatten: ok(any("Schattenkopien" in m for m in meld) and stueck(j, LEER) == e5.lw.xts.encrypt(stueck(davor, LEER), LEER * K.CHUNK // 512), "… mit Hinweis, und der freie Platz behält seinen Inhalt (verschlüsselt)")
     STATE["lw"] = e5.lw; v5.entfernen_starten(e5); warten(e5, lambda: e5.meldung == "entschluesselt"); v5.entfernen_abschliessen(e5); ok(dateien_heil(), "… und zurück, alle Dateien da")
-STATE.update(schatten=0, mehr=-1)
+STATE.update(schatten=0, mehr=-1, quer=0)
 
 # ---------------------------------------------------------------- Container über die Verwaltung
 STATE["calls"].clear()

@@ -207,8 +207,12 @@ else:
     from tropfen.data.config import save_config
     save_config({"hinweis_gesehen": True, "updates": "aus"})      # sonst kommt nach 0,7 s der Hinweis vom ersten Start, und auf einem
     t = time.time()                                               # langsamen Rechner wartet er mitten in der Prüfung auf ein OK
+    ok(A.App._laufwerke_da() == (sys.platform in ("win32", "linux")), "Laufwerke: Knopf nur unter Windows und Linux am PC")
+    os.environ["ANDROID_ROOT"] = "/system"                        # wie auf dem Handy
     app = A.App(); app.update()
-    nw = len(RT.widgets)
+    nw = len(RT.widgets); texte = [str(w.cget("text")) for w in RT.widgets.values() if isinstance(w, (ttk.Button, ttk.Label))]
+    ok(sys.platform == "win32" or len(texte) > 50 and not any("Laufwerke verschlüsseln" in x for x in texte) and any(x.startswith("Verschlüsselte Laufwerke gibt es am PC") and "Kasten „Dateien“" in x for x in texte),
+       "Handy: kein Knopf, der nur einen Fehler zeigen könnte – dafür steht da, was dort geht")
     app.quick.refresh(); app.show_details.set(True); app._toggle_details(); app.update()
     app.show_help(); app.update()
     app.open_live(); app.update()

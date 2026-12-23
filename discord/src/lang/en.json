@@ -2583,17 +2583,14 @@
   "Belegt sind {0} von {1}. Das Verschlüsseln dauert ungefähr: {2} – mit „Gründlich“ (auch der freie Platz) {3}. Das Laufwerk bleibt dabei benutzbar, ist aber langsamer. Der PC darf aus sein: Danach geht es an derselben Stelle weiter.": "{0} of {1} are in use. Encrypting takes about: {2} – with “Thorough” (the free space too) {3}. The drive stays usable meanwhile, but is slower. You may switch the PC off: it then continues where it stopped.",
   "Auf dem Laufwerk liegen Schattenkopien (ältere Fassungen von Dateien). Damit sie heil bleiben, wird auch der freie Platz umgewandelt – das dauert länger.": "There are shadow copies (older versions of files) on the drive. To keep them intact, the free space is converted too – this takes longer.",
   "Belegt: {0} von {1} Stücken zu 16 MiB": "Used: {0} of {1} pieces of 16 MiB",
-  "Hinweis: Belegung auf der Platte unklar ({0})": "Note: the allocation on the disk is unclear ({0})",
   "kein NTFS": "no NTFS",
   "Bootsektor": "boot sector",
   "Dateitabelle": "file table",
-  "Belegungstabelle nicht gefunden": "allocation table not found",
   "Belegungstabelle zu kurz": "allocation table too short",
   "MFT-Eintrag nur halb geschrieben": "MFT record only half written",
   "Dateisystem ragt über den Bereich hinaus": "file system extends beyond the area",
   "Belegungstabelle passt nicht zur Größe": "allocation table does not match the size",
   "nicht lesbar": "not readable",
-  "Belegungstabelle": "allocation table",
   "Windows gibt die Liste der offenen Dateien nicht her (0x{0})": "Windows does not give out the list of open files (0x{0})",
   "Belegungskarte passt nicht zur Größe": "allocation map does not match the size",
   "kein NTFS ({0})": "no NTFS ({0})",
@@ -2602,6 +2599,12 @@
   "rechnet anders als Python": "calculates differently from Python",
   "Sektor-Verschlüsselung: Fehler {0}": "sector encryption: error {0}",
   "Der Prozessor hat sich verrechnet (die Gegenprobe stimmt nicht). An dieser Stelle wurde nichts verändert. Bitte den PC prüfen (Übertaktung, Arbeitsspeicher).": "The processor made a calculation error (the cross-check does not match). Nothing was changed at this place. Please check the PC (overclocking, memory).",
-  "Bei {0} Stücken waren sich Windows und Platte uneinig – sie gelten als belegt": "Windows and the disk disagreed on {0} pieces – they count as used"
+  "Hinweis: Windows und Platte nennen verschiedene Belegungen ({0} Stücke) – alles wird umgewandelt": "Note: Windows and the disk report different allocations ({0} pieces) – everything is converted",
+  "Hinweis: {0} Stücke mit Dateien standen nicht in der Belegungstabelle – bitte einmal chkdsk laufen lassen": "Note: {0} pieces with files were not in the allocation table – please run chkdsk once",
+  "Hinweis: Belegung auf der Platte unklar ({0}) – alles wird umgewandelt": "Note: the allocation on the disk is unclear ({0}) – everything is converted",
+  "Windows hält das Dateisystem für fehlerhaft – bitte einmal chkdsk /F laufen lassen": "Windows considers the file system damaged – please run chkdsk /F once",
+  "Protokoll des Dateisystems nicht abgeschlossen": "the file system's log is not closed",
+  "Tropfen liest, wo Dateien liegen …": "Tropfen reads where files are …",
+  "Das Dateisystem auf diesem Laufwerk hat Fehler. Bitte zuerst reparieren lassen: im Explorer Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“ (oder als Administrator chkdsk mit /F). Danach nochmal verschlüsseln. Es wurde nichts verändert.": "The file system on this drive has errors. Please have it repaired first: in Explorer right-click the drive → Properties → Tools → “Check” (or chkdsk with /F as administrator). Then encrypt again. Nothing was changed."
  }
 }

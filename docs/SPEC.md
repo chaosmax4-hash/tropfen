@@ -438,9 +438,11 @@ gesperrten Griff schreiben, Partitionstyp `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b`
   Beim Entschlüsseln (von hinten nach vorn) ebenso; im Journal steht dann der alte Geheimtext.
 - Belegungskarte (`karte = {id, gruendlich}` im Kopf, Seiten zu 4 KiB ab 20 MiB der Verwaltung: id 8 B · Nummer u32 · 0 u32 · 4048 B
   Bits · HMAC-SHA-256 über "karte|" ‖ Rest): Bit i = 1 heißt, Stück i ist belegt. Leere Stücke werden bei „gründlich“ mit Zufall
-  überschrieben, sonst übersprungen (keine Rettung nötig). Quelle der Bits: `$Bitmap` von der Platte ODER
-  `FSCTL_GET_VOLUME_BITMAP`, beides unter exklusiver Sperre; Anfang und Ende sind immer belegt. Antwortet eine der beiden Quellen
-  nicht oder gibt es Schattenkopien (deren alte Inhalte liegen in „leeren“ Clustern), wird ohne Karte alles umgewandelt.
+  überschrieben, sonst übersprungen (keine Rettung nötig). Drei Quellen, leer ist nur, was alle leer nennen: Windows
+  (`FSCTL_GET_VOLUME_BITMAP`, kurz vor dem Sperren – danach antwortet es nicht mehr), dann unter exklusiver Sperre von der Platte
+  `$Bitmap` und alle Läufe aller Einträge der `$MFT`. Anfang und Ende sind immer belegt. Ohne Karte wird alles umgewandelt, wenn
+  etwas nicht passt: Protokoll (`$LogFile`) nicht abgeschlossen, Dateisystem als fehlerhaft markiert, ein Eintrag kaputt, Windows
+  und Platte weit auseinander, oder es gibt Schattenkopien (deren alte Inhalte liegen in „leeren“ Clustern).
   Regel für jedes Schreiben in ein leeres Stück, das noch nicht dran war: erst Bit setzen, Seite schreiben, Puffer leeren – dann
   die Daten. Eine Seite mit falschem HMAC gilt als ganz belegt.
 - „Tropfen entfernen“: ab jetzt jedes Schreiben vermerken, Windows alles wegschreiben lassen, Belegung erfragen, beides

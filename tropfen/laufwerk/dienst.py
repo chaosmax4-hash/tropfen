@@ -866,7 +866,7 @@ class Verwaltung:
 
     def _uebernehmen(self, disk: int, part: int, p: dict, dk: dict, name: str, schutz, zustand: str,
                      extra: dict, erzwingen: bool, say, pruefen=None, mit_wh: bool = True,
-                     muss_sperren: bool = False, vor_abmelden=None, gruendlich: bool = True) -> tuple:
+                     muss_sperren: bool = False, gruendlich: bool = True) -> tuple:
         """Gemeinsamer Ablauf für „umwandeln“ und „neu“: sperren → Buchstabe weg → Kopf + Anfang über den Griff →
            Sperre lösen → Typ „Tropfen“ + versteckt → über Tropfen einbinden.
            pruefen(Träger): letzte Prüfung unter der Sperre, gibt die Belegungskarte zurück (None = alles umwandeln)."""
@@ -879,7 +879,7 @@ class Verwaltung:
         alt = W.partition_info(disk, part)
         say("Laufwerk wird gesperrt …")
         try:
-            sperre = W.Gesperrt(p["VolPfad"], erzwingen=erzwingen, muss_sperren=muss_sperren, vor_abmelden=vor_abmelden)
+            sperre = W.Gesperrt(p["VolPfad"], erzwingen=erzwingen, muss_sperren=muss_sperren)
         except W.LaufwerkBenutzt as ex:            # (3.9.7) der Fenster-Teil fragt nach (wer benutzt es, übernehmen?)
             ex.pfad = (p.get("Letter") + ":") if p.get("Letter") else ex.pfad
             raise
@@ -1007,6 +1007,15 @@ class Verwaltung:
         S = int(p["Size"])
         if S < 2 * K.META + K.MIN_DATA:
             raise W.WinFehler("Zu klein (mindestens 80 MiB)")
+        try:
+            defekt = bool(p.get("VolPfad")) and W.fehlerhaft(p["VolPfad"])
+        except OSError as ex:
+            self.log(f"Hinweis: {ex}")
+            defekt = False
+        if defekt:
+            raise W.WinFehler("Das Dateisystem auf diesem Laufwerk hat Fehler. Bitte zuerst reparieren lassen: im Explorer Rechtsklick auf "
+                              "das Laufwerk → Eigenschaften → Tools → „Prüfen“ (oder als Administrator chkdsk mit /F). Danach nochmal "
+                              "verschlüsseln. Es wurde nichts verändert.")
         ziel = S - K.META
         # 1) Platz für die Verwaltung schaffen: Dateisystem um 32 MiB verkleinern, Partition wieder auf alte Größe
         with T.oeffnen(W.disk_pfad(disk), bs=bs, base=p["Offset"], size=S, nur_lesen=True) as tr:
@@ -1029,47 +1038,46 @@ class Verwaltung:
                 raise W.WinFehler("Platz für die Verwaltung konnte nicht geschaffen werden (Partition unverändert lassen "
                                   "und Datenträgerverwaltung prüfen).")
 
-        # Was ist belegt? Leere Stücke müssen nicht gerettet werden (volume.py, Belegungskarte). Gefragt werden Windows UND die Tabelle
-        # auf der Platte; leer ist nur, was beide leer nennen. Antwortet einer nicht, wird einfach alles umgewandelt.
-        daten, laut_windows = K.aufteilung(S, bs)["daten"] * bs, []
+        # Was ist belegt? Leere Stücke müssen nicht gerettet werden (volume.py, Belegungskarte). Drei Quellen: Windows (jetzt, solange es das
+        # Laufwerk noch kennt), dann unter der Sperre von der Platte die Belegungstabelle und jede einzelne Datei (ntfs.py). Leer ist nur,
+        # was alle leer nennen. Fehlt eine oder passen sie nicht zusammen, wird einfach alles umgewandelt – das dauert nur länger.
+        daten, windows = K.aufteilung(S, bs)["daten"] * bs, None
         try:
-            schatten = W.schattenkopien(p["VolPfad"]) if p.get("VolPfad") else 0
-        except W.WinFehler as ex:
-            self.log(f"Hinweis: {ex}")
-            schatten = -1
-        if schatten > 0:
-            say("Auf dem Laufwerk liegen Schattenkopien (ältere Fassungen von Dateien). Damit sie heil bleiben, wird auch der freie "
-                "Platz umgewandelt – das dauert länger.")
-
-        def vor_abmelden(h):
-            try:
-                laut_windows[:] = [W.belegung(h, daten, K.CHUNK)]
-            except (N.Unklar, OSError) as ex:
-                self.log(f"Hinweis: Belegung laut Windows unklar ({ex})")
+            schatten = W.schattenkopien(p["VolPfad"])
+            if schatten:
+                say("Auf dem Laufwerk liegen Schattenkopien (ältere Fassungen von Dateien). Damit sie heil bleiben, wird auch der freie "
+                    "Platz umgewandelt – das dauert länger.")
+            else:
+                windows = W.belegung_eingehaengt(p["VolPfad"], daten, K.CHUNK)
+        except (N.Unklar, OSError, W.WinFehler) as ex:
+            self.log(f"Hinweis: Belegung laut Windows unklar ({ex})")
 
         def pruefen(tv):
             if W.ntfs_sektoren(tv) * bs > ziel:
                 raise W.WinFehler("NTFS reicht in den Verwaltungsbereich – abgebrochen, nichts verändert")
-            if schatten or not laut_windows:
+            if windows is None:
                 return None
+            say("Tropfen liest, wo Dateien liegen …")
             try:
-                roh = N.belegung(tv, daten, K.CHUNK)
+                platte, fehlten = N.belegung(tv, daten, K.CHUNK)
             except N.Unklar as ex:
-                self.log(f"Hinweis: Belegung auf der Platte unklar ({ex})")
+                self.log(f"Hinweis: Belegung auf der Platte unklar ({ex}) – alles wird umgewandelt")
                 return None
-            anders = sum(a != b for a, b in zip(roh, laut_windows[0]))
-            karte = bytearray(a | b for a, b in zip(roh, laut_windows[0]))
+            karte = bytearray(a | b for a, b in zip(platte, windows))
+            anders = karte.count(1) - platte.count(1)         # seit eben gelöscht: wenige. Viele heißt, eine Quelle ist falsch gelesen
+            if anders > 64 + platte.count(1) // 20:
+                self.log(f"Hinweis: Windows und Platte nennen verschiedene Belegungen ({anders} Stücke) – alles wird umgewandelt")
+                return None
             self.log(f"Belegt: {karte.count(1)} von {len(karte)} Stücken zu 16 MiB")
-            if anders:
-                self.log(f"Bei {anders} Stücken waren sich Windows und Platte uneinig – sie gelten als belegt")
+            if fehlten:
+                self.log(f"Hinweis: {fehlten} Stücke mit Dateien standen nicht in der Belegungstabelle – bitte einmal chkdsk laufen lassen")
             return karte
 
         # 2) sperren, Kopf + Anfang über den gesperrten Griff, dann Typ „Tropfen“ (versteckt) und über Tropfen einbinden
         try:
             e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln",
                                       {"art": "partition", "fs": "NTFS", "buchstabe": p.get("Letter", ""), "umgewandelt": True},
-                                      erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True, vor_abmelden=vor_abmelden,
-                                      gruendlich=gruendlich)
+                                      erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True, gruendlich=gruendlich)
         except W.LaufwerkBenutzt:                     # das Fenster fragt nach und versucht es gleich noch einmal
             raise
         except Exception:

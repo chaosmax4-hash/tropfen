@@ -2583,17 +2583,14 @@
   "Belegt sind {0} von {1}. Das Verschlüsseln dauert ungefähr: {2} – mit „Gründlich“ (auch der freie Platz) {3}. Das Laufwerk bleibt dabei benutzbar, ist aber langsamer. Der PC darf aus sein: Danach geht es an derselben Stelle weiter.": "{1} のうち {0} が使用中です。暗号化の目安：{2} – 「徹底」（空き領域も）では {3}。その間もドライブは使えますが、遅くなります。PC の電源を切ってもかまいません：次回は同じ場所から続きます。",
   "Auf dem Laufwerk liegen Schattenkopien (ältere Fassungen von Dateien). Damit sie heil bleiben, wird auch der freie Platz umgewandelt – das dauert länger.": "ドライブにシャドウコピー（ファイルの古いバージョン）があります。それらを壊さないように、空き領域も変換します – 時間が長くかかります。",
   "Belegt: {0} von {1} Stücken zu 16 MiB": "使用中：16 MiB の区画 {1} 個のうち {0} 個",
-  "Hinweis: Belegung auf der Platte unklar ({0})": "注意：ディスク上の使用状況が不明です（{0}）",
   "kein NTFS": "NTFS ではありません",
   "Bootsektor": "ブートセクター",
   "Dateitabelle": "ファイルテーブル",
-  "Belegungstabelle nicht gefunden": "割り当て表が見つかりません",
   "Belegungstabelle zu kurz": "割り当て表が短すぎます",
   "MFT-Eintrag nur halb geschrieben": "MFT レコードが途中までしか書かれていません",
   "Dateisystem ragt über den Bereich hinaus": "ファイルシステムが領域からはみ出しています",
   "Belegungstabelle passt nicht zur Größe": "割り当て表がサイズと合いません",
   "nicht lesbar": "読み取れません",
-  "Belegungstabelle": "割り当て表",
   "Windows gibt die Liste der offenen Dateien nicht her (0x{0})": "Windows が開いているファイルの一覧を返しません（0x{0}）",
   "Belegungskarte passt nicht zur Größe": "割り当てマップがサイズと合いません",
   "kein NTFS ({0})": "NTFS ではありません（{0}）",
@@ -2602,6 +2599,12 @@
   "rechnet anders als Python": "計算結果が Python と異なります",
   "Sektor-Verschlüsselung: Fehler {0}": "セクター暗号化：エラー {0}",
   "Der Prozessor hat sich verrechnet (die Gegenprobe stimmt nicht). An dieser Stelle wurde nichts verändert. Bitte den PC prüfen (Übertaktung, Arbeitsspeicher).": "プロセッサーの計算誤りです（検算が一致しません）。この場所は何も変更していません。PC を確認してください（オーバークロック、メモリー）。",
-  "Bei {0} Stücken waren sich Windows und Platte uneinig – sie gelten als belegt": "{0} 個の区画で Windows とディスクが食い違いました – 使用中とみなします"
+  "Hinweis: Windows und Platte nennen verschiedene Belegungen ({0} Stücke) – alles wird umgewandelt": "注意：Windows とディスクの使用状況が違います（{0} 区画）– すべて変換します",
+  "Hinweis: {0} Stücke mit Dateien standen nicht in der Belegungstabelle – bitte einmal chkdsk laufen lassen": "注意：ファイルのある {0} 区画が割り当て表にありませんでした – 一度 chkdsk を実行してください",
+  "Hinweis: Belegung auf der Platte unklar ({0}) – alles wird umgewandelt": "注意：ディスク上の使用状況が不明です（{0}）– すべて変換します",
+  "Windows hält das Dateisystem für fehlerhaft – bitte einmal chkdsk /F laufen lassen": "Windows はファイルシステムに問題があると判断しています – 一度 chkdsk /F を実行してください",
+  "Protokoll des Dateisystems nicht abgeschlossen": "ファイルシステムのログが閉じられていません",
+  "Tropfen liest, wo Dateien liegen …": "ファイルの位置を読み取っています …",
+  "Das Dateisystem auf diesem Laufwerk hat Fehler. Bitte zuerst reparieren lassen: im Explorer Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“ (oder als Administrator chkdsk mit /F). Danach nochmal verschlüsseln. Es wurde nichts verändert.": "このドライブのファイルシステムにはエラーがあります。先に修復してください：エクスプローラーでドライブを右クリック → プロパティ → ツール → 「チェック」（または管理者として chkdsk /F）。その後もう一度暗号化してください。何も変更していません。"
  }
 }

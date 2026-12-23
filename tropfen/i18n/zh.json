@@ -2583,17 +2583,14 @@
   "Belegt sind {0} von {1}. Das Verschlüsseln dauert ungefähr: {2} – mit „Gründlich“ (auch der freie Platz) {3}. Das Laufwerk bleibt dabei benutzbar, ist aber langsamer. Der PC darf aus sein: Danach geht es an derselben Stelle weiter.": "已使用 {0}，共 {1}。加密大约需要：{2} – 选择“彻底”（包括空闲空间）时为 {3}。期间驱动器仍可使用，但会变慢。电脑可以关机：之后会从同一位置继续。",
   "Auf dem Laufwerk liegen Schattenkopien (ältere Fassungen von Dateien). Damit sie heil bleiben, wird auch der freie Platz umgewandelt – das dauert länger.": "该驱动器上有卷影副本（文件的旧版本）。为保证其完好，空闲空间也会一并转换 – 需要更长时间。",
   "Belegt: {0} von {1} Stücken zu 16 MiB": "已使用：{1} 个 16 MiB 块中的 {0} 个",
-  "Hinweis: Belegung auf der Platte unklar ({0})": "提示：磁盘上的占用情况不明确（{0}）",
   "kein NTFS": "不是 NTFS",
   "Bootsektor": "引导扇区",
   "Dateitabelle": "文件表",
-  "Belegungstabelle nicht gefunden": "未找到占用表",
   "Belegungstabelle zu kurz": "占用表太短",
   "MFT-Eintrag nur halb geschrieben": "MFT 记录只写了一半",
   "Dateisystem ragt über den Bereich hinaus": "文件系统超出区域",
   "Belegungstabelle passt nicht zur Größe": "占用表与大小不符",
   "nicht lesbar": "无法读取",
-  "Belegungstabelle": "占用表",
   "Windows gibt die Liste der offenen Dateien nicht her (0x{0})": "Windows 不提供打开文件的列表（0x{0}）",
   "Belegungskarte passt nicht zur Größe": "占用图与大小不符",
   "kein NTFS ({0})": "不是 NTFS（{0}）",
@@ -2602,6 +2599,12 @@
   "rechnet anders als Python": "计算结果与 Python 不同",
   "Sektor-Verschlüsselung: Fehler {0}": "扇区加密：错误 {0}",
   "Der Prozessor hat sich verrechnet (die Gegenprobe stimmt nicht). An dieser Stelle wurde nichts verändert. Bitte den PC prüfen (Übertaktung, Arbeitsspeicher).": "处理器计算出错（校验不一致）。此处没有任何更改。请检查电脑（超频、内存）。",
-  "Bei {0} Stücken waren sich Windows und Platte uneinig – sie gelten als belegt": "Windows 与磁盘在 {0} 个块上不一致 – 视为已使用"
+  "Hinweis: Windows und Platte nennen verschiedene Belegungen ({0} Stücke) – alles wird umgewandelt": "提示：Windows 与磁盘给出的占用情况不同（{0} 个块）– 将转换全部内容",
+  "Hinweis: {0} Stücke mit Dateien standen nicht in der Belegungstabelle – bitte einmal chkdsk laufen lassen": "提示：有 {0} 个含文件的块不在占用表中 – 请运行一次 chkdsk",
+  "Hinweis: Belegung auf der Platte unklar ({0}) – alles wird umgewandelt": "提示：磁盘上的占用情况不明确（{0}）– 将转换全部内容",
+  "Windows hält das Dateisystem für fehlerhaft – bitte einmal chkdsk /F laufen lassen": "Windows 认为文件系统有错误 – 请运行一次 chkdsk /F",
+  "Protokoll des Dateisystems nicht abgeschlossen": "文件系统日志未正常关闭",
+  "Tropfen liest, wo Dateien liegen …": "Tropfen 正在读取文件的位置 …",
+  "Das Dateisystem auf diesem Laufwerk hat Fehler. Bitte zuerst reparieren lassen: im Explorer Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“ (oder als Administrator chkdsk mit /F). Danach nochmal verschlüsseln. Es wurde nichts verändert.": "该驱动器上的文件系统有错误。请先修复：在资源管理器中右键单击驱动器 → 属性 → 工具 → “检查”（或以管理员身份运行 chkdsk /F）。然后再加密。没有任何更改。"
  }
 }

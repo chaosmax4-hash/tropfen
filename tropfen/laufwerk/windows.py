@@ -215,6 +215,7 @@ FSCTL_EXTEND_VOLUME = 0x000900F0
 FSCTL_ALLOW_EXTENDED_DASD_IO = 0x00090083
 FSCTL_GET_NTFS_VOLUME_DATA = 0x00090064
 FSCTL_GET_VOLUME_BITMAP = 0x0009006F
+FSCTL_IS_VOLUME_DIRTY = 0x00090078
 
 
 def disk_pfad(nr: int) -> str:
@@ -232,13 +233,13 @@ class Gesperrt:
        alle fremden Griffe ungültig – und DANACH wird nochmal gesperrt (das gelingt dann fast immer). Ungespeicherte
        Änderungen in Programmen, die dort gerade Dateien offen haben, gehen dabei verloren.
        muss_sperren=True (Umwandeln OHNE Datenverlust): ohne echte exklusive Sperre nie weitermachen – sonst könnte
-       Windows das Laufwerk mitten in der Umwandlung wieder einhängen.
-       vor_abmelden(griff): wird aufgerufen, wenn die Sperre steht und Windows das Dateisystem noch kennt (danach nicht mehr)."""
+       Windows das Laufwerk mitten in der Umwandlung wieder einhängen. Und es soll wirklich alles auf der Platte stehen: Beim
+       Sperren schreibt Windows es weg – aber nur, wenn das Laufwerk da noch eingehängt war (siehe _uebernehmen)."""
 
-    def __init__(self, pfad: str, erzwingen: bool = False, muss_sperren: bool = False, vor_abmelden=None):
+    def __init__(self, pfad: str, erzwingen: bool = False, muss_sperren: bool = False):
         from tropfen.laufwerk import traeger as T
         self.T = T
-        self.vor_abmelden = vor_abmelden
+        self.muss_sperren = muss_sperren
         p = pfad.rstrip("\\")
         anzeige = p if len(p) == 2 and p[1] == ":" else pfad
         if len(p) == 2 and p[1] == ":":
@@ -255,8 +256,6 @@ class Gesperrt:
             raise LaufwerkBenutzt("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster). Bitte Programme, "
                                   "Explorer-Fenster usw. auf diesem Laufwerk schließen und nochmal versuchen.", anzeige)
         try:
-            if self.gesperrt and self.vor_abmelden:
-                self.vor_abmelden(self.h)
             T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)
             if not self.gesperrt:
                 self._uebernehmen(p)
@@ -271,9 +270,9 @@ class Gesperrt:
 
     def _uebernehmen(self, p: str):
         """(3.9.7) Erzwungen abgemeldet: Fremde Griffe sind jetzt ungültig, also noch einmal sperren. Zuerst mit einem neuen Griff:
-           Windows hängt das Laufwerk dafür frisch ein (und bringt es in Ordnung), und wir sind der Erste darauf – so lässt sich
-           unter der Sperre auch noch die Belegung lesen (vor_abmelden). Ist ein Programm schneller, bleibt der Griff von eben: gleich
-           nach dem Abmelden sperrt er meist auch (manche Fassungen, z. B. Server 2025, zählen aber alte offene Dateien weiter mit)."""
+           Windows hängt das Laufwerk dafür frisch ein (und holt aus seinem Protokoll nach, was durch das Abmelden fehlte), wir sind der
+           Erste darauf, und beim Sperren kommt alles auf die Platte. Ist ein Programm schneller, bleibt der Griff von eben: gleich nach
+           dem Abmelden sperrt er meist auch (manche Fassungen, z. B. Server 2025, zählen aber alte offene Dateien weiter mit)."""
         T = self.T
         self.erzwungen = True
         for runde in range(20):
@@ -281,15 +280,13 @@ class Gesperrt:
             self.h = None
             self.h = T.win_open(p, write=True)
             self._sperren(1)
-            if self.gesperrt and self.vor_abmelden:
-                self.vor_abmelden(self.h)
             T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)       # gesperrt: Windows vergisst, was es davon noch im Speicher hat
             if self.gesperrt:
                 return
             self._sperren(1)
-            if self.gesperrt and (not self.vor_abmelden or runde >= 9):
+            if self.gesperrt and (not self.muss_sperren or runde >= 9):
                 return
-            self.gesperrt = False                        # wegen der Belegung noch einmal von vorn (der Griff geht gleich zu)
+            self.gesperrt = False                        # lieber noch einmal mit frisch eingehängtem Laufwerk (der Griff geht gleich zu)
 
     def _sperren(self, n: int):
         for _ in range(n):
@@ -457,8 +454,8 @@ def ntfs_sektoren(traeger) -> int:
 
 
 def belegung(h, daten: int, stueck: int) -> bytearray:
-    """Belegte 16-MiB-Stücke eines NTFS laut Windows (Griff auf das eingehängte Laufwerk, z. B. unter Sperre): 1 Byte je Stück, wie
-       ntfs.belegung. ntfs.Unklar, wenn es kein NTFS ist oder Windows nicht antwortet."""
+    """Belegte 16-MiB-Stücke eines NTFS laut Windows (Griff auf das eingehängte Laufwerk): 1 Byte je Stück, wie in ntfs.py. ntfs.Unklar,
+       wenn es kein NTFS ist oder Windows nicht antwortet – das tut es auch nicht mehr, sobald das Laufwerk gesperrt ist."""
     import ctypes
     from ctypes import wintypes as wt
     from tropfen.laufwerk import ntfs as N
@@ -495,6 +492,16 @@ def belegung_eingehaengt(pfad: str, daten: int, stueck: int) -> bytearray:
     try:
         T.k32.FlushFileBuffers(h)
         return belegung(h, daten, stueck)
+    finally:
+        T.k32.CloseHandle(h)
+
+
+def fehlerhaft(pfad: str) -> bool:
+    """Hat Windows das Laufwerk als „chkdsk nötig“ markiert? (wie „fsutil dirty query“)"""
+    from tropfen.laufwerk import traeger as T
+    h = T.win_open(pfad.rstrip("\\"), write=False)
+    try:
+        return bool(T.ioctl(h, FSCTL_IS_VOLUME_DIRTY, outlen=4)[0] & 1)
     finally:
         T.k32.CloseHandle(h)
 

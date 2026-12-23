@@ -393,6 +393,7 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
         t0 = time.time()
         e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-U", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True)
         L.ok(True, f"„Trotzdem übernehmen“ (wie chkdsk /X) trotz offener Datei: umgewandelt ({time.time() - t0:.1f} s)")
+        L.ok("karte" in e.lw.kopf or not e.lw.wandelt, "… und auch dann ist bekannt, was belegt ist (Windows, Belegungstabelle und Dateitabelle)")
         return e, wh
     finally:
         prog.kill()
@@ -477,6 +478,7 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         l2 = v.einbinden(e, wh)
         L.ok(_pruefen(os.path.join(l2 + ":\\", "daten"), soll), f"mit dem Wiederherstellungsschlüssel geöffnet ({l2}:)")
         v.entfernen_starten(e)
+        L.ok(e.lw.karte is not None or not e.lw.wandelt, "Tropfen entfernen: Windows nennt im Betrieb, was belegt ist")
         t0 = time.time()
         while time.time() - t0 < 900 and not e.fehler and e.meldung != "entschluesselt":
             time.sleep(1)
