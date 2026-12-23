@@ -62,7 +62,7 @@ jobs:
           echo "V=$V" >> $GITHUB_ENV
           if [ "$RUNNER_OS" = "macOS" ]; then B=dist/Tropfen.app/Contents/MacOS/Tropfen; else B=dist/Tropfen/Tropfen; fi
           [ "$RUNNER_OS" = "Windows" ] && B=dist/Tropfen/Tropfen.exe
-          "$B" selbsttest || echo "::warning::Selbsttest des Pakets meldet Fehler"
+          "$B" selbsttest                          # schlägt er fehl, wird dieses Paket nicht hochgeladen
       - name: Windows – signieren (falls Zertifikat), MSI + Zip
         if: runner.os == 'Windows'
         shell: pwsh
