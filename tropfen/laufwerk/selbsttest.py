@@ -610,6 +610,8 @@ def test_gross(L: Lauf, v: Verwaltung):
 
 
 def main(argv=None) -> int:
+    from tropfen.cli import ausgabe_utf8
+    ausgabe_utf8()
     argv = argv or []
     ordner = argv[0] if argv else os.path.join(os.path.expanduser("~"), "Desktop", "Tropfen-Laufwerk-Selbsttest")
     L = Lauf(os.path.abspath(ordner))

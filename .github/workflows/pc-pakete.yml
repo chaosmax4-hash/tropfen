@@ -18,6 +18,7 @@ permissions:
   contents: write
   id-token: write
   attestations: write
+  actions: read
 jobs:
   bauen:
     strategy:
@@ -61,7 +62,7 @@ jobs:
           echo "V=$V" >> $GITHUB_ENV
           if [ "$RUNNER_OS" = "macOS" ]; then B=dist/Tropfen.app/Contents/MacOS/Tropfen; else B=dist/Tropfen/Tropfen; fi
           [ "$RUNNER_OS" = "Windows" ] && B=dist/Tropfen/Tropfen.exe
-          "$B" selbsttest || echo "::warning::Selbsttest des Pakets meldet Fehler"
+          "$B" selbsttest                          # schlägt er fehl, wird dieses Paket nicht hochgeladen
       - name: Windows – signieren (falls Zertifikat), MSI + Zip
         if: runner.os == 'Windows'
         shell: pwsh
@@ -104,6 +105,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Ein später Versuch (nochmal.yml: endlich war ein Mac frei) darf die Dateien eines neueren Laufs nicht überschreiben
+          neuester=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pc-pakete.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          if [ "$neuester" != "$GITHUB_RUN_ID" ]; then echo "::warning::Es gibt schon einen neueren Lauf ($neuester) – nichts hochgeladen"; exit 0; fi
           gh release upload "$T" out/* --clobber --repo "$GITHUB_REPOSITORY"
 
   # Prüfsummen EINMAL am Ende (vorher luden alle Pakete gleichzeitig SHA256SUMS.txt hoch und stießen zusammen)
