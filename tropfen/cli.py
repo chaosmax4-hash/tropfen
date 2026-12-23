@@ -166,6 +166,26 @@ def _say(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
+def ausgabe_utf8():
+    """Umgeleitet (in eine Datei oder ein anderes Programm) schreibt Tropfen immer UTF-8, wie in seine eigenen Dateien. Windows nähme sonst
+       die alte Codepage: Umlaute kommen falsch an, und bei „→“, Chinesisch oder Emojis bricht die Ausgabe ab. Im Fenster der
+       Konsole ändert sich nichts."""
+    for s in (sys.stdout, sys.stderr):
+        if hasattr(s, "reconfigure") and not s.isatty(): s.reconfigure(encoding="utf-8")
+
+
+def _stdin(zeile: bool = False) -> str:
+    """Von stdin lesen: alles oder nur eine Zeile. Umgeleitet sind es fast immer UTF-8-Bytes – Windows nähme sie als alte Codepage, und aus
+       „ö“ würde still „Ã¶“, auch in den Schlüsseln von --master-stdin. Ist es kein UTF-8, gilt die Codierung des Systems."""
+    s = sys.stdin
+    if s is None: raise ValueError("Keine Eingabe – bitte --text oder --eingabe angeben.")
+    if s.isatty() or not hasattr(s, "buffer"): return s.readline() if zeile else s.read()
+    b = s.buffer.readline() if zeile else s.buffer.read()
+    try: t = b.decode("utf-8-sig")
+    except UnicodeDecodeError: t = b.decode(s.encoding or "utf-8", s.errors or "strict")
+    return t.replace("\r\n", "\n").replace("\r", "\n")
+
+
 class _Progress:
     """Fortschritt auf stderr (nur mit --fortschritt)."""
 
@@ -254,7 +274,7 @@ def cmd_verschluesseln(a):
     if a.text is not None: raw = a.text
     elif a.eingabe:
         with open(a.eingabe, "r", encoding="utf-8-sig") as f: raw = f.read()
-    else: raw = sys.stdin.read()
+    else: raw = _stdin()
     p = dict(_secrets(a), raw=raw, in_fmt="text", until=a.stufe, inv=False, rev=False, out_fmt=a.format, auto_fix=True,
              sr=a.sr, bps=a.bps, f0=a.f0, f1=a.f1, audio_mode=a.audio)
     if a.format == "wav":
@@ -307,7 +327,7 @@ def cmd_entschluesseln(a):
         if len(wavs) != len(files): raise ValueError("bitte entweder WAV-Aufnahmen oder eine Textdatei")
         outs += _decode_wavs(a, wavs)
     else:
-        raw = sys.stdin.read()
+        raw = _stdin()
         outs.append(_decode_text(a, raw, _until_guess(raw, a.stufe)))
     text = "\n".join(outs)
     if a.ausgabe: _write(a.ausgabe, text.encode("utf-8")); _say(f"gespeichert: {a.ausgabe}")
@@ -615,13 +635,14 @@ COMMANDS = {"ordner-verschluesseln": cmd_ordner_verschluesseln, "sync": cmd_sync
 
 
 def main(argv=None) -> int:
+    ausgabe_utf8()
     ap = build_parser()
     a = ap.parse_args(argv)
     if not a.befehl:
         ap.print_help(); return 0
     try:
         if getattr(a, "master_stdin", False):               # zuerst die Schlüssel-Zeilen, der Rest von stdin bleibt Eingabe
-            zeilen = [sys.stdin.readline() for _ in range(4)]
+            zeilen = [_stdin(zeile=True) for _ in range(4)]
             if not all(z.endswith("\n") for z in zeilen[:3]):
                 raise ValueError("--master-stdin: die ersten drei Zeilen von stdin müssen Master S1, S2 und S3 sein "
                                  "(die vierte der Zusatzschlüssel, leer = keiner).")
