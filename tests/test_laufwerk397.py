@@ -4,7 +4,7 @@
    XTS-Prüfvektor, Kopf/Schlüsselplätze, Wiederherstellungsschlüssel, virtuelle GPT (sgdisk), Umwandlung ohne
    Datenverlust auf einem echten NTFS-Abbild (ntfsprogs), Absturz an JEDER Stelle eines Umwandlungsschritts,
    gleichzeitiges Schreiben während der Umwandlung, Rückwandlung, Kopf-Sicherung, iSCSI-Ziel (libiscsi/qemu)."""
-import hashlib, os, random, shutil, subprocess, sys, tempfile, threading, time
+import hashlib, os, random, re, shutil, struct, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 from tropfen.laufwerk import kopf as K, traeger as T, volume as V, iscsi as I
 K.ALTFORMAT_ANLEGEN = True                     # dieser Test prüft das alte Format 1 – nur hier darf es neu entstehen
@@ -306,12 +306,31 @@ if shutil.which("qemu-img") and shutil.which("iscsi-inq"):
     wrong = subprocess.run(["iscsi-inq", url.replace(z.chap_geheimnis, "Falsch1234567890")], capture_output=True, text=True)
     ok(wrong.returncode != 0, "iSCSI: falsches CHAP-Geheimnis wird abgewiesen")
     if shutil.which("iscsi-test-cu"):
-        r = subprocess.run(["iscsi-test-cu", "--dataloss", "--test=ALL", url], capture_output=True, text=True, timeout=1200)
-        line = [l for l in r.stdout.splitlines() if l.strip().startswith("tests ")]
-        parts = line[0].split() if line else []
-        ok(len(parts) >= 5 and parts[4] == "0" and int(parts[3]) > 100, f"libiscsi-Prüfsuite: {' '.join(parts[1:5])} (gesamt/gelaufen/bestanden/fehler)")
+        # restore_signals=False: Manche Prüfungen melden sich ein zweites Mal an. Tropfen lässt nur eine Sitzung zu, die erste endet dann –
+        # daran soll das Prüfprogramm nicht sterben (SIGPIPE)
+        r = subprocess.run(["iscsi-test-cu", "--dataloss", "--test=ALL", url], capture_output=True, text=True, timeout=1200, restore_signals=False)
+        zeilen = [l.strip() for l in r.stdout.splitlines()]
+        parts = next((l for l in zeilen if l.startswith("tests ")), "").split()
+        schlecht = [l for l in zeilen if l.endswith("FAILED") or re.match(r"\d+\. \S+\.c:\d+", l)]
+        ok(len(parts) >= 5 and parts[4] == "0" and int(parts[3]) > 100,
+           f"libiscsi-Prüfsuite: {' '.join(parts[1:5])} (gesamt/gelaufen/bestanden/fehler) {schlecht[:12] or ''}")
 else:
     print("(qemu-img/libiscsi fehlen – iSCSI-Test übersprungen)")
+# Zwei Randfälle, die erst die Prüfsuite ab 1.20 kennt – hier auch ohne sie (Antworten abgefangen statt gesendet)
+v, antworten = I._Verbindung(z, type("Stumm", (), {"setsockopt": lambda *a: None})()), []
+v._send = lambda bhs, data=b"", status=False: antworten.append((bytes(bhs), bytes(data)))
+vorher, b = lwc.lesen(4096, 1), bytearray(48)
+b[0], b[1], b[20:24], b[32:48] = 0x01, 0xA0, struct.pack(">I", 200), struct.pack(">BBIBHB", 0x2A, 0, 4096, 0, 1, 0).ljust(16, b"\0")
+v._scsi(bytes(b), b"x" * 200)                                          # ein Sektor, aber nur 200 Byte angekündigt
+(a, d), = antworten
+ok(a[3] == 2 and a[1] & 4 and a[44:48] == struct.pack(">I", 312) and d[4] & 15 == 5 and d[14:16] == b"\x0e\x03" and lwc.lesen(4096, 1) == vorher,
+   "iSCSI: Schreiben mit einem halben Sektor wird abgelehnt (nicht still übergangen)")
+arten = []
+for frage in (b"SendTargetsPlease=All\0", b"SendTargets=Alle\0", b"sENDtARGETS=aLL\0", b"SendTargets=All\0Neu=1\0", b"SendTargets=iqn.fremd\0"):
+    v._text(bytes(48), frage)
+    arten.append((antworten[-1][0][0], antworten[-1][1]))
+ok([x for x, _d in arten] == [0x3F, 0x3F, 0x3F, 0x24, 0x24] and z.iqn.encode() in arten[3][1] and b"Neu=NotUnderstood\0" in arten[3][1]
+   and arten[4][1] == b"", "iSCSI: Fragen nach den Zielen – ungültige werden abgelehnt, fremde bekommen eine leere Liste")
 z.stop(); tc.close()
 shutil.rmtree(TMP, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)
