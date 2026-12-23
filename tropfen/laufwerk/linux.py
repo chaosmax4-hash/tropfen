@@ -323,7 +323,10 @@ wecken() {   # Alle 10 Sekunden sichern, was noch im Zwischenspeicher liegt: End
   still
   ( while sleep 10 && kill -0 $$; do sync -f -- "$(wo)"; done ) >/dev/null 2>&1 & WECKER=$!
 }
-zurueck() { [ -z "$ALT" ] || chown "$ALT" "$GER" 2>/dev/null; ALT=; }
+zurueck() {   # geliehen war nur der Besitzer. Hat das System ihn inzwischen selbst neu gesetzt (udev), bleibt es dabei
+  [ -z "$ALT" ] || [ "$(stat -c %u "$GER" 2>/dev/null)" != "$U" ] || chown "$ALT" "$GER" 2>/dev/null
+  ALT=
+}
 aushaengen() {
   [ -n "$DA" ] || return 0
   still; n=0
@@ -404,7 +407,8 @@ if [ -n "$GER" ]; then      # nur eine Partition vom Typ „Tropfen“, die gera
   if [ ! -b "$GER" ] || { [ "$TYP" != 045826eb-5fc4-44b8-b2ca-223fc7fb4a7b ] && [ "$TYP" != 0x7f ]; } || grep -q "^$GER " /proc/mounts; then
     echo "FEHLER $GER"; exit 1
   fi
-  ALT=$(stat -c %u:%g "$GER"); chown "$U" "$GER" || { echo "FEHLER chown $GER"; exit 1; }
+  udevadm settle --timeout=5 2>/dev/null      # gerade erst eingesteckt? Dann setzt das System noch selbst den Besitzer
+  ALT=$(stat -c %u "$GER"); chown "$U" "$GER" || { echo "FEHLER chown $GER"; exit 1; }
 fi
 mount -i -t fuse.tropfen -o "fd=0,rootmode=40000,user_id=$U,group_id=$G,allow_other,default_permissions,nosuid,nodev,noexec" \
   tropfen "$B/p" 2>"$B/meldung" || { echo "FEHLER fuse $(tr '\n' ' ' <"$B/meldung")"; rm -f "$B/meldung"; exit 1; }
