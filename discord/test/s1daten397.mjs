@@ -23,10 +23,10 @@ ok(c.length === 4096 && new Set(c).size > 8 && hex(X.entschluesseln(c, Uint8Arra
 // Datei: Version 3 mit echtem S1
 const kr = { s1_master: "Test-S1-ÄÖ-12345", s2_master: "Test-S2-xyz-67890", s3_master: "Test-S3-abc", s3_zusatzschluessel: "" };
 const daten = T.utf8("Hallo Datei – ".repeat(5000));
-const trpf = await T.encryptFile(daten, "probe.txt", 2, kr, { compress: false });
+const trpf = await T.encryptFile(daten, "probe.txt", kr, { compress: false, alt: 2 });
 const pk = T.peekFile(trpf);
 const zurueck = await T.decryptFile(trpf, kr);
-ok(pk.version === 3 && pk.s1 && hex(zurueck.data) === hex(daten), ".trpf Version 3 (echtes S1 → S2): JS verschlüsselt und entschlüsselt");
+ok(pk.version === 3 && pk.s1 && hex(zurueck.data) === hex(daten), "alte .trpf der Stufe 2 (Version 3, echtes S1 → S2): JS liest sie");
 let falschS1 = "";
 try { await T.decryptFile(trpf, { ...kr, s1_master: "falsch" }); } catch (e) { falschS1 = e.message; }
 ok(/Prüfung fehlgeschlagen – Master S1 oder Master S2 falsch/.test(falschS1), "falscher Master S1 wird erkannt (der S2-Schlüssel hängt auch an ihm)");

@@ -17,7 +17,7 @@ import argparse, os, sys, threading, time
 
 from tropfen import deps, resources
 from tropfen.version import VERSION, stand_text
-from tropfen.errors import Cancelled
+from tropfen.errors import Cancelled, klartext
 
 DEF_M = {"master1": "A1B2C3D4", "master2": "DULLUNGEN", "master3": "DACHADUS", "zusatz": "ÖLLERS55"}
 
@@ -40,13 +40,21 @@ class _Parser(argparse.ArgumentParser):
 ENV_MASTER = {"master1": "TROPFEN_MASTER1", "master2": "TROPFEN_MASTER2", "master3": "TROPFEN_MASTER3", "zusatz": "TROPFEN_ZUSATZ"}
 
 
+def _immer_alle(p):
+    """Dateien und Ordner gehen immer durch S1, S2 und S3. --stufe 3 aus älteren Aufrufen bleibt erlaubt, weniger gibt es nicht."""
+    class Stufe(argparse.Action):
+        def __call__(self, parser, ns, wert, option=None):
+            if wert != "3": parser.error("Dateien gehen immer durch S1, S2 und S3 – weniger gibt es nicht.")
+    p.add_argument("--stufe", action=Stufe, help=argparse.SUPPRESS)
+
+
 def _keys(ap):
     # (3.9.7, Grok C-20) --masterN steht in der Prozessliste und im Verlauf der Shell – darum gibt es sichere Wege:
     # Schlüsselbund-Datei, Umgebungsvariablen, die ersten Zeilen von stdin oder eine verdeckte Abfrage. Die öffentlichen
     # Standard-Schlüssel gibt es nur noch ausdrücklich mit --unsicher (vorher still mit einer Warnung).
     g = ap.add_argument_group("Schlüssel", "Sicher: --bund DATEI, die Umgebungsvariablen TROPFEN_MASTER1/2/3 und TROPFEN_ZUSATZ, "
                               "--master-stdin oder --fragen. --master1 … sind für jeden auf dem Rechner in der Prozessliste sichtbar.")
-    g.add_argument("--bund", help="Schlüsselbund (.json oder .wav) laden")
+    g.add_argument("--bund", help="Schlüsselbund: Datei (.json oder .wav) oder der Name eines gespeicherten, z. B. Anna")
     g.add_argument("--master1", help="Master S1 (statt Bund; sichtbar in der Prozessliste)")
     g.add_argument("--master2", help="Master S2")
     g.add_argument("--master3", help="Master S3")
@@ -79,6 +87,25 @@ def _audio(ap, ofdm=True):
                        help="Spitzenbegrenzung: leistung (Standard) oder sauber (sehr gutes Signal; Kanaltest sagt es)")
 
 
+def _schutz_wahl(p):
+    from tropfen.core.fehlerschutz import STUFEN
+    p.add_argument("--fehlerschutz", choices=["aus", *(n for n, _m in STUFEN.values())],
+                   help="Zusatzdaten, mit denen Tropfen kaputte Stellen repariert: 5/6 = 20 %% größer, 3/4 = 33 %%, 2/3 = 50 %%, 1/2 = doppelt, "
+                        "1/3 = dreimal so groß (Standard: wie in der App eingestellt, sonst 5/6)")
+
+
+def _schutz(a) -> int:
+    from tropfen.core.fehlerschutz import STANDARD, STUFEN
+    from tropfen.data.config import load_config
+    if a.fehlerschutz is None: return load_config().get("datei_schutz", STANDARD)
+    return next((s for s, (n, _m) in STUFEN.items() if n == a.fehlerschutz), 0)
+
+
+def _mit_schutz(stufe: int) -> str:
+    from tropfen.core.fehlerschutz import STUFEN
+    return f", Fehlerschutz {STUFEN[stufe][0]}" if stufe else ""
+
+
 def build_parser():
     ap = _Parser(prog="tropfen", description=f"Tropfen {VERSION} – Kommandozeile. Ohne Befehl startet die Oberfläche.",
                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -88,8 +115,8 @@ def build_parser():
     ap.add_argument("--fortschritt", action="store_true", help="Fortschritt und Restzeit auf stderr anzeigen")
     sub = ap.add_subparsers(dest="befehl", metavar="BEFEHL", parser_class=_Parser)
 
-    p = sub.add_parser("verschluesseln", help="Text verschlüsseln (Encodieren)")
-    p.add_argument("--stufe", type=int, default=2, choices=[1, 2, 3])
+    p = sub.add_parser("verschluesseln", help="Text verschlüsseln")
+    p.add_argument("--stufe", type=int, default=3, choices=[1, 2, 3], help="3 = S1 + S2 + S3 (Standard), 2 = S1 + S2, 1 = S1 (nur Tarnung)")
     src = p.add_mutually_exclusive_group()
     src.add_argument("--text", help="Klartext (sonst --eingabe oder stdin)")
     src.add_argument("--eingabe", help="Klartext aus Datei (UTF-8)")
@@ -98,7 +125,7 @@ def build_parser():
     p.add_argument("--ausgabe", help="Ausgabedatei (bei WAV Pflicht; sonst stdout)")
     _keys(p); _audio(p)
 
-    p = sub.add_parser("entschluesseln", help="Text, Bits oder WAV(s) entschlüsseln (Decodieren)")
+    p = sub.add_parser("entschluesseln", help="Text, Bits oder WAV-Aufnahmen entschlüsseln")
     p.add_argument("--stufe", type=int, default=0, choices=[0, 1, 2, 3], help="0 = automatisch (Standard)")
     src = p.add_mutually_exclusive_group()
     src.add_argument("--text", help="Code/Bits direkt")
@@ -110,15 +137,15 @@ def build_parser():
 
     p = sub.add_parser("datei-verschluesseln", help="Datei (jede Art und Größe) als .trpf verschlüsseln")
     p.add_argument("datei"); p.add_argument("--ziel", help="Ausgabedatei (Standard: <datei>.trpf)")
-    p.add_argument("--stufe", type=int, default=2, choices=[2, 3])
+    _immer_alle(p)
     p.add_argument("--kompression", choices=["auto", "an", "aus"], default="auto")
-    _keys(p)
+    _schutz_wahl(p); _keys(p)
 
     p = sub.add_parser("ordner-verschluesseln", help="(3.9) ganzen Ordner verschlüsseln – als ein Strom (beliebig groß) oder einzeln")
     p.add_argument("ordner"); p.add_argument("--ziel", help="Ausgabe: .trpf (Strom) bzw. Zielordner (--einzeln)")
     p.add_argument("--einzeln", action="store_true", help="jede Datei einzeln als .trpf (gleiche Unterordner)")
-    p.add_argument("--stufe", type=int, default=2, choices=[2, 3])
-    _keys(p)
+    _immer_alle(p)
+    _schutz_wahl(p); _keys(p)
 
     p = sub.add_parser("datei-entschluesseln", help=".trpf entschlüsseln (Originalname wird wiederhergestellt)")
     p.add_argument("datei"); p.add_argument("--ordner", help="Zielordner (Standard: neben der .trpf)")
@@ -126,9 +153,23 @@ def build_parser():
     p.add_argument("--nicht-entpacken", action="store_true", help="verschlüsselten Ordner als .tar ausgeben statt auszupacken")
     _keys(p)
 
+    p = sub.add_parser("pruefen", help="(3.9.7) .trpf-Dateien prüfen: heil? welcher Schlüsselbund passt? (ändert nichts)")
+    p.add_argument("datei", nargs="+", help="Dateien oder Ordner (mit allen Unterordnern)")
+    _keys(p)
+
+    p = sub.add_parser("reparieren", help="(3.9.7) beschädigte .trpf mit Fehlerschutz wieder ganz machen (braucht keinen Schlüssel)")
+    p.add_argument("datei"); p.add_argument("--ziel", help="Ausgabedatei (Standard: „<name> (repariert).trpf“ daneben)")
+
+    p = sub.add_parser("retten", help="(3.9.7) aus einer beschädigten .trpf alles holen, was noch heil ist")
+    p.add_argument("datei"); p.add_argument("--ordner", help="Zielordner (Standard: neben der Datei)")
+    _keys(p)
+
+    p = sub.add_parser("sicherheit", help="(3.9.7) Übersicht: was an diesem Tropfen sicher ist und was noch offen (ohne --bund: der zuletzt benutzte Schlüsselbund)")
+    _keys(p)
+
     p = sub.add_parser("datei-funk", help="Datei verschlüsseln und als OFDM-WAV(s) für den Funk ausgeben")
     p.add_argument("datei"); p.add_argument("--ausgabe", required=True, help="WAV-Datei (bei mehreren Teilen _1von3 …)")
-    p.add_argument("--stufe", type=int, default=2, choices=[2, 3])
+    _immer_alle(p)
     _keys(p); _audio(p)
 
     p = sub.add_parser("kanaltest-erzeugen", help="Kanaltest-WAV erzeugen")
@@ -213,7 +254,34 @@ def _run(args, fn, plan=None):
         return fn()
 
 
-def _secrets(a) -> dict:
+def _gespeichert(name: str):
+    """Genauer Name eines gespeicherten Schlüsselbunds (Groß-/Kleinschreibung egal) – oder None."""
+    from tropfen.data import kontakte
+    try: return next((n for n, _pw, _p in kontakte.list_all() if n.casefold() == name.casefold()), None)
+    except (ValueError, OSError): return None
+
+
+def _angegeben(a) -> bool:
+    """Stehen Schlüssel im Aufruf (--bund, --masterN, --fragen, --master-stdin) oder in der Umgebung?"""
+    return bool(a.bund or a.master1 or a.master2 or a.master3 or a.fragen or getattr(a, "stdin_master", None) or os.environ.get(ENV_MASTER["master1"]))
+
+
+def _alle_bunde(a) -> list:
+    """Für „pruefen“ und „retten“: angegebene Schlüssel zuerst, dann alle gespeicherten Schlüsselbunde – [(Name, S1, S2, S3, Zusatz)]."""
+    from tropfen.core.keys import parse_extra
+    from tropfen.data import kontakte
+    aus = []
+    if _angegeben(a) or a.unsicher:
+        k = _secrets(a); aus.append(("angegeben", k["master1"], k["master2"], k["master3"], k["extra3"]))
+    for n, _pw, _p in kontakte.list_all():
+        try: d, _w = kontakte.load(n)
+        except (KeyError, ValueError, OSError): continue
+        aus.append((n, d["s1_master"], d["s2_master"], d["s3_master"], parse_extra(d["extra_text"])))
+    if not aus: raise ValueError("Kein Schlüsselbund: --bund DATEI angeben (oder in der App einen speichern).")
+    return aus
+
+
+def _secrets(a, zusatz_text: bool = False) -> dict:
     from tropfen.core.keys import parse_extra
     from tropfen.core.s1 import parse_human_date
     m = {"master1": a.master1, "master2": a.master2, "master3": a.master3, "zusatz": a.zusatz}
@@ -223,8 +291,14 @@ def _secrets(a) -> dict:
         if m[k] is None and os.environ.get(env): m[k] = os.environ[env]
     cal = (a.kalender is not None, a.kalender or "")
     if a.bund:
+        from tropfen.data import kontakte
         from tropfen.data.bundle import bundle_load
-        d, warn, how = bundle_load(a.bund, getattr(a, "bps", 1000), getattr(a, "f0", 750.0), getattr(a, "f1", 2500.0))
+        if not os.path.exists(a.bund) and _gespeichert(a.bund): d, warn = kontakte.load(_gespeichert(a.bund))
+        elif not os.path.exists(a.bund):
+            namen = [n for n, _pw, _p in kontakte.list_all()]
+            raise ValueError(f"Den Schlüsselbund „{a.bund}“ gibt es nicht – weder als Datei noch unter den gespeicherten. "
+                             + (f"Gespeichert sind: {', '.join(namen)}." if namen else "Gespeichert ist noch keiner."))
+        else: d, warn, _how = bundle_load(a.bund, getattr(a, "bps", 1000), getattr(a, "f0", 750.0), getattr(a, "f1", 2500.0))
         if warn and not getattr(a, "unsicher", False):         # (Grok C-30) verändert/beschädigt: nicht still benutzen
             raise ValueError(f"Schlüsselbund: {warn} Nicht benutzt – mit --unsicher trotzdem.".replace("\n", " "))
         if warn: _say(f"Achtung: Schlüsselbund: {warn}".replace("\n", " "))
@@ -247,7 +321,7 @@ def _secrets(a) -> dict:
     ts = parse_human_date(cal[1]) if cal[0] else None
     if cal[0] and ts is None: raise ValueError("Kalender aktiv, aber ohne Datum.")
     return {"master1": m["master1"], "master2": m["master2"], "master3": m["master3"], "extra3": parse_extra(m["zusatz"]),
-            "cal_active": bool(cal[0]), "cal_ts": ts}
+            "cal_active": bool(cal[0]), "cal_ts": ts, **({"zusatz": m["zusatz"]} if zusatz_text else {})}
 
 
 def _ofdm_opts(a) -> dict:
@@ -368,7 +442,7 @@ def _decode_wavs(a, wavs):
                 raise ValueError("Sitzung unvollständig – weitere Aufnahmen oder Nachschub nötig.")
             return outs
         if res["errors"]:
-            raise ValueError(f"OFDM-Rahmen erkannt, aber nicht decodierbar: {res['errors'][0]}")
+            raise ValueError(f"OFDM-Rahmen erkannt, aber nicht lesbar: {res['errors'][0]}")
     cands, info, rep = wav_load(wavs[0], not a.ohne_autokorrektur, a.bps, a.f0, a.f1)
     _say(f"BFSK: {info}")
     bits = clean_bits(cands[0][1])
@@ -389,11 +463,10 @@ def cmd_datei_verschluesseln(a):
     kind = detect_file(a.datei)
     comp = None if a.kompression == "auto" else (a.kompression == "an")
     t0 = time.monotonic()
-    info = _run(a, lambda: encrypt_file(a.datei, dst, a.stufe, k["master2"], k["master3"], k["extra3"], comp, kind,
-                                                 master1=k["master1"]),
-                file_plan(a.stufe, os.path.getsize(a.datei), "enc"))
-    _say(f"verschlüsselt (Stufe {a.stufe}): {info['name']} – {info['typ']}, {human_size(info['size'])} → {dst} "
-         f"({human_size(info['out_size'])}{', komprimiert' if info['komprimiert'] else ''}) in {time.monotonic() - t0:.1f} s")
+    info = _run(a, lambda: encrypt_file(a.datei, dst, k["master1"], k["master2"], k["master3"], k["extra3"], comp, kind, schutz=_schutz(a)),
+                file_plan(3, os.path.getsize(a.datei), "enc"))
+    _say(f"verschlüsselt (S1 + S2 + S3): {info['name']} – {info['typ']}, {human_size(info['size'])} → {dst} "
+         f"({human_size(info['out_size'])}{', komprimiert' if info['komprimiert'] else ''}{_mit_schutz(info['schutz'])}) in {time.monotonic() - t0:.1f} s")
     return 0
 
 
@@ -405,14 +478,12 @@ def cmd_ordner_verschluesseln(a):
     k = _secrets(a)
     if a.einzeln:
         out = a.ziel or a.ordner.rstrip("/\\") + "_verschluesselt"
-        info = F.encrypt_folder_each(a.ordner, out, a.stufe, k["master2"], k["master3"], k["extra3"], log=_say,
-                                     master1=k["master1"])
+        info = F.encrypt_folder_each(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], log=_say, schutz=_schutz(a))
         _say(f"{info['dateien']} Dateien einzeln verschlüsselt → {out}"); return 0
     dst = a.ziel or a.ordner.rstrip("/\\") + FILE_EXT
     total = F.plan(a.ordner)[1]
-    info = _run(a, lambda: F.encrypt_folder(a.ordner, dst, a.stufe, k["master2"], k["master3"], k["extra3"], master1=k["master1"]),
-                file_plan(a.stufe, total, "enc"))
-    _say(f"Ordner verschlüsselt (Stufe {a.stufe}): {info['dateien']} Dateien, {human_size(info['size'])} → {dst}")
+    info = _run(a, lambda: F.encrypt_folder(a.ordner, dst, k["master1"], k["master2"], k["master3"], k["extra3"], schutz=_schutz(a)), file_plan(3, total, "enc"))
+    _say(f"Ordner verschlüsselt (S1 + S2 + S3): {info['dateien']} Dateien, {human_size(info['size'])} → {dst}{_mit_schutz(info['schutz'])}")
     return 0
 
 
@@ -429,7 +500,7 @@ def cmd_datei_entschluesseln(a):
                                              extract_folder=not a.nicht_entpacken, master1=k["master1"]),
                 file_plan(head["stage"], head["size"], "dec"))
     _say(f"entschlüsselt und geprüft (Stufe {info['stage']}): {info['path']} ({info.get('typ') or 'Datei'}, "
-         f"{human_size(int(info.get('size', 0)))})")
+         f"{human_size(int(info.get('size', 0)))})" + (f" – {info['repariert']} beschädigte Stellen repariert" if info["repariert"] else ""))
     print(info["path"])
     return 0
 
@@ -443,7 +514,7 @@ def cmd_datei_funk(a):
     o = _ofdm_opts(a); check_ofdm_settings(a.sr, o)
 
     def work():
-        data, info = file_radio_payload(a.datei, a.stufe, k["master2"], k["master3"], k["extra3"], master1=k["master1"])
+        data, info = file_radio_payload(a.datei, k["master1"], k["master2"], k["master3"], k["extra3"])
         sigs, w, _sess = message_signals(data, ITYPE_FILE, a.sr, o)
         return [to_wav_bytes(x, a.sr) for x in sigs], w
     wavs, w = _run(a, work)
@@ -570,10 +641,10 @@ def cmd_selbsttest(a):
         with tempfile.TemporaryDirectory() as d:
             src = os.path.join(d, "probe.bin"); data = os.urandom(300000)
             with open(src, "wb") as f: f.write(data)
-            encrypt_file(src, src + ".trpf", 3, "selbst2", "selbst3", b"x" * 16, master1="selbst1")
+            encrypt_file(src, src + ".trpf", "selbst1", "selbst2", "selbst3", b"x" * 16)
             os.mkdir(os.path.join(d, "aus"))
             info = decrypt_file(src + ".trpf", os.path.join(d, "aus"), "selbst2", "selbst3", b"x" * 16, master1="selbst1")
-            with open(info["path"], "rb") as f: ok(f.read() == data, "Datei-Container Stufe 3 hin und zurück")
+            with open(info["path"], "rb") as f: ok(f.read() == data, "Datei: durch S1, S2 und S3 und wieder zurück")
     except Exception as e:
         ok(False, f"Datei-Container: {e}")
     if deps.HAS_NP:
@@ -587,6 +658,11 @@ def cmd_selbsttest(a):
             ok(False, f"OFDM: {e}")
     else:
         print("–      OFDM übersprungen (numpy fehlt)")
+    try:
+        deps.optional("sounddevice", deps.SOUNDDEVICE_HINT); ok(True, "Ton: PortAudio geladen")
+    except RuntimeError as e:                                      # in den Paketen für Windows und macOS ist sie immer dabei
+        if getattr(sys, "frozen", False) and sys.platform in ("win32", "darwin"): ok(False, f"Ton: {e}")
+        else: print(f"–      Ton: {e}")
     from tropfen.laufwerk import kern                              # (3.9.7) Laufwerke gibt es unter Windows und Linux
     if kern.bibliothek() is not None:
         ok(True, "Laufwerke: schnelle Verschlüsselung (S1 → S2 → S3 in C) rechnet wie Python")
@@ -596,6 +672,69 @@ def cmd_selbsttest(a):
         print(f"–      Laufwerke: es rechnet Python ({kern.GRUND})")
     print("Selbsttest: " + ("alles OK" if not fails else f"{fails} Fehler"))
     return 0 if not fails else 1
+
+
+def cmd_pruefen(a):
+    """Rückgabe 0 = alle in Ordnung, 1 = mindestens eine nicht."""
+    from tropfen.core import filecheck
+    from tropfen.core.filecrypt import FILE_EXT
+    from tropfen.data.filetypes import human_size
+    liste = []
+    for p in a.datei:
+        if os.path.isdir(p): liste += [os.path.join(w, n) for w, _o, namen in os.walk(p) for n in sorted(namen) if n.lower().endswith(FILE_EXT)]
+        else: liste.append(p)
+    if not liste: raise ValueError("Dort liegen keine .trpf-Dateien.")
+    bunde, gut, passend = _alle_bunde(a), 0, None
+    for p in liste:
+        b = _run(a, lambda: filecheck.pruefen(p, sorted(bunde, key=lambda s: s[0] != passend)))
+        passend = b["bund"] or passend; gut += b["zustand"] == "ok"
+        wort = {"ok": "in Ordnung", "reparierbar": "BESCHÄDIGT, ABER REPARIERBAR", "beschaedigt": "BESCHÄDIGT", "abgeschnitten": "ABGESCHNITTEN", "schluessel": "KEIN SCHLÜSSEL PASST", "keine": "keine Tropfen-Datei"}[b["zustand"]]
+        print(f"{wort}: {p}" + (f" – Schlüsselbund „{b['bund']}“" if b["bund"] else "") + (f", {b['name']} ({human_size(b['groesse'])})" if b["name"] else "")
+              + (f" – {b['grund']}" if b["grund"] else "") + (f" Verloren: {human_size(b['verloren'])}." if b["verloren"] else ""))
+    _say(f"{gut} von {len(liste)} Dateien in Ordnung.")
+    return 0 if gut == len(liste) else 1
+
+
+def cmd_reparieren(a):
+    from tropfen.core import filecheck
+    from tropfen.core.filecrypt import _free_name
+    from tropfen.data.fileio import same_file
+    stamm, ext = os.path.splitext(a.datei)
+    ziel = a.ziel or _free_name(f"{stamm} (repariert){ext}")
+    if same_file(ziel, a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")
+    r = _run(a, lambda: filecheck.reparieren(a.datei, ziel))
+    _say(f"{r['repariert']} beschädigte Stellen repariert." if r["repariert"] else "Die Datei war heil – die Kopie ist es auch.")
+    print(r["path"])
+    return 0
+
+
+def cmd_retten(a):
+    from tropfen.core import filecheck
+    from tropfen.data.filetypes import human_size
+    bunde = _alle_bunde(a); name = filecheck.welcher_bund(a.datei, bunde)
+    if name is None: raise ValueError("Kein Schlüsselbund passt – oder der Anfang der Datei ist beschädigt.")
+    r = _run(a, lambda: filecheck.retten(a.datei, a.ordner or os.path.dirname(os.path.abspath(a.datei)), next(b for b in bunde if b[0] == name)))
+    if r["ordner"]: _say(f"gerettet: {r.get('dateien', 0)} Dateien" + (f"; nicht mehr heil: {', '.join(r['fehlend'][:10])}" if r.get("fehlend") else ""))
+    else: _say(f"gerettet: {human_size(r['heil'])}" + (f"; es fehlen {human_size(r['verloren'])} (dort stehen Nullen)" if r["verloren"] else ""))
+    print(r["path"])
+    return 0 if not r["verloren"] else 1
+
+
+def cmd_sicherheit(a):
+    """Dieselbe Übersicht wie auf der Seite „Einstellungen“. Rückgabe 0 = alles gut, 1 = etwas ist unsicher."""
+    from tropfen.app import sicherheit
+    from tropfen.data.autobund import auto_dir
+    from tropfen.data.config import load_config
+    c, m = load_config(), DEF_M
+    if not _angegeben(a) and c.get("bund_name"): a.bund = _gespeichert(c["bund_name"])      # wie im Hauptfenster: der zuletzt benutzte
+    if _angegeben(a): m = _secrets(a, zusatz_text=True)
+    else: _say("Kein eigener Schlüsselbund gefunden – geprüft werden die Standard-Schlüssel, mit denen Tropfen startet. Einen anderen prüft --bund.")
+    if a.bund: _say(f"Schlüsselbund: {a.bund}")
+    liste = sicherheit.punkte(m["master1"], m["master2"], m["master3"], m["zusatz"] or "", c.get("until", 3) if c.get("s3_standard") else 3, c, auto_dir())
+    stufe, satz = sicherheit.fazit(liste)
+    for x in liste: print(f"{ {'ok': '[ok]', 'warn': '[!]', 'err': '[X]', 'info': '[-]'}[x['stufe']]:5}{x['titel']}: {x['text']}")
+    _say(satz)
+    return 1 if stufe == "err" else 0
 
 
 def cmd_sync(a):
@@ -631,6 +770,7 @@ COMMANDS = {"ordner-verschluesseln": cmd_ordner_verschluesseln, "sync": cmd_sync
             "datei-verschluesseln": cmd_datei_verschluesseln, "datei-entschluesseln": cmd_datei_entschluesseln,
             "datei-funk": cmd_datei_funk, "kanaltest-erzeugen": cmd_kanaltest_erzeugen,
             "kanaltest-auswerten": cmd_kanaltest_auswerten, "bund-erzeugen": cmd_bund_erzeugen,
+            "pruefen": cmd_pruefen, "retten": cmd_retten, "reparieren": cmd_reparieren, "sicherheit": cmd_sicherheit,
             "benchmark": cmd_benchmark, "selbsttest": cmd_selbsttest}
 
 
@@ -659,7 +799,7 @@ def main(argv=None) -> int:
     except Cancelled:
         _say("abgebrochen."); return 130
     except (ValueError, RuntimeError, OSError, MemoryError) as e:
-        _say(f"Fehler: {e}"); return 1
+        _say(f"Fehler: {klartext(e)}"); return 1
     except Exception as e:                                # Krypto-/Decodierfehler u. a. – immer verständlich melden
         _say(f"Fehler ({type(e).__name__}): {e}"); return 1
 

@@ -31,8 +31,8 @@ SCHEMA = {
     "live_in": _STR(), "live_out": _STR(), "live_fs": _NUM(8000, 384000), "ptt_mode": _ONE("vox", "rts", "dtr", "rigctld"),
     "ptt_port": _STR(), "ptt_invert": _BOOL, "ptt_pre_s": _NUM(0, 5), "ptt_post_s": _NUM(0, 5), "guard_s": _NUM(0.2, 10),
     "auto_reply": _BOOL, "live_probe": _BOOL, "live_max_tx_s": _NUM(0, 3600),
-    "last_dir": _STR(1000), "geometry": _STR(40),             # (3.9.7, Grok C-16) "file_stage" entfernt: die Datei-
-                                                                # Stufe folgt „Bis Stufe“ (_file_stage) – nie gespeichert
+    "last_dir": _STR(1000), "geometry": _STR(40),             # (Dateien gehen immer durch S1, S2 und S3 – nichts zu speichern)
+    "datei_schutz": _ONE(0, 1, 2, 3, 4, 5),                          # Fehlerschutz neuer .trpf-Dateien (core/fehlerschutz.py), 0 = aus
     "link_dir": _STR(1000),                                          # 3.5: Ordner für Dateien aus der Direktverbindung
     # 3.6: Direktverbindung; s_* und „ansicht“: einfache Ansicht von 3.6 (nur noch geduldet)
     "link_stufen": _ONE("frei", "walkie", "fm", "am", "chat"), "link_duplex": _BOOL, "link_kex": _BOOL,
@@ -43,7 +43,7 @@ SCHEMA = {
     "funk": _ONE("walkie", "fm", "am", "chat", "eigen"), "tempo": _ONE("robust", "normal", "schnell", *(f"Stufe {i}" for i in range(1, 11))), "ton_details": _BOOL,
     "quick_card": _STR(), "quick_in": _STR(), "quick_out": _STR(), "funk_live": _ONE("walkie", "fm", "am", "chat"),
     # 3.8.5: Ton-Datei = Tempo-Stufe + Fehlerschutz; Standard S3 (einmalig übernommen)
-    "wav_stufe": _ONE(*range(1, 14)), "wav_cr": _ONE(*range(CODERATEN)), "s3_standard": _BOOL,
+    "wav_stufe": _ONE(*range(1, 14)), "wav_cr": _ONE(*range(CODERATEN)), "s3_standard": _BOOL, "ofdm_standard": _BOOL,
     "bund_name": _STR(80),                                           # 3.8.6: zuletzt benutzter gespeicherter Schlüsselbund
     "hinweis_gesehen": _BOOL,                                        # 3.9: Hinweise beim ersten Start bestätigt
     "updates": _ONE("auto", "hinweis", "aus"), "update_geprueft": _NUM(0, 1e11),       # 3.9: Updates
@@ -53,6 +53,7 @@ SCHEMA = {
     "sprache": _STR(12),                                             # 3.9: Sprache ("auto", "de", "en", …)
     "ui_modus": _ONE("system", "hell", "dunkel"), "ui_scale": _NUM(0.8, 2.5), "ui_kontrast": _BOOL,   # 3.9: Aussehen
     "explorer_dateien": _BOOL, "explorer_laufwerke": _BOOL,           # 3.9.7: Explorer-Rechtsklick (Windows)
+    "schluessel_zeigen": _BOOL,                                       # 3.9.7: Schlüssel im Klartext oder als Punkte
 }
 
 

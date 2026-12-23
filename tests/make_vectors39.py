@@ -3,7 +3,8 @@
    sein und genau den Klartext ergeben. Aufruf: python3 make_vectors39.py"""
 import base64, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
+import altdatei
 from tropfen.app.jobs import encode_job
 from tropfen.core import filecrypt
 from tropfen.core.kdf import kdf_root, kdf_root2
@@ -56,8 +57,7 @@ def main():
         src = os.path.join(T, name); open(src, "wb").write(data)
         for st in (2, 3):
             kr = KRS["anna"]; dst = src + f".{st}.trpf"
-            filecrypt.encrypt_file(src, dst, st, kr["s2_master"], kr["s3_master"], parse_extra(kr["s3_zusatzschluessel"]),
-                                   master1=kr["s1_master"])
+            with altdatei.stufe(st): filecrypt.encrypt_file(src, dst, kr["s1_master"], kr["s2_master"], kr["s3_master"], parse_extra(kr["s3_zusatzschluessel"]))
             out["files"].append({"keyring": "anna", "stage": st, "version": filecrypt.FILE_VERSION, "name": name,
                                  "plain_b64": base64.b64encode(data).decode(), "trpf_b64": base64.b64encode(open(dst, "rb").read()).decode()})
     st = {"items": {sync.item_id("Anna"): {"k": "bund", "name": "Anna", "t": 1764676800000, "dev": "0123456789abcdef", "del": False,

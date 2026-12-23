@@ -146,7 +146,32 @@ except sync.ConflictError:
     check(True, "Server: veraltetes ETag -> Konflikt erkannt")
 sync.sync_once(sync.ServerTarget(url, "tok"), PW, E); sync.sync_once(sync.ServerTarget(url, "tok"), PW, F)
 check("Gustav" in names(F), "Server: nach Konflikt richtig abgeglichen")
+# (3.9.7, Grok N-6) unsinnige oder fehlende Länge, zu wenig Daten: klare Antwort statt Absturz oder ewigem Warten
+import socket
+def roh(kopf, daten=b"", warten=6):
+    s = socket.create_connection(srv.server_address, timeout=warten); t = time.time()
+    s.sendall(f"PUT /anna HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer tok\r\n{kopf}\r\n".encode() + daten)
+    try: r = s.recv(200)
+    except socket.timeout: r = b"(keine Antwort)"
+    s.close(); return r.split(b"\r\n")[0].decode(), time.time() - t
+antworten = [roh(k)[0].split(" ")[1:2] for k in ("Content-Length: abc\r\n", "Content-Length: -5\r\n", "Content-Length: ²\r\n", "", "Content-Length: 99999999\r\n", "Content-Length: 0\r\n")]
+check(antworten == [["400"], ["400"], ["400"], ["411"], ["413"], ["413"]], f"Server: falsche Längenangabe -> saubere Fehlermeldung ({antworten})")
+sync_server_zeit = srv.RequestHandlerClass.timeout; srv.RequestHandlerClass.timeout = 1
+_a, dauer = roh("Content-Length: 5000000\r\n", b"abc"); srv.RequestHandlerClass.timeout = sync_server_zeit
+check(dauer < 4 and 5 <= sync_server_zeit <= 60 and t1.read()[0], f"Server: angekündigt, aber nicht gesendet -> Verbindung endet nach dem Zeitlimit ({dauer:.1f} s), der Tresor bleibt heil")
 srv.shutdown()
+def lauscht(*args):
+    """Auf welcher Adresse hört der Server, wenn man ihn so startet?"""
+    alt, sys.argv = sys.argv, ["sync_server.py", "--ordner", srvdir, "--port", "0", *args]; wo = []
+    class Probe:
+        def __init__(self, adresse, _h): wo.append(adresse[0])
+        def serve_forever(self): pass
+    echt, sync_server.ThreadingHTTPServer = sync_server.ThreadingHTTPServer, Probe
+    try: sync_server.main()
+    finally: sync_server.ThreadingHTTPServer = echt; sys.argv = alt
+    return wo[0]
+os.environ.pop("TROPFEN_SYNC_TOKEN", None)
+check(lauscht() == "127.0.0.1" and lauscht("--token", "x") == "0.0.0.0" and lauscht("--host", "192.168.1.5") == "192.168.1.5", "Server: ohne Token nur auf diesem Rechner erreichbar")
 
 # --- (3.9.7) Sicherheits-Prüfung E3: Tresor stärker, Schutz vor manipulierten Dateien, neue Tresore nur mit starkem Passwort
 check(json.loads(sync.seal({"items": {}}, PW, t=1, m=8192))["m"] == 8192 and json.loads(sync.seal({"items": {}}, PW))["m"] == 256 * 1024,

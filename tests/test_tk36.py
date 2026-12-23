@@ -99,35 +99,41 @@ check(not errors and "Erweiterte Ansicht" not in app.title() and app.state() == 
       "eine Ansicht, sofort sichtbar, keine Startauswahl (echtes Tk)")
 btn = {b.cget("text"): b for b in app._buttons}
 Q = app.quick
-vis = {k: fully_visible(btn[k], app) for k in ("Encodieren",)}
-vis["Qualitätstest (live)"] = fully_visible(app.live_test_btn, app) if app.live_test_btn.winfo_ismapped() else True
+vis = {k: fully_visible(btn[k], app) for k in ("Verschlüsseln",)}
+app.reiter.zeige("ton"); pump(0.3); vis["Qualitätstest (live)"] = fully_visible(app.live_test_btn, app)
+check(not btn["Nachschub-WAV…"].winfo_ismapped() and not app.ofdm_rate_lbl.winfo_ismapped() and app.preset_lbl.winfo_ismapped(),
+      "Seite Ton: nur Verfahren, Tempo, Fehlerschutz, Qualitätstest – Einzelwerte versteckt")
+for seite in app.reiter.seiten:                                   # jede Seite: kein Knopf ragt rechts aus dem Fenster, auch nicht im schmalen
+    for b_ in (1120, 600):
+        app.geometry(f"{b_}x860+0+0"); app.reiter.zeige(seite); pump(0.35)
+        raus = [k for k, w in btn.items() if w.winfo_ismapped() and not fully_visible(w, app)]
+        check(not raus, f"Seite „{seite}“ bei {b_} Pixeln Breite: alle Knöpfe ganz zu sehen {raus}")
+app.geometry("1120x860+0+0"); app.reiter.zeige("text"); pump(0.3)
 vis.update({k: fully_visible(w, app) for k, w in (("Live verbinden", Q.connect_btn), ("Mehr…", Q.more_btn), ("Senden", Q.send_btn))})
 check(all(vis.values()) and find(app, "Einfache Ansicht", ttk.Button) is None and "Live-Funk…" not in btn
       and "Direktverbindung…" not in btn, f"Knöpfe vollständig sichtbar, Live-Leiste statt „Live-Funk…“: {vis}")
-check(not btn["Nachschub-WAV…"].winfo_ismapped() and not app.ofdm_rate_lbl.winfo_ismapped() and app.preset_lbl.winfo_ismapped(),
-      "Ton: nur Verfahren, Funkgerät, Tempo, Kanaltest – Einzelwerte versteckt")
 shot("00_haupt")
-app.show_details.set(True); app._toggle_details(); pump(0.5)
+app.reiter.zeige("ton"); app.show_details.set(True); app._toggle_details(); pump(0.5)
 check(fully_visible(btn["Nachschub-WAV…"], app) and fully_visible(btn["Kanaltest auswerten…"], app)
       and app.ofdm_rate_lbl.winfo_ismapped() and not errors,
       "„Details zeigen“: alle Einzelwerte wie bisher, vollständig sichtbar")
 shot("01_erweitert")
-app._canvas.yview_moveto(1.0); shot("02_erweitert_unten"); app._canvas.yview_moveto(0.0)
+app._canvas.yview_moveto(1.0); shot("02_erweitert_unten"); app._canvas.yview_moveto(0.0); app.reiter.zeige("text")
 
 text = "Hallo echtes Tk – Grüße!"
 for u in (1, 2, 3):
     app.until.set(u); app.outFormat.set("text"); app._set_text(app.input, text)
-    btn["Encodieren"].invoke(); wait_idle()
-    app._set_text(app.input, app.output.get("1.0", "end-1c")); btn["Decodieren"].invoke(); wait_idle()
+    btn["Verschlüsseln"].invoke(); wait_idle()
+    app._set_text(app.input, app.output.get("1.0", "end-1c")); btn["Entschlüsseln"].invoke(); wait_idle()
     check(app.output.get("1.0", "end-1c") == text, f"Stufe {u}: Encodieren/Decodieren über die echte Ereignisschleife")
 if N.deps.HAS_NP:
     app.until.set(2); app.wav_cr.set("1/2 (Standard)"); app.tempo.set(N._wav_tempi(0)[4]); pump(0.1)
     check(app.audio_mode.get() == "ofdm" and "breit" in str(app.preset_lbl.cget("text")) and app._ofdm_settings()["pid"] == 2,
           f"Tempo Stufe 5 (QPSK breit) + Fehlerschutz 1/2: OFDM ({app.tempo.get()})")
     app.outFormat.set("wav"); app._set_text(app.input, "OFDM im echten Tk")
-    NEXT["save"] = P("msg.wav"); btn["Encodieren"].invoke(); wait_idle()
-    NEXT["opens"] = [P("msg.wav")]; app._set_text(app.input, ""); btn["Laden… (Text/WAV)"].invoke(); wait_idle()
-    btn["Decodieren"].invoke(); wait_idle()
+    NEXT["save"] = P("msg.wav"); btn["Verschlüsseln"].invoke(); wait_idle()
+    NEXT["opens"] = [P("msg.wav")]; app._set_text(app.input, ""); btn["Laden…"].invoke(); wait_idle()
+    btn["Entschlüsseln"].invoke(); wait_idle()
     check(app.output.get("1.0", "end-1c") == "OFDM im echten Tk", "OFDM-WAV speichern, laden, decodieren")
     app.outFormat.set("text")
     NEXT["save"] = P("test.wav"); btn["Kanaltest-WAV erzeugen…"].invoke(); wait_idle()
@@ -151,7 +157,7 @@ foto = P("empfang/foto.jpg")
 with open(foto, "wb") as f: f.write(b"\xff\xd8\xff" + os.urandom(3000))
 bund = ("aaaaa-bbbbb-ccccc-ddddd-eeeee-fffff",) * 2 + ("aaaaa-bbbbb-ccccc-ddddd-eeeee-fffff-ggggg-hhhhh-iiiii",) * 2
 for kind, d in (("pegel", -22.0),
-                ("link", {"zustand": "verbunden", "text": "Verbunden ✓ – Schlüssel getauscht (X25519 + ML-KEM-768). Vergleichscode folgt – vorlesen und vergleichen!"}),
+                ("link", {"zustand": "verbunden", "text": "Verbunden – Schlüssel getauscht (X25519 + ML-KEM-768). Vergleichscode folgt – vorlesen und vergleichen!"}),
                 ("link_sas", {"code": "482 913", "pq": True, "bund": bund, "kennung": "A1B2-C3D4-E5F6-0718"}),
                 ("link_text", {"text": "Laut und deutlich – schick die Karte!", "tid": 1}),
                 ("link_eingereiht", {"tid": 2, "label": "Datei „karte.pdf“", "art": "datei"}),
@@ -179,14 +185,14 @@ L.runner = types.SimpleNamespace(call=lambda f: None, stop=lambda: None)        
 for st in ("startet", "frei", "ruft", "verbindet"):
     L.chat.set_state(st); pump(0.05)
 check(str(Q.connect_btn.cget("state")) == "disabled" and str(Q.stop_btn.cget("state")) == "normal", "verbindet: „Live verbinden“ gesperrt, „Trennen“ frei")
-L._event("link", {"zustand": "verbunden", "text": "Verbunden ✓ – Schlüssel getauscht."})
+L._event("link", {"zustand": "verbunden", "text": "Verbunden – Schlüssel getauscht."})
 L._event("link_sas", {"code": "205 771", "pq": True, "bund": bund, "kennung": "0000-1111-2222-3333"}); pump(0.3)
 app.show_details.set(False); app._toggle_details(); app._canvas.yview_moveto(0.0); pump(0.3)
 check("205 771" in Q.state_txt.get() and Q.sas_btn.winfo_ismapped() and fully_visible(Q.sas_btn, app),
       "Vergleichscode steht in der Leiste, Knopf „Code stimmt“ erscheint")
 shot("07_live_leiste_code")
 L.chat.sas_bund = None; Q.update(); pump(0.2)
-check(not Q.sas_btn.winfo_ismapped() and str(Q.send_btn.cget("state")) == "normal" and "verbunden" in Q.state_txt.get(),
+check(not Q.sas_btn.winfo_ismapped() and str(Q.send_btn.cget("state")) == "normal" and "Verbunden" in Q.state_txt.get(),
       "nach „Code stimmt“: Code weg, Senden frei")
 app._set_text(app.output, "")
 L._event("link_text", {"text": "Code stimmt bei mir: 205 771", "tid": 4}); pump(0.2)

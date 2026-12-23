@@ -80,19 +80,19 @@ DEFAULT_MASTER2 = "DULLUNGEN"
 DEFAULT_MASTER3 = "DACHADUS"
 DEFAULT_EXTRA3 = "ÖLLERS55"
 STAGE_NAMES = {1: "S1 (Verschleierung)", 2: "S1+S2 (XChaCha20)", 3: "S1+S2+S3 (Hochsicherheit)"}
-S1_MISMATCH_MSG = ("Prüfung S1 fehlgeschlagen: Master S1 oder Kalender (an/aus, Datum) passt nicht zum Encodieren, "
+S1_MISMATCH_MSG = ("Prüfung S1 fehlgeschlagen: Master S1 oder Kalender (an/aus, Datum) passt nicht zum Verschlüsseln, "
                    "oder der Text ist beschädigt.")
 S1_MISMATCH_AFTER_MAC = ("S2/S3 sind korrekt entschlüsselt (Prüfsumme stimmt), aber S1 passt nicht: "
-                         "Master S1 oder Kalender (an/aus, Datum) stimmt nicht mit dem Encodieren überein.")
+                         "Master S1 oder Kalender (an/aus, Datum) ist anders als beim Verschlüsseln.")
 S1_KALENDER = ("S2/S3 sind korrekt entschlüsselt (Prüfsumme stimmt), aber S1 passt nicht: "
-               "Kalender (an/aus, Datum) stimmt nicht mit dem Encodieren überein.")       # ab S2 Generation 4: Master S1 ist sicher richtig
+               "Kalender (an/aus, Datum) ist anders als beim Verschlüsseln.")       # ab S2 Generation 4: Master S1 ist sicher richtig
 
 
 # (3.9.7, Grok C-23) lange Texte: S1 arbeitet Zeichen für Zeichen (gemessen ≈ 16 µs je Zeichen mit Selbsttest, beim
 # Entschlüsseln ≈ 2 µs je Geheimtext-Zeichen) – ab LANG_S1 ein eigener Abschnitt im Fortschritt, ab LANG_TEXT der
 # Hinweis auf den Datei-Weg (dort bleibt die Größe gleich; als Text wird es 4- bis 7-mal so lang)
 LANG_S1, LANG_TEXT = 20_000, 100_000
-S1_SCHRITT = "S1: langen Text umformen"
+S1_SCHRITT = "Langen Text umformen (S1)"
 
 
 def s1_dauer(zeichen: int, verschluesseln: bool) -> float:
@@ -116,9 +116,9 @@ def lang_hinweis(zeichen: int, geheim: int) -> list:
 def kdf_plan(until: int, extra=()) -> list:
     """Fortschritts-Plan (Abschnitt, erwartete Sekunden, Text) für Encodieren/Decodieren – für Restzeit-Anzeigen."""
     T = resources.KDF_TIMES
-    plan = [("kdf:S1", T["chain_root"], "Schlüsselableitung S1")]
-    if until >= 2: plan.append(("kdf:S2", T["chain_root"], "Schlüsselableitung S2"))
-    if until == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüsselableitung S3 (320 MiB)"))
+    plan = [("kdf:S1", T["chain_root"], "Schlüssel berechnen (S1)")]
+    if until >= 2: plan.append(("kdf:S2", T["chain_root"], "Schlüssel berechnen (S2)"))
+    if until == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüssel berechnen (S3)"))
     return plan + list(extra)
 
 
@@ -127,10 +127,10 @@ def file_plan(stage: int, size: int, verb: str) -> list:
     T = resources.KDF_TIMES
     # (3.9.7) S1 kommt immer zuerst – seine Ableitung gehört in den Plan; sonst kam sie als ungeplanter Schritt dazu,
     # die Summe wuchs und der Balken sprang zurück
-    plan = [("file-kdf", 0.05, "Datei: Schlüssel ableiten"), ("kdf:S1", T["chain_root"], "Schlüsselableitung S1"),
-            ("kdf:S2", T["chain_root"], "Schlüsselableitung S2")]
-    if stage == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüsselableitung S3 (320 MiB)"))
-    plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1)), "Datei"))
+    plan = [("file-kdf", 0.05, "Schlüssel berechnen"), ("kdf:S1", T["chain_root"], "Schlüssel berechnen (S1)"),
+            ("kdf:S2", T["chain_root"], "Schlüssel berechnen (S2)")]
+    if stage == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüssel berechnen (S3)"))
+    plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1)), "Datei verschlüsseln" if verb == "enc" else "Datei entschlüsseln"))
     return plan
 
 
@@ -197,7 +197,7 @@ def _encode_job(p: dict) -> dict:
             wavs, wav_info, sess = ofdm_message_wavs(payload, itype, p["sr"], p["ofdm"])
             wav = wavs[0]
         else:
-            resources.stage("bfsk", "BFSK-Audio erzeugen", 0.2 + len(bits) / 400000)
+            resources.stage("bfsk", "Ton erzeugen (BFSK)", 0.2 + len(bits) / 400000)
             wav = binary_to_wav(bits, p["sr"], p["bps"], p["f0"], p["f1"]); wavs = [wav]
     return {"code": code, "bits": bits, "wav": wav, "wavs": wavs, "wav_info": wav_info, "session": sess, "note": note,
             "hinweise": hinweise}
@@ -218,8 +218,8 @@ def looks_like_qwertz32(s: str) -> bool:
 
 
 # Hinweise stehen in einer eigenen Zeile unter der Meldung: so übersetzt die Oberfläche beide Teile einzeln
-QWERTZ32_HINT = "\n" + N_("Hinweis: Der Text besteht nur aus qwertz…/2–7 – vermutlich ein S2- oder S3-Text: „Bis Stufe“ = 2 oder 3 wählen.")
-S1_HINT = "\n" + N_("Hinweis: Der Text sieht nach einem S1-Text aus (Groß-/Kleinschreibung bzw. Satzzeichen) – „Bis Stufe“ = 1 wählen.")
+QWERTZ32_HINT = "\n" + N_("Hinweis: Der Text besteht nur aus Kleinbuchstaben und den Ziffern 2–7 – das ist vermutlich ein S2- oder S3-Text.")
+S1_HINT = "\n" + N_("Hinweis: Mit Großbuchstaben und Satzzeichen sieht der Text nach einem S1-Text aus.")
 
 
 class DecodeContext:
@@ -269,8 +269,8 @@ class DecodeContext:
         raw = b32_qwertz_decode(s.lower(), strip_foreign=True)
         fmt = s3_format(len(raw))
         if fmt is None:
-            raise DecodeError("S3: Die Länge passt zu keinem S3-Format – vermutlich ein S2- oder S1-Text "
-                              "(„Bis Stufe“ prüfen) oder der Text ist unvollständig.")
+            raise DecodeError("S3: Die Länge passt zu keinem S3-Format – vermutlich ein S2- oder S1-Text, "
+                              "oder der Text ist unvollständig.")
         if fmt == 3:
             salt, diff = s3_salt(raw)
             if auto and diff > S3_SALT_DIFF_MAX:
@@ -317,7 +317,7 @@ class DecodeContext:
                               "S3 stimmt, aber S2 passt nicht – Master S2 falsch.")
         hint = ""
         if s3_format(len(raw2)) == 3 and s3_salt(raw2)[1] <= 48:
-            hint = "\n" + N_("Hinweis: Der Text sieht nach einem S3-Text aus – „Bis Stufe“ = 3 wählen.")
+            hint = "\n" + N_("Hinweis: Der Text sieht nach einem S3-Text aus.")
         if neu:
             raise DecodeError("S2: Prüfsumme (Poly1305) passt nicht – Master S1 oder Master S2 falsch oder Text beschädigt." + hint)
         if len(self.p["master2"]) > self.ALT_MAX_MASTER:
@@ -419,7 +419,7 @@ def _audio_hint(p: dict) -> str:
     if rep_ and _bfsk_poor(rep_):
         hint = "\n" + N_(f"Hinweis: Das Audio ist kaum lesbar (Qualität {rep_['quality']:.2f}, gemessene Töne "
                           f"{rep_['f_lo']:.0f}/{rep_['f_hi']:.0f} Hz bei {rep_['bps']:.0f} bps). Die beiden Töne müssen "
-                          "mindestens so weit auseinanderliegen wie die Bitrate – neu encodieren mit kleinerer Bitrate oder "
+                          "mindestens so weit auseinanderliegen wie die Bitrate – neu verschlüsseln mit kleinerer Bitrate oder "
                           "weiter auseinanderliegenden Tönen (z. B. bps 1000, f0 750, f1 2500).")
     if not deps.HAS_NP and (_bfsk_poor(rep_) or (rep_ or {}).get("ofdm_like")):
         hint += "\n" + N_(f"Falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}")
@@ -493,6 +493,7 @@ def _decode_job(p: dict) -> dict:
         if p.get("auto_stage"): path.insert(0, "Stufe 1 (nur getarnt)")
     path.append(_S1_NAMES[f1])
     res["plain"] = plain
+    res["stufe"] = found if u >= 2 else 1                        # was wirklich darin steckte (für die Anzeige)
     res["info"] = " → ".join(path) + (f"; Bits: {how}" if how else "")
     res["legacy"] = any("Altformat" in x for x in path)
     return res

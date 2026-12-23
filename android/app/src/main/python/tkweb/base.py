@@ -559,6 +559,25 @@ class Misc:
         return _TkInterp
 
 
+class Bildlauf:
+    """yview/xview wie in Tk (für Rollbalken und Programm) – der Browser rollt selbst, hier wird nur weitergegeben, wohin."""
+    def yview(self, *args):
+        if not args: return (0.0, 1.0)
+        if args[0] == "moveto": self.yview_moveto(args[1])
+        elif args[0] == "scroll": self.yview_scroll(args[1], args[2] if len(args) > 2 else "units")
+        return None
+
+    def yview_moveto(self, fraction):
+        queue_msg({"op": "yview", "id": self._id, "f": float(fraction)})
+
+    def yview_scroll(self, number, what="units"):
+        queue_msg({"op": "yscroll", "id": self._id, "n": int(number), "what": str(what)})
+
+    def xview(self, *args): return (0.0, 1.0) if not args else None
+    def xview_moveto(self, fraction): pass
+    def xview_scroll(self, number, what="units"): pass
+
+
 class _TkInterpCls:
     def call(self, *args):
         if args and args[0] == "tk" and len(args) > 1 and args[1] == "scaling": return 1.333
@@ -789,6 +808,7 @@ class BaseWidget(Misc):
             elif k in ("ipadx", "ipady"): g[k] = core._num(v)
             elif k == "expand": g[k] = bool(getboolean(v)) if isinstance(v, str) else bool(v)
             elif k in ("side", "fill", "anchor"): g[k] = str(v)
+            elif k == "mit": g[k] = bool(v)                        # (Erweiterung) bleibt beim Nächsten: Beschriftung und Feld
         self._geo = g
         m = self.master; lst = m._packlist
         if self in lst and (before is not None or after is not None): lst.remove(self)
@@ -1017,6 +1037,7 @@ class BaseWidget(Misc):
     def _wstate(self) -> dict:
         s = {"op": "w", "id": self._id, "cls": self._rcls, "p": getattr(self.master, "_id", 0),
              "o": self._ropts(), "g": self._geo, "st": sorted(self._flags)}
+        if not type(self).__module__.startswith(("tkweb", "tkinter")): s["k"] = type(self).__name__      # eigene Klasse der Anwendung (tk.css: .k-Name)
         if self._packlist: s["pack"] = [c._id for c in self._packlist if c._alive()]
         if self._gcols: s["gc"] = {str(k): v for k, v in self._gcols.items()}
         if self._grows: s["gr"] = {str(k): v for k, v in self._grows.items()}

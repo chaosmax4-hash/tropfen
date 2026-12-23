@@ -328,11 +328,24 @@ def reveal(path: str) -> bool:
         return False
 
 
+def tkdnd_ordner(wurzel: str, tcl: int, system: str = "", maschine: str = "") -> str:
+    """Der Ordner in tkinterdnd2/tkdnd, der zu diesem System, Prozessor und Tcl (8 oder 9) passt – oder „“. (3.9.7) Vorher bekam Tk den ganzen
+       Ordner und nahm irgendeine Fassung darin, meist die für einen anderen Prozessor: Ziehen und Ablegen ging dann still nicht."""
+    import platform, sysconfig
+    system = system or ("win" if sys.platform.startswith("win") else "osx" if sys.platform == "darwin" else "linux")
+    if not maschine: maschine = sysconfig.get_platform() if system == "win" else platform.machine()      # win-amd64 · win-arm64 · win32
+    m = maschine.lower()
+    art = "arm64" if "arm64" in m or "aarch64" in m else "x64" if "64" in m else "x86"
+    d = os.path.join(wurzel, f"{system}-{art}" + ("-tcl9" if tcl >= 9 else ""))
+    return d if os.path.isdir(d) else ""
+
+
 def _tkdnd_path(w):
-    """tkdnd aus tkinterdnd2 (pip bzw. im Installer) für Tk auffindbar machen."""
+    """tkdnd aus tkinterdnd2 (pip bzw. in den fertigen Paketen) für Tk auffindbar machen."""
     try:
         import tkinterdnd2
-        w.tk.call("lappend", "auto_path", os.path.join(os.path.dirname(tkinterdnd2.__file__), "tkdnd"))
+        d = tkdnd_ordner(os.path.join(os.path.dirname(tkinterdnd2.__file__), "tkdnd"), int(str(w.tk.call("info", "tclversion")).split(".")[0]))
+        if d and d not in w.tk.splitlist(w.tk.call("set", "auto_path")): w.tk.call("lappend", "auto_path", d)
     except Exception:
         pass
 

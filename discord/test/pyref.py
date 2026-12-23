@@ -1,6 +1,7 @@
 """Referenz: echte Tropfen-3.8.6-Module. stdin: JSON-Liste von Aufträgen, stdout: JSON-Liste von Ergebnissen."""
 import sys, json, os, base64, tempfile
 sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "")); sys.path.insert(1, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
+sys.path.append(os.path.abspath(__file__ + "/../../../tests")); import altdatei
 from tropfen.app.jobs import encode_job, decode_job
 from tropfen.core.keys import parse_extra
 from tropfen.core.s1 import parse_human_date
@@ -19,7 +20,7 @@ for job in json.load(sys.stdin):
         elif op == "dec": r = decode_job(dict(P(kr, job["until"]), raw=job["code"]))["plain"]
         elif op == "fenc":
             d = tempfile.mkdtemp(); src = os.path.join(d, job["name"]); open(src, "wb").write(base64.b64decode(job["data"]))
-            filecrypt.encrypt_file(src, src + ".trpf", job["stage"], kr["s2_master"], kr["s3_master"], parse_extra(kr.get("s3_zusatzschluessel","")), master1=kr["s1_master"])
+            with altdatei.stufe(job["stage"]): filecrypt.encrypt_file(src, src + ".trpf", kr["s1_master"], kr["s2_master"], kr["s3_master"], parse_extra(kr.get("s3_zusatzschluessel","")))
             r = base64.b64encode(open(src + ".trpf", "rb").read()).decode()
         elif op == "fdec":
             d = tempfile.mkdtemp(); src = os.path.join(d, "x.trpf"); open(src, "wb").write(base64.b64decode(job["data"]))

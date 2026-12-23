@@ -1,6 +1,7 @@
 // Tropfen für Discord – gemeinsamer Teil für BetterDiscord, Vencord und (3.9.6) Discord im Browser (über die Erweiterung).
 // host = {client, load(key), save(key, val), messageActions(), uploadActions(), messageStore(), channelStore(),
 //         selectedChannelId(), patch(obj, name, wrapper) -> unpatch, fetchBytes(url), upload(file, channelId)}
+import { STANDARD as FEHLERSCHUTZ, WAHL as SCHUTZ_WAHL } from "./fehlerschutz.js";
 import { estimateBits, strengthText } from "./staerke.js";
 import { Engine } from "./engine.js";
 import { guessStage, looksLikeQ32, FP_VERSION, langHinweis } from "./core.js";
@@ -17,14 +18,16 @@ import * as EXT from "./erweiterungen.js";
 import { search as idxSearch, snippet as idxSnippet, snowflakeTime, MAX_ENTRIES, MAX_TEXT } from "./searchidx.js";
 import { Tresor, TresorZu, discordKonto } from "./tresor.js";
 import { tresorUI } from "./tresorui.js";
+import * as KOPPELN from "./koppeln.js";
+import { sicherheitView, SICHER_CSS } from "./sicherheit.js";
+import { genSecret, neueSchluessel } from "./wuerfeln.js";
 
-const STD = { id: "std", name: "Standard (öffentlich)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
+const STD = { id: "std", name: "Standard (öffentlich bekannt)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
   s3_zusatzschluessel: "ÖLLERS55", kalender: null, fingerabdruck: "" };
 const DEF_SETTINGS = { stage: 3, limit: "auto", auto: true, tryAll: true, hide: true, rim: true, badge: true, index: true, lang: "auto", autoUpdate: true };
 /* global __TROPFEN_PLUGIN_VERSION__ */
 export const PLUGIN_VERSION = typeof __TROPFEN_PLUGIN_VERSION__ !== "undefined" ? __TROPFEN_PLUGIN_VERSION__ : "0";
 const PLAIN_WARN = { kind: "err", err: "ACHTUNG: diese Nachricht ging UNVERSCHLÜSSELT raus (Discord-Update? Tropfen konnte das Senden nicht abfangen)" };
-const GEN = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const CSS = `
 .trpf-rim{box-shadow:0 0 0 2px var(--trpf-rim,#3ba55d)!important;border-radius:8px;position:relative}
 .trpf-rim1{--trpf-rim:#faa61a}.trpf-rim2{--trpf-rim:#5865f2}.trpf-rim3{--trpf-rim:#3ba55d}
@@ -42,27 +45,33 @@ const CSS = `
 .trpf-box.wait{border-left-color:var(--text-muted,#949ba4);color:var(--text-muted,#949ba4);font-style:italic}
 .trpf-box.err{border-left-color:var(--status-danger,#f23f43);color:var(--text-muted,#949ba4)}
 .trpf-meta{display:block;font-size:11px;color:var(--text-muted,#949ba4);margin-bottom:2px;font-style:normal}
-.trpf-box button,.trpf-panel button{font:inherit;font-size:13px;padding:3px 10px;margin:4px 6px 0 0;border:0;border-radius:4px;cursor:pointer;
+.trpf-box button,.trpf-panel button{font:inherit;font-size:14px;padding:5px 12px;margin:4px 6px 2px 0;border:0;border-radius:6px;cursor:pointer;
  background:var(--button-secondary-background,#4e5058);color:var(--white-500,#fff)}
 .trpf-panel button.pri{background:var(--brand-experiment,var(--brand-500,#5865f2))}
 .trpf-panel button.bad{background:var(--status-danger,#da373c)}
 .trpf-box img,.trpf-box video{display:block;max-width:400px;max-height:300px;margin-top:6px;border-radius:4px}
 [data-trpf-hide] {max-height:1.3em;overflow:hidden;opacity:.45;font-size:11px!important;word-break:break-all}
 .trpf-bg{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center}
-.trpf-panel{width:min(620px,94vw);max-height:88vh;overflow:auto;padding:16px 20px;border-radius:8px;background:var(--modal-background,var(--background-primary,#313338));
+.trpf-panel{width:min(740px,94vw);max-height:88vh;overflow:auto;padding:16px 20px;border-radius:8px;background:var(--modal-background,var(--background-primary,#313338));
  color:var(--text-normal,#dbdee1);font-size:14px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
-.trpf-panel h2{margin:0 0 8px;font-size:20px;color:var(--header-primary,#f2f3f5)}
-.trpf-panel h3{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--header-secondary,#b5bac1)}
-.trpf-panel input[type=text],.trpf-panel textarea,.trpf-panel select{box-sizing:border-box;width:100%;padding:6px 8px;margin:2px 0 6px;border:0;border-radius:4px;
+.trpf-panel h2{margin:0 0 8px;font-size:18px;color:var(--header-primary,#f2f3f5)}
+.trpf-panel h3{margin:18px 0 8px;font-size:15px;color:var(--header-primary,#f2f3f5)}
+.trpf-kopf{display:flex;align-items:center;gap:8px}.trpf-kopf h2{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trpf-panel .trpf-zu{background:none;color:var(--text-muted,#949ba4);font-size:16px;margin:0}
+.trpf-reiter{display:flex;flex-wrap:wrap;gap:2px;margin:10px 0 14px;border-bottom:1px solid var(--background-modifier-accent,rgba(255,255,255,.08));padding-bottom:8px}
+.trpf-panel .trpf-reiter button{background:none;margin:0;padding:5px 10px;color:var(--text-muted,#b5bac1)}.trpf-panel .trpf-reiter button:hover{background:var(--background-modifier-hover,rgba(255,255,255,.06))}
+.trpf-panel .trpf-reiter button.an{background:var(--background-modifier-selected,rgba(255,255,255,.1));color:var(--header-primary,#f2f3f5);font-weight:600}
+.trpf-panel input[type=text],.trpf-panel input[type=search],.trpf-panel input[type=password],.trpf-panel textarea,.trpf-panel select{box-sizing:border-box;width:100%;padding:7px 9px;margin:3px 0 6px;border:0;border-radius:6px;
  background:var(--input-background,var(--background-tertiary,#1e1f22));color:var(--text-normal,#dbdee1);font:inherit}
-.trpf-panel textarea{min-height:70px;font-family:monospace;font-size:12px}
-.trpf-panel label{display:block;margin:4px 0}
-.trpf-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--background-modifier-accent,rgba(255,255,255,.06))}
-.trpf-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.trpf-row .fp{font-family:monospace;font-size:12px;color:var(--text-muted,#949ba4)}
-.trpf-note{font-size:12px;color:var(--text-muted,#949ba4);margin:6px 0}
+.trpf-panel textarea{min-height:84px;font-size:14px;resize:vertical;font-variant-ligatures:none;font-feature-settings:"calt" 0}
+.trpf-panel label{display:block;margin:7px 0}.trpf-panel input[type=checkbox]{width:16px;height:16px;vertical-align:-3px;margin:0}
+.trpf-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 0;border-bottom:1px solid var(--background-modifier-accent,rgba(255,255,255,.06))}
+.trpf-row:last-child{border-bottom:0}.trpf-knoepfe{display:flex;flex-wrap:wrap}
+.trpf-row .n{flex:1;min-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trpf-row .fp{font-family:monospace;font-size:12px;color:var(--text-muted,#949ba4)}.trpf-row .fpw{font-size:13px;color:var(--text-muted,#949ba4)}
+.trpf-note{font-size:13px;color:var(--text-muted,#a5abb3);margin:6px 0}
 .trpf-hits{max-height:50vh;overflow:auto;margin:6px 0}.trpf-hit{padding:6px 8px;border-radius:6px;cursor:pointer;white-space:pre-wrap;word-break:break-word}.trpf-hit:hover,.trpf-hit:focus{background:var(--background-modifier-hover,rgba(255,255,255,.06));outline:none}.trpf-hit-h{font-size:11px;color:var(--text-muted,#949ba4)}.trpf-hit mark{background:#faa61a;color:#000;border-radius:2px}
-.trpf-warn{font-size:12px;color:var(--text-warning,#f0b232);margin:6px 0}
+.trpf-warn{font-size:13px;color:var(--text-warning,#f0b232);margin:6px 0}
 .trpf-toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:10001;padding:8px 14px;border-radius:6px;max-width:80vw;
  background:var(--background-floating,#111214);color:var(--text-normal,#dbdee1);box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:14px}
 .trpf-toast.err{border-left:3px solid var(--status-danger,#f23f43)}
@@ -98,7 +107,6 @@ function dragOut(el, name, type, data) {
   });
   return el;
 }
-const genSecret = groups => Array.from({ length: groups }, () => Array.from(crypto.getRandomValues(new Uint32Array(5)), x => GEN[x % GEN.length]).join("")).join("-");
 const KR_FEHLT = "Der Schlüsselbund dieses Kanals ist nicht mehr da – bitte einen anderen wählen (Rechtsklick auf das Schloss). Es wurde nichts gesendet.";
 const fold = s => (s || "").normalize("NFKC").toLocaleLowerCase();
 
@@ -532,7 +540,7 @@ export function createTropfen(host) {
   const lockBtn = extra => h("button", { class: "trpf-btn" + (extra || ""), type: "button",
     onclick: e => { e.preventDefault(); toggle(curCid()); },
     oncontextmenu: e => { e.preventDefault(); openPanel(curCid()); } });
-  const liveBtn = () => h("button", { class: "trpf-btn trpf-livebtn", type: "button", title: "Tropfen Live-Link – Ton über ein virtuelles Kabel (wie die Live-Leiste der App)",
+  const liveBtn = () => h("button", { class: "trpf-btn trpf-livebtn", type: "button", title: "Tropfen Live-Funk – verschlüsselt sprechen und Text oder Dateien über den Sprachkanal schicken",
     onclick: e => { e.preventDefault(); live.open(); }, oncontextmenu: e => { e.preventDefault(); openPanel(curCid()); } }, icon("live"));
   function injectButtons() {
     const cid = curCid();
@@ -652,14 +660,16 @@ export function createTropfen(host) {
   function showNotice() {
     const root = h("div", {});
     const bg = modal(root);
-    root.append(h("h2", {}, "Tropfen – bitte einmal lesen"),
-      h("ul", { style: "margin:0 0 10px 18px;line-height:1.5" },
-        h("li", {}, "Client-Mods wie BetterDiscord und Vencord verstoßen gegen die Discord-Nutzungsbedingungen. Gesperrt wird dafür selten – das Risiko trägst du."),
-        h("li", {}, "Die Standard-Schlüssel sind öffentlich (nur Tarnung). Für echte Geheimhaltung einen eigenen Schlüsselbund anlegen und nur persönlich/über den Schlüsseltausch weitergeben."),
-        h("li", {}, "Die Verschlüsselung ist gegen Testvektoren und die Tropfen-App geprüft, aber nicht von unabhängiger Seite auditiert. Keine Gewähr (MIT-Lizenz)."),
-        h("li", {}, "Live-Link über Funkgeräte: Im Amateurfunk ist Verschlüsselung verboten; PMR446/Freenet/CB je nach Land eingeschränkt."),
-        h("li", {}, "Weitergabe/Nutzung in anderen Ländern: dort geltende Gesetze zu Verschlüsselung beachten.")),
-      h("div", { style: "text-align:right" }, h("button", { class: "pri", onclick: () => { settings.notice = 1; saveSettings(); bg.close(); } }, "Verstanden")));
+    const zu = danach => { settings.notice = 1; saveSettings(); bg.close(); if (danach) danach(); }, liste = (art, ...z) => h(art, { style: "margin:0 0 10px 20px;line-height:1.5" }, z.map(x => h("li", {}, x)));
+    root.append(h("h2", {}, "Willkommen bei Tropfen"), h("h3", {}, "In drei Schritten sicher schreiben"),
+      liste("ol", "Lege einen eigenen Schlüsselbund an – Tropfen würfelt ihn für dich.", "Gib ihn der anderen Person: als Einmal-QR, als Datei oder über den Geräte-Sync.",
+        "Klick auf das Schloss neben dem Eingabefeld: Ab dann gehen deine Nachrichten in diesem Kanal verschlüsselt raus."),
+      h("h3", {}, "Gut zu wissen"),
+      liste("ul", "Bis dahin gelten die Standard-Schlüssel. Sie sind öffentlich: Jeder mit Tropfen kann sie benutzen.",
+        "Die Verschlüsselung ist gegen amtliche Testwerte geprüft, aber nicht von unabhängigen Fachleuten. Tropfen kommt ohne Gewähr (MIT-Lizenz).",
+        "Funk: Im Amateurfunk ist Verschlüsseln verboten; bei PMR446, Freenet und CB hängt es vom Land ab. Beachte auch die Gesetze zu Verschlüsselung in deinem Land.",
+        "Discord erlaubt veränderte Programme (BetterDiscord, Vencord) offiziell nicht."),
+      h("div", { style: "text-align:right" }, h("button", { onclick: () => zu() }, "Später"), h("button", { class: "pri", onclick: () => zu(() => openPanel(curCid(), null, { name: "neu" })) }, "Eigenen Schlüsselbund anlegen…")));
   }
 
   // ---------- Geräte-Sync (wie die App 3.9) ----------
@@ -688,7 +698,7 @@ export function createTropfen(host) {
       }
     } catch { /* (nächster Start versucht es wieder) */ } finally { fpBusy = false; }
   }
-  const syncMsg = st => fill("{0} neu, {1} geändert, {2} gelöscht – {3} Schlüsselbunde auf allen Geräten.", st.neu, st.geaendert, st.geloescht, st.eintraege);
+  const syncMsg = st => fill("Abgeglichen: {0} neu, {1} geändert, {2} gelöscht – {3} Schlüsselbunde auf allen Geräten.", st.neu, st.geaendert, st.geloescht, st.eintraege);
   async function runSync(silent, pw = syncCfg.pw) {
     if (syncBusy) throw new Error("Abgleich läuft schon.");
     if (!host.http) throw new Error("Diese Plugin-Version kann nicht ins Netz – bitte neu installieren.");
@@ -698,314 +708,322 @@ export function createTropfen(host) {
       const r = await syncOnce({ http: host.http, engine, cfg: syncCfg, keyrings, dev: syncCfg.dev, pw });
       adoptKeyrings(r.keyrings, r.dev);
       if (r.gist_id) syncCfg.gist_id = r.gist_id;
-      syncCfg.letzter = new Date().toLocaleString("de-DE"); saveSync();
-      if (!silent || r.stats.neu + r.stats.geaendert + r.stats.geloescht) toast(T("⟳ Geräte-Sync: ") + syncMsg(r.stats));
+      syncCfg.letzter = new Date().toLocaleString(T.lang || "de", { dateStyle: "short", timeStyle: "short" }); saveSync();
+      if (!silent || r.stats.neu + r.stats.geaendert + r.stats.geloescht) toast(T("Geräte-Sync:") + " " + syncMsg(r.stats));
       return r;
-    } catch (e) { if (silent) toast("Geräte-Sync: " + e.message, true, 6000); throw e; }
+    } catch (e) { if (silent) toast(T("Geräte-Sync:") + " " + T(e.message), true, 6000); throw e; }
     finally { syncBusy = false; }
+  }
+
+  /** (3.9.7) Koppel-QR eines anderen Geräts: Einstellungen übernehmen und gleich abgleichen */
+  async function koppeln(p) {
+    if (p.ziele.art === "ordner") throw new Error("Ein Ordner als Ablageort geht nur in der Tropfen-App. Für Browser und Discord: Gist, Repository oder eigener Server.");
+    if (!(await fragen("Dieses Gerät mit dem Geräte-Sync verbinden?", [T("Ablageort:") + " " + T(KOPPELN.NAMEN[p.ziele.art]), p.auto && "Danach gleicht Tropfen beim Start und nach jeder Änderung von selbst ab.",
+      syncCfg.pw && syncCfg.art && "Der bisherige Geräte-Sync auf diesem Gerät wird dadurch ersetzt. Deine Schlüsselbunde bleiben."], "Verbinden"))) return null;
+    syncCfg = { dev: syncCfg.dev, ...p.ziele, pw: p.pw, auto: p.auto }; saveSync();
+    return (await runSync(true)).stats;
   }
 
   function buildPanel(root, cid, hint, close, startView) {
     shield(root);
-    let view = startView || { name: "main" };
+    let view = startView || { name: cid ? "main" : "bunde" };
     const go = v => { view = v; draw(); setTimeout(() => root.querySelector("input[type=text],textarea")?.focus(), 30); };
-    const back = () => h("button", { onclick: () => go({ name: "main" }) }, "← Zurück");
-    const status = h("div", {});
+    const zurueck = (name = "bunde") => h("div", { style: "text-align:right" }, h("button", { onclick: () => go({ name }) }, "← Zurück"));
+    const status = h("div", { role: "status" });
     const say = (text, bad) => { status.className = bad ? "trpf-warn" : "trpf-note"; status.textContent = T(text); };
+    const note = (...t) => h("div", { class: "trpf-note" }, ...t), roh = s => document.createTextNode(String(s));
+    const name = k => (k === STD ? T(STD.name) : k.name);
 
+    // ---- „Dieser Kanal“
     function viewMain() {
-      root.append(h("h2", {}, "Tropfen" + (cid ? " – " + chanName(cid) : "")));
-      if (hint) root.append(h("div", { class: "trpf-warn" }, hint));
-      if (cid) {
-        const sel = krSelect(cid, true);
-        sel.onchange = () => { setChan(cid, { kr: sel.value || undefined }); hint = null; draw(); };
-        root.append(h("h3", {}, "Dieser Kanal"),
-          h("label", {}, h("input", { type: "checkbox", checked: isOn(cid), onchange: e => { if (e.target.checked && !sendOk) { e.target.checked = false; return toggle(cid); } setChan(cid, { on: e.target.checked }); draw(); } }),
-            " Meine Nachrichten hier verschlüsseln (Schloss in der Chat-Leiste)"),
-          h("label", {}, "Schlüsselbund:", sel));
-        if ((chanKr(cid) || STD) === STD && isOn(cid)) root.append(h("div", { class: "trpf-warn" }, "Standard-Schlüssel sind öffentlich (stehen in der Tropfen-Hilfe) – nur Tarnung, keine Geheimhaltung."));
-        root.append(h("button", { class: "pri", onclick: () => sendFile(cid) }, "Datei verschlüsseln & senden …"),
-          h("button", { onclick: () => sendStego(cid) }, "Datei im Bild verstecken & senden …"));
-      }
-      root.append(h("h3", {}, "Live-Link (Ton über ein virtuelles Kabel)"),
-        h("button", { class: "pri", onclick: () => { close && close(); live.open(); } }, "Live-Link öffnen …"),
-        h("div", { class: "trpf-note" }, "Wie die Live-Leiste der Tropfen-App: Tropfen sendet als „Mikrofon“ in Discord-Voice (über VB-CABLE) und hört mit – verbinden, Text, Dateien und Sprachnachrichten in beide Richtungen, mit der App, der Web-App oder einem anderen Plugin. Schlüsseltausch quantensicher (X25519 + ML-KEM-1024)."));
-      root.append(h("h3", {}, "Dateien & Text"),
-        h("button", { onclick: () => go({ name: "file" }) }, "Datei entschlüsseln / verschlüsseln …"),
-        h("button", { onclick: () => go({ name: "text" }) }, "Text ver-/entschlüsseln …"),
-        h("button", { onclick: () => go({ name: "search" }) }, "In entschlüsselten Nachrichten suchen …"),
-        h("button", { onclick: () => go({ name: "hilfe" }) }, "Hilfe & Dokumentation …"));
-      root.append(h("h3", {}, "Geräte-Sync"),
-        h("button", { onclick: () => go({ name: "sync" }) }, "⟳ Schlüsselbunde mit PC/Handy abgleichen …"),
-        h("div", { class: "trpf-note" }, syncCfg.letzter ? "Zuletzt abgeglichen: " + syncCfg.letzter : "Noch nicht eingerichtet."));
-      root.append(h("h3", {}, "Schlüsselbunde (Personen)"));
-      if (gesperrt()) root.append(schutzUI().entsperren(draw), status); else bundeListe();
-      viewMainRest();
+      const sel = krSelect(cid, true);
+      sel.onchange = () => { setChan(cid, { kr: sel.value || undefined }); hint = null; draw(); };
+      root.append(h("label", {}, h("input", { type: "checkbox", checked: isOn(cid), onchange: e => { if (e.target.checked && !sendOk) { e.target.checked = false; return toggle(cid); } setChan(cid, { on: e.target.checked }); draw(); } }),
+        " ", "Meine Nachrichten in diesem Kanal verschlüsseln"), h("label", {}, "Schlüsselbund:", sel));
+      if ((chanKr(cid) || STD) === STD) root.append(h("div", { class: "trpf-warn" }, "Achtung: Das sind die Standard-Schlüssel – jeder mit Tropfen kann mitlesen. Lege auf der Seite „Schlüssel“ einen eigenen an."));
+      root.append(note("Schneller: Das Schloss in der Chat-Leiste schaltet das Verschlüsseln an und aus; Rechtsklick darauf öffnet dieses Fenster."),
+        h("h3", {}, "Datei in den Chat"),
+        h("button", { class: "pri", onclick: () => sendFile(cid) }, "Datei verschlüsseln und senden…"),
+        h("button", { onclick: () => sendStego(cid) }, "Im Bild verstecken und senden…"),
+        h("h3", {}, "Live-Funk"),
+        h("button", { onclick: () => { close && close(); live.open(); } }, "Live-Funk öffnen…"),
+        note("Verschlüsselt sprechen und Text oder Dateien über den Sprachkanal schicken: Tropfen sendet als „Mikrofon“ über ein virtuelles Kabel (VB-CABLE) und hört mit. Schlüsseltausch quantensicher (X25519 + ML-KEM-1024)."));
     }
-    function viewSchutz() {
-      root.append(h("h2", {}, "Gespeicherte Schlüsselbunde schützen"), schutzUI().schutz(), h("div", { style: "text-align:right" }, back()));
-    }
-    function bundeListe() {
-      root.append(h("div", { class: "trpf-row" }, h("span", { class: "n" }, STD.name), h("span", { class: "fp" }, "öffentlich")));
+
+    // ---- „Schlüssel“
+    function viewBunde() {
+      if (gesperrt()) { root.append(h("h3", {}, "Gespeicherte Schlüsselbunde entsperren"), schutzUI().entsperren(draw), status); return; }
+      root.append(h("h3", {}, "Gespeicherte Schlüsselbunde – einer je Person oder Gruppe"),
+        h("button", { class: "pri", onclick: () => go({ name: "neu" }) }, "Neuer Schlüsselbund…"),
+        h("button", { onclick: () => go({ name: "edit", k: null }) }, "Von Hand eingeben…"),
+        h("button", { onclick: () => importFiles() }, "Aus Datei laden…"),
+        h("button", { onclick: () => go({ name: "paste" }) }, "QR-Link oder Text einfügen…"), status,
+        h("div", { class: "trpf-row" }, h("span", { class: "n" }, STD.name), h("span", { class: "fpw" }, "jeder kann mitlesen – nur zum Ausprobieren")));
       for (const k of keyrings) {
         let armed = false, t = 0;
         const del = h("button", { class: "bad", onclick: () => {
-          if (!armed) { armed = true; del.textContent = T("Wirklich löschen?"); t = setTimeout(() => { armed = false; del.textContent = T("Löschen"); }, 4000); return; }
+          if (!armed) { armed = true; del.textContent = T("Wirklich löschen?"); t = setTimeout(() => { armed = false; del.textContent = T("Löschen…"); }, 4000); return; }
           clearTimeout(t);
           keyrings = keyrings.filter(x => x !== k); saveKeyrings(); syncSoon(); idxClear(k.id);
           krWeg(id => id === k.id);
-          saveChannels(); cache.clear(); draw(); } }, "Löschen");
-        root.append(h("div", { class: "trpf-row" }, h("span", { class: "n", title: k.name }, k.name), h("span", { class: "fp" }, fpOf(k) || "…"),
-          h("button", { onclick: () => go({ name: "edit", k }) }, "Bearbeiten"),
-          h("button", { title: "Einmal-QR: Schlüsselbund per Kamera an ein anderes Gerät geben", onclick: () => go({ name: "qr", k }) }, "▦ QR"),
-          h("button", { onclick: async () => download(new TextEncoder().encode(await engine.call("bundleToJson", strip(k))), safeFile(k.name) + ".json", "application/json") }, "Exportieren"),
-          del));
+          saveChannels(); cache.clear(); draw(); } }, "Löschen…");
+        root.append(h("div", { class: "trpf-row" }, h("span", { class: "n", title: k.name }, roh(k.name)), h("span", { class: "fp" }, roh(fpOf(k) || "…")), h("div", { class: "trpf-knoepfe" },
+          h("button", { onclick: () => go({ name: "edit", k }) }, "Bearbeiten…"),
+          h("button", { onclick: () => go({ name: "qr", k }) }, "Einmal-QR…"),
+          h("button", { onclick: async () => { download(new TextEncoder().encode(await engine.call("bundleToJson", strip(k))), safeFile(k.name) + ".json", "application/json"); say("Schlüsselbund gespeichert. Die Datei ist NICHT verschlüsselt: wer sie hat, kann alles lesen."); } }, "In Datei speichern…"),
+          del)));
       }
-      root.append(h("button", { class: "pri", onclick: () => go({ name: "edit", k: null }) }, "+ Neuer Schlüsselbund"),
-        h("button", { onclick: () => importFiles() }, "Importieren (Tropfen-.json) …"),
-        h("button", { onclick: () => go({ name: "paste" }) }, "Einfügen (JSON-Text oder QR-Link) …"), status);
-      root.append(h("div", { class: "trpf-note" }, "Gleiches Format wie die Tropfen-App (gespeicherte Personen in %APPDATA%\\Tropfen\\schluesselbuende). ",
-        "Schlüssel nie über Discord schicken – persönlich, per USB oder per Tropfen-Tausch."),
-        h("div", { class: "trpf-row" }, h("span", { class: "n" }, "Gespeicherte Schlüsselbunde:", " ", schutzUI().zustandText()), h("button", { onclick: () => go({ name: "schutz" }) }, "Schützen…")));
+      root.append(note("Der Fingerabdruck ist bei beiden gleich, wenn alle Schlüssel stimmen – am besten vorlesen und vergleichen. Schlüssel nie über Discord schicken, sondern persönlich, als Einmal-QR oder über den Geräte-Sync."),
+        h("h3", {}, "Schutz auf diesem Gerät"),
+        h("div", { class: "trpf-row" }, h("button", { onclick: () => go({ name: "schutz" }) }, "Schützen…"), h("span", { class: "trpf-note" }, schutzUI().zustandText())));
     }
-    function viewMainRest() {
-      const stSel = h("select", { onchange: () => { settings.stage = +stSel.value; saveSettings(); refreshButtons(); } },
-        [3, 2, 1].map(s => h("option", { value: s, selected: stageFor() === s }, s === 3 ? "S3 – höchste Sicherheit (Standard, ein paar Sekunden je Nachricht)" : s === 2 ? "S2 – schnell, stark" : "S1 – nur Tarnung")));
-      const limSel = h("select", { onchange: () => { settings.limit = limSel.value === "auto" ? "auto" : +limSel.value; saveSettings(); } },
-        [["auto", `automatisch (jetzt ${limitNow()})`], [2000, "2000 Zeichen (normal)"], [4000, "4000 Zeichen (Nitro)"]].map(([v, t]) => h("option", { value: v, selected: String(settings.limit) === String(v) }, t)));
-      const cb = (key, text) => h("label", {}, h("input", { type: "checkbox", checked: !!settings[key], onchange: e => { settings[key] = e.target.checked; saveSettings(); cache.clear(); scanSoon(); } }), " " + text);
-      const langs = languages(customLangs);
-      const lgSel = h("select", { onchange: () => { settings.lang = lgSel.value; saveSettings(); applyLang(); cache.clear(); refreshButtons(); scanSoon(); draw(); } },
-        [["auto", "automatisch (wie Discord)"], ...Object.entries(langs)].map(([v, n]) => h("option", { value: v, selected: (settings.lang || "auto") === v }, n)));
-      const lgLoad = h("button", { onclick: async () => {
-        const [f] = await pickFiles(".json,application/json");
-        if (!f) return;
+    function viewSchutz() { root.append(h("h2", {}, "Gespeicherte Schlüsselbunde schützen"), schutzUI().schutz(), zurueck()); }
+
+    /** Wie in der App: Name eintippen genügt, die vier Schlüssel würfelt Tropfen */
+    function viewNeu() {
+      const n = h("input", { type: "text", placeholder: "z. B. Anna", autocomplete: "off" });
+      const los = async () => {
+        const wer = n.value.trim(); if (!wer) return say("Bitte einen Namen angeben.", true);
+        if (keyrings.some(k => fold(k.name) === fold(wer))) return say(fill("„{0}“ gibt es schon – bitte einen anderen Namen nehmen.", wer), true);
+        say("Lege den Schlüsselbund an …");
         try {
-          const d = JSON.parse(await f.text());
-          if (!validLang(d) || !d.sprache) throw new Error("Das ist keine Tropfen-Sprachdatei.");
-          customLangs[String(d.sprache).toLowerCase().slice(0, 12)] = d; await host.save("sprachen", customLangs);
-          settings.lang = String(d.sprache).toLowerCase().slice(0, 12); saveSettings(); applyLang(); cache.clear(); refreshButtons(); scanSoon(); draw();
-          toast(`Sprache „${d.name || d.sprache}“ geladen.`);
-        } catch (e) { toast(e.message, true); }
-      } }, "Sprachdatei laden …");
-      const extBox = h("div", {}, exts.map((e, i) => h("div", { class: "trpf-row" }, h("span", { class: "n", title: e.beschreibung }, "" + e.name + (e.version ? " " + e.version : "")),
-        h("button", { class: "bad", onclick: async () => { extRaw.splice(i, 1); await host.save("erweiterungen", extRaw); loadExts(extRaw); applyLang(); draw(); } }, "Entfernen"))),
-        h("button", { onclick: async () => {
-          const [f] = await pickFiles(".json,application/json"); if (!f) return;
-          try { const o = JSON.parse(await f.text()); const e = EXT.parse(o); const i = extRaw.findIndex(x => x.id === e.id); if (i >= 0) extRaw[i] = o; else extRaw.push(o);
-            await host.save("erweiterungen", extRaw); loadExts(extRaw); applyLang(); toast(`Erweiterung „${e.name}“ geladen.`); draw(); }
-          catch (e) { toast(e.message, true, 6000); }
-        } }, "Erweiterung laden …"));
-      root.append(h("h3", {}, "Erweiterungen"), extBox, h("div", { class: "trpf-note" }, "Textbausteine, Ersetzungen und Sprachen – eine JSON-Datei, gleich wie in der Tropfen-App (docs/ERWEITERUNGEN.md im Repository). Erweiterungen enthalten keinen Programmcode."));
-      root.append(h("h3", {}, "Einstellungen"), h("label", {}, "Sprache / Language:", lgSel), lgLoad, h("label", {}, "Bis Stufe:", stSel), h("label", {}, "Nachrichtenlänge:", limSel),
-        cb("auto", "Empfangene Tropfen-Nachrichten automatisch entschlüsseln"),
-        cb("tryAll", "Passt der Kanal-Schlüsselbund nicht: alle anderen probieren"),
-        cb("hide", "Geheimtext unter der entschlüsselten Nachricht klein machen"),
-        cb("rim", "Farbigen Rand ums Eingabefeld zeigen, solange verschlüsselt wird (mit Stufe und Schlüsselbund)"),
-        cb("badge", "Stufe und Schlüsselbund an jeder entschlüsselten Nachricht anzeigen"),
-        cb("index", "Entschlüsselte Nachrichten für die Suche merken (nur verschlüsselt gespeichert)"),
-        host.noSelfUpdate ? h("div", { class: "trpf-note" }, "Aktualisiert sich mit der Tropfen-Browser-Erweiterung.") : cb("autoUpdate", host.writeSelf ? "Automatisch aktualisieren (neueste Version von GitHub, mit Prüfsumme – im Hintergrund)" : "Neue Versionen melden (Vencord: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen)"),
-        host.noSelfUpdate ? null : h("button", { onclick: () => autoUpdate(true) }, "⟳ Jetzt nach Updates suchen"),
-        h("div", { class: "trpf-note" }, `Plugin-Version ${PLUGIN_VERSION}`));
-      root.append(h("div", { class: "trpf-note" }, `Rechenwerk: ${T(engine.mode === "worker" ? "eigener Thread (Discord bleibt flüssig)" : "Hauptthread – S3 nur auf Klick")} · ${host.client}. `,
-        "Erwähnungen, Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht. Client-Mods verstoßen gegen die Discord-Nutzungsbedingungen."));
+          const k = await addKeyring({ name: wer, ...neueSchluessel() });
+          if (cid && !chan(cid).kr) setChan(cid, { kr: k.id });
+          go({ name: "bunde" }); say(fill("Schlüsselbund „{0}“ ist angelegt. Gib ihn jetzt der anderen Seite: „Einmal-QR…“, „Geräte-Sync“ oder „In Datei speichern…“.", k.name));
+        } catch (e) { say(e.message, true); }
+      };
+      n.addEventListener("keydown", e => { if (e.key === "Enter") los(); });
+      root.append(h("h2", {}, "Neuer Schlüsselbund"), h("label", {}, "Für wen ist er? Name der Person oder Gruppe:", n), note("Tropfen würfelt alle vier Schlüssel für dich."), status,
+        h("div", { style: "text-align:right" }, h("button", { onclick: () => go({ name: "bunde" }) }, "Abbrechen"), h("button", { class: "pri", onclick: los }, "Anlegen")));
     }
 
     function viewEdit(k) {
       const f = {};
       const gewuerfelt = new Set();                              // (3.9.7) Stärke wie in der App (vorsichtig geschätzt)
-      const field = (key, label, val, ph) => {
-        f[key] = h("input", { type: "text", value: val || "", spellcheck: false, autocomplete: "off", placeholder: ph || "" });
-        if (!/master|zusatz/.test(key)) return h("label", {}, label, f[key]);
+      const field = (key, label, val, ph, gruppen) => {
+        f[key] = h("input", { type: gruppen ? "password" : "text", value: val || "", spellcheck: false, autocomplete: "off", placeholder: ph || "" });
+        if (!gruppen) return h("label", {}, label, f[key]);
         const anz = h("small", { class: "trpf-note" });
         f[key]._staerke = () => {
           const v = f[key].value;
           if (!v || /^(hex|datei):/i.test(v.trim())) { anz.textContent = ""; return; }
           const [t, lvl] = strengthText(estimateBits(v, gewuerfelt.has(v)));
-          anz.textContent = T(t); anz.style.color = lvl === "err" ? "#e5484d" : lvl === "warn" ? "#d9a400" : "#3fb950";
+          anz.textContent = T(t); anz.style.color = lvl === "err" ? "#ff8a7d" : lvl === "warn" ? "#f0b45a" : "#5fd08f";
         };
+        f[key]._neu = () => { f[key].value = genSecret(gruppen); gewuerfelt.add(f[key].value); f[key]._staerke(); };
         f[key].addEventListener("input", f[key]._staerke); f[key]._staerke();
-        return h("label", {}, label, f[key], anz);
+        return h("div", {}, h("label", {}, label, f[key]), h("button", { onclick: f[key]._neu }, "Würfeln"), anz);
       };
-      const calOn = h("input", { type: "checkbox", checked: !!(k && k.kalender && k.kalender.aktiv) });
-      root.append(h("h2", {}, k ? `„${k.name}“ bearbeiten` : "Neuer Schlüsselbund"),
-        field("name", "Name (Person oder Gruppe)", k && k.name, "z. B. Anna"),
-        field("s1_master", "Master S1", k && k.s1_master), field("s2_master", "Master S2", k && k.s2_master),
-        field("s3_master", "Master S3", k && k.s3_master), field("s3_zusatzschluessel", "Zusatzschlüssel (Text, hex:… oder datei:…)", k && k.s3_zusatzschluessel),
-        h("label", {}, calOn, " Kalender aktiv"), field("datum", "Kalender-Datum (YYYY-MM-DD oder TT.MM.JJJJ, nur wenn aktiv)", k && k.kalender && k.kalender.datum),
-        h("button", { onclick: () => {
-          f.s1_master.value = genSecret(6); f.s2_master.value = genSecret(6); f.s3_master.value = genSecret(9); f.s3_zusatzschluessel.value = genSecret(9);
-          for (const k of ["s1_master", "s2_master", "s3_master", "s3_zusatzschluessel"]) { gewuerfelt.add(f[k].value); f[k]._staerke(); }
-        } }, "Alles zufällig erzeugen"),
+      const GEHEIM = ["s1_master", "s2_master", "s3_master", "s3_zusatzschluessel"];
+      const calOn = h("input", { type: "checkbox", checked: !!(k && k.kalender && k.kalender.aktiv) }), an = h("input", { type: "checkbox", onchange: () => { for (const x of GEHEIM) f[x].type = an.checked ? "text" : "password"; } });
+      root.append(h("h2", {}, k ? roh(fill("„{0}“ bearbeiten", k.name)) : "Von Hand eingeben"), note("Bei beiden müssen alle vier gleich sein."),
+        field("name", "Name der Person oder Gruppe:", k && k.name, "z. B. Anna"),
+        field("s1_master", "Master S1:", k && k.s1_master, "", 6), field("s2_master", "Master S2:", k && k.s2_master, "", 6),
+        field("s3_master", "Master S3:", k && k.s3_master, "", 9), field("s3_zusatzschluessel", "Zusatzschlüssel:", k && k.s3_zusatzschluessel, "", 9),
+        h("button", { onclick: () => { for (const x of GEHEIM) f[x]._neu(); } }, "Alle neu würfeln…"), h("label", {}, an, " ", "Schlüssel anzeigen"),
+        h("h3", {}, "Kalender (Zusatz für S1)"), h("label", {}, calOn, " ", "Kalender benutzen"), field("datum", "Datum (2026-12-24 oder 24.12.2026):", k && k.kalender && k.kalender.datum),
         status,
-        h("div", { style: "text-align:right" }, back(),
+        h("div", { style: "text-align:right" }, h("button", { onclick: () => go({ name: "bunde" }) }, "Abbrechen"),
           h("button", { class: "pri", onclick: async () => {
             try {
-              say("prüfe …");
+              say("Speichere Schlüsselbund …");
               const nk = { name: f.name.value, s1_master: f.s1_master.value, s2_master: f.s2_master.value, s3_master: f.s3_master.value,
                 s3_zusatzschluessel: f.s3_zusatzschluessel.value, kalender: calOn.checked || f.datum.value.trim() ? { aktiv: calOn.checked, datum: f.datum.value.trim() } : null };
               await engine.call("bundleParse", JSON.stringify({ format: "Tropfen-Schluesselbund", version: 4, ...strip(nk) }), nk.name);
               const saved = await addKeyring(nk, k && k.id);
               if (cid && !chan(cid).kr) setChan(cid, { kr: saved.id });
-              toast(`„${saved.name}“ gespeichert.`); go({ name: "main" });
+              go({ name: "bunde" }); say(fill("Schlüsselbund „{0}“ gespeichert ({1}).", saved.name, saved.fingerabdruck));
             } catch (e) { say(e.message, true); }
           } }, "Speichern")));
     }
 
     function viewPaste() {
-      const ta = h("textarea", { placeholder: '{"format": "Tropfen-Schluesselbund", …} – oder Einmal-QR-Link' }), name = h("input", { type: "text", placeholder: "Name (falls nicht im JSON)" });
-      const code = h("input", { type: "text", placeholder: "Code zum QR (8 Zeichen)", style: "display:none", autocomplete: "off" });
+      const ta = h("textarea", { placeholder: "Einmal-QR-Link oder Schlüsselbund als Text" }), wer = h("input", { type: "text", placeholder: "Name (falls nicht im Text)" });
+      const code = h("input", { type: "text", placeholder: "Code zum QR (12 Zeichen)", style: "display:none", autocomplete: "off" });
       let fraglich = null;                             // {k, text, name}: wartet auf „Trotzdem übernehmen“ (C-30)
-      root.append(h("h2", {}, "Schlüsselbund einfügen"), ta, name, code, status,
-        h("div", { style: "text-align:right" }, back(),
+      root.append(h("h2", {}, "QR-Link oder Text einfügen"), note("Den Link aus der Handy-Kamera (Einmal-QR) oder den Inhalt einer Schlüsselbund-Datei."), ta, wer, code, status,
+        h("div", { style: "text-align:right" }, h("button", { onclick: () => go({ name: "bunde" }) }, "Abbrechen"),
           h("button", { class: "pri", onclick: async ev => {
             // (Grok C-30) Prüfsumme/Prüfwert passen nicht: erst beim zweiten Klick („Trotzdem übernehmen“) übernehmen
-            const btn = ev.currentTarget, nimm = async k => { const s = await addKeyring(k); fraglich = null; toast(fill("„{0}“ übernommen.", s.name)); go({ name: "main" }); };
-            const warne = (k, w) => { fraglich = { k, text: ta.value, name: name.value }; btn.textContent = T("Trotzdem übernehmen");
+            const btn = ev.currentTarget, fertig = k => { fraglich = null; go({ name: "bunde" }); say(fill("Schlüsselbund „{0}“ übernommen ({1}).", k.name, k.fingerabdruck)); };
+            const warne = (k, w) => { fraglich = { k, text: ta.value, name: wer.value }; btn.textContent = T("Trotzdem übernehmen");
                                       say(T(w) + " " + T("Mit veränderten Schlüsseln wären neue Nachrichten für die Gegenstelle unlesbar – nur übernehmen, wenn du weißt, warum die Datei anders ist."), true); };
             try {
-              if (fraglich && fraglich.text === ta.value && fraglich.name === name.value) return await nimm(fraglich.k);
+              if (fraglich && fraglich.text === ta.value && fraglich.name === wer.value) return fertig(await addKeyring(fraglich.k));
               fraglich = null; btn.textContent = T("Übernehmen");
               if (looksLikeQR(ta.value)) {
-                const r = await qrTake({ engine, used: qrUsed, saveUsed: l => host.save("qr_benutzt", l), addKeyring, offen }, ta.value.trim(), code, name.value.trim());
+                const r = await qrTake({ engine, used: qrUsed, saveUsed: l => host.save("qr_benutzt", l), addKeyring, offen, koppeln }, ta.value.trim(), code, wer.value.trim());
                 if (r.needCode) return say("Dieser QR ist mit einem Code geschützt – bitte den Code eingeben.", true);
+                if ("gekoppelt" in r && !r.gekoppelt) return say("Nicht gekoppelt. Für einen neuen Versuch lass dir auf dem anderen Gerät einen neuen QR-Code zeigen.", true);
+                if ("gekoppelt" in r) { go({ name: "sync" }); return say(fill("Gerät gekoppelt: {0} Schlüsselbunde sind jetzt auch hier.", r.gekoppelt.eintraege)); }
                 if (r.warn) return warne(r.k, r.warn);
-                toast(fill("„{0}“ übernommen.", r.k.name)); go({ name: "main" });
-                return;
+                return fertig(r.k);
               }
-              const k = await engine.call("bundleParse", ta.value, name.value.trim()); if (!k.name) throw new Error("Bitte einen Namen angeben.");
+              const k = await engine.call("bundleParse", ta.value, wer.value.trim()); if (!k.name) throw new Error("Bitte einen Namen angeben.");
               if (k.warn) return warne(k, k.warn);
-              await nimm(k);
+              fertig(await addKeyring(k));
             } catch (e) { say(e.message, true); }
           } }, "Übernehmen")));
     }
 
     function viewQR(k) {
-      root.append(h("h2", {}, "▦ Einmal-QR – " + k.name), qrShow({ h, T, engine, onError: e => say(e.message, true) }, k), status,
-        h("div", { style: "text-align:right" }, back()));
+      root.append(h("h2", {}, roh(T("Einmal-QR") + " – " + k.name)), qrShow({ h, T, engine, onError: e => say(e.message, true) }, k), status, zurueck());
     }
 
+    // ---- „Nachricht“
     function viewText() {
-      const sel = krSelect(cid, false);
-      const inp = h("textarea", { placeholder: "Klartext zum Verschlüsseln – oder Tropfen-Text (S1/S2/S3) zum Entschlüsseln" });
-      const out = h("textarea", { readOnly: true, placeholder: "Ergebnis" });
+      const sel = krSelect(cid, false), st = stufenWahl();
+      const inp = h("textarea", { value: view.text || "" }), out = h("textarea", { readOnly: true });
       const kr = () => krById(sel.value) || STD;
-      root.append(h("h2", {}, "Text ver-/entschlüsseln"), h("label", {}, "Schlüsselbund:", sel), inp,
+      inp.addEventListener("input", () => { view.text = inp.value; });
+      root.append(h("label", {}, "Schlüsselbund:", sel), h("label", {}, "Schutz:", st), h("label", {}, "Dein Text – oder ein Tropfen-Code, den du entschlüsseln willst:", inp),
         h("button", { class: "pri", onclick: async () => {
           if (!inp.value) return say("Erst Text eingeben.", true);
-          say(`verschlüssele (S${stageFor()}) …`);
+          say("Verschlüssele und prüfe …");
           try {
             const hw = []; out.value = await mitAbbruch(engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr(), stageFor()), "Verschlüssele …");
-            say(T(`Verschlüsselt: S${stageFor()} mit „${kr().name}“ – ${out.value.length} Zeichen, in der Tropfen-App lesbar.`) + [...hw, ...langHinweis(inp.value.length, out.value.length)].map(x => " – " + T(x)).join(""), hw.length > 0);
-          }
-          catch (e) { say(e.message, true); }
-        } }, `Verschlüsseln`),
+            say(fill("Verschlüsselt (Stufe {0}) und zur Probe wieder entschlüsselt – alles in Ordnung.", stageFor()) + (kr() === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : "")
+              + [...hw, ...langHinweis(inp.value.length, out.value.length)].map(x => " – " + T(x)).join(""), kr() === STD || hw.length > 0);
+          } catch (e) { say(e.message, true); }
+        } }, "Verschlüsseln"),
         h("button", { onclick: async () => {
           if (!inp.value.trim()) return say("Erst Tropfen-Text einfügen.", true);
-          say("entschlüssele …");
+          say("Entschlüssele …");
           const stage = guessStage(inp.value);
           let last = null;
           for (const k of [kr(), ...allKeyrings().filter(x => x !== kr())]) {
-            try { const r = await engine.call("decode", inp.value, k, !stage); out.value = r.plain; say(fill("Entschlüsselt: S{0} · „{1}“", r.stage, k.name)); return; }
+            try { const r = await engine.call("decode", inp.value, k, !stage), hw = []; out.value = EXT.afterDecrypt(exts, r.plain, hw);
+              say(fill("Entschlüsselt, alle Prüfungen in Ordnung (S{0}, Schlüsselbund „{1}“).", r.stage, name(k)) + hw.map(x => " – " + T(x)).join(""), hw.length > 0); return; }
             catch (e) { last = e; if (e.kind !== "auth") break; }
           }
           out.value = ""; say(last && last.kind === "auth" ? "Kein Schlüsselbund passt." : (last ? last.message : "Fehler"), true);
         } }, "Entschlüsseln"),
-        out, h("button", { onclick: () => { navigator.clipboard?.writeText(out.value); say("Kopiert."); } }, "Ergebnis kopieren"),
-        status, h("div", { style: "text-align:right" }, back()));
+        h("button", { onclick: () => { inp.value = out.value = view.text = ""; say("Eingabe und Ergebnis geleert."); } }, "Leeren"),
+        h("label", {}, "Ergebnis:", out), h("button", { onclick: () => { if (!out.value) return say("Es gibt noch kein Ergebnis zum Kopieren.", true); navigator.clipboard?.writeText(out.value); say("Ergebnis kopiert."); } }, "Kopieren"), status);
     }
 
+    // ---- „Dateien“
     function viewFile() {
-      const sel = krSelect(cid, false), res = h("div", { class: "trpf-box", style: "display:none" });
+      const sel = krSelect(cid, false), res = h("div", { class: "trpf-box", style: "display:none" }), liste = h("div", {});
       const busy = t => { res.style.display = ""; res.className = "trpf-box wait"; res.textContent = T(t); };
-      root.append(h("h2", {}, "Dateien"),
-        h("h3", {}, "Entschlüsseln (.trpf von der Tropfen-App oder aus Discord)"),
+      const fehler = e => { res.className = "trpf-box err"; res.textContent = T(e.message); };
+      const bytes = async f => new Uint8Array(await f.arrayBuffer());
+      const kr = () => krById(sel.value) || STD, schutz = () => settings.datei_schutz ?? FEHLERSCHUTZ;
+      const schutzWahl = h("select", { onchange: () => { settings.datei_schutz = +schutzWahl.value; saveSettings(); } }, SCHUTZ_WAHL.map(([k, t]) => h("option", { value: String(k), selected: k === schutz() }, t)));
+      root.append(h("label", {}, "Schlüsselbund:", sel), h("label", {}, "Schutz:", " ", h("span", {}, "S1 + S2 + S3 – bei Dateien immer")),
+        h("h3", {}, "Verschlüsseln"),
         h("button", { class: "pri", onclick: async () => {
-          const [file] = await pickFiles(".trpf,*/*");
-          if (!file) return;
-          busy(`${file.name}: entschlüssele …`);
-          try { const out = await decryptFileBytes(new Uint8Array(await file.arrayBuffer()), cid); res.className = "trpf-box"; res.replaceChildren(preview(out)); }
-          catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
-        } }, ".trpf-Datei wählen & entschlüsseln …"),
-        h("h3", {}, "Verschlüsseln"), h("label", {}, "Schlüsselbund:", sel),
-        h("button", { onclick: async () => {
-          const [file] = await pickFiles("*/*");
-          if (!file) return;
-          const k = krById(sel.value) || STD, st = Math.max(2, stageFor());
-          busy(`${file.name}: verschlüssele (S${st}) …`);
+          const [file] = await pickFiles("*/*"); if (!file) return;
+          const text = fill("Verschlüssele {0} ({1}) …", file.name, fmtSize(file.size)); busy(text);
           try {
-            const enc = await mitAbbruch(engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, k), `${file.name}: verschlüssele (S${st}) …`);
+            const enc = await mitAbbruch(engine.call("encryptFile", await bytes(file), file.name, kr(), { schutz: schutz() }), text);
             download(enc, file.name + ".trpf");
-            res.className = "trpf-box"; res.textContent = fill("{0}.trpf gespeichert (S{1}, „{2}“, {3}).", file.name, st, k.name, fmtSize(enc.length));
-          } catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
-        } }, "Datei wählen, verschlüsseln & speichern …"),
+            res.className = "trpf-box"; res.textContent = fill("Datei verschlüsselt: {0} → {1} ({2}).", file.name, file.name + ".trpf", fmtSize(enc.length));
+          } catch (e) { fehler(e); }
+        } }, "Datei verschlüsseln…"),
         h("button", { onclick: async () => {
-          const files = await new Promise(res => { const i = h("input", { type: "file", webkitdirectory: true, multiple: true, style: "position:fixed;left:-9999px", onchange: () => { res([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
+          const files = await new Promise(ja => { const i = h("input", { type: "file", webkitdirectory: true, multiple: true, style: "position:fixed;left:-9999px", onchange: () => { ja([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
           if (!files.length) return;
-          const k = krById(sel.value) || STD, st = Math.max(2, stageFor()), top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || "Ordner";
-          busy(`${top}: ${files.length} Dateien packen & verschlüsseln (S${st}) …`);
+          const k = kr(), top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || T("Ordner"), text = fill("{0}: {1} Dateien packen …", top, files.length);
+          busy(text);
           try {
             const dirs = new Set(); for (const f of files) { const p = (f.webkitRelativePath || f.name).split("/"); for (let i = 1; i < p.length; i++) dirs.add(p.slice(0, i).join("/")); }
-            const list = []; for (const f of files) list.push({ path: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()), mtime: f.lastModified / 1000 });
+            const list = []; for (const f of files) list.push({ path: f.webkitRelativePath || f.name, data: await bytes(f), mtime: f.lastModified / 1000 });
             const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
-            const enc = await mitAbbruch(engine.call("encryptFile", tar, top + ".tar", st, k, { compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } }),
-              `${top}: ${files.length} Dateien packen & verschlüsseln (S${st}) …`);
+            const enc = await mitAbbruch(engine.call("encryptFile", tar, top + ".tar", k, { schutz: schutz(), compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } }), text);
             download(enc, top + ".trpf");
-            res.className = "trpf-box"; res.textContent = fill("{0}.trpf gespeichert ({1} Dateien, S{2}, {3}) – die Tropfen-App packt ihn wieder als Ordner aus.", top, files.length, st, fmtSize(enc.length));
-          } catch (e) { res.className = "trpf-box err"; res.textContent = T(e.message); }
-        } }, "Ordner wählen, verschlüsseln & speichern …"),
-        cid ? h("button", { onclick: () => sendFile(cid, krById(sel.value)) }, "… und gleich in den Chat legen") : null,
-        res, h("div", { style: "text-align:right" }, back()));
+            res.className = "trpf-box"; res.textContent = fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Die Tropfen-App packt ihn beim Entschlüsseln wieder aus.", top, top, files.length, fmtSize(enc.length));
+          } catch (e) { fehler(e); }
+        } }, "Ordner verschlüsseln…"),
+        cid ? h("button", { onclick: () => sendFile(cid, kr()) }, "Datei verschlüsseln und senden…") : null,
+        h("label", {}, "Fehlerschutz:", schutzWahl),
+        note("Mit Fehlerschutz repariert Tropfen kaputte Stellen beim Öffnen von selbst, zum Beispiel nach einem abgebrochenen Download oder auf einem alten USB-Stick. Die Datei wird dafür größer."), cid ? note("In den Chat gehen Dateien ohne Fehlerschutz: Discord überträgt sie heil, und dort zählt jedes Megabyte.") : null,
+        h("h3", {}, "Entschlüsseln"),
+        h("button", { class: "pri", onclick: async () => {
+          const [file] = await pickFiles(".trpf,*/*"); if (!file) return;
+          busy(fill("Entschlüssele {0} …", file.name));
+          try { const out = await decryptFileBytes(await bytes(file), cid); res.className = "trpf-box"; res.replaceChildren(preview(out), out.repariert ? note(fill("{0} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).", out.repariert)) : ""); } catch (e) { fehler(e); }
+        } }, "Datei entschlüsseln…"),
+        h("button", { onclick: async () => {
+          const files = await pickFiles(".trpf,*/*", true); if (!files.length) return;
+          let gut = 0; liste.replaceChildren();
+          for (const f of files) {
+            busy(fill("Prüfe {0} …", f.name));
+            let b, x; try { b = await bytes(f); x = await engine.call("fileCheck", b, [kr(), ...allKeyrings().filter(k => k !== kr())].map(k => ({ ...strip(k), id: k.id, name: name(k) }))); } catch (e) { x = { zustand: "fehler", grund: e.message }; }
+            const [txt, farbe] = { ok: ["in Ordnung", "#5fd08f"], reparierbar: ["reparierbar", "#f0b45a"], beschaedigt: ["beschädigt", "#f0b45a"], abgeschnitten: ["abgeschnitten", "#f0b45a"], schluessel: ["kein Schlüssel passt", "#f0b45a"], keine: ["keine Tropfen-Datei", ""] }[x.zustand] || ["nicht lesbar", "#ff8a7d"];
+            gut += x.zustand === "ok";
+            liste.append(h("div", { class: "trpf-row", title: T(x.grund || "") }, h("span", { class: "n" }, roh(f.name)), h("span", { style: "color:" + farbe }, txt), h("span", { class: "fp" }, roh(x.bund || "–")),
+              x.repariert > 0 && !x.offen ? h("button", { onclick: async () => {
+                try { const r = await engine.call("fileRepair", b); download(r.data, f.name.replace(/(\.trpf)?$/i, " " + T("(repariert)") + ".trpf")); res.className = "trpf-box"; res.textContent = fill("{0} beschädigte Stellen repariert. Die heile Kopie liegt bei deinen Downloads.", r.repariert); } catch (e) { fehler(e); }
+              } }, "Reparieren…") : ["beschaedigt", "abgeschnitten"].includes(x.zustand) ? h("button", { onclick: async () => {
+                busy(fill("Rette {0} …", f.name));
+                try {
+                  const r = await engine.call("fileRescue", b, krById(x.kr) || kr()); download(r.data, r.name, r.typ || undefined);
+                  res.className = "trpf-box"; res.textContent = fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren)) + (r.ordner ? " " + T("Es ist ein Ordner-Archiv (.tar): Die Tropfen-App holt daraus alle heilen Dateien einzeln.") : "");
+                } catch (e) { fehler(e); }
+              } }, "Retten…") : null));
+          }
+          res.className = "trpf-box"; res.textContent = fill("{0} von {1} Dateien in Ordnung.", gut, files.length);
+        } }, "Dateien prüfen…"),
+        note("„Dateien prüfen“ sagt dir, ob sie heil sind und welcher Schlüsselbund passt – ohne etwas zu verändern."), res, liste);
     }
 
+    // ---- „Geräte-Sync“
     function viewSync() {
-      if (gesperrt()) { root.append(h("h2", {}, "Geräte-Sync"), schutzUI().entsperren(draw), h("div", { style: "text-align:right" }, back())); return; }
-      const ARTEN = [["gist", "Privater GitHub-Gist"], ["repo", "Privates GitHub-Repository"], ["server", "Eigener Sync-Server"], ["datei", "Nur Datei (exportieren / importieren)"]];
+      if (gesperrt()) { root.append(h("h3", {}, "Gespeicherte Schlüsselbunde entsperren"), schutzUI().entsperren(draw)); return; }
+      const ARTEN = [["gist", "Privater GitHub-Gist"], ["repo", "Privates GitHub-Repository"], ["server", "Eigener Sync-Server"], ["datei", "Nur als Datei (speichern und laden)"]];
       const z = syncCfg, inp = (v, ph, type = "text") => h("input", { type, value: v || "", placeholder: ph || "" });
       const art = h("select", {}, ARTEN.map(([k, l]) => h("option", { value: k, selected: (z.art || "gist") === k }, l)));
-      const token = inp(z.token, "GitHub-Token bzw. Server-Token", "password"), gid = inp(z.gist_id, "leer = neu anlegen"),
+      const token = inp(z.token, "Token", "password"), gid = inp(z.gist_id, "leer = neu anlegen"),
         repo = inp(z.repo, "besitzer/name"), url = inp(z.url, "http://192.168.1.10:8765/anna"), pw = inp(z.pw, "auf allen Geräten gleich", "password");
       const keep = h("input", { type: "checkbox", checked: !!z.pw }), auto = h("input", { type: "checkbox", checked: !!z.auto });
-      const rows = { gist: [h("label", {}, "Token:", token), h("label", {}, "Gist-ID:", gid)],
-        repo: [h("label", {}, "Token:", token), h("label", {}, "Repository:", repo)],
-        server: [h("label", {}, "Adresse:", url), h("label", {}, "Token:", token)], datei: [] };
+      const rows = { gist: () => [h("label", {}, "GitHub-Token:", token), h("label", {}, "Gist-ID:", gid)],      // erst beim Zeigen bauen: dasselbe Token-Feld steht in drei Listen
+        repo: () => [h("label", {}, "GitHub-Token:", token), h("label", {}, "Repository:", repo)],
+        server: () => [h("label", {}, "Server-Adresse:", url), h("label", {}, "Token:", token)], datei: () => [] };
       const box = h("div", {});
-      const show = () => box.replaceChildren(...rows[art.value]);
+      const show = () => box.replaceChildren(...rows[art.value]());
       art.onchange = show; show();
-      const store = () => {
-        Object.assign(syncCfg, { art: art.value, token: token.value.trim(), gist_id: gid.value.trim(), repo: repo.value.trim(), url: url.value.trim(), auto: auto.checked });
-        if (keep.checked && pw.value) syncCfg.pw = pw.value; else delete syncCfg.pw;
-        saveSync();
+      // Ort, Passwort und „von selbst“ gehören zusammen: gemerkt wird das Passwort erst nach einem gelungenen Abgleich. Vorher merkte sich das
+      // Fenster auch das einmalige für „Tresor in Datei speichern…“ und ein vertipptes – der Abgleich von selbst ging danach nicht mehr.
+      const ort = () => ({ art: art.value, token: token.value.trim(), gist_id: gid.value.trim(), repo: repo.value.trim(), url: url.value.trim() });
+      const wahlMerken = () => { if (!syncCfg.letzter) Object.assign(syncCfg, ort()); syncCfg.auto = auto.checked; if (!keep.checked) delete syncCfg.pw; saveSync(); };
+      const abgleichen = async () => {
+        const vorher = { ...syncCfg }; Object.assign(syncCfg, ort());
+        try { const r = await runSync(false, pw.value); syncCfg.auto = auto.checked; if (keep.checked) syncCfg.pw = pw.value; else delete syncCfg.pw; saveSync(); return r; }
+        catch (e) { if (vorher.letzter) { for (const k of ["art", "token", "gist_id", "repo", "url"]) syncCfg[k] = vorher[k]; saveSync(); } throw e; }
       };
-      const busy = t => say(t);
-      root.append(h("h2", {}, "Geräte-Sync"),
-        h("div", { class: "trpf-note" }, "PC, Handy und Discord teilen einen verschlüsselten Tresor mit deinen gespeicherten Schlüsselbunden – Änderungen und Löschungen wandern mit. Am Ablageort liegen nur verschlüsselte Daten. In der Tropfen-App: „⟳ Geräte-Sync…“ mit demselben Ort und Passwort. (Cloud-Ordner wie OneDrive kann Discord nicht selbst lesen – dafür in der App den Ordner nehmen und hier Gist/Server, oder Datei exportieren/importieren.)"),
+      const passwort = () => { wahlMerken(); if (!pw.value) { say("Bitte erst das Sync-Passwort eingeben.", true); return false; } return true; };
+      root.append(
+        note("Deine Geräte (PC, Handy, Discord-Plugin, Browser) teilen sich einen verschlüsselten Tresor mit allen gespeicherten Schlüsselbunden. Du bestimmst, wo er liegt; dort sieht man nur verschlüsselte Daten. Gib auf jedem Gerät dasselbe Sync-Passwort ein – Änderungen und Löschungen wandern dann mit."),
         h("label", {}, "Ablageort:", art), box, h("label", {}, "Sync-Passwort:", pw),
-        h("label", {}, keep, tresor.zustand === "offen" ? " Passwort hier merken (verschlüsselt wie die Schlüsselbunde)" : " Passwort hier merken (wie die Schlüsselbunde lesbar im Discord-Speicher – „Schützen…“ verschlüsselt beides)"),
-        h("label", {}, auto, " beim Start und nach jeder Änderung automatisch abgleichen"),
+        h("label", {}, keep, " ", "auf diesem Gerät merken"),
+        tresor.zustand === "offen" ? null : note("Ein gemerktes Sync-Passwort liegt nur dann verschlüsselt auf diesem Gerät, wenn auf der Seite „Schlüssel“ der Schutz („Schützen…“) eingeschaltet ist."),
+        h("label", {}, auto, " ", "Beim Start und nach jeder Änderung von selbst abgleichen"),
         h("button", { class: "pri", onclick: async () => {
-          store(); if (art.value === "datei") return say("Bei „Nur Datei“ die Knöpfe Exportieren/Importieren nehmen.", true);
-          busy("Gleiche ab … (Schlüssel aus dem Passwort ableiten, Ablage lesen/schreiben)");
-          try { const r = await runSync(false, pw.value); say("✓ " + syncMsg(r.stats) + (r.gist_id && !gid.value ? " " + fill("Gist-ID für die anderen Geräte: {0}", r.gist_id) : "")); gid.value = syncCfg.gist_id || ""; }
-          catch (e) { say("Achtung: " + e.message, true); }
-        } }, "⟳ Jetzt abgleichen"),
+          if (!passwort()) return; if (art.value === "datei") return say("Bei „Nur als Datei“ bitte „Tresor in Datei speichern…“ und „Tresor aus Datei laden…“ benutzen.", true);
+          say("Gleiche ab …");
+          try { const r = await abgleichen(); say(syncMsg(r.stats) + (r.gist_id && !gid.value ? " " + fill("Gist-ID für die anderen Geräte: {0}", r.gist_id) : "")); gid.value = syncCfg.gist_id || ""; }
+          catch (e) { say("Achtung: " + T(e.message), true); }
+        } }, "Jetzt abgleichen"),
+        h("button", { onclick: () => { const c = ort(); try { KOPPELN.paket(c, pw.value, auto.checked); } catch (e) { return say(e.message, true); } go({ name: "koppeln", c, pw: pw.value, auto: auto.checked }); } }, "Weiteres Gerät koppeln (QR)…"),
         h("button", { onclick: async () => {
-          store(); if (!pw.value) return say("Bitte das Sync-Passwort eingeben.", true);
-          busy("Exportiere …");
-          try { const r = await engine.call("sync_export", keyrings, syncCfg.dev, pw.value); syncCfg.dev = r.dev; saveSync(); download(r.blob, "tropfen-sync.trps"); say("✓ tropfen-sync.trps gespeichert – auf dem anderen Gerät importieren (gleiches Passwort)."); }
-          catch (e) { say("Achtung: " + e.message, true); }
-        } }, "Tresor exportieren …"),
+          if (!passwort()) return;
+          try { const r = await engine.call("sync_export", keyrings, syncCfg.dev, pw.value); syncCfg.dev = r.dev; saveSync(); download(r.blob, "tropfen-sync.trps"); say("Tresor gespeichert: tropfen-sync.trps"); }
+          catch (e) { say("Achtung: " + T(e.message), true); }
+        } }, "Tresor in Datei speichern…"),
         h("button", { onclick: async () => {
-          store(); if (!pw.value) return say("Bitte das Sync-Passwort des anderen Geräts eingeben.", true);
+          if (!passwort()) return;
           const [file] = await pickFiles(".trps,*/*"); if (!file) return;
-          busy("Importiere …");
-          try { const r = await engine.call("sync_run", keyrings, syncCfg.dev, [new Uint8Array(await file.arrayBuffer())], pw.value); adoptKeyrings(r.keyrings, r.dev); saveSync(); say("✓ " + syncMsg(r.stats)); }
-          catch (e) { say("Achtung: " + e.message, true); }
-        } }, "Tresor importieren …"),
-        status, h("div", { class: "trpf-note" }, syncCfg.letzter ? "Zuletzt abgeglichen: " + syncCfg.letzter : ""),
-        h("div", { style: "text-align:right" }, back()));
+          try { const r = await engine.call("sync_run", keyrings, syncCfg.dev, [new Uint8Array(await file.arrayBuffer())], pw.value); adoptKeyrings(r.keyrings, r.dev); saveSync(); say(syncMsg(r.stats)); }
+          catch (e) { say("Achtung: " + T(e.message), true); }
+        } }, "Tresor aus Datei laden…"),
+        status, note(syncCfg.letzter ? fill("Letzter Abgleich: {0}", syncCfg.letzter) : "Noch nie abgeglichen."));
+    }
+    function viewKoppeln({ c, pw, auto }) {
+      root.append(h("h2", {}, "Weiteres Gerät koppeln"), qrShow({ h, T, engine, onError: e => say(e.message, true) }, { koppeln: () => KOPPELN.paket(c, pw, auto) }), status, zurueck("sync"));
     }
 
+    // ---- „Suchen“
     function viewSearch() {
       const q = h("input", { type: "text", placeholder: "Suchbegriff …  (\"genaue Worte\", -ohne, kanal:name, von:1.1.2026, bis:31.1.2026)", value: view.q || "" });
       const list = h("div", { class: "trpf-hits" }), info = h("div", { class: "trpf-note" });
@@ -1019,8 +1037,8 @@ export function createTropfen(host) {
           const kr = krById(e.kid);
           return h("div", { class: "trpf-hit", tabindex: 0, role: "button", onclick: () => { if (jumpTo(e)) { close && close(); } else toast("Springen ging nicht – Kanal öffnen und hochscrollen.", true); },
             onkeydown: ev => { if (ev.key === "Enter") ev.target.click(); } },
-            h("div", { class: "trpf-hit-h" }, chanName(e.cid) + " · " + new Date(e.t).toLocaleString() + (kr ? " · " + kr.name : "")),
-            h("div", { "data-notr": "1" }, document.createTextNode(a), b ? h("mark", {}, document.createTextNode(b)) : "", document.createTextNode(c)));
+            h("div", { class: "trpf-hit-h" }, roh(chanName(e.cid) + " · " + new Date(e.t).toLocaleString() + (kr ? " · " + kr.name : ""))),
+            h("div", { "data-notr": "1" }, roh(a), b ? h("mark", {}, roh(b)) : "", roh(c)));
         }));
         info.textContent = T(q.value.trim() ? `${hits.length}${hits.length >= 200 ? "+" : ""} Treffer · ${idx.size} Nachrichten im Index` : `${idx.size} entschlüsselte Nachrichten im Index.`);
       };
@@ -1029,36 +1047,92 @@ export function createTropfen(host) {
       const wipe = h("button", { class: "bad", onclick: async () => {
         if (!armed) { armed = true; wipe.textContent = T("Wirklich den ganzen Index löschen?"); setTimeout(() => { armed = false; wipe.textContent = T("Index löschen"); }, 4000); return; }
         await idxClear(); run(); } }, "Index löschen");
-      root.append(h("h2", {}, "Suchen"), q, info, list,
-        h("div", { class: "trpf-note" }, settings.index ? "Gemerkt wird jede Nachricht, die Tropfen entschlüsselt hat – gespeichert nur verschlüsselt mit dem jeweiligen Schlüsselbund, höchstens " + MAX_ENTRIES + " Nachrichten." :
-          "Das Merken ist in den Einstellungen ausgeschaltet – gesucht wird nur im bisherigen Index."),
-        h("div", { style: "display:flex;gap:6px;justify-content:space-between" }, wipe, back()));
+      root.append(h("h3", {}, "In entschlüsselten Nachrichten suchen"), q, info, list,
+        note(settings.index ? `Gemerkt wird jede Nachricht, die Tropfen entschlüsselt hat – gespeichert nur verschlüsselt mit dem jeweiligen Schlüsselbund, höchstens ${MAX_ENTRIES} Nachrichten.` :
+          "Das Merken ist in den Einstellungen ausgeschaltet – gesucht wird nur im bisherigen Index."), wipe);
       run();
     }
 
-    function viewHilfe() {                     // (3.9.2) dieselbe Hilfe wie in der App (Teile A–E, alle Kapitel)
-      root.append(h("h2", {}, "Hilfe & Dokumentation"), hilfeView(h, T.lang || "de"), h("div", { style: "text-align:right;margin-top:6px" }, back()));
+    // ---- „Einstellungen“
+    const stufenWahl = () => {
+      const s = h("select", { onchange: () => { settings.stage = +s.value; saveSettings(); refreshButtons(); } }, [3, 2, 1].map(x => h("option", { value: x, selected: stageFor() === x },
+        { 3: "S1 + S2 + S3 – höchste Sicherheit", 2: "S1 + S2 – schnell und stark", 1: "S1 – nur Tarnung" }[x])));
+      return s;
+    };
+    function viewEinstellungen() {
+      const limSel = h("select", { onchange: () => { settings.limit = limSel.value === "auto" ? "auto" : +limSel.value; saveSettings(); } },
+        [["auto", `automatisch (jetzt ${limitNow()})`], [2000, "2000 Zeichen (normal)"], [4000, "4000 Zeichen (Nitro)"]].map(([v, t]) => h("option", { value: v, selected: String(settings.limit) === String(v) }, t)));
+      const cb = (key, text) => h("label", {}, h("input", { type: "checkbox", checked: !!settings[key], onchange: e => { settings[key] = e.target.checked; saveSettings(); cache.clear(); scanSoon(); } }), " ", text);
+      const lgSel = h("select", { onchange: () => { settings.lang = lgSel.value; saveSettings(); applyLang(); cache.clear(); refreshButtons(); scanSoon(); draw(); } },
+        [["auto", "Wie Discord"], ...Object.entries(languages(customLangs))].map(([v, n]) => h("option", { value: v, selected: (settings.lang || "auto") === v }, n)));
+      const lgLoad = h("button", { onclick: async () => {
+        const [f] = await pickFiles(".json,application/json");
+        if (!f) return;
+        try {
+          const d = JSON.parse(await f.text());
+          if (!validLang(d) || !d.sprache) throw new Error("Das ist keine Tropfen-Sprachdatei.");
+          customLangs[String(d.sprache).toLowerCase().slice(0, 12)] = d; await host.save("sprachen", customLangs);
+          settings.lang = String(d.sprache).toLowerCase().slice(0, 12); saveSettings(); applyLang(); cache.clear(); refreshButtons(); scanSoon(); draw();
+          toast(fill("Sprache „{0}“ geladen.", d.name || d.sprache));
+        } catch (e) { toast(e.message, true); }
+      } }, "Sprachdatei laden…");
+      const extBox = h("div", {}, exts.map((e, i) => h("div", { class: "trpf-row" }, h("span", { class: "n", title: e.beschreibung }, roh(e.name + (e.version ? " " + e.version : ""))),
+        h("button", { class: "bad", onclick: async () => { extRaw.splice(i, 1); await host.save("erweiterungen", extRaw); loadExts(extRaw); applyLang(); draw(); } }, "Entfernen"))),
+        h("button", { onclick: async () => {
+          const [f] = await pickFiles(".json,application/json"); if (!f) return;
+          try { const o = JSON.parse(await f.text()); const e = EXT.parse(o); const i = extRaw.findIndex(x => x.id === e.id); if (i >= 0) extRaw[i] = o; else extRaw.push(o);
+            await host.save("erweiterungen", extRaw); loadExts(extRaw); applyLang(); toast(fill("Erweiterung „{0}“ geladen.", e.name)); draw(); }
+          catch (e) { toast(e.message, true, 6000); }
+        } }, "Erweiterung laden…"));
+      root.append(h("h3", {}, "Sicherheit"), sicherheitView({ h, T, kr: chanKr(cid) || keyrings[0] || STD, stage: stageFor(), anzahl: keyrings.length, tresor, sync: syncCfg,
+          updates: host.noSelfUpdate || host.writeSelf ? (settings.autoUpdate === false && !host.noSelfUpdate ? "aus" : "auto") : "hinweis",
+          unterschrieben: settings.updUnterschrieben === true, bausteine: !!engine.mode,
+          taten: { bund_neu: ["Neuer Schlüsselbund…", () => go({ name: "neu" })], schluessel: ["Schlüssel ansehen", () => go({ name: "bunde" })], stufe3: ["Auf S3 stellen", () => { settings.stage = 3; saveSettings(); refreshButtons(); draw(); }],
+            schuetzen: ["Schützen…", () => go({ name: gesperrt() ? "bunde" : "schutz" })], sync: ["Geräte-Sync…", () => go({ name: "sync" })], updates: ["Updates einschalten", () => { settings.autoUpdate = true; saveSettings(); draw(); autoUpdate(true); }] } }),
+        h("h3", {}, "Verschlüsseln"), h("label", {}, "Schutz:", stufenWahl()), h("label", {}, "Nachrichtenlänge:", limSel), note("S3 braucht ein paar Sekunden je Nachricht. Erwähnungen, Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht."),
+        h("h3", {}, "Nachrichten"),
+        cb("auto", "Empfangene Tropfen-Nachrichten automatisch entschlüsseln"),
+        cb("tryAll", "Passt der Kanal-Schlüsselbund nicht: alle anderen probieren"),
+        cb("hide", "Geheimtext unter der entschlüsselten Nachricht klein machen"),
+        cb("rim", "Farbigen Rand ums Eingabefeld zeigen, solange verschlüsselt wird"),
+        cb("badge", "Stufe und Schlüsselbund an jeder entschlüsselten Nachricht anzeigen"),
+        cb("index", "Entschlüsselte Nachrichten für die Suche merken (nur verschlüsselt gespeichert)"),
+        h("h3", {}, "Sprache / Language"), lgSel, lgLoad,
+        h("h3", {}, "Updates"),
+        host.noSelfUpdate ? note("Aktualisiert sich mit der Tropfen-Browser-Erweiterung.") : cb("autoUpdate", host.writeSelf ? "Neue Versionen von selbst laden und einspielen (von GitHub, mit Prüfsumme)" : "Neue Versionen melden (Vencord: zum Aktualisieren VENCORD_INSTALLIEREN.bat erneut ausführen)"),
+        host.noSelfUpdate ? null : h("button", { onclick: () => autoUpdate(true) }, "Jetzt nach Updates suchen"),
+        note(`Plugin-Version ${PLUGIN_VERSION} · ${host.client} · ${T(engine.mode === "worker" ? "rechnet in einem eigenen Thread (Discord bleibt flüssig)" : "rechnet im Hauptthread – S3 nur auf Klick")}`),
+        h("h3", {}, "Erweiterungen"), extBox, note("Textbausteine, Ersetzungen und Sprachen als JSON-Datei, gleich wie in der Tropfen-App. Erweiterungen enthalten keinen Programmcode."),
+        note("Discord erlaubt veränderte Programme (BetterDiscord, Vencord) offiziell nicht."));
     }
 
+    function viewHilfe() { root.append(hilfeView(h, T.lang || "de")); }                     // (3.9.2) dieselbe Hilfe wie in der App
+
+    const REITER = [...(cid ? [["main", "Dieser Kanal"]] : []), ["text", "Nachricht"], ["file", "Dateien"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["search", "Suchen"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
+    const GEHOERT = { neu: "bunde", edit: "bunde", paste: "bunde", qr: "bunde", schutz: "bunde", koppeln: "sync" };
+    const SEITEN = { main: viewMain, text: viewText, file: viewFile, bunde: viewBunde, sync: viewSync, search: viewSearch, einstellungen: viewEinstellungen, hilfe: viewHilfe,
+      neu: viewNeu, edit: () => viewEdit(view.k), paste: viewPaste, qr: () => viewQR(view.k), schutz: viewSchutz, koppeln: () => viewKoppeln(view) };
     function draw() {
-      root.replaceChildren(); status.textContent = "";
-      if (view.name === "edit") viewEdit(view.k);
-      else if (view.name === "paste") viewPaste();
-      else if (view.name === "text") viewText();
-      else if (view.name === "file") viewFile();
-      else if (view.name === "sync") viewSync();
-      else if (view.name === "schutz") viewSchutz();
-      else if (view.name === "search") viewSearch();
-      else if (view.name === "hilfe") viewHilfe();
-      else if (view.name === "qr") viewQR(view.k);
-      else viewMain();
-      if (close && view.name === "main") root.append(h("div", { style: "text-align:right" }, h("button", { onclick: close }, "Schließen")));
+      if (!SEITEN[view.name] || view.name === "main" && !cid) view = { name: "bunde" };
+      const hier = GEHOERT[view.name] || view.name; status.textContent = ""; status.className = "";
+      root.replaceChildren(h("div", { class: "trpf-kopf" }, h("h2", {}, roh("Tropfen" + (cid ? " – " + chanName(cid) : ""))), close ? h("button", { class: "trpf-zu", title: "Schließen", "aria-label": "Schließen", onclick: close }, "×") : null),
+        h("div", { class: "trpf-reiter", role: "tablist" }, REITER.map(([k, t]) => h("button", { class: hier === k ? "an" : "", role: "tab", "aria-selected": String(hier === k), onclick: () => go({ name: k }) }, t))));
+      if (hint) root.append(h("div", { class: "trpf-warn" }, hint));
+      SEITEN[view.name]();
     }
     draw();
     return root;
   }
   const live = createLiveUI({ h, t: s => T(s), get tr() { return T; }, toast, download, allKeyrings, krById, chanKr, curCid, addKeyring, getSettings: () => settings, host, stage: () => stageFor(),
     saveSettings: () => saveSettings(), get keyrings() { return keyrings; } });
+  /** Rückfrage: true = der Knopf „ja“ wurde gedrückt */
+  function fragen(titel, saetze, ja) {
+    return new Promise(res => {
+      let antwort = false;
+      const bg = modal(h("div", {}, h("h3", {}, titel), ...saetze.filter(Boolean).map(s => h("div", { class: "trpf-note" }, s)),
+        h("div", { class: "trpf-row" }, h("button", { class: "pri", onclick: () => { antwort = true; bg.close(); } }, ja), h("button", { onclick: () => bg.close() }, "Abbrechen"))), () => res(antwort));
+    });
+  }
   // (Grok C-30) veränderte/beschädigte Schlüsselbunde nur nach ausdrücklicher Bestätigung – true = übernehmen
   function fraglichBestaetigen(liste) {
     return new Promise(res => {
@@ -1104,11 +1178,10 @@ export function createTropfen(host) {
           h("button", { class: "pri", onclick: async () => { const [c] = await pickFiles("image/*"); bg.close(); res(c || null); } }, "Bild wählen …"),
           h("button", { onclick: () => { bg.close(); res(null); } }, "Ohne eigenes Bild (Farbbild)"))));
     });
-    const st = Math.max(2, stageFor());
     let kr; try { kr = needKr(cid); } catch (e) { if (e.kind === "zu") offen().catch(() => {}); return toast(e.message, true, 8000); }
-    toast(`${file.name}: verschlüssele (S${st}) …`, false, 60000);
+    toast(`${file.name}: verschlüssele …`, false, 60000);
     try {
-      const enc = await mitAbbruch(engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, kr), `${file.name}: verschlüssele (S${st}) …`);
+      const enc = await mitAbbruch(engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, kr), `${file.name}: verschlüssele …`);
       const img = cov ? await Stego.imageFromFile(new Uint8Array(await cov.arrayBuffer()), cov.type) : null;
       const png = await mitAbbruch(engine.call("stegoEmbed", img, enc), "Verstecke im Bild …");
       const name = cov ? cov.name.replace(/\.[^.]+$/, "") + ".png" : "bild.png";
@@ -1122,11 +1195,10 @@ export function createTropfen(host) {
   async function sendFile(cid, kr) {
     const [file] = await pickFiles("*/*");
     if (!file) return;
-    const st = Math.max(2, stageFor());
     if (!kr) { try { kr = needKr(cid); } catch (e) { if (e.kind === "zu") offen().catch(() => {}); return toast(e.message, true, 8000); } }
-    toast(`${file.name}: verschlüssele (S${st}) …`, false, 60000);
+    toast(`${file.name}: verschlüssele …`, false, 60000);
     try {
-      const enc = await mitAbbruch(engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, st, kr), `${file.name}: verschlüssele (S${st}) …`);
+      const enc = await mitAbbruch(engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, kr), `${file.name}: verschlüssele …`);
       const out = new File([enc], file.name + ".trpf", { type: "application/octet-stream" });
       toastEl && toastEl.remove();
       document.querySelectorAll(".trpf-bg").forEach(b => b.close ? b.close() : b.remove());
@@ -1141,7 +1213,7 @@ export function createTropfen(host) {
   async function autoUpdate(manual) {
     clearTimeout(updTimer);
     if (alive) updTimer = setTimeout(() => autoUpdate(false), UPD.INTERVAL);
-    if (host.noSelfUpdate) { if (manual) toast("Tropfen auf discord.com aktualisiert sich mit der Browser-Erweiterung (Erweiterung → Info)."); return; }
+    if (host.noSelfUpdate) { if (manual) toast("Tropfen auf discord.com aktualisiert sich mit der Browser-Erweiterung (Erweiterung → Einstellungen)."); return; }
     if ((!manual && settings.autoUpdate === false) || updBusy || !host.http) return;
     updBusy = true;
     try {
@@ -1168,7 +1240,7 @@ export function createTropfen(host) {
     async start() {
       alive = true;
       await loadAll();
-      styleEl = h("style", { id: "tropfen-css" }, CSS + LIVE_CSS + HILFE_CSS); document.head.append(styleEl);
+      styleEl = h("style", { id: "tropfen-css" }, CSS + LIVE_CSS + HILFE_CSS + SICHER_CSS); document.head.append(styleEl);
       await engine.start(host.makeWorker);
       await geheimLaden();                                       // (3.9.7) Schlüsselbunde – braucht das Rechenwerk, wenn sie verschlüsselt liegen
       sendOk = patchSending();

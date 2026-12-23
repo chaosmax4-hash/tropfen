@@ -34,7 +34,7 @@ def _msg(title, message, icon, buttons, default, options):
     default = options.get("default", default)
     r = run_dialog({"kind": "msg", "title": "" if title is None else str(title),
                     "msg": "" if message is None else str(message), "detail": str(options.get("detail", "") or ""),
-                    "icon": str(icon), "buttons": [[b, _LABELS.get(b, b)] for b in buttons],
+                    "icon": str(icon), "buttons": [[b, core.tr(_LABELS.get(b, b))] for b in buttons],
                     "default": str(default), "parent": _parent_id(options)})
     return r
 
@@ -86,13 +86,13 @@ def _ask(kind, title, prompt, options):
         try:
             v = int(str(r).strip()) if kind == "int" else float(str(r).strip().replace(",", "."))
         except ValueError:
-            showwarning("Ungültige Eingabe", "Bitte eine Zahl eingeben." if kind == "float" else
-                        "Bitte eine ganze Zahl eingeben."); init = r; continue
+            showwarning(core.tr("Ungültige Eingabe"), core.tr("Bitte eine Zahl eingeben." if kind == "float" else
+                                                              "Bitte eine ganze Zahl eingeben.")); init = r; continue
         lo, hi = options.get("minvalue"), options.get("maxvalue")
         if lo is not None and v < lo:
-            showwarning("Zu klein", f"Der kleinste erlaubte Wert ist {lo}."); init = r; continue
+            showwarning(core.tr("Zu klein"), core.tr(f"Der kleinste erlaubte Wert ist {lo}.")); init = r; continue
         if hi is not None and v > hi:
-            showwarning("Zu groß", f"Der größte erlaubte Wert ist {hi}."); init = r; continue
+            showwarning(core.tr("Zu groß"), core.tr(f"Der größte erlaubte Wert ist {hi}.")); init = r; continue
         return v
 
 
@@ -144,7 +144,7 @@ def _file(mode, options):
                     "dir": _start_dir(options.get("initialdir")), "file": str(options.get("initialfile", "") or ""),
                     "types": _types(options.get("filetypes")), "ext": str(options.get("defaultextension", "") or ""),
                     "confirm": bool(options.get("confirmoverwrite", True)), "parent": _parent_id(options),
-                    "roots": pf.roots(), "perm": pf.storage_ok()})
+                    "roots": _orte(pf), "perm": pf.storage_ok()})
     if r is None or r == "" or r == []:
         return () if mode == "opens" else ""
     if mode == "opens":
@@ -188,7 +188,7 @@ def asksaveasfile(mode="w", **options):
 
 def browse(directory, **options):
     """Erweiterung (kein tkinter): Ordner ansehen, Dateien mit einer anderen App öffnen oder teilen."""
-    _file("browse", dict(options, initialdir=directory, title=options.get("title", "Dateien")))
+    _file("browse", dict(options, initialdir=directory, title=options.get("title") or core.tr("Dateien")))
 
 
 def handle_fs(msg):
@@ -201,17 +201,17 @@ def handle_fs(msg):
     elif op == "mkdir":
         name = str(msg.get("name") or "").strip()
         if not name or "/" in name or name in (".", ".."):
-            err = "Ungültiger Ordnername."
+            err = core.tr("Ungültiger Ordnername.")
         else:
             try:
                 os.makedirs(os.path.join(path, name), exist_ok=False)
                 path = os.path.join(path, name)
             except OSError as e:
-                err = f"Ordner ließ sich nicht anlegen: {e.strerror or e}"
+                err = core.tr("Ordner ließ sich nicht anlegen:") + f" {e.strerror or e}"
     elif op in ("open", "share"):
         try:
             ok = pf.open_path(path) if op == "open" else pf.share_path(path)
-            if not ok: err = "Keine App zum Öffnen gefunden." if op == "open" else "Teilen ist hier nicht möglich."
+            if not ok: err = core.tr("Keine App zum Öffnen gefunden." if op == "open" else "Teilen ist hier nicht möglich.")
         except Exception as e:
             err = str(e)
         queue_msg({"op": "fsmsg", "did": did, "err": err})
@@ -235,15 +235,20 @@ def _listing(did, path, err=None):
                 except OSError:
                     continue
     except PermissionError:
-        err = err or ("Kein Zugriff auf diesen Ordner." + ("" if pf.storage_ok() else
-                                                            " Bitte „Zugriff auf alle Dateien“ erlauben."))
+        err = err or (core.tr("Kein Zugriff auf diesen Ordner.") + ("" if pf.storage_ok() else
+                                                                     " " + core.tr("Bitte „Zugriff auf alle Dateien“ erlauben.")))
     except OSError as e:
-        err = err or f"Ordner nicht lesbar: {e.strerror or e}"
+        err = err or core.tr("Ordner nicht lesbar:") + f" {e.strerror or e}"
     entries.sort(key=lambda x: (not x[1], x[0].lower()))
     parent = os.path.dirname(path)
     if parent == path or not pf.is_visible(parent): parent = None
     return {"op": "fsl", "did": did, "path": path, "parent": parent, "entries": entries, "err": err,
-            "perm": pf.storage_ok(), "roots": pf.roots()}
+            "perm": pf.storage_ok(), "roots": _orte(pf)}
+
+
+def _orte(pf):
+    """Orte der Dateiauswahl mit übersetzter Aufschrift (die Pfade bleiben)."""
+    return [[core.tr(name), pfad] for name, pfad in pf.roots()]
 
 
 RT.fs_handler = handle_fs

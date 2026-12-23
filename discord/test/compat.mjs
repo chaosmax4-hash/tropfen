@@ -48,7 +48,7 @@ const big = new Uint8Array(2.5 * 1048576 | 0); for (let i = 0; i < big.length; i
 const rnd = T.randomBytes(1048576 + 5);
 const FILES = [['leer.txt', new Uint8Array(0)], ['notiz.txt', T.utf8('Hallo Datei äöü\n'.repeat(100))], ['gross.bin', big], ['zufall.mp4', rnd]];
 for (const st of [2, 3]) {
-  const encs = []; for (const [n, d] of FILES) encs.push(await T.encryptFile(d, n, st, ANNA));
+  const encs = []; for (const [n, d] of FILES) encs.push(await T.encryptFile(d, n, ANNA, { alt: st }));
   const r = py(encs.map(e => ({ op: 'fdec', data: Buffer.from(e).toString('base64'), kr: ANNA })));
   ok(r.every((x, i) => x.ok && x.r.name === FILES[i][0] && Buffer.from(x.r.data, 'base64').equals(Buffer.from(FILES[i][1]))), `Datei S${st}: JS -> Python (leer, Text, 2,5 MiB, 1 MiB+5 Zufall) ${r.filter(x=>!x.ok).map(x=>x.err).join(';')}`);
   const r2 = py(FILES.map(([n, d]) => ({ op: 'fenc', name: n, stage: st, data: Buffer.from(d).toString('base64'), kr: ANNA })));

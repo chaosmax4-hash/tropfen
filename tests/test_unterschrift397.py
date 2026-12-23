@@ -1,9 +1,9 @@
 """3.9.7 Unterschriebene Updates (Groks Prüfung, „high 3“). Geprüft: RSA-Prüfung und Liste gegen feste Fälle (auch typische
    Fälschungen), derselbe öffentliche Schlüssel in App und Plugin, die Regel „einmal unterschrieben, immer unterschrieben“ in
    update.check/sync_extension, dass die Einstellungen dafür wirklich gespeichert werden, und das Werkzeug
-   android/selbst-bauen/Unterschreiben.java mit einem echten Herkunftsnachweis von GitHub (tests/vectors/nachweis397.json)
-   gegen einen Test-Server.   Aufruf: python3 tests/test_unterschrift397.py"""
-import base64, functools, hashlib, http.server, json, os, re, shutil, subprocess, sys, tempfile, threading, zipfile
+   android/selbst-bauen/Unterschreiben.java, das auf dem eigenen PC die fertigen Pakete unterschreibt.
+   Aufruf: python3 tests/test_unterschrift397.py"""
+import base64, functools, hashlib, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, ".."); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "tools"))
 import release_pruefsummen as RP
 from tropfen.data import unterschrift as U, update
@@ -100,25 +100,13 @@ ok(z["sr"] == 48000 and "f0" not in z and "s_tempo" not in z and "unbekannt" not
 JAVA = os.path.join(ROOT, "android", "selbst-bauen", "Unterschreiben.java"); quelle = open(JAVA, encoding="utf-8").read()
 gradle = open(os.path.join(ROOT, "android", "app", "build.gradle.kts"), encoding="utf-8").read()
 ok(re.search(r'ALTES_PASSWORT = "([^"]+)"', quelle).group(1) in gradle, "Werkzeug und Android-Bau benutzen dieselben Passwort-Regeln")
-for y in ("pc-pakete.yml", "release.yml"):
-    t = open(os.path.join(ROOT, ".github", "workflows", y), encoding="utf-8").read()
-    ok("inputs.quelle" not in t and t.count("actions/checkout@") == t.count("ref: ${{ github.sha }}"), f"{y}: gebaut wird genau der Commit, den der Herkunftsnachweis nennt")
+ablaeufe = {n: open(os.path.join(ROOT, ".github", "workflows", n), encoding="utf-8").read() for n in os.listdir(os.path.join(ROOT, ".github", "workflows"))} if os.path.isdir(os.path.join(ROOT, ".github")) else {}
+ok(not [n for n, y in ablaeufe.items() if "contents: write" in y or "gh release" in y and "upload" in y or "build_pc.py" in y or "gradle" in y or "pypi-publish" in y],
+   "GitHub baut keine Pakete und lädt keine hoch – das macht nur der eigene PC")
 if not (shutil.which("java") and shutil.which("keytool")):
     print("SKIP Unterschreiben.java: kein Java auf diesem Rechner")
 else:
-    COMMIT, NACHWEIS = "6251f834ff4af9d2c146742c86a274b50c5f4108", json.load(open(os.path.join(HERE, "vectors", "nachweis397.json"), encoding="utf-8"))
-    aussage = json.loads(base64.b64decode(NACHWEIS["attestations"][0]["bundle"]["dsseEnvelope"]["payload"]))
-    BELEGT = {s["name"]: s["digest"]["sha256"] for s in aussage["subject"]}
-    antwort = {"nachweis": NACHWEIS, "summen": {}}
-    class H(http.server.BaseHTTPRequestHandler):
-        def log_message(self, *a): pass
-        def do_GET(self):
-            p, b = self.path, None
-            if p == "/chaosmax4-hash/tropfen/releases/download/v3.9.7/SHA256SUMS.txt" and antwort["summen"] is not None:
-                b = "".join(f"# Stand 2026122214  {n}\n{s}  {n}\n" for n, s in antwort["summen"].items()).encode()
-            elif p.startswith("/repos/chaosmax4-hash/tropfen/attestations/sha256:") and p.rsplit(":", 1)[1] in BELEGT.values(): b = json.dumps(antwort["nachweis"]).encode()
-            self.send_response(200 if b is not None else 404); self.send_header("Content-Length", str(len(b or b""))); self.end_headers(); self.wfile.write(b or b"")
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    COMMIT = "6251f834ff4af9d2c146742c86a274b50c5f4108"
     t = tempfile.mkdtemp(prefix="unterschrift-"); src = os.path.join(t, "src"); aus = os.path.join(t, "aus"); os.makedirs(aus)
     for d in ("tropfen/data", "android/keystore"): os.makedirs(os.path.join(src, d))
     jks = os.path.join(src, "android", "keystore", "tropfen.jks")
@@ -130,31 +118,28 @@ else:
     def schluessel(n): open(os.path.join(src, "tropfen", "data", "unterschrift.py"), "w").write('N = int("%s"\n        "%s", 16)\nE = 65537\n' % (format(n, "x")[:200], format(n, "x")[200:]))
     def paket(commit):
         with zipfile.ZipFile(os.path.join(t, "src.zip"), "w") as z: z.writestr("src/x", "1"); z.comment = commit.encode()
-    env = dict(os.environ, TROPFEN_TEST_WEB=f"http://127.0.0.1:{srv.server_port}", TROPFEN_TEST_API=f"http://127.0.0.1:{srv.server_port}")
+    PAKETE = {"Tropfen-3.9.7-windows-x64.msi": b"msi" * 999, "Tropfen-3.9.7-linux-x64.AppImage": b"bild" * 500000, "Tropfen.plugin.js": b"js", "Tropfen-3.9.7-android.apk": b"apk"}
+    def ordner(pakete):
+        for x in os.listdir(aus): os.remove(os.path.join(aus, x))
+        for name, inhalt in pakete.items(): open(os.path.join(aus, name), "wb").write(inhalt)
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "release_pruefsummen.py"), aus], check=True, capture_output=True)
+        p = os.path.join(aus, "SHA256SUMS.txt"); s = re.sub(r"# Stand \d{10}", "# Stand 2026122214", open(p, encoding="utf-8").read()); open(p, "w", encoding="utf-8").write(s)
     ziel = os.path.join(aus, "UNTERSCHRIFT.txt")
     def lauf():
-        if os.path.exists(ziel): os.remove(ziel)
-        r = subprocess.run(["java", JAVA, src, os.path.join(t, "src.zip"), aus], capture_output=True, text=True, env=env, timeout=120)
+        r = subprocess.run(["java", JAVA, src, os.path.join(t, "src.zip"), aus], capture_output=True, text=True, timeout=120)
         return r.returncode, r.stdout + r.stderr, (U.lesen(open(ziel, "rb").read(), "3.9.7", n) if os.path.exists(ziel) else None)
-    schluessel(n); paket(COMMIT); antwort["summen"] = dict(BELEGT, **{"Tropfen-3.9.7-macos-x64.dmg": "0" * 64, "Tropfen-3.9.7-android.apk": "1" * 64})
+    schluessel(n); paket(COMMIT); ordner(PAKETE)
     rc, text, liste = lauf()
-    ok(rc == 0 and liste == {k: (v, 2026122214) for k, v in BELEGT.items()} and "macos-x64.dmg  - kein Herkunftsnachweis" in text and "android.apk" not in text,
-       "echter GitHub-Nachweis: genau die belegten Pakete werden unterschrieben, Tropfen nimmt die Unterschrift an" + ("" if rc == 0 else " " + text[-300:]))
-    paket("0" * 40); rc, text, liste = lauf()
-    ok(rc == 3 and liste is None and "aus anderem Commit" in text, "Pakete aus einem anderen Commit: keine Unterschrift")
-    paket(COMMIT); MSI7 = "Tropfen-3.9.7-windows-x64.msi"; antwort["summen"] = {"Tropfen-3.9.7-windows-x86.msi": BELEGT[MSI7]}
-    rc, text, liste = lauf(); ok(rc == 3 and liste is None and "nennt diese Datei nicht" in text, "Datei unter anderem Namen angeboten: keine Unterschrift")
-    antwort["summen"] = {MSI7: BELEGT[MSI7]}
-    def anders(f): b = json.loads(json.dumps(NACHWEIS)); f(b["attestations"][0]["bundle"]); antwort["nachweis"] = b; return lauf()
-    def nutz(b): e = b["dsseEnvelope"]; e["payload"] = base64.b64encode(base64.b64decode(e["payload"]).replace(b"github-hosted", b"github-Hosted")).decode()
-    rc, text, liste = anders(nutz); ok(rc == 3 and "Unterschrift des Nachweises" in text, "veränderter Nachweis: keine Unterschrift")
-    rc, text, liste = anders(lambda b: b["verificationMaterial"]["tlogEntries"][0].update(integratedTime="1700000000"))
-    ok(rc == 3 and "Nachweis ungueltig" in text, "Zeitangabe außerhalb der Zertifikatsdauer: keine Unterschrift")
-    rc, text, liste = anders(lambda b: b["verificationMaterial"]["certificate"].update(rawBytes=base64.b64encode(der).decode()))
-    ok(rc == 3 and "Nachweis ungueltig" in text, "selbst gemachtes Zertifikat statt Sigstore: keine Unterschrift")
-    antwort["nachweis"] = NACHWEIS; schluessel(n ^ 2); rc, text, liste = lauf()
+    ok(rc == 0 and liste == {k: (hashlib.sha256(v).hexdigest(), 2026122214) for k, v in PAKETE.items() if not k.endswith(".apk")} and "android.apk" not in text,
+       "alle Pakete im Ordner werden unterschrieben (die APK nicht, das prüft Android selbst), Tropfen nimmt die Unterschrift an" + ("" if rc == 0 else " " + text[-300:]))
+    ordner(PAKETE); open(os.path.join(aus, "Tropfen.plugin.js"), "ab").write(b"!")
+    rc, text, liste = lauf(); ok(rc == 1 and liste is None and "passt nicht" in text, "Datei nach dem Bauen verändert: gar keine Unterschrift")
+    ordner(PAKETE); os.remove(os.path.join(aus, "Tropfen.plugin.js"))
+    rc, text, liste = lauf(); ok(rc == 1 and liste is None and "liegt aber nicht im Ordner" in text, "Datei fehlt: gar keine Unterschrift")
+    ordner(PAKETE); schluessel(n ^ 2); rc, text, liste = lauf()
     ok(rc == 1 and not os.path.exists(ziel) and "passt nicht" in text, "falscher Schlüssel auf dem PC: Fehler statt nutzloser Unterschrift")
-    schluessel(n); antwort["summen"] = None; rc, text, liste = lauf(); ok(rc == 3 and "noch keine SHA256SUMS" in text, "Release noch nicht fertig: verständlicher Hinweis")
-    srv.shutdown(); shutil.rmtree(t, ignore_errors=True)
+    schluessel(n); paket("kein Commit"); rc, text, liste = lauf(); ok(rc == 1 and liste is None and "keinen Commit" in text, "Quelltext ohne Commit: keine Unterschrift")
+    ordner({}); paket(COMMIT); rc, text, liste = lauf(); ok(rc == 1 and "kein Paket" in text, "leerer Ordner: verständliche Meldung")
+    shutil.rmtree(t, ignore_errors=True)
 
 print("ERGEBNIS: " + ("ALLE OK" if not fails else f"{fails} FEHLER")); sys.exit(bool(fails))

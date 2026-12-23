@@ -52,15 +52,15 @@ def _file_roundtrip():
     src = os.path.join(d, "probe.bin")
     data = os.urandom(3 * 1024 * 1024 + 17)
     with open(src, "wb") as f: f.write(data)
-    encrypt_file(src, src + ".trpf", 2, "Selbsttest-M2", master1="Selbsttest-M1")
+    encrypt_file(src, src + ".trpf", "Selbsttest-M1", "Selbsttest-M2", "Selbsttest-M3")
     out = os.path.join(d, "aus"); os.makedirs(out)
-    r = decrypt_file(src + ".trpf", out, "Selbsttest-M2", master1="Selbsttest-M1")
+    r = decrypt_file(src + ".trpf", out, "Selbsttest-M2", "Selbsttest-M3", master1="Selbsttest-M1")
     path = r.get("path") if isinstance(r, dict) else None
     if not path:
         files = [os.path.join(out, x) for x in os.listdir(out)]
         path = files[0] if files else None
     with open(path, "rb") as f: assert f.read() == data
-    return f"3 MiB, Stufe 2, {os.path.basename(path)}"
+    return f"3 MiB, S1 + S2 + S3, {os.path.basename(path)}"
 
 
 def _audio_roundtrip():

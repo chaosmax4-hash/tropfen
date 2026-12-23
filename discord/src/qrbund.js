@@ -4,7 +4,7 @@ import * as T from "./core.js";
 import { canon } from "./sync.js";
 
 export const URL_PREFIX = "https://chaosmax4-hash.github.io/tropfen/#qr1=", MARK = "#qr1=";
-const CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", KDF = [3, 64 * 1024, 1];
+const CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", CODE_LEN = 12, KDF = [3, 64 * 1024, 1];
 
 export class QRError extends Error { constructor(m, kind = "qr") { super(m); this.kind = kind; } }
 
@@ -16,8 +16,8 @@ function unb64u(s) {
 const canonB = o => T.utf8(canon(o));
 
 export function newCode() {
-  const r = T.randomBytes(8); let c = ""; for (const x of r) c += CODE_ALPHA[x % 32];
-  return c.slice(0, 4) + "-" + c.slice(4);
+  const c = Array.from(T.randomBytes(CODE_LEN), x => CODE_ALPHA[x % 32]).join("");
+  return c.match(/.{4}/g).join("-");
 }
 // (3.9.7, Grok C-09) nur A–Z und 0–9 (Leerzeichen/Striche fallen weg); andere Zeichen sind ein Fehler – früher fielen
 // sie still weg und verschiedene Codes gaben denselben Schlüssel
@@ -29,7 +29,7 @@ export function normCode(c) {
 // Version 2: EINE Argon2id-Ableitung → k2 (S2) und k1 (S1) – wie qrbund.py
 function keys(code, salt) {
   const c = normCode(code);
-  if (c.length < 6) throw new QRError("Bitte den Code zum QR eingeben (8 Zeichen).", "code");
+  if (c.length !== CODE_LEN) throw new QRError("Der Code zum QR hat 12 Zeichen – bitte ganz eingeben.", "code");
   const k = T.argon2id(T.utf8(c), salt, KDF[0], KDF[1], KDF[2], 32);
   return [T.hkdf512(k, salt, T.utf8("Tropfen/qr2/S2"), 32), T.hkdf512(k, salt, T.utf8("Tropfen/qr2/S1"), 32)];
 }

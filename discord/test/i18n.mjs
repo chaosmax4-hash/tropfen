@@ -1,7 +1,7 @@
 // Punkt 38: Sprachen im Plugin (Discord-Attrappe) und in der Web-App/Demo – Englisch automatisch, Nutzertexte bleiben unberührt
 import { createRequire } from "module";
 import fs from "fs"; import path from "path";
-import { serve, webserver } from "./serve.mjs";
+import { serve, webserver, reiter } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
@@ -28,15 +28,18 @@ const code = await page.evaluate(() => plug.t._engine.call("encode", "Fertig.", 
 await page.evaluate(c => addMsg("111", c, "u2"), code);
 await page.waitForFunction(() => [...document.querySelectorAll(".trpf-box")].some(b => /Fertig\./.test(b.textContent)), null, { timeout: 20000 });
 const box = await page.$eval(".trpf-box", b => b.textContent);
-ok(/Tropfen S2 · Default \(public\)/.test(box) && /Fertig\./.test(box) && !/Done\./.test(box), "entschlüsselte Nachricht: Anzeige englisch, Inhalt unverändert: " + box);
+ok(/Tropfen S2 · Default \(publicly known\)/.test(box) && /Fertig\./.test(box) && !/Done\./.test(box), "entschlüsselte Nachricht: Anzeige englisch, Inhalt unverändert: " + box);
 await page.evaluate(() => plug.t._openPanel("111"));
 await page.waitForSelector(".trpf-panel");
-let txt = await page.$eval(".trpf-panel", p => p.innerText);
-ok(/Settings/i.test(txt) && /Search decrypted messages/.test(txt) && /Keyrings \(people\)/i.test(txt) && !/Einstellungen|Schlüsselbunde \(Personen\)/i.test(txt), "Plugin-Fenster englisch");
-const left = txt.split("\n").filter(l => /[äöüÄÖÜß]| und | der | die | mit /.test(l) && !/Sprache \/ Language|Deutsch|Standard \(öffentlich\)|ÖLLERS/.test(l));
+let txt = ""; const left = [];
+for (const seite of ["This channel", "Message", "Files", "Keys", "Device sync", "Search", "Settings"]) {        // jede Seite des Fensters
+  await reiter(page, seite); await page.waitForTimeout(100);
+  const t = await page.$eval(".trpf-panel", p => p.innerText); txt += t + "\n";
+  left.push(...t.split("\n").filter(l => /[äöüÄÖÜß„]|\b(und|der|die|das|mit|ist|nicht|kein|auf)\b/.test(l) && !/Sprache \/ Language|Deutsch|ÖLLERS/.test(l)).map(l => seite + ": " + l));
+}
+ok(/Encrypt my messages in this channel/.test(txt) && /Saved keyrings/.test(txt) && /Search in decrypted messages/.test(txt) && /Your devices/.test(txt), "Plugin-Fenster englisch (alle Seiten)");
 ok(left.length === 0, "keine deutschen Zeilen übrig " + JSON.stringify(left.slice(0, 5)));
 // auf Deutsch umstellen
-await page.selectOption(".trpf-panel select >> nth=-3", "de").catch(() => {});
 const sel = await page.$$eval(".trpf-panel select", ss => ss.map(s => [...s.options].map(o => o.value).join(",")));
 const li = sel.findIndex(v => v.startsWith("auto,de"));
 await page.locator(".trpf-panel select").nth(li).selectOption("de");
@@ -45,9 +48,9 @@ txt = await page.$eval(".trpf-panel", p => p.innerText);
 ok(/Einstellungen/i.test(txt) && !/^Settings$/im.test(txt), "umschaltbar auf Deutsch (sofort)");
 ok(await page.evaluate(() => BdApi.Data.load("Tropfen", "settings").lang) === "de", "Sprache wird gemerkt");
 // (3.9.2) Hilfe im Plugin: dieselbe Hilfe wie in der App
-await page.locator(".trpf-panel button", { hasText: "Hilfe & Dokumentation …" }).click();
+await reiter(page, "Hilfe");
 await page.waitForSelector(".trpf-panel .trpf-hl.h2", { timeout: 10000 }).catch(() => {});
-ok(await page.locator(".trpf-panel .trpf-hl.h2").count() >= 40 && /HILFE & DOKUMENTATION/.test(await page.locator(".trpf-panel .trpf-hl.h1").innerText().catch(() => "")), "Plugin: Hilfe & Dokumentation mit allen Kapiteln");
+ok(await page.locator(".trpf-panel .trpf-hl.h2").count() === 25 && /^TROPFEN .* – HILFE$/.test(await page.locator(".trpf-panel .trpf-hl.h1").innerText().catch(() => "")), "Plugin: Hilfe mit allen 25 Kapiteln");
 srv.close();
 
 // ---- Web-App + Demo (Browser-Sprache Englisch)
@@ -58,12 +61,12 @@ await wp.goto(`http://127.0.0.1:${ws.address().port}/`);
 await wp.waitForSelector("textarea", { timeout: 20000 });
 let wt = await wp.evaluate(() => document.body.innerText);
 const ph = await wp.$eval("textarea", t => t.placeholder);
-ok(/Files/.test(wt) && /Keyrings/.test(wt) && /to encrypt/.test(ph), "Web-App englisch (Browser-Sprache): " + ph);
+ok(/Files/.test(wt) && /Keys/.test(wt) && /Settings/.test(wt) && /Tropfen code/.test(wt + ph), "Web-App englisch (Browser-Sprache): " + ph);
 ok(await wp.evaluate(() => document.documentElement.lang) === "en", "<html lang> = en");
-await wp.getByRole("button", { name: "Info", exact: true }).click();
+await wp.getByRole("button", { name: "Settings", exact: true }).click();
 await wp.waitForTimeout(200);
 const opts = await wp.$$eval("select", ss => ss.map(s => [...s.options].map(o => o.textContent).join("|")));
-ok(opts.some(o => /automatic \(like the browser\)\|Deutsch\|English/.test(o)), "Info: Sprachauswahl " + JSON.stringify(opts));
+ok(opts.some(o => /Same as the browser\|Deutsch\|English/.test(o)), "Einstellungen: Sprachauswahl " + JSON.stringify(opts));
 const dp = await ctx.newPage(); dp.on("pageerror", e => errs.push(e.message));
 await dp.goto(`http://127.0.0.1:${ws.address().port}/demo.html`);
 await dp.waitForFunction(() => /fingerprint/i.test(document.body.innerText), null, { timeout: 20000 });

@@ -24,7 +24,7 @@ LDPC_N = 2304
 HDR_N, HDR_K = 256, 64
 OFDM_VERSION = 1
 PTYPE_RAW, PTYPE_TEXT, PTYPE_BUNDLE, PTYPE_TEST, PTYPE_FOUNTAIN, PTYPE_CTRL, PTYPE_LINK = 1, 2, 3, 4, 5, 6, 7
-PTYPE_NAMES = {1: "Stufe-2/3-Nachricht", 2: "Stufe-1-Text", 3: "Schlüsselbund", 4: "Kanaltest", 5: "Sitzungspaket",
+PTYPE_NAMES = {1: "Nachricht", 2: "Text (nur S1)", 3: "Schlüsselbund", 4: "Kanaltest", 5: "Sitzungspaket",
                6: "Steuer-/Berichtsrahmen", 7: "Direktverbindung"}
 # Spitze/Effektivwert nach der Begrenzung je Modulation und Coderate (3.4: fein abgestimmt – Hilfe, Kapitel 13).
 # Weniger = mehr mittlere Leistung bei gleicher Spitze (Funkgeräte begrenzen die Spitze: Hub bzw. Modulationsgrad),
@@ -334,7 +334,7 @@ def ofdm_tx_frames(frames, pid: int, b: int, ri: int, fs_out: int = 48000, lead_
     _check_fs_out(P, fs_out)
     bodies = []
     for i, fr in enumerate(frames):
-        resources.progress(i / len(frames), f"OFDM: Rahmen {i + 1} von {len(frames)} erzeugen")
+        resources.progress(i / len(frames), f"Ton erzeugen (OFDM): {i + 1} von {len(frames)}")
         X, _dims, _tag = _frame_symbols(P, fr[0], fr[1], b, ri, fr[2] if len(fr) > 2 else 0)
         bodies.append(_frame_body(P, X, clip_ratio(b, ri, spitze) if clip is None else clip))
     rms = math.sqrt(np.mean(bodies[0] ** 2))
@@ -700,7 +700,7 @@ def ofdm_rx(x, fs_in: int, decoder: str = "sp") -> dict:
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         frames, errs = _ofdm_rx(x, fs_in, decoder, first_only=True)
     if frames: return frames[0]
-    if errs: raise OFDMError(f"OFDM-Rahmen erkannt, aber nicht decodierbar: {errs[-1]}")
+    if errs: raise OFDMError(f"OFDM-Rahmen erkannt, aber nicht lesbar: {errs[-1]}")
     raise OFDMNotFound("Kein OFDM-Rahmen gefunden.")
 
 
@@ -713,13 +713,13 @@ def ofdm_rx_all(x, fs_in: int, decoder: str = "sp"):
 
 
 def _ofdm_rx(x, fs_in: int, decoder: str, first_only: bool):
-    resources.stage("ofdm-rx", "OFDM: Rahmen suchen", 0.5)
+    resources.stage("ofdm-rx", "Sendung in der Aufnahme suchen", 0.5)
     streams = _ofdm_streams(x, fs_in)
     cands = _candidates(streams)
-    resources.stage("ofdm-dec", "OFDM: decodieren", max(1.0, 0.4 * len(cands)))
+    resources.stage("ofdm-dec", "Sendung lesen", max(1.0, 0.4 * len(cands)))
     frames, errs, busy = [], [], []
     for ci, (_t, met, pid, i, nc) in enumerate(cands):        # zeitlich der Reihe nach; gestörte Kopie -> nächste
-        resources.progress(ci / max(len(cands), 1), f"OFDM: Kandidat {ci + 1} von {len(cands)}")
+        resources.progress(ci / max(len(cands), 1), f"Sendung lesen: Stelle {ci + 1} von {len(cands)}")
         if any(a - 0.01 <= _t < e for a, e in busy): continue  # liegt in einem bereits gelesenen Rahmen
         P = ofdm_profile(pid); y = streams[P.fs]
         t0 = _parabolic(nc, i)

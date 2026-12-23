@@ -1,1 +1,1 @@
-New in 3.9.7: encrypt drives like BitLocker – whole disks, USB sticks or containers with XTS-AES-256, also above or below BitLocker (on Windows PCs). The help in the app explains everything (chapter 6).
+New interface with clear pages, all texts and the help rewritten, also in Chinese and Japanese. New: error protection (Tropfen repairs damaged files by itself), check and rescue files, security overview, pair devices with a QR code, encrypt keyrings on the device. Updates are signed.

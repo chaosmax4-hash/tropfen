@@ -1,40 +1,40 @@
 <!doctype html><html><head><meta charset="utf-8"><style>
-body{margin:0;background:#f6f8fb;font:16px/1.35 "Inter","Noto Sans",Helvetica,Arial,sans-serif;color:#1d2433}
-.wrap{width:1240px;padding:28px 30px;box-sizing:border-box}
-h1{margin:0 0 4px;font-size:26px} .sub{color:#5b6475;margin-bottom:22px}
-.row{display:flex;align-items:center;gap:14px}
-.box{background:#fff;border:1px solid #dde3ec;border-radius:14px;padding:14px 16px;box-shadow:0 2px 6px rgba(20,40,80,.06)}
-.k{width:150px;text-align:center} .k b{display:block;font-size:17px;margin-bottom:4px}
-.st{width:150px;text-align:center;color:#fff;border:0}
-.s1{background:#7b8798}.s2{background:#2f6fd6}.s3{background:#173f8a}
-.st b{display:block;font-size:18px} .st span{font-size:13px;opacity:.9}
-.arr{font-size:26px;color:#8a94a6}
-.ways{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:26px 0 18px}
-.w{text-align:center} .w .i{font-size:30px} .w b{display:block;margin:4px 0 2px} .w span{font-size:13px;color:#5b6475}
-.foot{display:flex;gap:14px;align-items:center}
-.key{background:#fff7e0;border-color:#f1d48a}
-.small{font-size:13px;color:#5b6475}
+body{margin:0;background:#f3f5fa;font:16px/1.4 "Inter","Noto Sans",Helvetica,Arial,sans-serif;color:#1d2130}
+.wrap{width:1240px;padding:30px;box-sizing:border-box}
+.row{display:flex;align-items:stretch;gap:12px}
+.box{background:#fff;border:1px solid #d5d9e5;border-radius:12px;padding:16px 14px;flex:1;text-align:center;display:flex;flex-direction:column;justify-content:center}
+.box b{display:block;font-size:18px;margin-bottom:4px} .box span{font-size:14px;color:#5a6072}
+.st{color:#fff;border:0} .st span{color:#fff;opacity:.92}
+.s1{background:#6a7389}.s2{background:#3565d8}.s3{background:#1d3f99}
+.arr{font-size:24px;color:#7c8499;align-self:center}
+.wege{display:flex;gap:12px;margin:18px 0}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.key{background:#fff8e3;border-color:#eed58d;text-align:left;flex:2.4}
 </style></head><body><div class="wrap">
-<h1>So funktioniert Tropfen</h1>
-<div class="sub">Gleicher Schlüsselbund auf beiden Seiten – dazwischen sieht jeder nur Geheimtext.</div>
 <div class="row">
- <div class="box k"><b>Klartext</b>„Treffen morgen um 8“<br><span class="small">oder eine Datei</span></div><div class="arr">→</div>
- <div class="box st s1"><b>S1</b><span>Verschleierung</span></div><div class="arr">→</div>
+ <div class="box"><b data-t="0"></b><span data-t="1"></span></div><div class="arr">→</div>
+ <div class="box st s1"><b>S1</b><span data-t="2"></span></div><div class="arr">→</div>
  <div class="box st s2"><b>S2</b><span>XChaCha20-Poly1305</span></div><div class="arr">→</div>
- <div class="box st s3"><b>S3</b><span>SHAKE256 · XChaCha20 · AES-256<br>Argon2id + scrypt</span></div><div class="arr">→</div>
- <div class="box k"><b>Geheimtext</b><span style="font-family:monospace;font-size:13px">q7tzk2m…w4e5</span><br><span class="small">darf jeder sehen</span></div>
+ <div class="box st s3"><b>S3</b><span>SHAKE256, XChaCha20, AES-256</span></div><div class="arr">→</div>
+ <div class="box"><b data-t="3"></b><span class="mono">q7tzk2m…w4e5</span></div>
 </div>
-<div class="ways">
- <div class="box w"><b>Chat</b><span>Discord (Plugin), WhatsApp, Mail, SMS …</span></div>
- <div class="box w"><b>Datei .trpf</b><span>jede Größe, Name verschlüsselt</span></div>
- <div class="box w"><b>Im Bild</b><span>unsichtbar in einem Foto</span></div>
- <div class="box w"><b>Ton-Datei</b><span>WAV über Funk oder Kabel</span></div>
- <div class="box w"><b>Live</b><span>Funk, Kabel, Sprach-Chat – Chat, Dateien, Sprache</span></div>
+<div class="wege">
+ <div class="box"><b data-t="4"></b><span data-t="5"></span></div>
+ <div class="box"><b data-t="6"></b><span data-t="7"></span></div>
+ <div class="box"><b data-t="8"></b><span data-t="9"></span></div>
+ <div class="box"><b data-t="10"></b><span data-t="11"></span></div>
+ <div class="box"><b data-t="12"></b><span data-t="13"></span></div>
 </div>
-<div class="foot">
- <div class="box key"><b>Schlüsselbund</b> – einmal persönlich, per Einmal-QR oder Schlüsseltausch (quantensicher: X25519 + ML-KEM-1024) weitergeben · Fingerabdruck vergleichen</div>
- <div class="arr">→</div>
- <div class="box">Empfänger: <b>„Decodieren“</b> → Klartext</div>
+<div class="row">
+ <div class="box key"><b data-t="14"></b><span data-t="15"></span></div><div class="arr">→</div>
+ <div class="box"><b data-t="16"></b><span data-t="17"></span></div>
 </div>
-<div class="small" style="margin-top:16px">PC (Windows · macOS · Linux) · Android · Discord-Plugin · Web-App · Browser-Erweiterung – alle verstehen sich gegenseitig.</div>
-</div></body></html>
+</div><script>
+const T = { de: ["Dein Text", "oder eine Datei, ein Ordner", "Tropfens eigenes Alphabet: tarnt", "Tropfen-Code", "Als Nachricht", "Discord, WhatsApp, Mail, SMS …", "Als Datei", "jede Größe, auch der Name ist verschlüsselt",
+  "Im Foto", "das Bild sieht ganz normal aus", "Als Ton", "Ton-Datei über Funk oder Kabel", "Live", "Funkgerät, Kabel, Sprach-Chat", "Beide brauchen denselben Schlüsselbund",
+  "Gib ihn einmal weiter: persönlich, per Einmal-QR oder Geräte-Sync. Dann vergleicht den Fingerabdruck.", "Entschlüsseln", "und der Text ist wieder da"],
+ en: ["Your text", "or a file, a folder", "Tropfen’s own alphabet: disguise", "Tropfen code", "As a message", "Discord, WhatsApp, e-mail, SMS …", "As a file", "any size, the name is encrypted too",
+  "In a photo", "the picture looks completely normal", "As sound", "sound file over radio or cable", "Live", "radio, cable, voice chat", "Both sides need the same keyring",
+  "Share it once: in person, by one-time QR or device sync. Then compare the fingerprint.", "Decrypt", "and the text is back"] }[location.hash.slice(1) || "de"];
+document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[+e.dataset.t]; });
+</script></body></html>

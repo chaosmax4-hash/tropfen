@@ -22,7 +22,7 @@ P = lambda n: os.path.join(HERE, n)
 
 check("Kanaltest-WAV erzeugen…" in btn and "Kanaltest auswerten…" in btn, "Kanaltest-Knöpfe vorhanden")
 import re as _re
-check(app.audio_mode.get() == "bfsk" and _re.match(r"≈ \d+,\d kbit/s netto · braucht ≈ \d+ dB SNR je Träger", app.ofdm_rate_lbl.kw["text"]),
+check(app.audio_mode.get() == "ofdm" and _re.match(r"≈ \d+,\d kbit/s netto · braucht ≈ \d+ dB SNR je Träger", app.ofdm_rate_lbl.kw["text"]),
       f"Standard BFSK, OFDM-Anzeige mit Netto-Rate und nötiger SNR (Dezimalkomma): {app.ofdm_rate_lbl.kw['text']}")
 app.ofdm_mod.set(N.OFDM_MOD_LABELS[4]); app.ofdm_rate.set("5/6")
 check("13,6 kbit/s" in app.ofdm_rate_lbl.kw["text"] and N.OFDM_MOD_LABELS[4] == "256-QAM (8 Bit/Symbol)", "256-QAM (8 Bit/Symbol) 5/6 -> 13,6 kbit/s")
@@ -37,12 +37,12 @@ app.ofdm_lead.set("0.5"); app.ofdm_prof.set(N.OFDM_PROF_LABELS[0]); app.ofdm_mod
 app.audio_mode.set("ofdm"); app.outFormat.set("wav")
 for u, msg in ((3, "Über Funk mit 64-QAM 3/4! Grüße 😀"), (1, "Stufe eins über OFDM")):
     app.until.set(u); app._set_text(app.input, msg)
-    wp = P(f"_gui_ofdm{u}.wav"); filedialog.NEXT["save"] = wp; btn["Encodieren"].invoke()
-    check(os.path.exists(wp) and "OFDM P0" in app.status.get() and "Selbsttest OK" in app.status.get(), f"Stufe {u}: OFDM-WAV gespeichert – {app.status.get()[:120]}…")
+    wp = P(f"_gui_ofdm{u}.wav"); filedialog.NEXT["save"] = wp; btn["Verschlüsseln"].invoke()
+    check(os.path.exists(wp) and "OFDM P0" in app.status.get() and "zur Probe wieder entschlüsselt" in app.status.get(), f"Stufe {u}: OFDM-WAV gespeichert – {app.status.get()[:120]}…")
     app.until.set(2 if u == 1 else 1); app._set_text(app.input, "")
-    filedialog.NEXT["open"] = wp; btn["Laden… (Text/WAV)"].invoke()
-    check("OFDM-WAV fehlerfrei empfangen" in app.status.get() and app._until_val() == (1 if u == 1 else 2), f"Stufe {u}: Laden erkennt OFDM, stellt „Bis Stufe“ = {app._until_val()}")
-    btn["Decodieren"].invoke(); check(out() == msg, f"Stufe {u}: decodiert")
+    filedialog.NEXT["open"] = wp; btn["Laden…"].invoke()
+    check("Aufnahme fehlerfrei gelesen: OFDM" in app.status.get() and app._until_val() == (2 if u == 1 else 1), f"Stufe {u}: Laden erkennt OFDM; der eingestellte Schutz bleibt, wie er ist ({app._until_val()})")
+    btn["Entschlüsseln"].invoke(); check(out() == msg, f"Stufe {u}: decodiert")
 # Kanaltest
 tp = P("_gui_test.wav"); filedialog.NEXT["save"] = tp; btn["Kanaltest-WAV erzeugen…"].invoke()
 check(os.path.exists(tp) and "Kanaltest-WAV gespeichert" in app.status.get(), "Kanaltest-WAV erzeugt")
@@ -57,33 +57,33 @@ app._apply_test_rec(st["rec"])
 check(app.audio_mode.get() == "ofdm" and app.outFormat.get() == "wav" and app.ofdm_prof.get() == N.OFDM_PROF_LABELS[2]
       and app.ofdm_mod.get() == "1024-QAM (10 Bit/Symbol)" and app.ofdm_rate.get() == "5/6" and app.ofdm_level.get() == "0 dB",
       "„Empfehlung übernehmen“ stellt Verfahren, Band, Modulation, Rate, Pegel und Ausgabe-Format ein")
-app._test_view = None; filedialog.NEXT["open"] = tp; btn["Laden… (Text/WAV)"].invoke()
+app._test_view = None; filedialog.NEXT["open"] = tp; btn["Laden…"].invoke()
 check(app._test_view is not None and len(app._test_view["rec"]["rows"]) == 9, "Kanaltest-WAV über „Laden…“ öffnet die Auswertung")
 # Schlüsselbund als OFDM-WAV mit OFDM-Einstellungen
 app.ofdm_prof.set(N.OFDM_PROF_LABELS[1]); app.ofdm_mod.set(N.OFDM_MOD_LABELS[2]); app.ofdm_rate.set("2/3"); app.ofdm_level.set("−9 dB"); app.ofdm_lead.set("1.5")
 fp1 = app.fingerprint.get(); m3 = app.master3.get()
-bw = P("_gui_bund_ofdm.wav"); filedialog.NEXT["save"] = bw; btn["Schlüsselbund speichern…"].invoke()
+bw = P("_gui_bund_ofdm.wav"); filedialog.NEXT["save"] = bw; btn["In Datei speichern…"].invoke()
 check(os.path.exists(bw) and "gespeichert" in app.status.get(), "Schlüsselbund als OFDM-WAV gespeichert")
 app.master3.set("weg"); app.audio_mode.set("bfsk"); app.ofdm_mod.set(N.OFDM_MOD_LABELS[0]); app.ofdm_lead.set("0.5")
-filedialog.NEXT["open"] = bw; btn["Schlüsselbund laden…"].invoke()
+filedialog.NEXT["open"] = bw; btn["Aus Datei laden…"].invoke()
 check(app.master3.get() == m3 and app.fingerprint.get() == fp1 and app.audio_mode.get() == "ofdm" and app.ofdm_mod.get() == N.OFDM_MOD_LABELS[2]
       and app.ofdm_rate.get() == "2/3" and app.ofdm_level.get() == "−9 dB" and app.ofdm_lead.get() == "1.5" and "OFDM" in app.status.get(),
       "Schlüsselbund-WAV (OFDM) geladen: Geheimnisse + OFDM-Einstellungen zurück")
-app.master3.set("weg2"); messagebox.ANSWER["yesno"] = True; filedialog.NEXT["open"] = bw; btn["Laden… (Text/WAV)"].invoke()
+app.master3.set("weg2"); messagebox.ANSWER["yesno"] = True; filedialog.NEXT["open"] = bw; btn["Laden…"].invoke()
 check(app.master3.get() == m3 and any(l[0] == "ask" for l in messagebox.LOG[-3:]), "Bund-WAV über „Laden…“: Nachfrage, dann geladen")
 # Fehlerfälle
 app.sr.set("8000"); app.ofdm_prof.set(N.OFDM_PROF_LABELS[2]); app.audio_mode.set("ofdm"); app.outFormat.set("wav"); app._set_text(app.input, "x")
-n = len(messagebox.LOG); btn["Encodieren"].invoke()
+n = len(messagebox.LOG); btn["Verschlüsseln"].invoke()
 check(len(messagebox.LOG) > n and "12000" in messagebox.LOG[-1][2], "P2 mit sr 8000 -> verständliche Meldung")
 app.sr.set("48000")
 N.deps.HAS_NP = False
 try:
-    n = len(messagebox.LOG); btn["Encodieren"].invoke(); check(len(messagebox.LOG) > n and "numpy" in messagebox.LOG[-1][2], "ohne numpy: Meldung „pip install numpy“")
+    n = len(messagebox.LOG); btn["Verschlüsseln"].invoke(); check(len(messagebox.LOG) > n and "numpy" in messagebox.LOG[-1][2], "ohne numpy: Meldung „pip install numpy“")
     n = len(messagebox.LOG); btn["Kanaltest-WAV erzeugen…"].invoke(); check(len(messagebox.LOG) > n and "numpy" in messagebox.LOG[-1][2], "ohne numpy: Kanaltest meldet numpy")
 finally:
     N.deps.HAS_NP = True
-app.show_help(); check("13. Ton-Dateien: BFSK, OFDM-Funkmodem und Kanaltest" in N.HELP_TEXT and "256-QAM" in N.HELP_TEXT and "13,6" in N.HELP_TEXT,
-                      "Hilfe enthält den OFDM-Abschnitt (Kapitel 13, Stand 3.9.7)")
+app.show_help(); check("14. Ton-Dateien und Kanaltest" in N.HELP_TEXT and "OFDM" in N.HELP_TEXT and "Kanaltest-WAV erzeugen…" in N.HELP_TEXT,
+                      "Hilfe erklärt Ton-Dateien und Kanaltest (Kapitel 14)")
 print("\nGUI 3.3:", "ALLE OK" if not fails else f"{fails} FEHLER")
 for f in ("_gui_ofdm3.wav", "_gui_ofdm1.wav", "_gui_test.wav", "_gui_bund_ofdm.wav"):
     try: os.remove(P(f))

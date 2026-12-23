@@ -1,0 +1,97 @@
+"""Sicherheits-Übersicht (3.9.7): schaut nach, was an DIESEM Tropfen schon sicher ist und was noch offen – ohne etwas zu ändern
+   oder ins Internet zu gehen. Dieselbe Liste zeigen die Seite „Einstellungen“ (PC und Handy), „tropfen sicherheit“ in der
+   Kommandozeile und – für ihre eigenen Einstellungen – das Discord-Plugin, die Web-App und die Browser-Erweiterung.
+
+   punkte(…) → [Punkt, …]; Punkt = {"stufe": "ok" | "warn" | "err" | "info", "titel": …, "text": …, "tat": Name einer Aktion oder ""}.
+   „info“ ist kein Mangel (zum Beispiel: Geräte-Sync nicht eingerichtet)."""
+from tropfen.app.jobs import DEFAULT_EXTRA3, DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3
+from tropfen.core.backends import _AES_BACKEND, _HAS_ARGON2, _HAS_SCRYPT, _HAS_X
+from tropfen.core.keys import MITTEL, SCHWACH, estimate_bits, s3_bits
+from tropfen.core.linkkeys import HAS_KEM
+from tropfen.data import kontakte, sync, tresor
+from tropfen.i18n import t as _t
+
+
+def _punkt(stufe, titel, text, tat=""):
+    return {"stufe": stufe, "titel": _t(titel), "text": _t(text), "tat": tat}
+
+
+def _schluessel(m1, m2, m3, extra, gewuerfelt=frozenset()):
+    if m2 == DEFAULT_MASTER2 and m3 == DEFAULT_MASTER3 and extra in ("", DEFAULT_EXTRA3):
+        return _punkt("err", "Schlüssel", "Das sind die Standard-Schlüssel. Sie stehen öffentlich im Programm: Jeder mit Tropfen kann mitlesen.",
+                      "bund_neu")
+    werte = [(n, b) for n, b in (("Master S1", estimate_bits(m1, m1 in gewuerfelt)), ("Master S2", estimate_bits(m2, m2 in gewuerfelt)),
+                                 ("Master S3", s3_bits(m3, extra, m3 in gewuerfelt, extra in gewuerfelt)[0]))]
+    offen = [n for (n, _b), std in zip(werte, (m1 == DEFAULT_MASTER1, m2 == DEFAULT_MASTER2, m3 == DEFAULT_MASTER3 and extra in ("", DEFAULT_EXTRA3))) if std]
+    if offen: return _punkt("err", "Schlüssel", _t(f"{', '.join(offen)}: noch der öffentliche Standard-Wert."), "schluessel")
+    name, bit = min(werte, key=lambda x: x[1])
+    if bit < SCHWACH: return _punkt("err", "Schlüssel", _t(f"{name} ist leicht zu erraten (≈ {bit:.0f} Bit). Würfeln ist viel besser als Ausdenken."), "schluessel")
+    if bit < MITTEL: return _punkt("warn", "Schlüssel", _t(f"{name} könnte stärker sein (≈ {bit:.0f} Bit). Am besten würfeln."), "schluessel")
+    return _punkt("ok", "Schlüssel", _t(f"Stark – der schwächste hat ≈ {bit:.0f} Bit."))
+
+
+def _stufe(until: int):
+    return {1: _punkt("err", "Schutz", "Eingestellt ist nur S1. Das tarnt, verschlüsselt aber nicht wirklich.", "stufe3"),
+            2: _punkt("ok", "Schutz", "S1 + S2: sicher verschlüsselt. Noch stärker wäre S3.", "stufe3"),
+            3: _punkt("ok", "Schutz", "S1 + S2 + S3: die höchste Stufe.")}[until]
+
+
+def _gespeicherte(ordner: str, kontakt_ordner: str):
+    try: z = tresor.zustand(ordner)
+    except ValueError as e: return _punkt("err", "Gespeicherte Schlüsselbunde", str(e), "schuetzen")
+    if z == "offen": return _punkt("ok", "Gespeicherte Schlüsselbunde", "Auf diesem Gerät verschlüsselt.")
+    if z == "zu": return _punkt("ok", "Gespeicherte Schlüsselbunde", "Verschlüsselt und im Moment gesperrt.", "schuetzen")
+    try: n = len(kontakte.list_all(kontakt_ordner))
+    except (OSError, ValueError): n = 0
+    if not n: return _punkt("info", "Gespeicherte Schlüsselbunde", "Noch keiner gespeichert.")
+    return _punkt("warn", "Gespeicherte Schlüsselbunde", "Sie liegen lesbar auf diesem Gerät. Wer an deine Dateien kommt, hat deine Schlüssel.",
+                  "schuetzen")
+
+
+def _sync(kontakt_ordner: str, geschuetzt: bool):
+    try: d = sync.load_device(kontakt_ordner)
+    except (OSError, ValueError): d = {}
+    pw = d.get("pw") or ""
+    if not (pw or any((d.get("ziele") or {}).values())):
+        return _punkt("info", "Geräte-Sync", "Nicht eingerichtet. Damit bleiben deine Schlüsselbunde auf allen Geräten gleich.", "sync")
+    if pw and estimate_bits(pw) < SCHWACH:
+        return _punkt("err", "Geräte-Sync", "Das Sync-Passwort ist leicht zu erraten – damit ließe sich der ganze Tresor öffnen.", "sync")
+    if pw and not geschuetzt:
+        return _punkt("warn", "Geräte-Sync", "Eingerichtet, aber das gemerkte Sync-Passwort liegt lesbar auf diesem Gerät.", "schuetzen")
+    return _punkt("ok", "Geräte-Sync", "Eingerichtet; am Ablageort liegen nur verschlüsselte Daten.")
+
+
+def _updates(c: dict):
+    wahl = c.get("updates", "auto")
+    if wahl == "aus": return _punkt("warn", "Updates", "Ausgeschaltet. Sicherheits-Verbesserungen kommen so nicht bei dir an.", "updates")
+    if wahl == "hinweis": return _punkt("ok", "Updates", "Tropfen sagt Bescheid; eingespielt wird erst, wenn du es willst.")
+    if c.get("update_unterschrieben") is not True:             # (Grok B-1) erst wer eine Unterschrift gesehen hat, besteht danach darauf
+        return _punkt("warn", "Updates", "Kommen von selbst, geprüft mit der Prüfsumme von GitHub. Sobald Tropfen die erste unterschriebene "
+                                         "Fassung gesehen hat, zählt nur noch die Unterschrift.")
+    return _punkt("ok", "Updates", "Kommen von selbst, aber nur mit der echten Tropfen-Unterschrift.")
+
+
+def _bausteine():
+    fehlt = [n for n, da in (("Argon2id", _HAS_ARGON2), ("scrypt", _HAS_SCRYPT), ("XChaCha20-Poly1305", _HAS_X), ("AES-256", _AES_BACKEND is not None)) if not da]
+    if fehlt: return _punkt("err", "Verschlüsselungs-Bausteine", _t(f"Es fehlt: {', '.join(fehlt)}. Siehe Hilfe: „Häufige Fragen“."))
+    if not HAS_KEM:
+        return _punkt("warn", "Verschlüsselungs-Bausteine", "Alles da – nur der quantensichere Teil des Schlüsseltauschs (ML-KEM) fehlt auf diesem Gerät.")
+    return _punkt("ok", "Verschlüsselungs-Bausteine", "Alles da, auch der quantensichere Schlüsseltausch für die Direktverbindung.")
+
+
+def punkte(m1: str, m2: str, m3: str, extra: str, until: int, einstellungen: dict, ordner: str, gewuerfelt=frozenset()) -> list:
+    """Alle Prüfpunkte. ordner = Einstellungsordner (dort liegen die gespeicherten Schlüsselbunde)."""
+    import os
+    kd = os.path.join(ordner, kontakte.DIR_NAME)
+    try: geschuetzt = tresor.zustand(ordner) != "aus"
+    except ValueError: geschuetzt = False
+    return [_schluessel(m1, m2, m3, extra, gewuerfelt), _stufe(until), _gespeicherte(ordner, kd), _sync(kd, geschuetzt),
+            _updates(einstellungen), _bausteine()]
+
+
+def fazit(liste: list) -> tuple:
+    """(Stufe, Satz) über alle Punkte."""
+    schlimm, offen = sum(p["stufe"] == "err" for p in liste), sum(p["stufe"] == "warn" for p in liste)
+    if schlimm: return "err", _t("Wichtig: ein Punkt ist noch unsicher.") if schlimm == 1 else _t(f"Wichtig: {schlimm} Punkte sind noch unsicher.")
+    if offen: return "warn", _t("Fast alles sicher – ein Punkt lässt sich noch verbessern.") if offen == 1 else _t(f"Fast alles sicher – {offen} Punkte lassen sich noch verbessern.")
+    return "ok", _t("Alles in Ordnung.")

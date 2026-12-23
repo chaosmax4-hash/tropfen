@@ -3,7 +3,7 @@ import datetime, math, os, re, sys, threading, time
 from typing import Optional
 from tropfen import deps
 from tropfen.deps import NUMPY_HINT
-from tropfen.app.jobs import (DEFAULT_EXTRA3, DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3, decode_job,
+from tropfen.app.jobs import (DEFAULT_EXTRA3, DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3, decode_auto,
     encode_job, file_plan, load_audio_message, text_plan)
 from tropfen.app.ofdm_settings import (DECODER_LABELS, OFDM_DEFAULT, OFDM_LEVEL_LABELS, OFDM_MOD_LABELS,
     OFDM_PROF_LABELS, check_ofdm_settings, ofdm_wav_text)
@@ -12,12 +12,13 @@ from tropfen.app.radio import (file_radio_payload, load_recordings, load_summary
 from tropfen.audio.presets import HAND_STUFEN, hand_text
 from tropfen.audio.session import ITYPE_BUNDLE, ITYPE_FILE, ITYPE_RAW, ITYPE_TEXT, SessionCollector
 from tropfen.audio.channeltest import report_rec, report_text
+from tropfen.core.fehlerschutz import STANDARD as FEHLERSCHUTZ
 from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file, peek_file
 from tropfen.data import kontakte, tresor
-from tropfen.gui import syncdlg, tresordlg
+from tropfen.gui import bausteine as B, mass, syncdlg, theme, tresordlg
 from tropfen.data.config import SCHEMA, load_config, save_config
 from tropfen.data.filetypes import detect_file, human_size, typ_text
-from tropfen.errors import Cancelled
+from tropfen.errors import Cancelled, DecodeError, klartext
 from tropfen.audio.bfsk import check_audio_encodable, effective_bps, wav_load
 from tropfen.audio.bits import clean_bits, to_binary
 from tropfen.audio.channeltest import (TEST_PLAN, ofdm_rec_text, ofdm_recommend, ofdm_test_notes,
@@ -33,7 +34,6 @@ from tropfen.core.s1 import parse_human_date
 from tropfen.data.bundle import (bundle_audio_json, bundle_fingerprint, bundle_pruefwert, fingerprint_known, bundle_from_ofdm_payload, bundle_load,
     bundle_make, bundle_to_json, bundle_to_ofdm_wav, bundle_to_wav)
 from tropfen.data.fileio import write_private_file
-from tropfen.gui.help import HELP_TEXT, reflow as help_reflow
 from tropfen import resources
 from tropfen.textutil import _de, fmt_level
 from tropfen.version import VERSION, stand_text
@@ -56,29 +56,40 @@ except ImportError:          # Kern bleibt ohne GUI benutzbar (Tests, Skripte)
 _TkBase = tk.Tk if _HAS_TK else object
 TEMPO_EIGEN = "eigene Einstellung (Details)"
 WAV_CR = ("1/2 (Standard)", "2/3", "3/4", "5/6", "1/3 (am robustesten)")   # Reihenfolge = Rate-Index
+STUFEN = {3: "S1 + S2 + S3 – höchste Sicherheit", 2: "S1 + S2 – schnell und stark", 1: "S1 – nur Tarnung"}
+FARBEN = {"system": "Wie Windows / System", "hell": "Hell", "dunkel": "Dunkel"}
+# Seite „Dateien“: Stufen aus core/fehlerschutz.py, die gleichen wie beim Ton
+DATEI_SCHUTZ = {0: "aus", 1: "5/6 – 20 % größer (Standard)", 2: "3/4 – 33 % größer", 3: "2/3 – 50 % größer", 4: "1/2 – doppelt so groß", 5: "1/3 – dreimal so groß"}
+UPDATES = {"auto": "von selbst laden und einspielen", "hinweis": "nur Bescheid sagen", "aus": "aus"}
 
 
 def _wav_tempi(ri: int) -> list:
     return [hand_text(k, ri) for k in range(1, len(HAND_STUFEN) + 1)]
-_LEVEL_COLORS = {"ok": "#1d6b2a", "warn": "#b35900", "err": "#a00000", "": ""}
+
+
+BUND_STANDARD, BUND_EIGEN = "Standard (öffentlich bekannt)", "eigene Eingabe (nicht gespeichert)"
 
 
 class App(_TkBase):
+    """Hauptfenster: oben die Reiter, in der Mitte die gewählte Seite, unten immer sichtbar Status, Fortschritt und „Abbrechen“."""
+
     def __init__(self):
         super().__init__()
-        self.title(f"Tropfen {VERSION} — S1 · S2 · S3 · Dateien · BFSK/OFDM-Funk · Live-Funk mit "
-                   "Direktverbindung · Schlüsselbund")
-        self.geometry("1120x860"); self.minsize(900, 560)
+        self._config = load_config()
+        self._ui = {"mode": self._config.get("ui_modus", "system"), "scale": float(self._config.get("ui_scale", 1.0)),
+                    "contrast": bool(self._config.get("ui_kontrast", False))}
+        theme.start(self, self._ui["mode"], self._ui["scale"], self._ui["contrast"])      # vor dem ersten Widget: nichts blitzt auf
+        self.title(f"Tropfen {VERSION}")
+        mass.groesse(self, 1120, 880, mindest=(560, 440))
         self._wav_state = None            # {"primary": bits, "cands": [...]} nach WAV-Laden
         self._busy_flag = False
-        self._buttons = []
+        self._buttons = []                # gesperrt, solange ein Auftrag läuft
         self._generated = set()           # nur diese Werte hat Tropfen selbst gewürfelt -> exakte Stärkeangabe
         self._job = None                  # laufender Auftrag (Fortschritt, Abbruch)
         self._collector = SessionCollector()   # Funk-Sitzungen: Pakete sammeln über mehrere Ladevorgänge
         self._last_session = None         # (OutSession, Einstellungen) der letzten gesendeten Sitzung -> Nachschub
-        self._config = load_config()
         from tropfen.data.autobund import auto_dir
-        self._auto_dir = auto_dir()          # (3.6) Ordner des automatischen Schlüsselbunds (= Einstellungsordner)
+        self._auto_dir = auto_dir()       # (3.6) Ordner des automatischen Schlüsselbunds (= Einstellungsordner)
         self._live = None                 # Fenster Live-Funk (mit Direktverbindung, seit 3.6 ein Fenster)
         self._fp_want = None              # (3.9.7, E4) Prüfwert, dessen Fingerabdruck gerade angezeigt werden soll
         self._fp_job = None; self._fp_busy = False
@@ -86,320 +97,393 @@ class App(_TkBase):
         self._closing = False             # (3.6) Programmende läuft (Verbindungen werden noch ordentlich getrennt)
         self._busy_hooks = []             # Zusatz-Anzeigen: Knöpfe sperren, solange ein Auftrag läuft
         self._status_hooks = []           # Zusatz-Anzeigen: Farbe der Statuszeile
+        self._bund_pw = None              # Prüfwert des eingesetzten gespeicherten Schlüsselbunds: von Hand geändert → Name weg
+        self._setzt = False               # mehrere Schlüssel werden auf einmal eingesetzt (nur einmal auswerten)
+        self._variablen()
+        self._bauen()
+        self._starten()
 
-        # scrollbarer Inhalt (kleine Bildschirme)
-        self._canvas = tk.Canvas(self, highlightthickness=0)
-        vsb = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
-        self._canvas.configure(yscrollcommand=vsb.set)
-        vsb.pack(side="right", fill="y"); self._canvas.pack(side="left", fill="both", expand=True)
-        main = ttk.Frame(self._canvas, padding=10)
-        win = self._canvas.create_window((0, 0), window=main, anchor="nw")
-        main.bind("<Configure>", lambda e: self._canvas.configure(scrollregion=self._canvas.bbox("all")))
-        self._canvas.bind("<Configure>", lambda e: self._canvas.itemconfigure(win, width=e.width))
-        self.bind_all("<MouseWheel>", self._on_wheel)
-        self.bind_all("<Button-4>", self._on_wheel)          # Linux/X11
-        self.bind_all("<Button-5>", self._on_wheel)
-
-        top = ttk.Frame(main); top.pack(fill="x")
-        s1_ok = _HAS_ARGON2 and _HAS_SCRYPT; s2_ok = s1_ok and _HAS_X; s3_ok = s2_ok and _AES_BACKEND is not None
-        ready = " ".join(f"S{i} {'✓' if ok else '✗'}" for i, ok in ((1, s1_ok), (2, s2_ok), (3, s3_ok)))
-        ttk.Label(top, text=f"Tropfen {VERSION}", font=("Segoe UI", 11, "bold")).pack(side="left", padx=(0, 14))
-        ttk.Label(top, text=f"Bereit: {ready}   [{CRYPTO_BACKEND}]")\
-            .pack(side="left")
-        ttk.Button(top, text="Hilfe / Dokumentation", command=self.show_help).pack(side="right")
-        # (3.9) Aussehen & Barrierefreiheit: Hell/Dunkel/System, Schriftgröße (auch Strg +/−/0), hoher Kontrast
-        self._ui = {"mode": self._config.get("ui_modus", "system"), "scale": float(self._config.get("ui_scale", 1.0)),
-                    "contrast": bool(self._config.get("ui_kontrast", False))}
-        modes = {"system": _t("Wie System"), "hell": _t("Hell"), "dunkel": _t("Dunkel")}
-        self.ui_mode = tk.StringVar(value=modes[self._ui["mode"]])
-        cb = ttk.Combobox(top, textvariable=self.ui_mode, state="readonly", width=11, values=list(modes.values()))
-        cb.pack(side="right", padx=4); cb.bind("<<ComboboxSelected>>", lambda e: self._ui_set(mode={v: k for k, v in modes.items()}[self.ui_mode.get()]))
-        # (3.9) Sprache: automatisch wie das System, Deutsch, Englisch oder eigene Sprachdatei (gilt nach Neustart)
-        langs = i18n.available()
-        self._lang_names = {"auto": i18n.t("Sprache: automatisch")} | {c: n for c, n in langs.items()}
-        self.ui_lang = tk.StringVar(value=self._lang_names.get(self._config.get("sprache", "auto"), self._lang_names["auto"]))
-        lcb = ttk.Combobox(top, textvariable=self.ui_lang, state="readonly", width=16, values=list(self._lang_names.values()))
-        lcb.pack(side="right", padx=4); lcb.bind("<<ComboboxSelected>>", lambda e: self._lang_set())
-        self.ui_contrast = tk.BooleanVar(value=self._ui["contrast"])
-        ttk.Checkbutton(top, text="Kontrast", variable=self.ui_contrast, command=lambda: self._ui_set(contrast=bool(self.ui_contrast.get()))).pack(side="right", padx=4)
-        # (3.9.7) Schnellzugriff – immer sichtbar (das Fenster ist länger als der Bildschirm; der Rest kommt beim Scrollen)
-        schnell = ttk.Frame(main); schnell.pack(fill="x", pady=(6, 0))
-        if self._laufwerke_da(): ttk.Button(schnell, text="Laufwerke verschlüsseln…", command=self.laufwerke_open).pack(side="left")
-        if not getattr(tk, "TKWEB", False):                    # Android hat dafür „Teilen → Tropfen“
-            ttk.Button(schnell, text="Explorer / Rechtsklick…" if sys.platform.startswith("win") else "Rechtsklick…", command=self.explorer_dialog).pack(side="left", padx=6)
-        ttk.Label(schnell, text="Dateien, Ordner, Bild-Versteck und mehr: weiter unten (Mausrad oder Leiste rechts)")\
-            .pack(side="left", padx=8)
-        ttk.Button(schnell, text="A+", width=3, command=lambda: self._ui_set(scale=min(2.5, round(self._ui["scale"] + 0.1, 2)))).pack(side="right")
-        ttk.Button(schnell, text="A−", width=3, command=lambda: self._ui_set(scale=max(0.8, round(self._ui["scale"] - 0.1, 2)))).pack(side="right", padx=(8, 0))
-
-        inl = ttk.Frame(main); inl.pack(fill="x", pady=(6, 0))
-        ttk.Label(inl, text="Eingabe (Text/Code ODER Binär 0/1; WAV über „Laden…“):").pack(side="left")
-        self.inFormat = tk.StringVar(value="auto")
-        for key, lab in [("bin", "Binär"), ("text", "Text"), ("auto", "Auto")]:
-            ttk.Radiobutton(inl, text=lab, value=key, variable=self.inFormat).pack(side="right", padx=4)
-        ttk.Label(inl, text="Eingabe-Format:").pack(side="right", padx=4)
-        self.input = tk.Text(main, height=6, wrap="word", font=("Segoe UI Emoji", 12), undo=True)
-        self.input.pack(fill="x", pady=6)
-        # (3.8.5) Ton-Dateien: Tempo-Stufe (Band × Modulation) + Fehlerschutz (Coderate, Standard 1/2) – keine Funk-Arten
-        ri0 = self._config.get("wav_cr", 0) if self._config.get("wav_cr") in range(len(WAV_CR)) else 0
-        self.wav_cr = tk.StringVar(value=WAV_CR[ri0])
-        k0 = self._config.get("wav_stufe", 6) if isinstance(self._config.get("wav_stufe"), int) else 6
-        self.tempo = tk.StringVar(value=_wav_tempi(ri0)[max(1, min(len(HAND_STUFEN), k0)) - 1])
-        from tropfen.gui.quicklive import QuickLive
-        self.quick = QuickLive(self, main)                # (3.7) Live-Funk direkt im Hauptfenster, gleich unter der Eingabe
-        self.quick.frame.pack(fill="x", pady=(0, 4))
-
-        # ---- Schlüsselbund ----
-        kb = ttk.LabelFrame(main, text="Schlüsselbund – Master S1/S2/S3 und Zusatzschlüssel in EINER Datei (.json oder .wav)")
-        kb.pack(fill="x", pady=4)
-        for txt, cmd in (("Alles neu erzeugen…", self.bundle_generate), ("Schlüsselbund speichern…", self.bundle_save),
-                         ("Schlüsselbund laden…", self.bundle_load)):
-            b = ttk.Button(kb, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
-        self.bundle_extras = tk.BooleanVar(value=True)
-        ttk.Checkbutton(kb, text="Kalender & Audio mitspeichern", variable=self.bundle_extras).pack(side="left", padx=10)
+    # ---------------------------------------------------------------- Aufbau
+    def _variablen(self):
+        """Alles, was sich mehrere Seiten teilen."""
+        c = self._config
+        self.master1, self.master2 = tk.StringVar(value=DEFAULT_MASTER1), tk.StringVar(value=DEFAULT_MASTER2)
+        self.master3, self.extra3 = tk.StringVar(value=DEFAULT_MASTER3), tk.StringVar(value=DEFAULT_EXTRA3)
         self.fingerprint = tk.StringVar(value="")
-        ttk.Label(kb, textvariable=self.fingerprint, font=("Consolas", 10)).pack(side="right", padx=8)
-        # (3.8.6) gespeicherte Schlüsselbunde verschiedener Personen – bleiben nach dem Beenden erhalten
-        kc = ttk.LabelFrame(main, text="Gespeicherte Schlüsselbunde (Personen) – bleiben erhalten, auch nach dem Beenden")
-        kc.pack(fill="x", pady=4)
-        kco, kc = kc, ttk.Frame(kc); kc.pack(fill="x")
-        ttk.Label(kc, text="Person:").pack(side="left", padx=(6, 4), pady=4)
-        self.kontakt = tk.StringVar(value="")
-        self.kontakt_box = ttk.Combobox(kc, textvariable=self.kontakt, state="readonly", width=44)
-        self.kontakt_box.pack(side="left", padx=4)
-        self.kontakt_box.bind("<<ComboboxSelected>>", lambda e: self.kontakt_use())
-        for txt, cmd in (("Einsetzen", self.kontakt_use), ("Aktuellen speichern als…", self.kontakt_save),
-                         ("Löschen…", self.kontakt_delete), ("⟳ Geräte-Sync…", self.sync_open), ("▦ Einmal-QR…", self.qr_open), ("Erweiterungen…", self.ext_open)):
-            ttk.Button(kc, text=txt, command=cmd).pack(side="left", padx=4)
+        self.kontakt = tk.StringVar(value=""); self.kontakt_boxen = []
         self.kontakt_txt = tk.StringVar(value="")
-        kz = ttk.Frame(kco); kz.pack(fill="x", padx=4, pady=(0, 4))        # (3.9.7) wie sie auf dem Gerät liegen, und der Knopf dazu
-        ttk.Button(kz, text="Schützen…", command=self.schutz_open).pack(side="left", padx=4)
-        ttk.Label(kz, textvariable=self.kontakt_txt, foreground="#555555").pack(side="left", padx=4)
-
-        # ---- S1 / S2 / S3 ----
-        self.master1 = tk.StringVar(value=DEFAULT_MASTER1)
-        self.master2 = tk.StringVar(value=DEFAULT_MASTER2)
-        self.master3 = tk.StringVar(value=DEFAULT_MASTER3)
-        self.extra3 = tk.StringVar(value=DEFAULT_EXTRA3)
-        self._strength_lbl = {}
-        rows = (
-            ("S1 – Verschleierung (intern getrennt: 1a Lexikon · 1b Permutation · 1c Digraph/Kalender · "
-             "1d Feistel 10 Runden/Transposition/Maske)", "Master S1:", self.master1, "S1"),
-            ("S2 – XChaCha20-Poly1305, eigener Schlüssel pro Nachricht (Argon2id + scrypt + HKDF)",
-             "Master S2:", self.master2, "S2"),
-            ("S3 – Hochsicherheit: SHAKE256 → XChaCha20-Poly1305 → AES-256 (Argon2id 320 MiB + scrypt, HMAC-SHA-512)",
-             "Master S3:", self.master3, "S3"),
-        )
-        for title, label, var, key in rows:
-            fr = ttk.LabelFrame(main, text=title); fr.pack(fill="x", pady=4)
-            ttk.Label(fr, text=label, width=14, anchor="e").grid(row=0, column=0, padx=6, pady=4)
-            ttk.Entry(fr, textvariable=var, width=60).grid(row=0, column=1, sticky="w")
-            ttk.Button(fr, text="Würfeln", command=lambda v=var, k=key: self._roll(v, k)).grid(row=0, column=2, padx=6,
-                                                                                            sticky="w")
-            lbl = ttk.Label(fr, text=""); lbl.grid(row=0, column=3, sticky="w", padx=6)
-            fr.columnconfigure(3, weight=1)                  # übriger Platz gehört dem Hinweis – so steht er in allen drei Kästen gleich
-            self._strength_lbl[key] = (lbl, var)
-            var.trace_add("write", lambda *a: self._refresh_secrets())
-            if key == "S3":                                  # Zusatzschlüssel: frei eintippbar (Text, hex:…, datei:…)
-                ttk.Label(fr, text="Zusatzschlüssel:", width=14, anchor="e").grid(row=1, column=0, padx=6, pady=4)
-                ttk.Entry(fr, textvariable=self.extra3, width=60).grid(row=1, column=1, sticky="w")
-                bx = ttk.Frame(fr); bx.grid(row=1, column=2, columnspan=2, sticky="w")
-                ttk.Button(bx, text="Würfeln", command=lambda: self._roll(self.extra3, "S3", "Zusatzschlüssel"))\
-                    .pack(side="left", padx=(6, 2))
-                ttk.Button(bx, text="Aus Datei…", command=self.extra_from_file).pack(side="left", padx=2)
-                ttk.Button(bx, text="Leeren", command=lambda: self.extra3.set("")).pack(side="left", padx=2)
-                self.extra_lbl = ttk.Label(bx, text=""); self.extra_lbl.pack(side="left", padx=6)
-                self.extra3.trace_add("write", lambda *a: self._refresh_secrets())
-
-        sel = ttk.Frame(main); sel.pack(fill="x", pady=4)
-        ttk.Label(sel, text="Bis Stufe:").pack(side="left")
-        self.until = tk.IntVar(value=3)                  # (3.8.5) Standard: S3
-        ttk.Combobox(sel, textvariable=self.until, values=[1, 2, 3], state="readonly", width=4).pack(side="left", padx=6)
-        self.until_note = tk.StringVar(value="")
-        ttk.Label(sel, textvariable=self.until_note).pack(side="left", padx=10)
-
-        calf = ttk.LabelFrame(main, text="Kalender (wirkt auf S1)")
-        calf.pack(fill="x", pady=4)
-        self.cal_active = tk.BooleanVar(value=False)
-        ttk.Checkbutton(calf, text="Aktiv", variable=self.cal_active).pack(side="left", padx=6)
-        ttk.Label(calf, text="Datum (YYYY-MM-DD oder DD.MM.YYYY; leer = heute beim Encodieren; beim Decodieren Pflicht):")\
-            .pack(side="left", padx=6)
-        self.cal_human = tk.StringVar(value="")
-        ttk.Entry(calf, textvariable=self.cal_human, width=20).pack(side="left")
-
-        df = ttk.LabelFrame(main, text="Dateien – jede Größe und Art (Video wie AV1/MKV, Bilder, PDF, Archive …), "
-                                       "verschlüsselt wie Nachrichten: S1 → S2 → S3 („Bis Stufe“ 2: S1 → S2)")
-        df.pack(fill="x", pady=4)
-        dfo, df = df, ttk.Frame(df); df.pack(fill="x")        # Knöpfe in einer Zeile, Hinweis darunter (passt auch schmal)
-        for txt, cmd in (("Datei verschlüsseln…", self.file_encrypt), ("Ordner verschlüsseln…", self.folder_encrypt),
-                         ("Datei entschlüsseln…", self.file_decrypt), ("Im Bild verstecken…", self.file_stego),
-                         ("Datei per Funk (OFDM-WAV)…", self.file_radio)):
-            b = ttk.Button(df, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
-        if sys.platform.startswith("win"):
-            b = ttk.Button(df, text="Explorer / Rechtsklick…", command=self.explorer_dialog); b.pack(side="left", padx=6, pady=4)
-        self.file_info = tk.StringVar(value="Ergebnis: Datei „name.ext.trpf“ – Name, Größe und Datum sind mitverschlüsselt. "
-                                            "Tipp: Dateien/Ordner einfach aufs Fenster ziehen.")
-        # (3.9, Punkt 62c) Ergebnis herausziehen bzw. im Ordner zeigen
+        self.until = tk.IntVar(value=3)                            # (3.8.5) Standard: S3
+        self.until_wahl = tk.StringVar(value=STUFEN[3])
+        self.warnung = tk.StringVar(value="")                      # Schlüssel öffentlich/schwach, Stufe 1
+        self.status = tk.StringVar(value="Bereit.")
+        self.inFormat, self.outFormat = tk.StringVar(value="auto"), tk.StringVar(value="text")
+        self.audio_mode = tk.StringVar(value="ofdm" if deps.HAS_NP else "bfsk")
+        self.cal_active, self.cal_human = tk.BooleanVar(value=False), tk.StringVar(value="")
+        self.bitInvert, self.bitReverse = tk.BooleanVar(value=False), tk.BooleanVar(value=False)
+        self.auto_fix = tk.BooleanVar(value=True)
+        self.bundle_extras = tk.BooleanVar(value=True)
+        # (3.8.5) Ton-Dateien: Tempo-Stufe (Band × Modulation) + Fehlerschutz (Coderate, Standard 1/2) – keine Funk-Arten
+        ri0 = c.get("wav_cr", 0) if c.get("wav_cr") in range(len(WAV_CR)) else 0
+        self.wav_cr = tk.StringVar(value=WAV_CR[ri0])
+        k0 = c.get("wav_stufe", 6) if isinstance(c.get("wav_stufe"), int) else 6
+        self.tempo = tk.StringVar(value=_wav_tempi(ri0)[max(1, min(len(HAND_STUFEN), k0)) - 1])
         self.result_path = None
-        self.result_btn = ttk.Button(df, text="Ergebnis zeigen", command=self.result_show, state="disabled")
-        self.result_btn.pack(side="left", padx=6, pady=4)
+
+    def _bauen(self):
+        kopf = ttk.Frame(self, style="Seite.TFrame", padding=(14, 10, 14, 6)); kopf.pack(fill="x")
+        fuss = ttk.Frame(self, style="Seite.TFrame", padding=(16, 8, 16, 10)); fuss.pack(side="bottom", fill="x")
+        mitte = ttk.Frame(self); mitte.pack(fill="both", expand=True)
+        innen, self._canvas = B.roller(mitte, self, polster=(16, 14))
+        B.rad_binden(self, self._on_wheel)
+        self._fuss(fuss)
+        seiten = [(name, titel, ttk.Frame(innen), bau) for name, titel, bau in (
+            ("text", "Nachricht", self._seite_text), ("datei", "Dateien", self._seite_datei), ("laufwerke", "Laufwerke", self._seite_laufwerke),
+            ("schluessel", "Schlüssel", self._seite_schluessel), ("ton", "Ton", self._seite_ton), ("einstellungen", "Einstellungen", self._seite_einstellungen))]
+        for _n, _t_, rahmen, bau in seiten: bau(rahmen)
+        self.reiter = r = B.Reiter(kopf, [(n, t, f) for n, t, f, _b in seiten], beim_wechsel=self._seite_gewechselt, style="Seite.TFrame")
+        r.pack(fill="x")
+        r.dazu(ttk.Button(r, text="Hilfe", style="Reiter.TButton", command=self.show_help), rechts=True)
+        r.zeige("text")
+
+    def _seite_gewechselt(self, name: str):
+        try: self._canvas.yview_moveto(0.0)
+        except Exception: pass
+        if name == "einstellungen": self._sicherheit_zeigen()
+
+    def _knopf(self, zeile, txt: str, cmd, stil: str = "TButton", sperren: bool = True, **kw):
+        """Knopf in eine umbrechende Zeile setzen; sperren=True: während eines Auftrags nicht drückbar."""
+        b = zeile.dazu(ttk.Button(zeile, text=txt, command=cmd, style=stil), **kw)
+        if sperren: self._buttons.append(b)
+        return b
+
+    def _wahlen(self, zeile, var, paare):
+        """Radioknöpfe [(Wert, Aufschrift), …]"""
+        for wert, txt in paare: zeile.dazu(ttk.Radiobutton(zeile, text=txt, value=wert, variable=var), links=12)
+
+    def _fuss(self, f):
+        """Immer sichtbar: Status in Klartext, bei Aufträgen Fortschritt, Restzeit und „Abbrechen“."""
+        self.status_lbl = B.text(f, textvariable=self.status, style="Seite.TLabel"); self.status_lbl.pack(fill="x")
+        self._lauf = l = ttk.Frame(f, style="Seite.TFrame")
+        self.progress, self.progress_txt = tk.DoubleVar(value=0.0), tk.StringVar(value="")
+        self.cancel_btn = ttk.Button(l, text="Abbrechen", command=self.cancel_job, state="disabled")
+        self.cancel_btn.pack(side="right", padx=(10, 0))
+        ttk.Progressbar(l, variable=self.progress, maximum=1.0, length=240).pack(side="left", padx=(0, 10))
+        ttk.Label(l, textvariable=self.progress_txt, style="Seite.TLabel").pack(side="left", fill="x", expand=True)
+
+    def _wahl_zeile(self, eltern, dateien: bool = False):
+        """„Schlüsselbund … Schutz …“ – auf den Seiten Nachricht und Dateien. Die Stufe gilt nur für Nachrichten: Dateien gehen immer
+           durch S1, S2 und S3 (Teng, 23.12.)."""
+        z = B.Fluss(eltern); z.pack(fill="x")
+        z.dazu(ttk.Label(z, text="Schlüsselbund:"), mit=True)
+        self._kontakt_wahl(z, 26)
+        z.dazu(ttk.Label(z, text="Schutz:"), links=16, mit=True)
+        if dateien: z.dazu(ttk.Label(z, text="S1 + S2 + S3 – bei Dateien immer"))
+        else: z.dazu(ttk.Combobox(z, textvariable=self.until_wahl, values=list(STUFEN.values()), state="readonly", width=33))
+        B.meldung(eltern, self.warnung, "warn", pady=(6, 0))
+
+    def _kontakt_wahl(self, z, breite: int):
+        box = z.dazu(ttk.Combobox(z, textvariable=self.kontakt, state="readonly", width=breite))
+        box.bind("<<ComboboxSelected>>", lambda e: self.kontakt_use())
+        self.kontakt_boxen.append(box); self.kontakt_box = box
+
+    # ---- Seite „Nachricht“
+    def _seite_text(self, s):
+        self._wahl_zeile(s)
+        ttk.Label(s, text="Dein Text – oder ein Tropfen-Code, den du entschlüsseln willst:").pack(anchor="w", pady=(10, 4))
+        self.input = tk.Text(s, height=5, wrap="word", font=theme.schrift("eingabe"), undo=True); self.input.pack(fill="x")
+        z = B.Fluss(s); z.pack(fill="x", pady=(8, 12))
+        self._knopf(z, "Verschlüsseln", self.on_encode, "Haupt.TButton")
+        self._knopf(z, "Entschlüsseln", self.on_decode)
+        self._knopf(z, "Einfügen und entschlüsseln", self.paste_decrypt)
+        self._knopf(z, "Laden…", self.load_in)
+        self._knopf(z, "Leeren", self.input_clear, "Still.TButton", rechts=True)
+        ttk.Label(s, text="Ergebnis:").pack(anchor="w", pady=(0, 4))
+        self.output = tk.Text(s, height=5, wrap="word", font=theme.schrift("eingabe")); self.output.pack(fill="x")
+        z = B.Fluss(s); z.pack(fill="x", pady=(8, 14))
+        self._knopf(z, "Kopieren", self.copy_out)
+        self._knopf(z, "Speichern…", self.save_out)
+        z.dazu(ttk.Label(z, text="Verschlüsseln als:"), links=20, mit=True)
+        self._wahlen(z, self.outFormat, (("text", "Text"), ("wav", "Ton-Datei (WAV)"), ("bin", "Bits (0/1)")))
+        from tropfen.gui.quicklive import QuickLive
+        self.quick = QuickLive(self, s)                            # (3.7) Live-Funk gleich unter der Nachricht
+        self.quick.frame.pack(fill="x")
+
+    # ---- Seite „Dateien“
+    def _seite_datei(self, s):
+        self._wahl_zeile(s, dateien=True)
+        k = B.karte(s, "Verschlüsseln", pady=(12, 12))
+        z = B.Fluss(k); z.pack(fill="x")
+        self._knopf(z, "Datei verschlüsseln…", self.file_encrypt, "Haupt.TButton")
+        self._knopf(z, "Ordner verschlüsseln…", self.folder_encrypt)
+        B.hinweis(k, _t("Jede Art und Größe, auch viele Gigabyte. Heraus kommt eine Datei mit der Endung .trpf; Name, Größe und Datum stecken "
+                        "verschlüsselt mit darin.") + " " + _t("Noch schneller: in einer anderen App auf „Teilen“ und dann auf „Tropfen“ tippen."
+                                                                if mass.web() else "Noch schneller: Dateien oder Ordner auf dieses Fenster ziehen."), pady=(8, 0))
+        z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))
+        z.dazu(ttk.Label(z, text="Fehlerschutz:"), mit=True)
+        self.datei_schutz = tk.StringVar(value=DATEI_SCHUTZ[self._config.get("datei_schutz", FEHLERSCHUTZ)])
+        cb = z.dazu(ttk.Combobox(z, textvariable=self.datei_schutz, values=list(DATEI_SCHUTZ.values()), state="readonly", width=30))
+        cb.bind("<<ComboboxSelected>>", lambda _e: self._schutz_merken())
+        B.hinweis(k, "Mit Fehlerschutz repariert Tropfen kaputte Stellen beim Öffnen von selbst, zum Beispiel nach einem abgebrochenen Download oder "
+                     "auf einem alten USB-Stick. Die Datei wird dafür größer.", pady=(6, 0))
+        k = B.karte(s, "Entschlüsseln")
+        z = B.Fluss(k); z.pack(fill="x")
+        self._knopf(z, "Datei entschlüsseln…", self.file_decrypt, "Haupt.TButton")
+        self._knopf(z, "Dateien prüfen…", self.pruefen_open)
+        B.hinweis(k, "Öffnet .trpf-Dateien und Bilder, in denen eine Datei versteckt ist. „Dateien prüfen“ sagt dir, ob sie heil sind und welcher "
+                     "Schlüsselbund passt – ohne etwas zu verändern.", pady=(8, 0))
+        k = B.karte(s, "Verstecken und senden")
+        z = B.Fluss(k); z.pack(fill="x")
+        self._knopf(z, "Im Bild verstecken…", self.file_stego)
+        self._knopf(z, "Als Ton-Datei für Funk…", self.file_radio)
+        B.hinweis(k, "„Im Bild verstecken“ legt die verschlüsselte Datei unsichtbar in ein Foto (ein Fachprogramm kann merken, dass etwas darin "
+                     "steckt). „Ton-Datei für Funk“ macht aus kleinen Dateien Töne zum Abspielen – die Gegenstelle nimmt sie auf und lädt sie.",
+                  pady=(8, 0))
+        k = B.karte(s, "Letztes Ergebnis")
+        self.file_info = tk.StringVar(value="Noch keine Datei bearbeitet.")
+        B.text(k, textvariable=self.file_info).pack(fill="x")
+        z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))
+        self.result_btn = self._knopf(z, "Im Ordner zeigen", self.result_show, sperren=False)
+        self.result_btn.configure(state="disabled")
         from tropfen.gui import winshell as _ws
-        _ws.enable_drag_out(self.result_btn, lambda: self.result_path)
-        ttk.Label(dfo, textvariable=self.file_info, wraplength=1100, justify="left").pack(anchor="w", padx=8, pady=(0, 4))
+        _ws.enable_drag_out(self.result_btn, lambda: self.result_path)       # (3.9) auch herausziehbar
+        if not mass.web():                                         # Android hat dafür „Teilen → Tropfen“
+            k = B.karte(s, "Rechtsklick im Explorer" if sys.platform.startswith("win") else "Rechtsklick im Dateimanager")
+            z = B.Fluss(k); z.pack(fill="x")
+            self._knopf(z, "Rechtsklick einstellen…", self.explorer_dialog, sperren=False)
+            B.hinweis(k, "Dateien und Ordner mit der rechten Maustaste verschlüsseln, .trpf mit Doppelklick öffnen.", pady=(8, 0))
 
-        # (3.9.7) ganze Laufwerke verschlüsseln – wie BitLocker, auch über oder unter BitLocker
-        lwf = ttk.LabelFrame(main, text="Laufwerke – ganze Festplatten, USB-Sticks oder Container verschlüsseln (wie BitLocker)")
-        lwf.pack(fill="x", pady=4)
-        if self._laufwerke_da():                              # sonst (Handy, macOS) kein Knopf, der nur eine Meldung zeigen könnte
-            b = ttk.Button(lwf, text="Laufwerke verschlüsseln…", command=self.laufwerke_open)
-            b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
-        ttk.Label(lwf, wraplength=900, justify="left", text="Jeder Sektor geht durch S1 → S2 → S3, Daten bleiben erhalten, läuft im "
-                  "Hintergrund. Auch zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk) oder darunter "
-                  "(BitLocker auf dem Tropfen-Laufwerk)." if sys.platform.startswith("win") else
-                  "Container und einzelne Ordner, jeder Sektor geht durch S1 → S2 → S3. Entsperrt sind sie ein ganz normales "
-                  "Laufwerk – am PC mit Linux oder Windows." if self._laufwerke_da() else self._OHNE_LAUFWERKE).pack(side="left", padx=8, pady=4)
+    # ---- Seite „Laufwerke“
+    _OHNE_LAUFWERKE = ("Verschlüsselte Laufwerke gibt es am PC mit Windows und Linux. Handys und macOS lassen Programme keine eigenen "
+                       "Laufwerke einbinden. Einzelne Dateien und Ordner verschlüsselt Tropfen überall – auf der Seite „Dateien“.")
 
-        fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
-        self.outFormat = tk.StringVar(value="text")
-        for key, lab in [("text", "Text/Code"), ("bin", "Binär (0/1)"), ("wav", "Audio WAV")]:
-            ttk.Radiobutton(fmt, text=lab, value=key, variable=self.outFormat).pack(side="left", padx=6)
+    def _seite_laufwerke(self, s):
+        k = B.karte(s, "Laufwerke verschlüsseln – wie BitLocker")
+        if not self._laufwerke_da():                               # Handy, macOS: kein Knopf, der nur eine Meldung zeigen könnte
+            B.text(k, self._OHNE_LAUFWERKE).pack(fill="x"); return
+        win = sys.platform.startswith("win")
+        B.text(k, "Ganze Festplatten, USB-Sticks, einzelne Ordner oder eine Container-Datei: Jeder Sektor geht durch S1 → S2 → S3. "
+                  "Deine Daten bleiben erhalten, das Laufwerk bleibt dabei benutzbar." if win else
+                  "Container-Dateien und einzelne Ordner: Jeder Sektor geht durch S1 → S2 → S3. Entsperrt sind sie ein ganz normales "
+                  "Laufwerk – am PC mit Linux oder Windows.").pack(fill="x")
+        z = B.Fluss(k); z.pack(fill="x", pady=(10, 0))
+        self._knopf(z, "Laufwerke öffnen…", self.laufwerke_open, "Haupt.TButton")
+        B.hinweis(k, "Es öffnet sich ein eigenes Fenster; Windows fragt dabei nach Administratorrechten. Dort legst du Laufwerke an, "
+                     "entsperrst und sperrst sie." if win else "Es öffnet sich ein eigenes Fenster. Beim Entsperren fragt Linux nach deinem "
+                     "Passwort.", pady=(8, 0))
+        if win:
+            k = B.karte(s, "Zusammen mit BitLocker")
+            B.text(k, "Beides geht: Tropfen über BitLocker (eine Container-Datei auf einem BitLocker-Laufwerk) oder BitLocker auf dem "
+                      "Tropfen-Laufwerk. Das Windows-Laufwerk C: selbst kann nur BitLocker verschlüsseln – einzelne Ordner darauf auch "
+                      "Tropfen.").pack(fill="x")
+            k = B.karte(s, "Direkt im Explorer")
+            B.text(k, "Rechtsklick auf ein Laufwerk oder einen Ordner → „Tropfen“; Container-Dateien (.tlw) öffnen per Doppelklick.").pack(fill="x")
+            z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))
+            self._knopf(z, "Rechtsklick einstellen…", self.explorer_dialog, sperren=False)
 
-        audio = ttk.LabelFrame(main, text="Ton (WAV und Live-Funk)"); audio.pack(fill="x", pady=4)
-        self.audio_mode = tk.StringVar(value="bfsk")
-        r0 = ttk.Frame(audio); r0.pack(fill="x", pady=2)
-        ttk.Label(r0, text="Verfahren:").pack(side="left", padx=6)
-        ttk.Radiobutton(r0, text="OFDM-Funkmodem (schnell, empfohlen)", value="ofdm",
-                        variable=self.audio_mode).pack(side="left", padx=4)
-        ttk.Radiobutton(r0, text="BFSK (einfach, ~1 kbit/s)", value="bfsk",
-                        variable=self.audio_mode).pack(side="left", padx=4)
+    # ---- Seite „Schlüssel“
+    def _seite_schluessel(self, s):
+        k = B.karte(s, "Gespeicherte Schlüsselbunde – einer je Person oder Gruppe")
+        z = B.Fluss(k); z.pack(fill="x")
+        self._kontakt_wahl(z, 34)
+        self._knopf(z, "Neuer Schlüsselbund…", self.bund_neu, "Haupt.TButton", sperren=False)
+        self._knopf(z, "Speichern als…", self.kontakt_save, sperren=False)
+        self._knopf(z, "Löschen…", self.kontakt_delete, sperren=False)
+        z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))
+        z.dazu(ttk.Label(z, text="Weitergeben:"), mit=True)
+        self._knopf(z, "Einmal-QR…", self.qr_open, sperren=False)
+        self._knopf(z, "Geräte-Sync…", self.sync_open, sperren=False)
+        self._knopf(z, "In Datei speichern…", self.bundle_save)
+        self._knopf(z, "Aus Datei laden…", self.bundle_load)
+        z.dazu(ttk.Checkbutton(z, text="Kalender und Ton-Einstellungen mit in die Datei", variable=self.bundle_extras))
+        z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))              # (3.9.7) wie sie auf dem Gerät liegen, und der Knopf dazu
+        self._knopf(z, "Schützen…", self.schutz_open, sperren=False)
+        l = z.dazu(ttk.Label(z, textvariable=self.kontakt_txt, foreground=theme.farbe("mut")))
+        l.configure(wraplength=640, justify="left")
+
+        k = B.karte(s, "Die Schlüssel – bei beiden müssen alle vier gleich sein")
+        self._strength_lbl, self._geheim_felder = {}, []
+        zeilen = (("Master S1", self.master1, "S1", "S1: Tropfens eigenes Alphabet – Wörterbuch, Permutation, Digraphen, 10 Feistel-Runden. Tarnt, schützt "
+                   "allein aber nicht."),
+                  ("Master S2", self.master2, "S2", "S2: XChaCha20-Poly1305. Für jede Nachricht ein eigener Schlüssel (Argon2id + scrypt + HKDF)."),
+                  ("Master S3", self.master3, "S3", "S3: noch einmal XChaCha20-Poly1305 und AES-256, mit einem viel teureren Schlüssel (Argon2id mit 320 MiB)."),
+                  ("Zusatzschlüssel", self.extra3, "X", "Gehört zu S3: ein Wort, eine beliebige Datei (z. B. ein Foto) oder leer."))
+        for name, var, key, erkl in zeilen:
+            z = B.Fluss(k); z.pack(fill="x", pady=(0, 2))
+            z.dazu(ttk.Label(z, text=name + ":", width=16), mit=True)
+            e = z.dazu(ttk.Entry(z, textvariable=var, width=52), links=0); self._geheim_felder.append(e)
+            if key == "X":
+                self._knopf(z, "Würfeln", lambda: self._roll(self.extra3, "S3", "Zusatzschlüssel"), sperren=False)
+                self._knopf(z, "Aus Datei…", self.extra_from_file, sperren=False)
+                self._knopf(z, "Leeren", lambda: self.extra3.set(""), sperren=False)
+                self.extra_lbl = z.dazu(ttk.Label(z, text=""))
+            else:
+                self._knopf(z, "Würfeln", lambda v=var, x=key: self._roll(v, x), sperren=False)
+                self._strength_lbl[key] = (z.dazu(ttk.Label(z, text="")), var)
+            B.hinweis(k, erkl, pady=(0, 10))
+            var.trace_add("write", lambda *a: self._refresh_secrets())
+        z = B.Fluss(k); z.pack(fill="x")
+        self._knopf(z, "Alle neu würfeln…", self.bundle_generate)
+        self.zeigen_an = tk.BooleanVar(value=self._config.get("schluessel_zeigen", True) is not False)
+        z.dazu(ttk.Checkbutton(z, text="Schlüssel anzeigen", variable=self.zeigen_an, command=self._geheim_zeigen))
+        z.dazu(ttk.Label(z, textvariable=self.fingerprint, font=theme.schrift("mono")), rechts=True)
+        B.hinweis(k, "Der Fingerabdruck ist bei beiden gleich, wenn alle Schlüssel stimmen – am besten vorlesen und vergleichen.", pady=(8, 0))
+        self._geheim_zeigen(speichern=False)
+
+        k = B.karte(s, "Kalender (Zusatz für S1)")
+        z = B.Fluss(k); z.pack(fill="x")
+        z.dazu(ttk.Checkbutton(z, text="Kalender benutzen", variable=self.cal_active))
+        z.dazu(ttk.Label(z, text="Datum:"), links=16, mit=True)
+        z.dazu(ttk.Entry(z, textvariable=self.cal_human, width=16))
+        B.hinweis(k, "Das Datum wirkt als weiteres Geheimnis: Nur wer dasselbe Datum einträgt, kann die Nachricht lesen. Leer = heute (beim "
+                     "Verschlüsseln). Beispiel: 2026-12-24 oder 24.12.2026.", pady=(8, 0))
+
+    # ---- Seite „Ton“
+    def _seite_ton(self, s):
+        k = B.karte(s, "Ton-Dateien und Live-Funk")
+        z = B.Fluss(k); z.pack(fill="x")
+        z.dazu(ttk.Label(z, text="Verfahren:"), mit=True)
+        self._wahlen(z, self.audio_mode, (("ofdm", "OFDM-Funkmodem (schnell, empfohlen)"), ("bfsk", "BFSK (einfach, etwa 1 kbit/s)")))
         if not deps.HAS_NP:
-            ttk.Label(r0, text="numpy fehlt – " + NUMPY_HINT.split(":", 1)[1].strip(),
-                      foreground=_LEVEL_COLORS["err"]).pack(side="left", padx=8)
+            B.text(k, _t("Für OFDM fehlt numpy:") + " " + NUMPY_HINT.split(":", 1)[1].strip(), "err").pack(fill="x")
         # (3.8.5) Tempo-Stufe + Fehlerschutz – setzt Band, Modulation und Coderate; alles Einzelne unter „Details“
-        rp = ttk.Frame(audio); rp.pack(fill="x", pady=2)
-        ttk.Label(rp, text="Tempo (Ton-Datei):").pack(side="left", padx=6)
-        self.tempo_box = ttk.Combobox(rp, textvariable=self.tempo, values=_wav_tempi(WAV_CR.index(self.wav_cr.get())),
-                                      state="readonly", width=34)
-        self.tempo_box.pack(side="left", padx=4)
-        ttk.Label(rp, text="Fehlerschutz:").pack(side="left", padx=(12, 4))
-        ttk.Combobox(rp, textvariable=self.wav_cr, values=list(WAV_CR), state="readonly", width=14).pack(side="left", padx=4)
+        z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))
+        z.dazu(ttk.Label(z, text="Tempo der Ton-Datei:"), mit=True)
+        self.tempo_box = z.dazu(ttk.Combobox(z, textvariable=self.tempo, values=_wav_tempi(WAV_CR.index(self.wav_cr.get())),
+                                             state="readonly", width=36))
+        z.dazu(ttk.Label(z, text="Fehlerschutz:"), links=16, mit=True)
+        z.dazu(ttk.Combobox(z, textvariable=self.wav_cr, values=list(WAV_CR), state="readonly", width=20))
+        self.preset_lbl = B.text(k, rolle="mut"); self.preset_lbl.pack(fill="x", pady=(6, 0))
+        z = B.Fluss(k); z.pack(fill="x", pady=(10, 0))
+        self.live_test_btn = self._knopf(z, "Qualitätstest (live)", self.quick.test, sperren=False)
         self.show_details = tk.BooleanVar(value=bool(self._config.get("ton_details", False)))
-        ttk.Checkbutton(rp, text="Details zeigen", variable=self.show_details,
-                        command=self._toggle_details).pack(side="right", padx=6)
-        self.preset_lbl = ttk.Label(audio, text="", foreground="#555555", wraplength=1040, justify="left")
-        self.preset_lbl.pack(anchor="w", padx=12, pady=(0, 2))
-        r4 = ttk.Frame(audio); r4.pack(fill="x", pady=2)
-        self.live_test_btn = ttk.Button(r4, text="Qualitätstest (live, automatisch)", command=self.quick.test)
-        self.live_test_btn.pack(side="left", padx=6)
-        ttk.Label(r4, text="misst die Strecke über Live-Funk (die Gegenstelle hat Live an) und stellt das Tempo selbst ein")\
-            .pack(side="left", padx=8)
-        holder = ttk.Frame(audio); holder.pack(fill="x")
-        det = self._details = ttk.Frame(holder)
-        rk = ttk.Frame(det); rk.pack(fill="x", pady=2)
-        ttk.Label(rk, text="Ohne Live:", width=10).pack(side="left", padx=6)
-        for txt, cmd in (("Kanaltest-WAV erzeugen…", self.ofdm_test_save), ("Kanaltest auswerten…", self.ofdm_test_eval)):
-            b = ttk.Button(rk, text=txt, command=cmd); b.pack(side="left", padx=6); self._buttons.append(b)
-        ttk.Label(rk, text="(Test als Datei abspielen, beim Empfänger aufnehmen und auswerten – Hilfe, Kapitel 13)")\
-            .pack(side="left", padx=8)
-        r1 = ttk.Frame(det); r1.pack(fill="x", pady=2)
-        ttk.Label(r1, text="BFSK:", width=6).pack(side="left", padx=6)
+        z.dazu(ttk.Checkbutton(z, text="Alle Einzelwerte zeigen", variable=self.show_details, command=self._toggle_details), rechts=True)
+        B.hinweis(k, "Der Qualitätstest misst die Strecke zur Gegenstelle (sie hat Live-Funk an) und stellt das passende Tempo selbst ein.",
+                  pady=(6, 0))
+        halter = ttk.Frame(s); halter.pack(fill="x")               # bleibt immer da, damit „Einzelwerte“ an ihrer Stelle erscheinen
+        self._details = self._ton_details(halter)
+
+        k = B.karte(s, "Bits (für Fortgeschrittene)")
+        z = B.Fluss(k); z.pack(fill="x")
+        z.dazu(ttk.Label(z, text="Eingabe lesen als:"), mit=True)
+        self._wahlen(z, self.inFormat, (("auto", "Automatisch"), ("text", "Text"), ("bin", "Bits (0/1)")))
+        z = B.Fluss(k); z.pack(fill="x", pady=(4, 0))
+        z.dazu(ttk.Checkbutton(z, text="Invertieren (0 und 1 tauschen)", variable=self.bitInvert))
+        z.dazu(ttk.Checkbutton(z, text="Rückwärts (Bits umkehren)", variable=self.bitReverse), links=16)
+        ttk.Label(k, text="Die Bits der letzten Nachricht:").pack(anchor="w", pady=(8, 4))
+        self.binbuf = tk.Text(k, height=4, wrap="char", font=theme.schrift("mono")); self.binbuf.pack(fill="x")
+
+    def _ton_details(self, eltern):
+        """Alle Einzelwerte von OFDM und BFSK, Kanaltest und Nachschub (Haken „Alle Einzelwerte zeigen“)."""
+        k = ttk.LabelFrame(eltern, text="Einzelwerte")
+
+        def feld(zeile, name, bau):
+            """Beschriftung über dem Feld, beides zusammen umbrechend."""
+            f = zeile.dazu(ttk.Frame(zeile), links=12)
+            ttk.Label(f, text=name, foreground=theme.farbe("mut")).pack(anchor="w"); bau(f).pack(anchor="w")
+        def eingabe(zeile, name, var, w): feld(zeile, name, lambda f: ttk.Entry(f, textvariable=var, width=w))
+        def auswahl(zeile, name, var, werte, w): feld(zeile, name, lambda f: ttk.Combobox(f, textvariable=var, values=werte, state="readonly", width=w))
         self.sr, self.bps = tk.StringVar(value="48000"), tk.StringVar(value="1000")
         self.f0, self.f1 = tk.StringVar(value="750"), tk.StringVar(value="2500")
-        for label, var in (("sr (beide)", self.sr), ("bps", self.bps), ("f0(0)", self.f0), ("f1(1)", self.f1)):
-            frm = ttk.Frame(r1); frm.pack(side="left", padx=6)
-            ttk.Label(frm, text=label).pack(anchor="w"); ttk.Entry(frm, textvariable=var, width=9).pack()
-        self.auto_fix = tk.BooleanVar(value=True)
-        ttk.Checkbutton(r1, text="Automatisch anpassen & Bitfehler korrigieren (WAV-Messung, Varianten, Fehlerkorrektur – alle Stufen)",
-                        variable=self.auto_fix).pack(side="left", padx=14)
-        r2 = ttk.Frame(det); r2.pack(fill="x", pady=2)
-        ttk.Label(r2, text="OFDM:", width=6).pack(side="left", padx=6)
         self.ofdm_prof = tk.StringVar(value=OFDM_PROF_LABELS[OFDM_DEFAULT["pid"]])
         self.ofdm_mod = tk.StringVar(value=OFDM_MOD_LABELS[OFDM_MODS.index(OFDM_DEFAULT["b"])])
         self.ofdm_rate = tk.StringVar(value=OFDM_RATE_NAMES[OFDM_DEFAULT["ri"]])
         self.ofdm_level = tk.StringVar(value=fmt_level(OFDM_DEFAULT["level_db"]))
         self.ofdm_lead = tk.StringVar(value=str(OFDM_DEFAULT["lead_s"]))
-        for label, var, vals, w in (("Band (Profil)", self.ofdm_prof, OFDM_PROF_LABELS, 30),
-                                    ("Modulation", self.ofdm_mod, OFDM_MOD_LABELS, 22),
-                                    ("Coderate", self.ofdm_rate, OFDM_RATE_NAMES, 5),
-                                    ("Pegel", self.ofdm_level, OFDM_LEVEL_LABELS, 7)):
-            frm = ttk.Frame(r2); frm.pack(side="left", padx=6)
-            ttk.Label(frm, text=label).pack(anchor="w")
-            ttk.Combobox(frm, textvariable=var, values=vals, state="readonly", width=w).pack()
-        frm = ttk.Frame(r2); frm.pack(side="left", padx=6)
-        ttk.Label(frm, text="Vorlauf (s)").pack(anchor="w"); ttk.Entry(frm, textvariable=self.ofdm_lead, width=5).pack()
-        r3 = ttk.Frame(det); r3.pack(fill="x", pady=1)
-        ttk.Label(r3, text="", width=6).pack(side="left", padx=6)
-        self.ofdm_rate_lbl = ttk.Label(r3, text=""); self.ofdm_rate_lbl.pack(side="left", padx=6)
-        r5 = ttk.Frame(det); r5.pack(fill="x", pady=(2, 4))
-        ttk.Label(r5, text="", width=6).pack(side="left", padx=6)
         self.ofdm_decoder = tk.StringVar(value=DECODER_LABELS[OFDM_DEFAULT["decoder"]])
         self.frame_s = tk.StringVar(value=f"{OFDM_DEFAULT['frame_s']:g}")
         self.max_wav_s = tk.StringVar(value=f"{OFDM_DEFAULT['max_wav_s']:g}")
         self.extra_pct = tk.StringVar(value=f"{OFDM_DEFAULT['extra_pct']:g}")
         self.spitze = tk.StringVar(value=SPITZE_NAMES[OFDM_DEFAULT["spitze"]])
-        frm = ttk.Frame(r5); frm.pack(side="left", padx=6)
-        ttk.Label(frm, text="Spitzenbegrenzung").pack(anchor="w")
-        ttk.Combobox(frm, textvariable=self.spitze, values=list(SPITZE_NAMES.values()), state="readonly",
-                     width=24).pack()
-        frm = ttk.Frame(r5); frm.pack(side="left", padx=6)
-        ttk.Label(frm, text="Decoder (Empfang)").pack(anchor="w")
-        ttk.Combobox(frm, textvariable=self.ofdm_decoder, values=list(DECODER_LABELS.values()), state="readonly",
-                     width=30).pack()
-        for label, var, w in (("Rahmenlänge (s)", self.frame_s, 6), ("WAV max. (s, 0 = frei)", self.max_wav_s, 8),
-                              ("Zusatzpakete (%)", self.extra_pct, 6)):
-            frm = ttk.Frame(r5); frm.pack(side="left", padx=6)
-            ttk.Label(frm, text=label).pack(anchor="w"); ttk.Entry(frm, textvariable=var, width=w).pack()
-        b = ttk.Button(r5, text="Nachschub-WAV…", command=self.more_wav); b.pack(side="left", padx=6); self._buttons.append(b)
+        ttk.Label(k, text="OFDM", font=theme.schrift("fett")).pack(anchor="w")
+        z = B.Fluss(k); z.pack(fill="x")
+        auswahl(z, "Band", self.ofdm_prof, OFDM_PROF_LABELS, 30)
+        auswahl(z, "Modulation", self.ofdm_mod, OFDM_MOD_LABELS, 24)
+        auswahl(z, "Fehlerschutz (Coderate)", self.ofdm_rate, OFDM_RATE_NAMES, 8)
+        auswahl(z, "Pegel", self.ofdm_level, OFDM_LEVEL_LABELS, 9)
+        eingabe(z, "Vorlauf (s)", self.ofdm_lead, 8)
+        auswahl(z, "Spitzenbegrenzung", self.spitze, list(SPITZE_NAMES.values()), 26)
+        auswahl(z, "Decoder (Empfang)", self.ofdm_decoder, list(DECODER_LABELS.values()), 32)
+        eingabe(z, "Rahmenlänge (s)", self.frame_s, 10)
+        eingabe(z, "Länge je WAV (s, 0 = frei)", self.max_wav_s, 14)
+        eingabe(z, "Zusatzpakete (%)", self.extra_pct, 12)
+        self.ofdm_rate_lbl = B.text(k, rolle="mut"); self.ofdm_rate_lbl.pack(fill="x", pady=(6, 0))
+        ttk.Label(k, text="BFSK", font=theme.schrift("fett")).pack(anchor="w", pady=(12, 0))
+        z = B.Fluss(k); z.pack(fill="x")
+        for name, var in (("Abtastrate (Hz, auch OFDM)", self.sr), ("Bits je Sekunde", self.bps), ("Ton für 0 (Hz)", self.f0), ("Ton für 1 (Hz)", self.f1)):
+            eingabe(z, name, var, 14)
+        ttk.Checkbutton(k, text="Aufnahmen automatisch messen und Bitfehler korrigieren", variable=self.auto_fix).pack(anchor="w", pady=(6, 0))
+        ttk.Label(k, text="Strecke messen ohne Live-Funk", font=theme.schrift("fett")).pack(anchor="w", pady=(12, 4))
+        z = B.Fluss(k); z.pack(fill="x")
+        self._knopf(z, "Kanaltest-WAV erzeugen…", self.ofdm_test_save)
+        self._knopf(z, "Kanaltest auswerten…", self.ofdm_test_eval)
+        self._knopf(z, "Nachschub-WAV…", self.more_wav)
+        B.hinweis(k, "Die Test-Datei abspielen, beim Empfänger aufnehmen und dort auswerten (Hilfe: „Ton-Dateien“). „Nachschub“ schickt fehlende "
+                     "Pakete einer langen Sendung nach.", pady=(6, 0))
+        return k
+
+    # ---- Seite „Einstellungen“
+    def _seite_einstellungen(self, s):
+        k = B.karte(s, "Sicherheit")
+        self._sicher = ttk.Frame(k); self._sicher.pack(fill="x")   # gefüllt, sobald die Seite offen ist (_sicherheit_zeigen)
+
+        k = B.karte(s, "Aussehen und Sprache")
+        modi = {m: _t("Wie das System" if m == "system" else n) for m, n in FARBEN.items()}
+        self.ui_mode = tk.StringVar(value=modi[self._ui["mode"]])
+        z = B.Fluss(k); z.pack(fill="x")
+        z.dazu(ttk.Label(z, text="Farben:"), mit=True)
+        cb = z.dazu(ttk.Combobox(z, textvariable=self.ui_mode, state="readonly", width=16, values=list(modi.values())))
+        cb.bind("<<ComboboxSelected>>", lambda e: self._ui_set(mode={v: x for x, v in modi.items()}[self.ui_mode.get()]))
+        z.dazu(ttk.Label(z, text="Schriftgröße:"), links=16, mit=True)
+        self._knopf(z, "A−", lambda: self._ui_set(scale=max(0.8, round(self._ui["scale"] - 0.1, 2))), "Klein.TButton", sperren=False)
+        self.ui_groesse = tk.StringVar(value=f"{self._ui['scale'] * 100:.0f} %")
+        z.dazu(ttk.Label(z, textvariable=self.ui_groesse, width=6, anchor="center"))
+        self._knopf(z, "A+", lambda: self._ui_set(scale=min(2.5, round(self._ui["scale"] + 0.1, 2))), "Klein.TButton", sperren=False)
+        self.ui_contrast = tk.BooleanVar(value=self._ui["contrast"])
+        z.dazu(ttk.Checkbutton(z, text="Hoher Kontrast", variable=self.ui_contrast,
+                               command=lambda: self._ui_set(contrast=bool(self.ui_contrast.get()))), links=16)
+        # (3.9) Sprache: wie das System, eingebaute Sprachen oder eigene Sprachdatei (gilt nach Neustart)
+        self._lang_names = {"auto": _t("Wie das System")} | dict(i18n.available())
+        self.ui_lang = tk.StringVar(value=self._lang_names.get(self._config.get("sprache", "auto"), self._lang_names["auto"]))
+        z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))
+        z.dazu(ttk.Label(z, text=_t("Sprache") + ("" if i18n.LANG == "en" else " / Language") + ":"), mit=True)
+        lcb = z.dazu(ttk.Combobox(z, textvariable=self.ui_lang, state="readonly", width=22, values=list(self._lang_names.values())))
+        lcb.bind("<<ComboboxSelected>>", lambda e: self._lang_set())
+
+        k = B.karte(s, "Updates")
+        z = B.Fluss(k); z.pack(fill="x")
+        self.upd_wahl = tk.StringVar(value=UPDATES[self._config.get("updates", "auto")])
+        z.dazu(ttk.Label(z, text="Neue Versionen:"), mit=True)
+        ucb = z.dazu(ttk.Combobox(z, textvariable=self.upd_wahl, state="readonly", width=30, values=list(UPDATES.values())))
+        ucb.bind("<<ComboboxSelected>>", lambda e: self._updates_set())
+        self._knopf(z, "Jetzt nach Updates suchen", lambda: self.update_check(force=True), sperren=False)
+        B.text(k, _t(f"Installiert: Tropfen {VERSION}, Stand {stand_text()}."), "mut").pack(fill="x", pady=(8, 0))
+
+        k = B.karte(s, "Erweiterungen und mehr")
+        z = B.Fluss(k); z.pack(fill="x")
+        self._knopf(z, "Erweiterungen…", self.ext_open, sperren=False)
+        if not mass.web(): self._knopf(z, "Rechtsklick einstellen…", self.explorer_dialog, sperren=False)
+        self._knopf(z, "Hilfe öffnen", self.show_help, sperren=False)
+        s1_ok = _HAS_ARGON2 and _HAS_SCRYPT; s2_ok = s1_ok and _HAS_X; s3_ok = s2_ok and _AES_BACKEND is not None
+        bereit = " · ".join(f"S{i}" for i, ok in ((1, s1_ok), (2, s2_ok), (3, s3_ok)) if ok) or "–"
+        B.text(k, _t("Verschlüsselung bereit:") + f" {bereit}  ({CRYPTO_BACKEND})", "mut").pack(fill="x", pady=(8, 0))
+
+    def _starten(self):
+        """Nach dem Aufbau: Einstellungen übernehmen, Zeitgeber, Tastenkürzel."""
         for var in (self.audio_mode, self.ofdm_prof, self.ofdm_mod, self.ofdm_rate, self.ofdm_level, self.ofdm_lead, self.sr,
                     self.frame_s, self.max_wav_s, self.extra_pct, self.spitze):
             var.trace_add("write", lambda *a: self._ofdm_refresh())
         self._preset_busy = False
         for var in (self.wav_cr, self.tempo): var.trace_add("write", lambda *a: self._apply_preset())
-
-        opts = ttk.Frame(main); opts.pack(fill="x", pady=2)
-        self.bitInvert = tk.BooleanVar(value=False)
-        self.bitReverse = tk.BooleanVar(value=False)
-        ttk.Checkbutton(opts, text="Invertieren (0 und 1 tauschen)", variable=self.bitInvert).pack(side="left", padx=6)
-        ttk.Checkbutton(opts, text="Rückwärts (Bits umkehren)", variable=self.bitReverse).pack(side="left", padx=6)
-
-        btns = ttk.Frame(main); btns.pack(fill="x", pady=6)
-        for txt, cmd in (("Encodieren", self.on_encode), ("Decodieren", self.on_decode),
-                         ("Aus Zwischenablage entschlüsseln", self.paste_decrypt),
-                         ("Kopieren Ausgabe", self.copy_out), ("Speichern…", self.save_out),
-                         ("Laden… (Text/WAV)", self.load_in)):
-            b = ttk.Button(btns, text=txt, command=cmd); b.pack(side="left", padx=6); self._buttons.append(b)
-
-        ttk.Label(main, text="Ausgabe:").pack(anchor="w")
-        self.output = tk.Text(main, height=8, wrap="word", font=("Segoe UI Emoji", 12))
-        self.output.pack(fill="x", pady=6)
-        ttk.Label(main, text="Binärpuffer (nach Bit-Optionen):").pack(anchor="w")
-        self.binbuf = tk.Text(main, height=4, wrap="none", font=("Consolas", 10))
-        self.binbuf.pack(fill="x")
-
-        self.status = tk.StringVar(value="Bereit.")
-        self.status_lbl = ttk.Label(main, textvariable=self.status, wraplength=1040, justify="left")
-        self.status_lbl.pack(anchor="w", pady=4)
-        pr = ttk.Frame(main); pr.pack(fill="x", pady=(0, 4))
-        self.progress = tk.DoubleVar(value=0.0)
-        ttk.Progressbar(pr, variable=self.progress, maximum=1.0, length=420).pack(side="left", padx=(0, 8))
-        self.progress_txt = tk.StringVar(value="")
-        ttk.Label(pr, textvariable=self.progress_txt).pack(side="left")
-        self.cancel_btn = ttk.Button(pr, text="Abbrechen", command=self.cancel_job, state="disabled")
-        self.cancel_btn.pack(side="right")
-
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.until.trace_add("write", lambda *a: self._on_until())
+        self.until_wahl.trace_add("write", lambda *a: self._until_gewaehlt())
         self._apply_config(self._config)
         self.kontakte_refresh(select=self._config.get("bund_name", ""))
         # (3.9.7) gespeicherte Schlüsselbunde entsperren, falls verschlüsselt; danach (3.9) der Geräte-Sync beim Start
         self.after(60, lambda: tresordlg.beim_start(self, self._auto_dir, danach=lambda: self.after(
             1400, lambda: syncdlg.auto_sync(self, self._kontakt_dir()))))
         if not self._config.get("hinweis_gesehen"): self.after(700, self._first_notice)
-        from tropfen.gui import theme
         theme.bind_keys(self)
-        try: self.bind_class("Toplevel", "<Map>", lambda e: self.after(30, self.apply_theme), add="+")
-        except Exception: pass
-        self.after(60, self.apply_theme)
         self.after(5000, self.update_check)                 # (3.9.4) Updates: beim Start, dann alle 6 Stunden
         self.after(2500, self._explorer_laufwerke)          # (3.9.7) Laufwerke im Explorer-Rechtsklick
         self.after(200, lambda: setattr(self, "_drop_ok", __import__("tropfen.gui.winshell", fromlist=["x"]).enable_drop(self, self.open_paths)))
@@ -416,7 +500,11 @@ class App(_TkBase):
     # ---- Anzeige-Helfer ----
     def _on_wheel(self, e):
         w = self.winfo_containing(e.x_root, e.y_root)
-        if isinstance(w, tk.Text): return                    # Textfelder scrollen selbst
+        if isinstance(w, tk.Text):                           # Textfelder rollen selbst – sind sie am Ende (oder kurz), rollt die Seite
+            try:
+                oben, unten = w.yview()
+                if (oben > 0.0 if B.hinauf(e) else unten < 1.0): return
+            except (tk.TclError, TypeError, ValueError): return
         canvas = self._canvas
         if w is not None:                                    # (3.6) jedes Fenster scrollt seinen eigenen Inhalt
             try:
@@ -424,9 +512,7 @@ class App(_TkBase):
                 canvas = self._canvas if top is self else self._scrollers.get(str(top))
             except Exception:
                 pass
-        if canvas is None: return
-        up = (getattr(e, "num", None) == 4) or (getattr(e, "delta", 0) > 0)
-        canvas.yview_scroll(-1 if up else 1, "units")
+        B.rad(canvas, e)
 
     def _on_close(self):
         """Nicht schließen, solange gerechnet oder gespeichert wird (Hintergrund-Threads würden mitten im Schreiben
@@ -459,16 +545,38 @@ class App(_TkBase):
         except Exception:
             pass
         self.destroy()
+        neu = self.__dict__.get("_danach_starten")                  # nach dem Sprachwechsel: neues Exemplar (AppImage: siehe posixshell)
+        if neu:
+            import subprocess
+            try: subprocess.Popen(neu, env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"), start_new_session=not sys.platform.startswith("win"))
+            except OSError: pass
 
     def _until_val(self) -> int:
         v = self.until.get()
         return v if v in (1, 2, 3) else 2
 
     def _on_until(self):
-        self.until_note.set({1: "nur S1 – Verschleierung, KEIN kryptographischer Schutz",
-                             2: "S1 + S2 – verschlüsselt mit Master S2",
-                             3: "S1 + S2 + S3 – Hochsicherheit, braucht zusätzlich Master S3 und Zusatzschlüssel"}
-                            [self._until_val()])
+        """Stufe geändert (Auswahl, geladene Datei, Einstellungen): Auswahlliste und Warnung nachziehen."""
+        txt = STUFEN[self._until_val()]
+        if self.until_wahl.get() != txt: self.until_wahl.set(txt)
+        self._warnen()
+
+    def _until_gewaehlt(self):
+        k = next((k for k, v in STUFEN.items() if v == self.until_wahl.get()), None)
+        if k is not None and k != self._until_val(): self.until.set(k)
+
+    def _warnen(self):
+        """Eine Zeile unter „Schlüsselbund/Schutz“, solange der Schutz nicht echt ist – sonst leer."""
+        if self._standard_schluessel():
+            w = "Achtung: Das sind die Standard-Schlüssel – jeder mit Tropfen kann mitlesen. Lege auf der Seite „Schlüssel“ einen eigenen an."
+        elif self._until_val() == 1:
+            w = "Achtung: Stufe S1 ist nur Tarnung, keine echte Verschlüsselung."
+        else: w = ""
+        if self.warnung.get() != _t(w): self.warnung.set(w)
+
+    def _standard_schluessel(self) -> bool:
+        return (self.master2.get() == DEFAULT_MASTER2 and self.master3.get() == DEFAULT_MASTER3
+                and self.extra3.get() in ("", DEFAULT_EXTRA3))
 
     _DEFAULTS = {"S1": DEFAULT_MASTER1, "S2": DEFAULT_MASTER2, "S3": DEFAULT_MASTER3}
 
@@ -477,6 +585,8 @@ class App(_TkBase):
         return parse_extra(self.extra3.get())
 
     def _refresh_secrets(self):
+        """Nach jeder Änderung an einem Schlüssel: Stärke, Name des Schlüsselbunds, Warnung und Fingerabdruck."""
+        if self._setzt: return
         try:
             extra = self._extra_bytes(); extra_err = None
         except ValueError as e:
@@ -492,18 +602,37 @@ class App(_TkBase):
             else:
                 txt, lvl = strength_text(estimate_bits(var.get(), var.get() in gen))
             if var.get() == self._DEFAULTS[key] and (key != "S3" or self.extra3.get() in ("", DEFAULT_EXTRA3)):
-                txt, lvl = "Standardwerte – öffentlich bekannt, schützen nicht", "err"
-            lbl.configure(text=txt, foreground=_LEVEL_COLORS[lvl])
+                txt, lvl = "Standard – öffentlich bekannt", "err"
+            lbl.configure(text=txt, foreground=theme.farbe(lvl))
+        self._warnen()
         if extra_err:
-            self.extra_lbl.configure(text="ungültig", foreground=_LEVEL_COLORS["err"])
+            self.extra_lbl.configure(text="ungültig", foreground=theme.farbe("err"))
             self.fingerprint.set(_t("Fingerabdruck: – (Zusatzschlüssel ungültig)"))
+            self._bund_anzeigen(None)
             return
         # (3.9.7, E4) kein Kurz-Hash des Zusatzschlüssels mehr anzeigen (wäre ein schneller Prüfwert zum Raten) –
         # verglichen wird alles zusammen über den Fingerabdruck
-        self.extra_lbl.configure(text="— keiner —" if extra is None else "gesetzt", foreground="")
+        self.extra_lbl.configure(text="leer" if extra is None else "gesetzt", foreground=theme.farbe("mut"))
         pw = bundle_pruefwert(self.master1.get(), self.master2.get(), self.master3.get(), extra)
+        self._bund_anzeigen(pw)
         self._fp_show(pw)
         if self._live is not None: self._live.keys_changed(pw)
+
+    def _bund_anzeigen(self, pw):
+        """Der Name in der Auswahl muss zu den Schlüsseln passen: von Hand geändert → „eigene Eingabe“."""
+        if self._bund_pw is not None and pw == self._bund_pw: return
+        self._bund_pw = None
+        soll = BUND_STANDARD if self._standard_schluessel() and self.master1.get() == DEFAULT_MASTER1 else BUND_EIGEN
+        if self.kontakt.get() != soll: self.kontakt.set(soll)
+
+    def _schluessel_setzen(self, m1: str, m2: str, m3: str, extra: str):
+        """Alle vier auf einmal einsetzen (und nur einmal auswerten)."""
+        self._setzt = True
+        try:
+            self.master1.set(m1); self.master2.set(m2); self.master3.set(m3); self.extra3.set(extra)
+        finally:
+            self._setzt = False
+        self._refresh_secrets()
 
     def pruefwert(self) -> Optional[str]:
         """Schneller, nur interner Prüfwert des Schlüsselbunds im Fenster (None bei ungültigem Zusatzschlüssel)."""
@@ -564,10 +693,16 @@ class App(_TkBase):
         v = generate_secret(GEN_GROUPS[key]); self._generated.add(v)
         return v
 
+    def _geheim_zeigen(self, speichern: bool = True):
+        """„Schlüssel anzeigen“: aus = Punkte statt Klartext (jemand schaut mit auf den Bildschirm)."""
+        an = bool(self.zeigen_an.get())
+        for e in self._geheim_felder: e.configure(show="" if an else "•")
+        if speichern: self._config["schluessel_zeigen"] = an; self.save_settings()
+
     def _roll(self, var, key, what: str = ""):
         var.set(self._new_secret(key))
-        self._set_status(f"{what or 'Master ' + key}: neues Zufallsgeheimnis (≈{generated_bits(GEN_GROUPS[key]):.0f} Bit) – "
-                         "im Schlüsselbund speichern oder notieren.", "warn")
+        self._set_status(f"{what or 'Master ' + key}: neu gewürfelt (≈{generated_bits(GEN_GROUPS[key]):.0f} Bit). Mit „Speichern als…“ "
+                         "behalten – sonst ist er nach dem Beenden weg.", "warn")
 
     def extra_from_file(self):
         fp = filedialog.askopenfilename(title="Datei als Zusatzschlüssel wählen (Inhalt wird gehasht)")
@@ -581,7 +716,7 @@ class App(_TkBase):
 
     def _set_status(self, msg: str, level: str = ""):
         self.status.set(_t(msg))
-        self.status_lbl.configure(foreground=_LEVEL_COLORS.get(level, ""))
+        self.status_lbl.configure(foreground=theme.farbe(level))
         for h in self._status_hooks: h(level)
 
     def _set_text(self, widget, s: str):
@@ -641,7 +776,7 @@ class App(_TkBase):
             txt, lvl = _t(str(e)), "err"
         if not deps.HAS_NP:
             txt, lvl = txt + _t(" · numpy fehlt"), "err"
-        self.ofdm_rate_lbl.configure(text=txt, foreground=_LEVEL_COLORS[lvl])
+        self.ofdm_rate_lbl.configure(text=txt, foreground=theme.farbe(lvl or "mut"))
         if hasattr(self, "preset_lbl"): self._preset_show(txt, lvl)
 
     # ---- (3.8.5) Tempo-Stufe + Fehlerschutz statt Einzelwerten ----
@@ -695,8 +830,8 @@ class App(_TkBase):
         """Zeigt, was Tempo/Fehlerschutz bedeuten; wurden die Einzelwerte von Hand geändert, passt die Auswahl sich an."""
         if self._preset_busy: return
         if self.audio_mode.get() != "ofdm":
-            self.preset_lbl.configure(text="BFSK: feste Einstellungen unter „Details“ („Tempo“ und „Fehlerschutz“ gelten für "
-                                           "OFDM).", foreground=""); return
+            self.preset_lbl.configure(text="BFSK hat ein festes Tempo; „Tempo“ und „Fehlerschutz“ gelten nur für OFDM.",
+                                      foreground=theme.farbe("mut")); return
         o = self._ofdm_settings_loose()
         key = (o.get("pid"), o.get("b"))
         ri = o.get("ri", 0)
@@ -714,12 +849,12 @@ class App(_TkBase):
         if k:
             txt = f"Band {band} · {rate_txt}"
         else:
-            txt = f"Eigene Einstellung (unter „Details“) – {rate_txt}"
-        self.preset_lbl.configure(text=txt, foreground=_LEVEL_COLORS[lvl])
+            txt = f"Eigene Einstellung – {rate_txt}"
+        self.preset_lbl.configure(text=txt, foreground=theme.farbe(lvl or "mut"))
 
     def _toggle_details(self):
-        if self.show_details.get(): self._details.pack(fill="x")
-        else: self._details.pack_forget()
+        if self.show_details.get(): self._details.pack(fill="x", pady=(0, 12))
+        else: self._details.pack_forget(); B.leer(self._details.master)
 
     def _collect(self, encode: bool) -> dict:
         """Liest ALLE Eingaben im GUI-Thread (der Hintergrund-Thread fasst Tk nicht an)."""
@@ -728,7 +863,7 @@ class App(_TkBase):
             self.cal_human.set(datetime.date.today().strftime("%Y-%m-%d"))
         cal_ts = parse_human_date(self.cal_human.get()) if cal_active else None
         if cal_active and cal_ts is None:
-            raise ValueError("Kalender ist aktiv: bitte dasselbe Datum eintragen, das beim Encodieren benutzt wurde.")
+            raise ValueError("Der Kalender ist an: bitte auf der Seite „Schlüssel“ dasselbe Datum eintragen, das beim Verschlüsseln benutzt wurde.")
         p = {"raw": self.input.get("1.0", "end-1c"), "in_fmt": self.inFormat.get(), "until": self._until_val(),
              "master1": self.master1.get(), "master2": self.master2.get(),
              "master3": self.master3.get(), "extra3": self._extra_bytes(),
@@ -754,14 +889,18 @@ class App(_TkBase):
         if p["until"] == 3 and s3_bits(p["master3"], self.extra3.get())[0] < 40: weak.append("S3")
         elif p["until"] == 3 and p["master3"] == DEFAULT_MASTER3 and self.extra3.get() in ("", DEFAULT_EXTRA3):
             weak.append("S3")
-        return "  " + _t(f"Achtung: Schwaches/Standard-Geheimnis bei {', '.join(weak)}.") if weak else ""
+        return "  " + _t(f"Achtung: Schwacher oder öffentlicher Schlüssel bei {', '.join(weak)}.") if weak else ""
 
-    def _run_bg(self, busy_msg: str, work, done, plan=None):
+    def _run_bg(self, busy_msg: str, work, done, plan=None, sonst=None) -> bool:
         """work() läuft im Hintergrund (rechnet nur, fasst Tk nie an), done(result, error) danach im GUI-Thread.
            Fortschritt, Restzeit und „Abbrechen“ über resources.Job; ein Abbruch kommt als Cancelled an done()
-           und wird hier schon als Status gemeldet (done bekommt dann err=Cancelled und kann es ignorieren)."""
+           und wird hier schon als Status gemeldet. done() kommt nur, wenn der Auftrag zu Ende gelaufen ist; sonst(grund) mit
+           „laeuft“ (es läuft schon etwas, nichts begonnen) oder „abgebrochen“ räumt auf, was der Aufrufer vorbereitet hat.
+           Rückgabe: Hat der Auftrag begonnen?"""
         if self._busy_flag:
-            self._set_status("Bitte warten – es läuft noch ein Vorgang (oder „Abbrechen“).", "warn"); return
+            self._set_status("Bitte warten – es läuft noch ein Vorgang (oder „Abbrechen“).", "warn")
+            if sonst: sonst("laeuft")
+            return False
         self._busy_flag = True
         for b in self._buttons: b.configure(state="disabled")
         for h in self._busy_hooks: h(True)
@@ -769,6 +908,7 @@ class App(_TkBase):
         self.configure(cursor="watch")
         job = self._job = resources.Job(plan, busy_msg)
         self.cancel_btn.configure(state="normal"); self.progress.set(0.0); self.progress_txt.set("")
+        self._lauf.pack(fill="x", pady=(6, 0))
         box = {}
 
         def runner():
@@ -788,12 +928,16 @@ class App(_TkBase):
             for b in self._buttons: b.configure(state="normal")
             for h in self._busy_hooks: h(False)
             self.cancel_btn.configure(state="disabled"); self.configure(cursor="")
+            self._lauf.pack_forget()
             err = box.get("err")
             self.progress.set(0.0 if err is not None else 1.0); self.progress_txt.set("")
             if isinstance(err, Cancelled):
-                self._set_status("Abgebrochen – es wurde nichts gespeichert oder verändert.", "warn"); return
+                self._set_status("Abgebrochen – es wurde nichts gespeichert oder verändert.", "warn")
+                if sonst: sonst("abgebrochen")
+                return
             done(box.get("ok"), err)
         self.after(40, poll)
+        return True
 
     def cancel_job(self):
         if self._job is not None:
@@ -821,7 +965,7 @@ class App(_TkBase):
         v.update(self.quick.settings())
         k = self._wav_stufe()
         if k is not None: v["wav_stufe"] = k
-        v["wav_cr"] = self._wav_ri(); v["ton_details"] = bool(self.show_details.get()); v["s3_standard"] = True
+        v["wav_cr"] = self._wav_ri(); v["ton_details"] = bool(self.show_details.get()); v["s3_standard"] = v["ofdm_standard"] = True
         return v
 
     def save_settings(self):
@@ -833,7 +977,7 @@ class App(_TkBase):
     def _apply_config(self, c: dict):
         for k, var in (("sr", self.sr), ("bps", self.bps), ("f0", self.f0), ("f1", self.f1)):
             if k in c: var.set(f"{c[k]:g}" if isinstance(c[k], float) else str(c[k]))
-        if "audio_mode" in c: self.audio_mode.set(c["audio_mode"])
+        if "audio_mode" in c and (c["audio_mode"] == "ofdm" or c.get("ofdm_standard")): self.audio_mode.set(c["audio_mode"])      # (3.9.7) einmalig: OFDM
         if "auto_fix" in c: self.auto_fix.set(c["auto_fix"])
         if "until" in c and c.get("s3_standard"): self.until.set(c["until"])     # (3.8.5) einmalig: Standard S3
         if "out_fmt" in c: self.outFormat.set(c["out_fmt"])
@@ -860,8 +1004,9 @@ class App(_TkBase):
         if path: self._config["last_dir"] = os.path.dirname(os.path.abspath(path))
 
     def _fail(self, title: str, err: Exception):
-        self._set_status(f"{title}: {err}", "err")
-        messagebox.showerror(title, str(err))
+        satz = klartext(err)
+        self._set_status(f"{_t(title)}: {_t(satz)}", "err")
+        messagebox.showerror(title, satz)
 
     # ---- Schlüsselbund ----
     def bundle_generate(self):
@@ -872,11 +1017,8 @@ class App(_TkBase):
                                            "Nachrichten, die damit verschlüsselt wurden, sind danach nur noch mit dem "
                                            "alten Schlüsselbund lesbar. Fortfahren?"):
             return
-        self.master1.set(self._new_secret("S1")); self.master2.set(self._new_secret("S2"))
-        self.master3.set(self._new_secret("S3")); self.extra3.set(self._new_secret("S3"))
-        self._set_status("Neue Geheimnisse erzeugt (S1/S2 je ≈175 Bit, S3 ≈262 Bit + Zusatzschlüssel ≈262 Bit). "
-                         "Jetzt als EINE Datei speichern.", "warn")
-        self.bundle_save()
+        self._schluessel_setzen(*(self._new_secret(k) for k in ("S1", "S2", "S3", "S3")))
+        self._set_status("Alle vier Schlüssel neu gewürfelt. Jetzt „Speichern als…“, sonst sind sie nach dem Beenden weg.", "warn")
 
     def bundle_save(self):
         fp = filedialog.asksaveasfilename(title="Schlüsselbund speichern", defaultextension=".json",
@@ -948,13 +1090,39 @@ class App(_TkBase):
         if zu: tresordlg.OeffnenDialog(self, self._auto_dir, danach)
         return not zu
 
+    def alle_bunde(self) -> list:
+        """(3.9.7) Alle Schlüsselbunde, die zum Entschlüsseln in Frage kommen: der gerade eingesetzte zuerst, dann die gespeicherten –
+           [(Name, Master S1, S2, S3, Zusatz-Bytes|None), …]. Beim Entschlüsseln probiert Tropfen sie der Reihe nach."""
+        aus = []
+        try: aus.append((self._bund_name() or _t("eingesetzter Schlüsselbund"), self.master1.get(), self.master2.get(), self.master3.get(), self._extra_bytes()))
+        except ValueError: pass
+        for name, _pw, _p in kontakte.list_all(self._kontakt_dir()):
+            try:
+                d, _w = kontakte.load(name, self._kontakt_dir())
+                neu = (name, d["s1_master"], d["s2_master"], d["s3_master"], parse_extra(d["extra_text"]))
+            except (KeyError, ValueError, OSError): continue
+            if all(neu[1:] != a[1:] for a in aus): aus.append(neu)
+        return aus
+
+    def _passt_zu(self, name: str) -> str:
+        """Ein anderer gespeicherter Schlüsselbund hat gepasst: gleich auswählen (für die Antwort) – außer im Fenster stehen eigene,
+           nicht gespeicherte Schlüssel. Rückgabe: Satz für die Statuszeile."""
+        if self.kontakt.get() == BUND_EIGEN: return _t(f"Passt zum Schlüsselbund „{name}“.")
+        self.kontakte_refresh(select=name); self.kontakt_use()
+        return _t(f"Passt zum Schlüsselbund „{name}“ – er ist jetzt ausgewählt.")
+
+    def _bund_name(self) -> str:
+        """Name des gewählten gespeicherten Schlüsselbunds („“ = Standard oder eigene Eingabe)."""
+        l = self.kontakt.get()
+        return "" if l in (BUND_STANDARD, BUND_EIGEN) else kontakte.name_from_label(l)
+
     def kontakte_refresh(self, select: str = None):
         items = kontakte.list_all(self._kontakt_dir())
-        labels = [kontakte.label(n, fingerprint_known(pw)) for n, pw, _p in items]   # (E4) nur langsame, schon bekannte
-        self.kontakt_box.configure(values=labels)
-        want = select if select is not None else kontakte.name_from_label(self.kontakt.get())
+        labels = [i18n.Text(l, l) for l in (kontakte.label(n, fingerprint_known(pw)) for n, pw, _p in items)]   # (E4) nur langsame,
+        for box in self.kontakt_boxen: box.configure(values=[BUND_STANDARD] + labels)       # schon bekannte; Namen nie übersetzen
+        want = select if select is not None else self._bund_name()
         match = next((l for l in labels if kontakte.name_from_label(l).casefold() == (want or "").casefold()), "")
-        self.kontakt.set(match)
+        self.kontakt.set(match or (BUND_STANDARD if self._standard_schluessel() else BUND_EIGEN))
         try: zu = tresor.zustand(self._auto_dir) == "zu"
         except ValueError: zu = True
         kaputt = [] if zu else kontakte.kaputte(self._kontakt_dir())
@@ -964,25 +1132,46 @@ class App(_TkBase):
             namen = ", ".join(fn for fn, _g, _n in kaputt[:3]) + (" …" if len(kaputt) > 3 else "")
             self.kontakt_txt.set(f"{len(items)} gespeichert, {len(kaputt)} nicht lesbar: {namen} – Grund: {kaputt[0][1]}")
         else:
-            self.kontakt_txt.set(_t(f"{len(items)} gespeichert") + ", " + schutz if items else "noch keine – „Aktuellen speichern als…“")
+            self.kontakt_txt.set(_t(f"{len(items)} gespeichert") + ", " + schutz if items else "noch keiner gespeichert – „Neuer Schlüsselbund…“ "
+                                 "legt einen an")
         return items
 
     def kontakt_use(self):
-        name = kontakte.name_from_label(self.kontakt.get())
+        if self.kontakt.get() == BUND_STANDARD:
+            self._bund_pw = None; self._config.pop("bund_name", None)
+            self._schluessel_setzen(DEFAULT_MASTER1, DEFAULT_MASTER2, DEFAULT_MASTER3, DEFAULT_EXTRA3); return
+        name = self._bund_name()
         if not name: return
         try:
             d, warn = kontakte.load(name, self._kontakt_dir())
         except (KeyError, ValueError, OSError) as e:
             self._fail("Gespeicherter Schlüsselbund", e if not isinstance(e, KeyError) else ValueError(f"„{name}“ fehlt."))
             self.kontakte_refresh(); return
-        if self._apply_bundle(d, warn, f"„{name}“"):
+        if self._apply_bundle(d, warn, f"„{name}“", name):
             self._config["bund_name"] = name
+
+    def bund_neu(self):
+        """(3.9.7) Eigener Schlüsselbund in einem Schritt: Name eintippen – alle vier Schlüssel werden gewürfelt und gespeichert."""
+        if not self._entsperrt(self.bund_neu): return
+        name = simpledialog.askstring("Neuer Schlüsselbund", "Für wen ist er? Name der Person oder Gruppe, z. B. „Anna“:", parent=self)
+        if not name: return
+        try:
+            name = kontakte.clean_name(name)
+            if kontakte.exists(name, self._kontakt_dir()):
+                raise ValueError(f"„{name}“ gibt es schon – bitte einen anderen Namen nehmen.")
+        except (ValueError, OSError) as e:
+            self._fail("Neuer Schlüsselbund", e); return
+        self._bund_pw = None
+        self._schluessel_setzen(*(self._new_secret(k) for k in ("S1", "S2", "S3", "S3")))
+        if self.kontakt_save(name):
+            self._set_status(f"Schlüsselbund „{name}“ ist angelegt und wird benutzt. Gib ihn jetzt der anderen Seite: „Einmal-QR…“, "
+                             "„Geräte-Sync…“ oder „In Datei speichern…“.", "ok")
 
     def kontakt_save(self, name: str = None):
         if not self._entsperrt(lambda: self.kontakt_save(name)): return
         if name is None:
             name = simpledialog.askstring("Schlüsselbund speichern", "Name der Person (oder Gruppe), z. B. „Anna“:",
-                                          initialvalue=kontakte.name_from_label(self.kontakt.get()) or "")
+                                          initialvalue=self._bund_name() or self._config.get("bund_name", ""), parent=self)
             if name is None: return
         try:
             name = kontakte.clean_name(name)
@@ -994,7 +1183,7 @@ class App(_TkBase):
                           folder=self._kontakt_dir())
         except (ValueError, OSError) as e:
             self._fail("Schlüsselbund speichern", e); return
-        self._config["bund_name"] = name
+        self._config["bund_name"] = name; self._bund_pw = self.pruefwert()
         self.kontakte_refresh(select=name)
         if tresor.zustand(self._auto_dir) == "offen":
             self._set_status(f"Schlüsselbund „{name}“ gespeichert ({self.fingerprint.get()}) – verschlüsselt, bleibt auch nach dem Beenden.", "ok")
@@ -1008,10 +1197,12 @@ class App(_TkBase):
             if messagebox.askyesno("Schlüsselbunde schützen", "Deine gespeicherten Schlüsselbunde liegen im Moment lesbar auf diesem "
                                    "Gerät. Soll Tropfen sie verschlüsseln? (Lässt sich jederzeit unter „Schützen…“ ändern.)"):
                 self.schutz_open()
+        return True
 
     def kontakt_delete(self):
-        name = kontakte.name_from_label(self.kontakt.get())
-        if not name: return
+        name = self._bund_name()
+        if not name:
+            self._set_status("Zum Löschen erst einen gespeicherten Schlüsselbund auswählen.", "warn"); return
         if not messagebox.askyesno("Schlüsselbund löschen", f"„{name}“ endgültig löschen?\nNachrichten, die damit "
                                    "verschlüsselt wurden, sind danach nur noch mit einer Kopie des Schlüsselbunds lesbar."):
             return
@@ -1020,7 +1211,8 @@ class App(_TkBase):
         except (ValueError, OSError) as e:
             self._fail("Schlüsselbund löschen", e); return
         if self._config.get("bund_name") == name: self._config.pop("bund_name", None)
-        self.kontakte_refresh(select="")
+        self._bund_pw = None
+        self.kontakte_refresh(select=""); self._refresh_secrets()
         self._set_status(f"Schlüsselbund „{name}“ gelöscht.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
 
@@ -1046,9 +1238,10 @@ class App(_TkBase):
             from tropfen.gui import qrdlg
             qrdlg.import_text(self, text.strip()); text = ""
         if text:
+            self.reiter.zeige("text")
             self.input.delete("1.0", "end"); self.input.insert("1.0", text)
             if _looks_like_code(text): self.on_decode()
-            else: self._set_status("Geteilter Text steht in der Eingabe – „Encodieren“ verschlüsselt ihn.", "ok")
+            else: self._set_status("Der geteilte Text steht im Eingabefeld – „Verschlüsseln“ macht einen Tropfen-Code daraus.", "ok")
         if files: self.open_paths(files)
 
     def paste_decrypt(self):
@@ -1058,7 +1251,7 @@ class App(_TkBase):
         except Exception:
             t = ""
         if not t.strip():
-            self._set_status("Zwischenablage ist leer.", "warn"); return
+            self._set_status("In der Zwischenablage ist kein Text.", "warn"); return
         if _qr_link(t):                                            # (3.9) Einmal-QR-Link aus der Handy-Kamera
             from tropfen.gui import qrdlg
             qrdlg.import_text(self, t.strip()); return
@@ -1070,7 +1263,7 @@ class App(_TkBase):
         paths = [p for p in (paths or []) if p and os.path.exists(p)]
         if not paths: return
         p, rest = paths[0], paths[1:]
-        try: self.deiconify(); self.lift(); self.focus_force()
+        try: self.deiconify(); self.lift(); self.focus_force(); self.reiter.zeige("datei")
         except Exception: pass
         if os.path.isdir(p): self.folder_encrypt(p)
         elif p.lower().endswith(FILE_EXT) and verb != "--verschluesseln": self.file_decrypt(p)
@@ -1080,9 +1273,6 @@ class App(_TkBase):
                 if self._busy_flag: self.after(500, nxt)
                 else: self.open_paths(rest, verb)
             self.after(800, nxt)
-
-    _OHNE_LAUFWERKE = ("Verschlüsselte Laufwerke gibt es am PC mit Windows und Linux. Handys und macOS lassen Programme keine eigenen "
-                       "Laufwerke einbinden. Einzelne Dateien und Ordner verschlüsselt Tropfen überall – mit den Knöpfen im Kasten „Dateien“.")
 
     @staticmethod
     def _laufwerke_da() -> bool:
@@ -1134,21 +1324,16 @@ class App(_TkBase):
         """(3.9.7) Explorer-Rechtsklick einstellen: Dateien/Ordner, Laufwerke und (Windows 11) das ganze Menü."""
         if not sys.platform.startswith("win"): return self._rechtsklick_dialog()
         from tropfen.gui import winshell
-        t = tk.Toplevel(self); t.title("Explorer / Rechtsklick"); t.transient(self)
-        f = ttk.Frame(t, padding=12); f.pack(fill="both", expand=True)
+        t, f = B.fenster(self, "Rechtsklick im Explorer", 640)
         v_dat = tk.BooleanVar(value=winshell.files_installed())
         v_lw = tk.BooleanVar(value=winshell.drives_installed())
         v_ganz = tk.BooleanVar(value=winshell.classic_menu_on())
-        ttk.Checkbutton(f, variable=v_dat, text="Dateien und Ordner: „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf, "
-                        "„Senden an → Tropfen“").pack(anchor="w", pady=2)
-        ttk.Checkbutton(f, variable=v_lw, text="Laufwerke: Rechtsklick → „Tropfen“ (verschlüsseln, sperren, verwalten), "
-                        "Doppelklick auf .tlw").pack(anchor="w", pady=2)
+        self._haken(f, v_dat, "Dateien und Ordner", "Rechtsklick → „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf, „Senden an → Tropfen“.")
+        self._haken(f, v_lw, "Laufwerke", "Rechtsklick → „Tropfen“ (verschlüsseln, sperren, verwalten), Doppelklick auf .tlw.")
         if winshell.is_windows11():
-            ttk.Checkbutton(f, variable=v_ganz, text="Windows 11: Tropfen direkt im Rechtsklick zeigen (ganzes Menü wie "
-                            "Windows 10 statt „Weitere Optionen anzeigen“)").pack(anchor="w", pady=2)
-        ttk.Label(f, wraplength=620, justify="left", foreground="#888",
-                  text="Nur für diesen Benutzer, ohne Adminrechte, jederzeit wieder aus. Windows 11 zeigt Einträge anderer "
-                       "Programme sonst erst unter „Weitere Optionen anzeigen“.").pack(anchor="w", pady=(8, 0))
+            self._haken(f, v_ganz, "Windows 11: ganzes Menü gleich zeigen", "Wie bei Windows 10. Sonst stehen die Einträge erst unter „Weitere "
+                        "Optionen anzeigen“.")
+        B.hinweis(f, "Gilt nur für dich an diesem PC, ohne Administratorrechte, und lässt sich jederzeit wieder ausschalten.", pady=(6, 12))
 
         def uebernehmen():
             try:
@@ -1157,25 +1342,34 @@ class App(_TkBase):
                 if neu and messagebox.askyesno("Explorer", "Das Rechtsklick-Menü ändert sich erst nach einem Neustart des "
                                                "Explorers. Jetzt neu starten? (Offene Explorer-Fenster gehen dabei zu.)", parent=self):
                     winshell.restart_explorer()
-                self._set_status("Explorer / Rechtsklick: übernommen.", "ok")
+                self._set_status("Rechtsklick im Explorer: übernommen.", "ok")
             except Exception as e:
-                self._fail("Explorer / Rechtsklick", e)
-        z = ttk.Frame(f); z.pack(fill="x", pady=(10, 0))
-        ttk.Button(z, text="Übernehmen", command=uebernehmen).pack(side="right")
-        ttk.Button(z, text="Abbrechen", command=t.destroy).pack(side="right", padx=6)
+                self._fail("Rechtsklick im Explorer", e)
+        self._ok_zeile(f, uebernehmen, t)
         return t
+
+    @staticmethod
+    def _haken(f, var, titel: str, text: str):
+        """Haken mit Erklärung darunter."""
+        ttk.Checkbutton(f, variable=var, text=titel).pack(anchor="w")
+        B.hinweis(f, text, padx=(24, 0), pady=(0, 8))
+
+    @staticmethod
+    def _ok_zeile(f, tun, t, name: str = "Übernehmen"):
+        z = B.Fluss(f); z.pack(fill="x")
+        z.dazu(ttk.Button(z, text="Abbrechen", command=t.destroy), rechts=True)
+        z.dazu(ttk.Button(z, text=name, style="Haupt.TButton", command=tun))
 
     def _rechtsklick_dialog(self):
         """(3.9.7) Linux und macOS: Rechtsklick und Doppelklick im Dateimanager an- und abschalten (posixshell.py)."""
         from tropfen.gui import posixshell as px
-        t = tk.Toplevel(self); t.title("Rechtsklick im Dateimanager"); t.transient(self)
-        f = ttk.Frame(t, padding=12); f.pack(fill="both", expand=True)
+        t, f = B.fenster(self, "Rechtsklick im Dateimanager", 640)
         an = tk.BooleanVar(value=px.files_installed()); da = [n for _k, n in px.dateimanager()]
-        ttk.Checkbutton(f, variable=an, text="Rechtsklick auf Dateien und Ordner: „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf").pack(anchor="w", pady=2)
-        ttk.Label(f, wraplength=620, justify="left", foreground="#888", text="Der Eintrag steht im Finder unter „Schnellaktionen“ bzw. „Dienste“."
+        self._haken(f, an, "Dateien und Ordner", "Rechtsklick → „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf.")
+        B.hinweis(f, "Der Eintrag steht im Finder unter „Schnellaktionen“ bzw. „Dienste“."
                   if px.MAC else _t(f"Gefunden: {', '.join(da)}.") + " " + _t("In Dateien (GNOME) und Caja steht der Eintrag unter „Skripte“.") if da else
-                  "Kein bekannter Dateimanager gefunden (Dolphin, Nemo, Thunar, Dateien/Nautilus, Caja) – der Doppelklick auf .trpf geht trotzdem.").pack(anchor="w", pady=(4, 0))
-        ttk.Label(f, wraplength=620, justify="left", foreground="#888", text="Nur für diesen Benutzer, ohne Adminrechte, jederzeit wieder aus.").pack(anchor="w", pady=(4, 0))
+                  "Kein bekannter Dateimanager gefunden (Dolphin, Nemo, Thunar, Dateien/Nautilus, Caja) – der Doppelklick auf .trpf geht trotzdem.")
+        B.hinweis(f, "Gilt nur für dich an diesem Rechner, ohne Administratorrechte, und lässt sich jederzeit wieder ausschalten.", pady=(6, 12))
 
         def uebernehmen():
             try:
@@ -1184,9 +1378,7 @@ class App(_TkBase):
                 self._config["explorer_dateien"] = bool(an.get()); self.save_settings(); t.destroy()
                 self._set_status("Rechtsklick im Dateimanager: übernommen. Offene Fenster des Dateimanagers eventuell neu öffnen.", "ok")
             except Exception as e: self._fail("Rechtsklick im Dateimanager", e)
-        z = ttk.Frame(f); z.pack(fill="x", pady=(10, 0))
-        ttk.Button(z, text="Übernehmen", command=uebernehmen).pack(side="right")
-        ttk.Button(z, text="Abbrechen", command=t.destroy).pack(side="right", padx=6)
+        self._ok_zeile(f, uebernehmen, t)
         return t
 
     def explorer_apply(self, files: bool, drives: bool, classic=None) -> bool:
@@ -1254,7 +1446,7 @@ class App(_TkBase):
             update.zustand_merken(self._config, st)
             if weg: self._pending_update = None
             if err is not None:
-                if force or isinstance(err, update.unterschrift.UnterschriftFalsch): self._set_status(f"Update-Prüfung nicht möglich: {err}", "warn")
+                if force or isinstance(err, update.unterschrift.UnterschriftFalsch): self._set_status(f"Update-Prüfung nicht möglich: {klartext(err)}", "warn")
                 return
             ext = self.__dict__.pop("_ext_updated", None)
             if ext and not info:
@@ -1291,35 +1483,95 @@ class App(_TkBase):
             else os.path.join(os.path.expanduser("~"), "updates")
 
     def apply_theme(self):
-        from tropfen.gui import theme
         try: theme.apply(self, self._ui["mode"], self._ui["scale"], self._ui["contrast"])
         except Exception: pass
 
     def _lang_set(self):
         code = next((c for c, n in self._lang_names.items() if n == self.ui_lang.get()), "auto")
+        if code == self._config.get("sprache", "auto"): return
         self._config["sprache"] = code
         try: self.save_settings()
         except Exception: pass
-        messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nThe language changes the next time Tropfen starts.\n语言将在下次启动 Tropfen 时更改。\n言語は次に Tropfen を起動したときに変わります。")
+        if mass.web():
+            messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nThe language changes the next time Tropfen starts.\n语言将在下次启动 Tropfen 时更改。\n言語は次に Tropfen を起動したときに変わります。")
+        elif messagebox.askyesno("Sprache", "Tropfen jetzt neu starten, damit die Sprache wechselt?\nRestart Tropfen now to change the language?\n现在重新启动 Tropfen 以更改语言？\n今すぐ Tropfen を再起動して言語を切り替えますか？"):
+            self.neustart()
+
+    def neustart(self):
+        """Tropfen schließen und gleich wieder öffnen (Verbindungen werden ordentlich getrennt)."""
+        if sys.platform.startswith("win"):
+            from tropfen.gui.winshell import launch_command
+        else: from tropfen.gui.posixshell import launch_command
+        self._danach_starten = launch_command()
+        self._on_close()
+
+    _URTEIL = {"ok": "gut", "warn": "verbessern", "err": "unsicher", "info": "–"}       # Wörter statt Zeichen – auch ohne Farbe verständlich
+
+    def _sicherheit_zeigen(self):
+        """Seite „Einstellungen“, Karte „Sicherheit“: Übersicht neu aufbauen (bei jedem Öffnen der Seite)."""
+        from tropfen.app import sicherheit
+        for w in self._sicher.winfo_children() or []: w.destroy()
+        liste = sicherheit.punkte(self.master1.get(), self.master2.get(), self.master3.get(), self.extra3.get(), self._until_val(),
+                                  self._config, self._auto_dir, self._generated)
+        stufe, satz = sicherheit.fazit(liste)
+        B.text(self._sicher, satz, stufe, "fett").pack(fill="x", pady=(0, 6))
+        taten = {"bund_neu": ("Neuer Schlüsselbund…", self.bund_neu), "schluessel": ("Schlüssel ansehen", lambda: self.reiter.zeige("schluessel")),
+                 "stufe3": ("Auf S3 stellen", lambda: self.until.set(3)), "schuetzen": ("Schützen…", self.schutz_open),
+                 "sync": ("Geräte-Sync…", self.sync_open), "updates": ("Updates einschalten", self._updates_an)}
+        fett, handy = theme.schrift("fett"), mass.web()
+        for x in liste:
+            urteil = dict(text=_t(self._URTEIL[x["stufe"]]), font=fett, foreground=theme.farbe("mut" if x["stufe"] == "info" else x["stufe"]))
+            z = B.Fluss(self._sicher); z.pack(fill="x", pady=(12, 0) if handy else 1)
+            if handy:                                              # schmal: worum es geht, daneben das Urteil, der Satz darunter
+                z.dazu(ttk.Label(z, text=x["titel"], font=fett), mit=True); z.dazu(ttk.Label(z, **urteil))
+                B.text(self._sicher, x["text"]).pack(fill="x")
+                if x["tat"]: z = B.Fluss(self._sicher); z.pack(fill="x")
+            else:
+                z.dazu(ttk.Label(z, width=11, **urteil))
+                z.dazu(ttk.Label(z, text=x["titel"], width=27, font=fett), links=0)
+                z.dazu(ttk.Label(z, text=x["text"], wraplength=560, justify="left"), links=0)
+            if x["tat"]:
+                name, cmd = taten[x["tat"]]
+                self._knopf(z, name, lambda c=cmd: (c(), self.after(200, self._sicherheit_zeigen)), "Klein.TButton", sperren=False)
+
+    def _updates_an(self):
+        self.upd_wahl.set(UPDATES["auto"]); self._updates_set(); self.update_check()
+
+    def _updates_set(self):
+        self._config["updates"] = next((k for k, v in UPDATES.items() if v == self.upd_wahl.get()), "auto")
+        try: self.save_settings()
+        except Exception: pass
 
     def _ui_set(self, **kw):
         self._ui.update(kw)
         self._config.update(ui_modus=self._ui["mode"], ui_scale=self._ui["scale"], ui_kontrast=self._ui["contrast"])
+        self.ui_groesse.set(f"{self._ui['scale'] * 100:.0f} %")
         self.apply_theme()
         try: self.save_settings()
         except Exception: pass
 
     def _first_notice(self):
-        """(3.9) Einmal beim ersten Start: Standard-Schlüssel, kein Audit, Funk-Regeln, Export."""
-        messagebox.showinfo("Tropfen – bitte einmal lesen", (
-            "• Die Standard-Schlüssel sind öffentlich (nur Tarnung). Für echte Geheimhaltung einen eigenen Schlüsselbund "
-            "anlegen (bei S1/S2/S3 „Würfeln“, dann „Aktuellen speichern als…“) und nur persönlich oder über den Schlüsseltausch weitergeben.\n\n"
-            "• Die Verschlüsselung ist gegen Testvektoren geprüft, aber nicht von unabhängiger Seite auditiert. "
-            "Tropfen kommt ohne Gewähr (MIT-Lizenz).\n\n"
-            "• Funk: Im Amateurfunk sind verschlüsselte Aussendungen verboten; PMR446, Freenet und CB sind je nach Land "
-            "eingeschränkt.\n\n"
-            "• Weitergabe/Nutzung in anderen Ländern: dort geltende Gesetze zu Verschlüsselung beachten.\n\n"
-            "• Discord-Plugin: Client-Mods verstoßen gegen die Discord-Nutzungsbedingungen."), parent=self)
+        """(3.9) Einmal beim ersten Start: was man wissen muss – und der erste Schritt (eigener Schlüsselbund) mit einem Klick."""
+        t, f = B.fenster(self, "Willkommen bei Tropfen", 640)
+        B.text(f, "In drei Schritten sicher schreiben", art="gross").pack(fill="x", pady=(0, 8))
+        for zeile in ("1.  Lege einen eigenen Schlüsselbund an – Tropfen würfelt ihn für dich.",
+                      "2.  Gib ihn der anderen Person: als Einmal-QR, als Datei oder über den Geräte-Sync.",
+                      "3.  Text eintippen, „Verschlüsseln“, verschicken. Die andere Seite drückt „Entschlüsseln“."):
+            B.text(f, zeile).pack(fill="x", pady=2)
+        B.text(f, "Gut zu wissen", art="fett").pack(fill="x", pady=(14, 4))
+        for zeile in ("Bis dahin gelten die Standard-Schlüssel. Sie sind öffentlich: Jeder mit Tropfen kann sie benutzen.",
+                      "Die Verschlüsselung ist gegen amtliche Testwerte geprüft, aber nicht von unabhängigen Fachleuten. Tropfen kommt ohne Gewähr (MIT-Lizenz).",
+                      "Funk: Im Amateurfunk ist Verschlüsseln verboten; bei PMR446, Freenet und CB hängt es vom Land ab. Beachte auch die Gesetze "
+                      "zu Verschlüsselung in deinem Land.",
+                      "Discord-Plugin: Discord erlaubt veränderte Programme offiziell nicht."):
+            B.hinweis(f, "•  " + _t(zeile), pady=(0, 4))
+
+        def fertig(danach=None):
+            t.destroy()
+            if danach: danach()
+        z = B.Fluss(f); z.pack(fill="x", pady=(14, 0))
+        z.dazu(ttk.Button(z, text="Später", command=fertig), rechts=True)
+        z.dazu(ttk.Button(z, text="Eigenen Schlüsselbund anlegen…", style="Haupt.TButton", command=lambda: fertig(self.bund_neu)))
         self._config["hinweis_gesehen"] = True
         try: self.save_settings()
         except Exception: pass
@@ -1328,14 +1580,15 @@ class App(_TkBase):
         """(3.9) Geräte-Sync: Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich halten."""
         if self._entsperrt(self.sync_open): syncdlg.SyncDialog(self, self._kontakt_dir())
 
-    def _apply_bundle(self, d: dict, warn: Optional[str], how: str):
+    def _apply_bundle(self, d: dict, warn: Optional[str], how: str, name: str = ""):
         # (3.9.7, Grok C-30) Prüfsumme/Prüfwert passen nicht: verändert oder beschädigt – mit falschen Schlüsseln wären
         # alle neuen Nachrichten für die Gegenstelle unlesbar. Darum nur nach ausdrücklichem „Ja“ übernehmen.
         if warn and not messagebox.askyesno("Schlüsselbund", _t(warn) + "\n\n" + _t("Trotzdem übernehmen? (Nein = nichts ändern)")):
             self._set_status(_t("Schlüsselbund nicht übernommen (Prüfsumme passt nicht).") + " " + _t(warn).replace("\n", " "), "warn")
             return False
-        self.master1.set(d["s1_master"]); self.master2.set(d["s2_master"]); self.master3.set(d["s3_master"])
-        self.extra3.set(d["extra_text"])
+        try: self._bund_pw = bundle_pruefwert(d["s1_master"], d["s2_master"], d["s3_master"], parse_extra(d["extra_text"])) if name else None
+        except ValueError: self._bund_pw = None
+        self._schluessel_setzen(d["s1_master"], d["s2_master"], d["s3_master"], d["extra_text"])
         if d["calendar"] is not None:
             self.cal_active.set(d["calendar"][0]); self.cal_human.set(d["calendar"][1])
         if d["audio"]:
@@ -1343,7 +1596,7 @@ class App(_TkBase):
                 var.set(str(d["audio"][k]))
             self.audio_mode.set(d["audio"].get("verfahren", "bfsk"))
             if d["audio"].get("ofdm"): self._set_ofdm_settings(d["audio"]["ofdm"])
-        msg = _t(f"Schlüsselbund geladen ({_t(how)}) – Fingerabdruck siehe oben.")     # (E4: wird im Hintergrund berechnet)
+        msg = _t(f"Schlüsselbund geladen: {_t(how)}.")
         if warn:
             self._set_status(msg + " Achtung: " + _t(warn).replace("\n", " "), "warn")
         else:
@@ -1378,10 +1631,10 @@ class App(_TkBase):
                 from tropfen.data import erweiterungen
                 p["raw"] = erweiterungen.before_encrypt(self._exts(), p["raw"], hinweise)
         except ValueError as e:
-            self._fail("Fehler (Encodieren)", e); return
+            self._fail("Verschlüsseln", e); return
 
         def done(res, err):
-            if err is not None: self._fail("Fehler (Encodieren)", err); return
+            if err is not None: self._fail("Verschlüsseln", err); return
             self._wav_state = None
             self._set_text(self.binbuf, res["bits"])
             fmt = p["out_fmt"]
@@ -1393,7 +1646,7 @@ class App(_TkBase):
             if fmt == "wav":
                 fp = filedialog.asksaveasfilename(defaultextension=".wav", filetypes=[("WAV", ".wav")], initialdir=self._dir())
                 if not fp:
-                    self._set_status(_t("Encodiert – WAV nicht gespeichert (abgebrochen).") + note, "warn"); return
+                    self._set_status(_t("Verschlüsselt – aber die WAV-Datei wurde nicht gespeichert (abgebrochen).") + note, "warn"); return
                 self._remember_dir(fp)
                 wavs = res.get("wavs") or [res["wav"]]
                 paths = wav_names(fp, len(wavs))
@@ -1409,34 +1662,41 @@ class App(_TkBase):
                     where = (_t("WAV gespeichert") if len(paths) == 1 else
                              _t(f"{len(paths)} WAVs gespeichert ({os.path.basename(paths[0])} … {os.path.basename(paths[-1])}) – "
                                 "nacheinander senden, die Sendetaste dazwischen kurz loslassen"))
-                    self._set_status(_t(f"Bis Stufe {p['until']} encodiert, Selbsttest OK (auch der OFDM-Rückweg), {where}: "
+                    self._set_status(_t(f"Verschlüsselt (Stufe {p['until']}) und zur Probe wieder entschlüsselt – alles in Ordnung. {where}: "
                                         f"{ofdm_wav_text(w)}.") + note, lvl)
                     return
                 eff = effective_bps(p["sr"], p["bps"])
                 if abs(eff - p["bps"]) < 1e-9:
-                    msg = _t(f"Bis Stufe {p['until']} encodiert, Selbsttest OK, WAV gespeichert.")
+                    msg = _t(f"Verschlüsselt (Stufe {p['until']}) und zur Probe wieder entschlüsselt – alles in Ordnung. WAV gespeichert.")
                 else:
-                    msg = _t(f"Bis Stufe {p['until']} encodiert, Selbsttest OK, WAV gespeichert (tatsächliche Bitrate "
-                             f"{_de(eff, 2)} bps, da {int(p['sr'] / p['bps'])} Samples/Bit).")
+                    msg = _t(f"Verschlüsselt (Stufe {p['until']}) und zur Probe wieder entschlüsselt – alles in Ordnung. WAV gespeichert "
+                             f"(wirklich {_de(eff, 2)} Bit/s, da {int(p['sr'] / p['bps'])} Abtastwerte je Bit).")
                 self._set_status(msg + note, lvl)
-            elif fmt == "bin":
-                self._set_status(_t(f"Bis Stufe {p['until']} encodiert (Binär), Selbsttest OK.") + note, lvl)
             else:
-                self._set_status(_t(f"Bis Stufe {p['until']} encodiert (Text), Selbsttest OK.") + note, lvl)
-        self._run_bg("Rechne (Argon2id + scrypt" + (", S3 320 MiB" if p["until"] == 3 else "")
-                     + (", OFDM-Modem + Selbsttest" if p["out_fmt"] == "wav" and p["audio_mode"] == "ofdm" else "") + ") …",
-                     lambda: encode_job(p), done, plan=text_plan(p["until"], len(p["raw"]), True))
+                self._set_status(_t(f"Verschlüsselt (Stufe {p['until']}) und zur Probe wieder entschlüsselt – alles in Ordnung.") + note, lvl)
+        self._run_bg("Verschlüssele und prüfe …", lambda: encode_job(p), done, plan=text_plan(p["until"], len(p["raw"]), True))
 
     def on_decode(self):
         try:
             p = self._collect(encode=False)
         except ValueError as e:
-            self._fail("Fehler (Decodieren)", e); return
+            self._fail("Entschlüsseln", e); return
+        andere = self.alle_bunde()[1:]
+
+        def work():
+            try: return dict(decode_auto(p), bund=None)        # welche Stufe es ist, erkennt Tropfen selbst
+            except DecodeError as e:
+                for name, m1, m2, m3, x in andere:             # (3.9.7) wie Plugin und Web-App: die anderen gespeicherten probieren
+                    try: return dict(decode_auto(dict(p, master1=m1, master2=m2, master3=m3, extra3=x)), bund=name)
+                    except DecodeError: continue
+                if andere: raise DecodeError(_t(str(e)) + " " + _t("Auch kein anderer gespeicherter Schlüsselbund passt.")) from None
+                raise
 
         def done(res, err):
             if err is not None:
                 self._set_text(self.output, "")              # kein altes Ergebnis stehen lassen
-                self._fail("Fehler (Decodieren)", err); return
+                self._fail("Entschlüsseln", err); return
+            satz = self._passt_zu(res["bund"]) + " " if res["bund"] else ""
             if res["bits"] is not None: self._set_text(self.binbuf, res["bits"])
             plain = res["plain"]
             hinweise = []
@@ -1444,28 +1704,38 @@ class App(_TkBase):
                 from tropfen.data import erweiterungen
                 plain = erweiterungen.after_decrypt(self._exts(), plain, hinweise)
             self._set_text(self.output, plain)
-            self._set_status(_t(f"Decodiert, alle Prüfungen OK. [{res['info']}]") +
-                             (_t("  (Altformat Tropfen 2.x erkannt – neu verschlüsseln empfohlen)") if res["legacy"] else "") +
-                             "".join(" – " + _t(h) for h in hinweise), "warn" if hinweise else "ok")
-        self._run_bg("Rechne (Argon2id + scrypt / Auto-Suche) …", lambda: decode_job(p), done,
+            echt = res["stufe"] >= 2
+            self._set_status(satz + _t(f"Entschlüsselt, alle Prüfungen in Ordnung (S{res['stufe']})." if echt else
+                                       "Gelesen. Der Text war nur mit S1 getarnt, nicht wirklich verschlüsselt.") +
+                             (_t("  (Altes Format von Tropfen 2.x – am besten neu verschlüsseln.)") if res["legacy"] else "") +
+                             "".join(" – " + _t(h) for h in hinweise), "ok" if echt and not hinweise else "warn")
+        self._run_bg("Entschlüssele …", work, done,
                      plan=text_plan(p["until"], len(p["raw"]), False))
+
+    def input_clear(self):
+        """Eingabe und Ergebnis leeren (nichts bleibt offen auf dem Bildschirm stehen)."""
+        for w in (self.input, self.output, self.binbuf): self._set_text(w, "")
+        self._wav_state = None
+        self._set_status("Eingabe und Ergebnis geleert.")
 
     def copy_out(self):
         s = self.output.get("1.0", "end-1c")
-        if not s: return
+        if not s:
+            self._set_status("Es gibt noch kein Ergebnis zum Kopieren.", "warn"); return
         self.clipboard_clear(); self.clipboard_append(s); self.update()
-        self._set_status("Ausgabe kopiert.")
+        self._set_status("Ergebnis kopiert.", "ok")
 
     def save_out(self):
         s = self.output.get("1.0", "end-1c")
-        if not s: messagebox.showwarning("Hinweis", "Keine Ausgabe zum Speichern."); return
+        if not s:
+            self._set_status("Es gibt noch kein Ergebnis zum Speichern.", "warn"); return
         fp = filedialog.asksaveasfilename(defaultextension=".txt", filetypes=[("Text", ".txt")])
         if not fp: return
         try:
             write_private_file(fp, s.encode("utf-8"))
         except OSError as e:
             self._fail("Speichern", e); return
-        self._set_status("Gespeichert.")
+        self._set_status(f"Gespeichert: {os.path.basename(fp)}", "ok")
 
     def load_in(self):
         fps = filedialog.askopenfilenames(filetypes=[("Text/WAV", ".txt .wav"), ("Alle Dateien", "*.*")],
@@ -1527,7 +1797,7 @@ class App(_TkBase):
                     warn = " " + _t(f"Achtung: Audio kaum lesbar: Töne {lo_:.0f}/{hi_:.0f} Hz liegen zu nah für {rep['bps']:.0f} bps "
                                     f"(Qualität {_de(rep['quality'], 2)}).")
             self.audio_mode.set("bfsk")
-            self._set_status(_t("WAV→Binär geladen (BFSK).") + " " + _t(info) + _t(" – jetzt „Decodieren“.") + warn,
+            self._set_status(_t("Aufnahme gelesen (BFSK).") + " " + _t(info) + _t(" – jetzt „Entschlüsseln“.") + warn,
                              "warn" if warn or "kein lesbares BFSK" in info else "")
         what = "Analysiere Audio (OFDM, sonst BFSK) …" if len(wavs) == 1 else f"Analysiere {len(wavs)} Aufnahmen (OFDM) …"
         self._run_bg(what, work, done, plan=[(f"load{i}", 1.5, os.path.basename(w)) for i, w in enumerate(wavs)])
@@ -1556,7 +1826,7 @@ class App(_TkBase):
             self._set_status(summary + _t(" – Weitere Aufnahmen laden oder beim Absender Nachschub anfordern "
                                           "(dort „Nachschub-WAV…“)."), "warn"); return
         if res["errors"]:
-            self._fail("Laden fehlgeschlagen", ValueError(f"OFDM-Rahmen erkannt, aber nicht decodierbar: {res['errors'][0]}")); return
+            self._fail("Laden fehlgeschlagen", ValueError(f"OFDM-Rahmen erkannt, aber nicht lesbar: {res['errors'][0]}")); return
         many = len(res.get("none", [])) > 1
         self._fail("Laden fehlgeschlagen", ValueError("In den Aufnahmen wurde nichts Lesbares gefunden"
                                                       + (" (kein OFDM; BFSK-Aufnahmen bitte einzeln laden)." if many
@@ -1653,18 +1923,14 @@ class App(_TkBase):
             else:
                 self._set_status("Schlüsselbund-WAV erkannt, nicht geladen.", "warn")
             return
-        note = ""
-        if r["ptype"] == PTYPE_RAW:
+        note = ""                                                  # „Schutz“ bleibt, wie er ist: Entschlüsseln erkennt die Stufe selbst, und die
+        if r["ptype"] == PTYPE_RAW:                                # nächste Nachricht geht nie schwächer raus, nur weil eine geladen wurde
             text = b32_qwertz_encode(r["payload"])
-            if self._until_val() == 1:
-                self.until.set(2); note = " " + _t("„Bis Stufe“ auf 2 gestellt – ob Stufe 2 oder 3, erkennt das Decodieren selbst.")
         else:
             try:
                 text = r["payload"].decode("utf-8")
             except UnicodeDecodeError:
                 self._fail("Laden fehlgeschlagen", ValueError("OFDM-Text ist kein gültiges UTF-8.")); return
-            if self._until_val() != 1:
-                self.until.set(1); note = " " + _t("„Bis Stufe“ auf 1 gestellt (die WAV enthält einen Stufe-1-Text).")
         self._set_text(self.input, text); self._set_text(self.binbuf, to_binary(text))
         self.inFormat.set("auto"); self._wav_state = None; self.audio_mode.set("ofdm")
         try:
@@ -1674,8 +1940,8 @@ class App(_TkBase):
         self._set_ofdm_settings({"pid": r["pid"], "b": r["b"], "ri": r["ri"], "level_db": lvl, "lead_s": None})
         if session is not None:
             note = " " + _t(f"Sitzung aus {session['have']} Paketen zusammengesetzt (nötig {session['K']}, Fountain-Code).") + note
-        self._set_status(_t(f"OFDM-WAV fehlerfrei empfangen (LDPC + CRC-32): {ofdm_info_text(r)}.") + note + " "
-                         + _t("Band/Modulation/Coderate für die Antwort übernommen. – Jetzt „Decodieren“."), "ok")
+        self._set_status(_t(f"Aufnahme fehlerfrei gelesen: {ofdm_info_text(r)}.") + note + " "
+                         + _t("Einstellungen für die Antwort übernommen. – Jetzt „Entschlüsseln“."), "ok")
 
     # ---- Kanaltest ----
     def ofdm_test_save(self):
@@ -1718,34 +1984,31 @@ class App(_TkBase):
         self._run_bg("Werte Kanaltest aus …", work, done)
 
     def _show_test_result(self, meas: dict, name: str):
-        t = tk.Toplevel(self); t.title(f"Kanaltest – {name}"); t.geometry("1060x800")
-        head = ttk.Frame(t, padding=8); head.pack(fill="x")
-        summ = ttk.Label(head, text="", font=("Segoe UI", 11, "bold"), wraplength=1020, justify="left"); summ.pack(anchor="w")
-        ctl = ttk.Frame(t, padding=(8, 0)); ctl.pack(fill="x")
-        ttk.Label(ctl, text="Sicherheitsabstand:").pack(side="left")
+        t, f = B.fenster(self, _t("Kanaltest –") + " " + name, 1000, 800, rollen=True, mindest=(480, 400), app=self)
+        summ = B.text(f, art="gross"); summ.pack(fill="x", pady=(0, 8))
         margin = tk.StringVar(value="2 dB")
-        ttk.Combobox(ctl, textvariable=margin, values=["1 dB", "2 dB", "3 dB", "4 dB", "6 dB"], state="readonly",
-                     width=6).pack(side="left", padx=6)
-        ttk.Label(ctl, text="mehr = sicherer bei schwankendem Empfang (Bewegung, Fading), aber langsamer").pack(side="left", padx=4)
+        ctl = B.Fluss(f); ctl.pack(fill="x")
         state = {"rec": None, "win": t}
-        ttk.Button(ctl, text="Schließen", command=t.destroy).pack(side="right", padx=4)
-        apply_btn = ttk.Button(ctl, text="Empfehlung übernehmen", command=lambda: self._apply_test_rec(state["rec"], t))
-        apply_btn.pack(side="right", padx=4)
-        rep = ttk.Frame(t, padding=(8, 4)); rep.pack(fill="x")
-        ttk.Label(rep, text="Antwort an die Gegenstelle (sie braucht DIESE Empfehlung – es ist ihre Senderichtung):")\
-            .pack(side="left")
+        apply_btn = ctl.dazu(ttk.Button(ctl, text="Empfehlung übernehmen", style="Haupt.TButton", command=lambda: self._apply_test_rec(state["rec"], t)))
+        ctl.dazu(ttk.Label(ctl, text="Sicherheitsabstand:"), links=16, mit=True)
+        ctl.dazu(ttk.Combobox(ctl, textvariable=margin, values=["1 dB", "2 dB", "3 dB", "4 dB", "6 dB"], state="readonly", width=7))
+        ctl.dazu(ttk.Button(ctl, text="Schließen", command=t.destroy), rechts=True)
+        B.hinweis(f, "Mehr Abstand ist sicherer bei schwankendem Empfang, aber langsamer.", pady=(4, 8))
+        rep = B.Fluss(f); rep.pack(fill="x")
+        rep.dazu(ttk.Label(rep, text="Antwort an die Gegenstelle – sie braucht diese Empfehlung für IHR Senden:"))
         state["reply_btns"] = []
         for txt, both in (("Antwort-WAV: Ergebnis + Gegentest…", True), ("Antwort-WAV: nur Ergebnis…", False)):
-            b = ttk.Button(rep, text=txt, command=lambda w=both: self._test_reply(meas, state, w))
-            b.pack(side="left", padx=4); state["reply_btns"].append(b)
-        cols = (("prof", "Band (Profil)", 240), ("lvl", "Pegel", 70), ("snr", "SNR (Median)", 100), ("eff", "effektive SNR", 105),
-                ("mode", "schnellste sichere Einstellung", 200), ("kbps", "kbit/s", 70), ("res", "Reserve", 80), ("ok", "Test gelesen", 90))
-        tv = ttk.Treeview(t, columns=[c[0] for c in cols], show="headings", height=len(set(TEST_PLAN)))
+            state["reply_btns"].append(rep.dazu(ttk.Button(rep, text=txt, command=lambda w=both: self._test_reply(meas, state, w))))
+        cols = (("prof", "Band (Profil)", 205), ("lvl", "Pegel", 60), ("snr", "SNR (Median)", 110), ("eff", "effektive SNR", 100),
+                ("mode", "schnellste sichere Einstellung", 200), ("kbps", "kbit/s", 65), ("res", "Reserve", 70), ("ok", "Test gelesen", 95))
+        tv = ttk.Treeview(f, columns=[c[0] for c in cols], show="headings", height=len(set(TEST_PLAN)))
         for key, title, w in cols:
-            tv.heading(key, text=title); tv.column(key, width=w, anchor="center")
-        tv.pack(fill="x", padx=8, pady=6)
-        cv = tk.Canvas(t, width=1020, height=300, background="white", highlightthickness=0); cv.pack(padx=8)
-        notes = tk.Text(t, height=9, wrap="word", font=("Segoe UI", 10)); notes.pack(fill="both", expand=True, padx=8, pady=6)
+            tv.heading(key, text=title); tv.column(key, width=mass.px(w), anchor="center")
+        tv.pack(fill="x", pady=10)
+        W, H = mass.px(940), mass.px(300)
+        cv = tk.Canvas(f, width=W, height=H, background=theme.p("feld"), highlightthickness=0); cv.pack()
+        cv._tropfen_grund = "feld"
+        notes = tk.Text(f, height=9, wrap="word", font=theme.schrift("text")); notes.pack(fill="x", pady=(10, 0))
 
         def refresh(*_a):
             rec = ofdm_recommend(meas, float(margin.get().split()[0])); state["rec"] = rec
@@ -1769,26 +2032,28 @@ class App(_TkBase):
         self._set_status(_t("Kanaltest ausgewertet: ") + ofdm_rec_text(state["rec"]), "ok" if state["rec"]["best"] else "warn")
 
     def _plot_test(self, cv, meas: dict, rec: dict):
-        """SNR je Träger über der Frequenz – je Profil beim besten Pegel; rote Linie = nötig für die Empfehlung."""
+        """SNR je Träger über der Frequenz – je Profil beim besten Pegel; gestrichelt = nötig für die Empfehlung."""
         cv.delete("all")
-        W, H, L, R, T, B = 1020, 300, 52, 16, 12, 34
+        g = mass.px                                                # gezeichnet wie für 940 × 300, umgerechnet auf den Bildschirm
+        W, H, L, R, T, B_ = g(940), g(300), g(52), g(24), g(12), g(38)
+        klein, gitter, schrift = theme.schrift("klein"), theme.p("rand"), theme.p("mut")
         f_max, s_lo, s_hi = 5000.0, -5.0, 50.0
         X = lambda f: L + (W - L - R) * f / f_max
-        Y = lambda s: T + (H - T - B) * (1 - (min(max(s, s_lo), s_hi) - s_lo) / (s_hi - s_lo))
+        Y = lambda s: T + (H - T - B_) * (1 - (min(max(s, s_lo), s_hi) - s_lo) / (s_hi - s_lo))
         for f in range(0, 5001, 500):
-            cv.create_line(X(f), T, X(f), H - B, fill="#e8e8e8")
-            if f % 1000 == 0: cv.create_text(X(f), H - B + 11, text=f"{f // 1000} kHz", font=("Segoe UI", 8))
+            cv.create_line(X(f), T, X(f), H - B_, fill=gitter)
+            if f % 1000 == 0: cv.create_text(X(f), H - B_ + g(11), text=f"{f // 1000} kHz", font=klein, fill=schrift)
         for s in range(0, 51, 10):
-            cv.create_line(L, Y(s), W - R, Y(s), fill="#e8e8e8")
-            cv.create_text(L - 24, Y(s), text=f"{s} dB", font=("Segoe UI", 8))
-        cv.create_rectangle(L, T, W - R, H - B, outline="#999999")
+            cv.create_line(L, Y(s), W - R, Y(s), fill=gitter)
+            cv.create_text(L - g(24), Y(s), text=f"{s} dB", font=klein, fill=schrift)
+        cv.create_rectangle(L, T, W - R, H - B_, outline=theme.p("feldrand"))
         best = rec["best"]
         if best:
             need = req_snr(best["b"], best["ri"], best.get("spitze", "leistung")) + rec["margin"]
-            cv.create_line(L, Y(need), W - R, Y(need), fill="#a00000", dash=(4, 3))
-            cv.create_text(W - R - 4, Y(need) - 8, anchor="e", fill="#a00000", font=("Segoe UI", 8),
+            cv.create_line(L, Y(need), W - R, Y(need), fill=theme.p("err"), dash=(4, 3), width=g(1))
+            cv.create_text(W - R - g(4), Y(need) - g(8), anchor="e", fill=theme.p("err"), font=klein,
                            text=f"nötig für {OFDM_MOD_NAMES[best['b']]} {OFDM_RATE_NAMES[best['ri']]} + Reserve")
-        colors = {0: "#1f5fbf", 1: "#d07a00", 2: "#2a8a3a"}
+        colors = {0: theme.p("blau"), 1: theme.p("warn"), 2: theme.p("ok")}
         for pid in sorted(OFDM_PROFILE_DEFS):
             rows = [r for r in rec["rows"] if r["pid"] == pid]
             if not rows: continue
@@ -1796,10 +2061,10 @@ class App(_TkBase):
             m = meas["frames"][r["tidx"]]
             pts = []
             for f, s in zip(m["freqs"], m["snr_carrier_db"]): pts += [X(float(f)), Y(float(s))]
-            if len(pts) >= 4: cv.create_line(*pts, fill=colors[pid], width=2)
-            cv.create_text(L + 8, T + 10 + 14 * pid, anchor="w", fill=colors[pid], font=("Segoe UI", 9, "bold"),
+            if len(pts) >= 4: cv.create_line(*pts, fill=colors[pid], width=g(2))
+            cv.create_text(L + g(8), T + g(12) + g(17) * pid, anchor="w", fill=colors[pid], font=theme.schrift("fett"),
                            text=f"P{pid} bei Pegel {fmt_level(r['level_db'])}")
-        cv.create_text(L + (W - L - R) / 2, H - 6, font=("Segoe UI", 8),
+        cv.create_text(L + (W - L - R) / 2, H - g(8), font=klein, fill=schrift,
                        text="SNR je Träger (Median über die Zeit), je Profil beim besten Pegel")
 
     def _apply_test_rec(self, rec, win=None):
@@ -1840,29 +2105,30 @@ class App(_TkBase):
         self._run_bg("Erzeuge Antwort-WAV …", work, done)
 
     # ---- Dateien ----
-    def _file_stage(self) -> int:
-        return 3 if self._until_val() == 3 else 2
-
     def _file_keys(self):
-        """Schlüssel für Dateien: Master S1, S2, S3 und Zusatz – S1 und S2 kommen immer zuerst (3.9.7)."""
+        """Schlüssel für Dateien: Master S1, S2, S3 und Zusatz. Jede Datei geht immer durch S1, dann S2, dann S3 (Teng, 23.12.) –
+           fehlt ein Schlüssel, bricht das Verschlüsseln mit einer Meldung ab."""
         return self.master1.get(), self.master2.get(), self.master3.get(), self._extra_bytes()
 
-    def _file_plan(self, stage: int, size: int, verb: str):
-        return file_plan(stage, size, verb)
+    def _schutz(self) -> int:
+        """Fehlerschutz-Stufe für neue Dateien (Seite „Dateien“), 0 = aus."""
+        return next((k for k, v in DATEI_SCHUTZ.items() if v == self.datei_schutz.get()), FEHLERSCHUTZ)
 
-    def _weak_file_hint(self, stage: int, m2: str, m3: str) -> str:
+    def _schutz_merken(self):
+        self._config["datei_schutz"] = self._schutz()
+        try: self.save_settings()
+        except Exception: pass
+
+    def _weak_file_hint(self, m2: str, m3: str) -> str:
         weak = []
         if m2 == DEFAULT_MASTER2 or estimate_bits(m2) < 40: weak.append("S2")
-        if stage == 3 and (s3_bits(m3, self.extra3.get())[0] < 40
-                           or (m3 == DEFAULT_MASTER3 and self.extra3.get() in ("", DEFAULT_EXTRA3))):
-            weak.append("S3")
-        return "  " + _t(f"Achtung: Schwaches/Standard-Geheimnis bei {', '.join(weak)} – die Datei ist damit NICHT geschützt.") if weak else ""
+        if s3_bits(m3, self.extra3.get())[0] < 40 or (m3 == DEFAULT_MASTER3 and self.extra3.get() in ("", DEFAULT_EXTRA3)): weak.append("S3")
+        return "  " + _t(f"Achtung: Schwacher oder öffentlicher Schlüssel bei {', '.join(weak)} – die Datei ist damit NICHT geschützt.") if weak else ""
 
     def file_encrypt(self, src: str = None):
         src = src or filedialog.askopenfilename(title="Datei zum Verschlüsseln wählen", initialdir=self._dir())
         if not src: return
         self._remember_dir(src)
-        stage = self._file_stage()
         try:
             m1, m2, m3, extra = self._file_keys()
             size = os.path.getsize(src)
@@ -1876,34 +2142,33 @@ class App(_TkBase):
         if same_file(dst, src):
             self._fail("Datei verschlüsseln", ValueError("Ziel und Quelle sind dieselbe Datei.")); return
 
+        schutz = self._schutz()
+
         def work():
-            return encrypt_file(src, dst, stage, m2, m3, extra, file_type=detect_file(src), master1=m1)
+            return encrypt_file(src, dst, m1, m2, m3, extra, file_type=detect_file(src), schutz=schutz)
 
         def done(info, err):
             if err is not None: self._fail("Datei verschlüsseln", err); return
             von, nach = human_size(info["size"]), human_size(info["out_size"])
             if info["komprimiert"]:
-                kern = _t(f"Datei verschlüsselt (Stufe {stage}): {info['name']} – {typ_text(info['typ'])}, {von} → "
-                          f"{os.path.basename(dst)} ({nach}, vorher komprimiert)")
+                kern = _t(f"Datei verschlüsselt: {info['name']} – {typ_text(info['typ'])}, {von} → {os.path.basename(dst)} ({nach}, vorher komprimiert)")
             else:
-                kern = _t(f"Datei verschlüsselt (Stufe {stage}): {info['name']} – {typ_text(info['typ'])}, {von} → "
-                          f"{os.path.basename(dst)} ({nach})")
-            schwach = self._weak_file_hint(stage, m2, m3)
+                kern = _t(f"Datei verschlüsselt: {info['name']} – {typ_text(info['typ'])}, {von} → {os.path.basename(dst)} ({nach})")
+            schwach = self._weak_file_hint(m2, m3)
             msg = kern + " " + _t(f"in {_de(info['seconds'])} s.") + schwach
             self.file_info.set(kern); self._set_status(msg, "warn" if schwach else "ok"); self._result(dst)
-        self._run_bg(f"Verschlüssele {os.path.basename(src)} ({human_size(size)}) …", work, done,
-                     plan=self._file_plan(stage, size, "enc"))
+        self._run_bg(f"Verschlüssele {os.path.basename(src)} ({human_size(size)}) …", work, done, plan=file_plan(3, size, "enc"))
 
     def folder_encrypt(self, src: str = None, mode: str = None):
         """(3.9) Ganzer Ordner – als ein Archiv-Strom (beliebig groß, wenig Speicher) oder jede Datei einzeln."""
         from tropfen.core import folder as F
         src = src or filedialog.askdirectory(title="Ordner zum Verschlüsseln wählen", initialdir=self._dir())
         if not src: return
-        stage = self._file_stage()
         try:
             m1, m2, m3, extra = self._file_keys()
         except ValueError as e:
             self._fail("Ordner verschlüsseln", e); return
+        schutz = self._schutz()
         if mode is None:
             a = messagebox.askyesnocancel("Ordner verschlüsseln", (
                 f"„{os.path.basename(src)}“ verschlüsseln:\n\nJa = als EINE Datei (Archiv-Strom .trpf – beliebig groß, auch viele TB; "
@@ -1923,12 +2188,11 @@ class App(_TkBase):
 
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
-                msg = (_t(f"Ordner verschlüsselt (Stufe {stage}): {info['dateien']} Dateien, {human_size(info['size'])} → "
-                          f"{os.path.basename(dst)}")
+                msg = (_t(f"Ordner verschlüsselt: {info['dateien']} Dateien, {human_size(info['size'])} → {os.path.basename(dst)}")
                        + (_t(f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen") if info["uebersprungen"] else "") + ".")
                 self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst)
             self._run_bg(f"Verschlüssele Ordner {os.path.basename(src)} ({human_size(total)}) …",
-                         lambda: F.encrypt_folder(src, dst, stage, m2, m3, extra, master1=m1), done, plan=self._file_plan(stage, total, "enc"))
+                         lambda: F.encrypt_folder(src, dst, m1, m2, m3, extra, schutz=schutz), done, plan=file_plan(3, total, "enc"))
         else:
             out = filedialog.askdirectory(title="Zielordner für die verschlüsselten Dateien (nicht im Quellordner)",
                                           initialdir=os.path.dirname(src))
@@ -1936,10 +2200,10 @@ class App(_TkBase):
 
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
-                msg = f"{info['dateien']} Dateien einzeln verschlüsselt (Stufe {stage}) → {info['ziel']}."
+                msg = f"{info['dateien']} Dateien einzeln verschlüsselt → {info['ziel']}."
                 self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["ziel"])
             self._run_bg(f"Verschlüssele jede Datei in {os.path.basename(src)} …",
-                         lambda: F.encrypt_folder_each(src, out, stage, m2, m3, extra, master1=m1), done)
+                         lambda: F.encrypt_folder_each(src, out, m1, m2, m3, extra, schutz=schutz), done)
 
     def file_decrypt(self, src: str = None):
         src = src or filedialog.askopenfilename(title="Tropfen-Datei (.trpf) wählen", initialdir=self._dir(),
@@ -1973,26 +2237,46 @@ class App(_TkBase):
         if not out_dir:
             aufraeumen(); return
 
+        andere = self.alle_bunde()[1:]
+
+        def work():
+            try: return dict(decrypt_file(src, out_dir, m2, m3, extra, master1=m1), bund=None)
+            except DecodeError:
+                from tropfen.core.filecheck import welcher_bund   # (3.9.7) passt ein anderer gespeicherter Schlüsselbund?
+                name = welcher_bund(src, andere) if andere else None
+                if name is None: raise
+                _n, a1, a2, a3, ax = next(x for x in andere if x[0] == name)
+                return dict(decrypt_file(src, out_dir, a2, a3, ax, master1=a1), bund=name)
+
         def done(info, err):
             aufraeumen()
             if err is not None: self._fail("Datei entschlüsseln", err); return
-            msg = (f"Datei entschlüsselt und vollständig geprüft (Stufe {info['stage']}): gespeichert als {info['path']} "
+            satz = self._passt_zu(info["bund"]) + " " if info["bund"] else ""
+            msg = (f"Datei entschlüsselt und vollständig geprüft: gespeichert als {info['path']} "
                    f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).")
-            self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["path"])
+            if info["repariert"]:                                 # der Fehlerschutz hat geholfen – die Quelle ist aber beschädigt
+                msg = _t(msg) + " " + _t(f"{info['repariert']} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie "
+                                         "der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).")
+            self.file_info.set(msg); self._set_status(satz + _t(msg), "warn" if info["repariert"] else "ok"); self._result(info["path"])
             self._preview(info["path"])
-        self._run_bg(f"Entschlüssele {os.path.basename(src)} …", lambda: decrypt_file(src, out_dir, m2, m3, extra, master1=m1), done,
-                     plan=self._file_plan(head["stage"], head["size"], "dec"))
+        self._run_bg(f"Entschlüssele {os.path.basename(src)} …", work, done, plan=file_plan(head["stage"], head["size"], "dec"),
+                     sonst=lambda _g: aufraeumen())
+
+    def pruefen_open(self, pfade=None):
+        """(3.9.7) Fenster „Dateien prüfen“: heil oder beschädigt, welcher Schlüsselbund passt, retten, was noch geht."""
+        from tropfen.gui import pruefdlg
+        if self._entsperrt(lambda: self.pruefen_open(pfade)): return pruefdlg.PruefDialog(self, self._kontakt_dir(), pfade)
 
     def _preview(self, path):
         """(3.9, Punkt 32) Vorschau für entschlüsselte Bilder (PNG/GIF direkt in Tk)."""
         if not path.lower().endswith((".png", ".gif")) or os.path.getsize(path) > 30 << 20: return
         try:
             img = tk.PhotoImage(file=path)
-            k = max(1, (max(img.width(), img.height()) + 479) // 480)
+            gross = mass.px(480); k = max(1, (max(img.width(), img.height()) + gross - 1) // gross)
             if k > 1: img = img.subsample(k)
-            w = tk.Toplevel(self); w.title(os.path.basename(path))
-            lab = ttk.Label(w, image=img); lab.image = img; lab.pack(padx=6, pady=6)
-            ttk.Button(w, text="Schließen", command=w.destroy).pack(pady=(0, 6))
+            w, f = B.fenster(self, os.path.basename(path))
+            lab = ttk.Label(f, image=img); lab.image = img; lab.pack()
+            B.knopfzeile(f, ("Schließen", w.destroy, "rechts"))
         except Exception:
             pass
 
@@ -2010,7 +2294,6 @@ class App(_TkBase):
                                            initialdir=os.path.dirname(cov or src),
                                            initialfile=(os.path.splitext(os.path.basename(cov))[0] + "_.png") if cov else "bild.png")
         if not dst: return
-        stage = self._file_stage()
         try:
             m1, m2, m3, extra = self._file_keys()
             # (3.9.7, Grok C-14) echte Grenze eines Bildes statt pauschal 64 MiB (ein Bild fasst ≈ 14 MiB): gleich hier
@@ -2025,8 +2308,7 @@ class App(_TkBase):
 
         def work():
             with open(src, "rb") as f: data = f.read()
-            enc = encrypt_bytes(data, os.path.basename(src), stage, m2, m3, extra, file_type=kind, master1=m1,
-                                mtime=os.path.getmtime(src))
+            enc = encrypt_bytes(data, os.path.basename(src), m1, m2, m3, extra, file_type=kind, mtime=os.path.getmtime(src))
             cover = None
             if cov:
                 with open(cov, "rb") as f: cover = f.read()
@@ -2036,7 +2318,7 @@ class App(_TkBase):
 
         def done(info, err):
             if err is not None: self._fail("Im Bild verstecken", err); return
-            msg = (f"Datei versteckt (Stufe {stage}): {os.path.basename(src)} ({human_size(info['size'])}) im Bild "
+            msg = (f"Datei versteckt: {os.path.basename(src)} ({human_size(info['size'])}) im Bild "
                    f"{os.path.basename(dst)} ({human_size(info['png'])}). Öffnen mit „Datei entschlüsseln…“ (Bild wählen).")
             self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst)
         self._run_bg(f"Verstecke {os.path.basename(src)} im Bild …", work, done)
@@ -2046,7 +2328,6 @@ class App(_TkBase):
                                          initialdir=self._dir())
         if not src: return
         self._remember_dir(src)
-        stage = self._file_stage()
         try:
             m1, m2, m3, extra = self._file_keys()
             sr = self._num(self.sr, "sr", int)
@@ -2067,7 +2348,7 @@ class App(_TkBase):
         if not fp: return
 
         def work():
-            data, info = file_radio_payload(src, stage, m2, m3, extra, master1=m1)
+            data, info = file_radio_payload(src, m1, m2, m3, extra)
             sigs, winfo, sess = message_signals(data, ITYPE_FILE, sr, o)
             paths = wav_names(fp, len(sigs))
             for path, x in zip(paths, sigs): write_private_file(path, to_wav_bytes(x, sr))
@@ -2077,11 +2358,11 @@ class App(_TkBase):
             if err is not None: self._fail("Datei per Funk", err); return
             info, w, sess, paths = res
             self._last_session = (sess, sr, o)
-            self._set_status(f"Datei per Funk vorbereitet: {info['name']} ({typ_text(info['kind']['desc'])}, {human_size(info['size'])}, "
-                             f"verschlüsselt Stufe {stage}) → {len(paths)} WAV-Datei(en) ab {os.path.basename(paths[0])}: "
+            self._set_status(f"Datei per Funk vorbereitet: {info['name']} ({typ_text(info['kind']['desc'])}, {human_size(info['size'])}) "
+                             f"→ {len(paths)} WAV-Datei(en) ab {os.path.basename(paths[0])}: "
                              f"{ofdm_wav_text(w)}. Fehlen beim Empfänger Pakete: „Nachschub-WAV…“.", "ok")
         self._run_bg(f"Bereite {os.path.basename(src)} für den Funk vor …", work, done,
-                     plan=self._file_plan(stage, size, "enc") + [("selftest", 2.0, "Selbsttest")])
+                     plan=file_plan(3, size, "enc") + [("selftest", 2.0, "Selbsttest")])
 
     def more_wav(self):
         if self._last_session is None:
@@ -2128,76 +2409,18 @@ class App(_TkBase):
         return ""
 
     def show_help(self, chapter: int = None):
-        """Hilfe & Dokumentation: Kapitel-Auswahl, Suche, Teile (TEIL A–E) und Kapitel als Überschriften."""
-        t = tk.Toplevel(self); t.title(f"Hilfe & Dokumentation — Tropfen {VERSION} (Stand {stand_text()})"); t.geometry("1020x840")
-        text = HELP_TEXT
-        if i18n.LANG != "de":                                     # (38) andere Sprache: englische Hilfe
-            from tropfen.gui.help_en import HELP_TEXT_EN
-            text = HELP_TEXT_EN
-        lines = text.strip("\n").split("\n")
-        if getattr(tk, "TKWEB", False): lines = help_reflow(lines)     # Android: Absätze statt fester Zeilen
-        if i18n.LANG not in ("de", "en"):
-            ttk.Label(t, text="Die Hilfe gibt es auf Deutsch und Englisch.").pack(anchor="w", padx=8, pady=(6, 0))
-        # Kopfleiste: Kapitel springen, Suchen
-        bar = ttk.Frame(t); bar.pack(fill="x", padx=8, pady=(6, 2))
-        ttk.Label(bar, text="Kapitel:").pack(side="left")
-        chap = tk.StringVar(value="")
-        box = ttk.Combobox(bar, textvariable=chap, state="readonly", width=52)
-        box.pack(side="left", padx=(4, 12))
-        ttk.Label(bar, text="Suchen:").pack(side="left")
-        q = tk.StringVar(value="")
-        ent = ttk.Entry(bar, textvariable=q, width=22); ent.pack(side="left", padx=4)
-        found = tk.StringVar(value="")
-        body = ttk.Frame(t); body.pack(fill="both", expand=True)
-        sb = ttk.Scrollbar(body, orient="vertical")
-        txt = tk.Text(body, wrap="word", yscrollcommand=sb.set, padx=14, pady=8, font=("Segoe UI", 10))
-        sb.configure(command=txt.yview); sb.pack(side="right", fill="y"); txt.pack(fill="both", expand=True)
-        txt.tag_configure("h1", font=("Segoe UI", 16, "bold"), spacing1=6, spacing3=8)
-        txt.tag_configure("part", font=("Segoe UI", 13, "bold"), foreground="#1f4fa0", spacing1=18, spacing3=4)
-        txt.tag_configure("h2", font=("Segoe UI", 12, "bold"), spacing1=12, spacing3=3)
-        txt.tag_configure("code", font=("Consolas", 9))
-        txt.tag_configure("hit", background="#ffe066")
-        heads = []                                               # (Beschriftung, Zeile)
-        for i, line in enumerate(lines, start=1):
-            num = line.partition(". ")[0]
-            if line.startswith("TROPFEN"): tag = "h1"
-            elif line.startswith(("TEIL ", "PART ")): tag = "part"; heads.append(("— " + line + " —", i))
-            elif num.isdigit() and line[:1].isdigit(): tag = "h2"; heads.append((line, i))
-            elif line.startswith("    |"): tag = "code"
-            else: tag = None
-            txt.insert("end", line + "\n", tag or ())
-        txt.configure(state="disabled")
-        box.configure(values=[h for h, _i in heads])
+        """Hilfe öffnen (Kapitel-Liste, Suche) – ein schon offenes Fenster kommt nach vorn."""
+        from tropfen.gui.hilfefenster import HilfeFenster
+        h = self.__dict__.get("_hilfe")
+        try:
+            if h is not None and h.winfo_exists():
+                h.deiconify(); h.lift(); h.focus_set()
+                if chapter: h.springen(str(chapter))
+                return h
+        except Exception: pass
+        self._hilfe = HilfeFenster(self, chapter)
+        return self._hilfe
 
-        def go(_e=None):
-            for h, i in heads:
-                if h == chap.get():
-                    txt.see("end"); txt.see(f"{i}.0"); break
-        box.bind("<<ComboboxSelected>>", go)
-        pos = {"i": "1.0"}
-
-        def find(_e=None):
-            s = q.get().strip()
-            txt.tag_remove("hit", "1.0", "end")
-            if not s: found.set(""); return
-            i = txt.search(s, pos["i"], stopindex="end", nocase=True)
-            if not i:
-                i = txt.search(s, "1.0", stopindex="end", nocase=True)
-            if not i:
-                found.set("nicht gefunden"); return
-            end = f"{i}+{len(s)}c"
-            txt.tag_add("hit", i, end); txt.see(i); pos["i"] = end
-            n = len([1 for ln in lines if s.lower() in ln.lower()])
-            found.set(f"{n} Zeilen – Enter = weiter")
-        ent.bind("<Return>", find)
-        ttk.Button(bar, text="Suchen", command=find).pack(side="left", padx=4)
-        ttk.Label(bar, textvariable=found, foreground="#555555").pack(side="left", padx=6)
-        ttk.Button(bar, text="↑ Inhalt", command=lambda: txt.see("1.0")).pack(side="right")
-        if chapter:
-            for h, i in heads:
-                if h.startswith(f"{chapter}. "):
-                    chap.set(h); t.after(100, go); break
-        return t
 
 def _warm_up():
     try:
@@ -2209,7 +2432,6 @@ def _warm_up():
 
 def _looks_like_code(text: str) -> bool:
     """Tropfen-Geheimtext (S2/S3: QWERTZ32, lang) oder S1 (Symbol-Alphabet)?"""
-    import re
     t = "".join(text.split())
     if len(t) >= 60 and re.fullmatch(r"[qwertzuiopasdfghjklyxcvbnm234567]+", t, re.I): return True
     from tropfen.core.s1 import RESERVED_CHARS
@@ -2229,6 +2451,9 @@ def setup_language(code=None):
     try:
         i18n.set_language(code or load_config().get("sprache", "auto"))
         i18n.install_tk(tk, ttk, messagebox, filedialog, simpledialog)
+        if mass.web():                                            # Android: auch „Ja/Nein“, Dateiauswahl und Fensterknöpfe der Seite
+            from tkweb import core
+            core.sprache(_t, i18n.LANG)
     except Exception:
         pass
 
@@ -2239,6 +2464,7 @@ def run(view=None, open_paths=None, verb="--oeffnen"):
     if not _HAS_TK:
         sys.exit("tkinter fehlt – unter Linux z. B.: sudo apt install python3-tk")
     try:
+        mass.scharf()                                             # vor dem ersten Fenster: scharf auf 4K-Bildschirmen
         setup_language()
         app = App()
         global CURRENT

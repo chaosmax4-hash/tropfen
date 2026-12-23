@@ -1,6 +1,6 @@
-﻿# Tropfen – Windows-Pakete auf diesem PC bauen (ohne GitHub): MSI + portables Zip, 64 Bit und 32 Bit.
-# Genau wie der GitHub-Ablauf „PC-Pakete“ (.github/workflows/pc-pakete.yml): PyInstaller (packaging/build_pc.py)
-# → Selbsttest des fertigen Programms → WiX 5.0.2 (packaging/windows/tropfen.wxs) → MSI, dazu das portable Zip.
+﻿# Tropfen – Windows-Pakete auf diesem PC bauen: MSI + portables Zip, 64 Bit und 32 Bit. (Bei GitHub wird nie gebaut.)
+# PyInstaller (packaging/build_pc.py) → Selbsttest des fertigen Programms → WiX 5.0.2 (packaging/windows/tropfen.wxs) → MSI,
+# dazu das portable Zip. Alles auf einmal (auch APK und Unterschrift): ALLES_BAUEN.bat im Ordner darüber.
 # Alles Heruntergeladene landet nur im Ordner „werkzeuge“ daneben:
 #   • WiX 5.0.2 (nuget.org) – läuft mit der .NET-Laufzeit; fehlt sie, kommt .NET 8 (Microsoft) in den Werkzeug-Ordner
 #   • Python-Pakete (PyPI) je Bauart in einem eigenen venv (PyInstaller, PyNaCl, cryptography, argon2, numpy …)
@@ -8,7 +8,7 @@
 # 64 Bit nimmt ein vorhandenes Python ab 3.11 mit tkinter (z. B. %LOCALAPPDATA%\Programs\Python\Python314).
 # Aufruf: PC_PAKETE_BAUEN.bat            (64 und 32 Bit)
 #         PC_PAKETE_BAUEN.bat x64        (nur 64 Bit)       PC_PAKETE_BAUEN.bat x86   (nur 32 Bit)
-param([string]$Nur = "")
+param([string]$Nur = "", [switch]$Still)          # -Still: keinen Ordner öffnen (ALLES_BAUEN.bat)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -143,7 +143,7 @@ try {
         }
         $env:PIP_DISABLE_PIP_VERSION_CHECK = '1'
         Nativ $vpy @('-m', 'pip', 'install', '--upgrade', 'pip') | Out-Null
-        # wie im GitHub-Ablauf: nur fertige Pakete (wheels) für die Krypto-Teile
+        # nur fertige Pakete (wheels) für die Krypto-Teile: für 32 Bit nimmt pip dann die neueste Fassung, die es dafür noch gibt
         $rc = Nativ $vpy @('-m', 'pip', 'install', '--upgrade', '--only-binary=cryptography,pynacl,argon2-cffi-bindings,cffi',
                            'pyinstaller', 'pynacl', 'cryptography', 'argon2-cffi', 'sounddevice', 'pyserial')
         if ($rc -ne 0) { throw "Pflicht-Pakete für $name ließen sich nicht installieren." }
@@ -153,7 +153,7 @@ try {
 
         Schritt "3/4 Programm bauen (PyInstaller, $name)"
         foreach ($d in "$Src\build", "$Src\dist") { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
-        if ((Nativ $vpy @("$Src\packaging\build_pc.py") $Src) -ne 0) { throw "PyInstaller ist fehlgeschlagen ($name, Einzelheiten in bau-log.txt)." }
+        if ((Nativ $vpy $(if ($bits -eq 64) { @("$Src\packaging\build_pc.py", '--kern-muss') } else { @("$Src\packaging\build_pc.py") }) $Src) -ne 0) { throw "PyInstaller ist fehlgeschlagen ($name, Einzelheiten in bau-log.txt)." }
         $exe = "$Src\dist\Tropfen\Tropfen.exe"
         if (-not (Test-Path $exe)) { throw "Tropfen.exe fehlt nach dem Bau ($name)." }
         $t = Start-Process $exe -ArgumentList 'selbsttest' -Wait -PassThru
@@ -186,10 +186,12 @@ try {
     "FERTIG:" | Out-File $Log -Append -Encoding utf8
     foreach ($f in $fertig) { Write-Host "  $f" -ForegroundColor Green; "  $f" | Out-File $Log -Append -Encoding utf8 }
     if ($Ziel) { Write-Host "  (auch im Versions-Ordner $Ziel)" -ForegroundColor Green }
-    Start-Process explorer.exe "/select,`"$($fertig[0])`""
+    if (-not $Still) { Start-Process explorer.exe "/select,`"$($fertig[0])`"" }
+    exit 0
 } catch {
     Write-Host ""
     Write-Host "FEHLER: $($_.Exception.Message)" -ForegroundColor Red
     "FEHLER: $($_.Exception.Message)" | Out-File $Log -Append -Encoding utf8
     Write-Host "Das Protokoll steht in bau-log.txt – einfach Claude Bescheid sagen, Claude liest es selbst."
+    exit 1
 }

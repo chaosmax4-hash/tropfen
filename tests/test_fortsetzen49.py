@@ -75,6 +75,6 @@ tid = eng.send_file("film.mkv", path=src)
 eng._drop("Verbindung weg.")
 ok(eng.out == [] and len(eng.resend) == 1, "Trennung: ausgehende Datei zum Weitersenden gemerkt")
 eng.sess, eng.link_id = LinkSession(os.urandom(192), True), b"ffff"
-eng._set_state("verbunden", "verbunden ✓")
+eng._set_state("verbunden", "verbunden")
 ok(len(eng.out) == 1 and eng.out[0].name == "film.mkv" and json.loads(eng.out[0].meta)["fid"], "Wiederverbunden: sendet automatisch weiter (mit Kennung zum Fortsetzen)")
 print("ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)

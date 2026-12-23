@@ -32,7 +32,7 @@
 import bisect, collections, json, math, os, random, shutil, struct, zlib
 
 from tropfen import resources
-from tropfen.i18n import Text, t as _t
+from tropfen.i18n import N_, Text, t as _t
 from tropfen.deps import np
 from tropfen.errors import CryptoError
 from tropfen.audio.ofdm import (LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, PTYPE_LINK, OFDM_MOD_NAMES,
@@ -890,9 +890,10 @@ class LinkEngine(LiveEngine):
         lost_in = [t for t in self.inc.values() if t.state == ST_RUN]
         self._cleanup_transfers()
         self.out = []; self.inc = {}; self.owe_ack = self.waiting = False; self.handshake = None
-        if lost: text += f" {len(lost)} ausgehende Übertragung(en) nicht zugestellt."
-        if lost_in: text += f" {len(lost_in)} eingehende Übertragung(en) unvollständig – Fertiges bleibt aufgehoben, es geht beim nächsten Senden weiter."
-        if lost: text += " Nach dem Wiederverbinden sendet Tropfen sie automatisch weiter."
+        if lost: text += " " + (N_("Eine Sendung ist noch nicht angekommen – nach dem Wiederverbinden geht sie von selbst weiter.") if len(lost) == 1 else
+                                N_(f"{len(lost)} Sendungen sind noch nicht angekommen – nach dem Wiederverbinden gehen sie von selbst weiter."))
+        if lost_in: text += " " + (N_("Eine Datei der Gegenstelle ist noch unvollständig – beim nächsten Mal geht es dort weiter.") if len(lost_in) == 1 else
+                                   N_(f"{len(lost_in)} Dateien der Gegenstelle sind noch unvollständig – beim nächsten Mal geht es dort weiter."))
         self._set_state("getrennt", text)
         self.sess = self.sess_pre = None; self.link_id = None; self.connect_tries = 0; self.confirm_pending = False
         self.force_kex = False
@@ -1037,13 +1038,13 @@ class LinkEngine(LiveEngine):
         """Ganze Sätze je Fall (übersetzbar als Ganzes – zusammengesetzte Teile fände die Sprachdatei nicht)."""
         if self.mode_kex:
             if self.kem_used:
-                return (f"Verbunden ✓ – Schlüssel getauscht (X25519 + ML-KEM-{self.kem_level}). Vergleichscode folgt – "
+                return (f"Verbunden – Schlüssel getauscht (X25519 + ML-KEM-{self.kem_level}). Vergleichscode folgt – "
                         "vorlesen und vergleichen!")
-            return "Verbunden ✓ – Schlüssel getauscht (X25519, ohne Post-Quanten-Schutz). Vergleichscode folgt – vorlesen und vergleichen!"
+            return "Verbunden – Schlüssel getauscht (X25519, ohne Post-Quanten-Schutz). Vergleichscode folgt – vorlesen und vergleichen!"
         if self.keys.public:
-            return (f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint}) – Achtung, Standard-Schlüssel: jeder mit Tropfen "
+            return (f"Verbunden – gleicher Schlüsselbund ({self.keys.fingerprint}) – Achtung, Standard-Schlüssel: jeder mit Tropfen "
                     f"kann sich verbinden. Ich sende mit {mode_text(self.tx_mode)}.")
-        return f"Verbunden ✓ – gleicher Schlüsselbund ({self.keys.fingerprint}). Ich sende mit {mode_text(self.tx_mode)}."
+        return f"Verbunden – gleicher Schlüsselbund ({self.keys.fingerprint}). Ich sende mit {mode_text(self.tx_mode)}."
 
     def _on_reject(self, pk):
         """Ablehnung der Gegenstelle. Aufbau seit 3.0: 8 Byte (früher die Kennung, seit 3.9.7 Nullen – E2) + JSON."""
@@ -1212,8 +1213,8 @@ class LinkEngine(LiveEngine):
         self.meas, self.hist = {}, {}
         self.handshake = dict(art="bestaetigung", tids=set(tids), t_end=it["t_end"],
                               deadline=it["t_end"] + probe_seconds(tids) + 3.0)
-        self._set_state("verbindet", "Gegenstelle hat angenommen ✓ – Schlüsseltausch, messe die Rückrichtung …" if modus == "kex"
-                        else "Gegenstelle hat angenommen ✓ – messe die Rückrichtung …")
+        self._set_state("verbindet", "Gegenstelle hat angenommen – Schlüsseltausch, messe die Rückrichtung …" if modus == "kex"
+                        else "Gegenstelle hat angenommen – messe die Rückrichtung …")
 
     def _psk_mismatch(self, pk, it):
         """Die Annahme passt nicht zu meinem Schlüsselbund: die Gegenstelle hat einen ANDEREN (oder die Antwort ist

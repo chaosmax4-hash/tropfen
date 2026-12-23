@@ -5,7 +5,7 @@
    3. tkweb (tkinter-Ersatz der App): Text-Indizes wie Tk, Variablen, Geometrie, Dialoge; die komplette
       Tropfen-Oberfläche (Hauptfenster mit Live-Leiste, Hilfe, Live-Funk, Kanaltest) wird damit ohne Fehler aufgebaut.
    Aufruf: python test_android37.py <Tropfen-Ordner> [<android-Ordner>]"""
-import importlib, json, os, sys, threading, time
+import importlib, json, os, re, subprocess, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".."))
 ANDROID = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "android"))
@@ -109,6 +109,20 @@ else:
     import tkweb
     from tkweb.core import RT
     ok(tk.Tk.__module__ == "tkweb.widgets", "tkinter kommt aus tkweb")
+    # (3.9.7) Jede Tk-Methode, die das Programm irgendwo aufruft, muss es auch am Handy geben (sonst öffnet dort ein Fenster nicht –
+    # so gefunden: Treeview.yview in „Dateien prüfen“). Verglichen wird mit dem echten tkinter dieses Rechners.
+    KLASSEN = ("tk.Tk tk.Toplevel tk.Text tk.Canvas tk.Listbox tk.Menu tk.Label tk.Frame ttk.Frame ttk.Label ttk.Button ttk.Entry ttk.Combobox ttk.Checkbutton "
+               "ttk.Radiobutton ttk.Treeview ttk.Scrollbar ttk.Progressbar ttk.Separator ttk.Style ttk.LabelFrame").split()
+    echt = subprocess.run([sys.executable, "-c", "import json, tkinter as tk; from tkinter import ttk\nprint(json.dumps({k: dir(eval(k)) for k in %r}))" % (KLASSEN,)],
+                          capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"})
+    if echt.returncode: print("HINWEIS: kein echtes tkinter hier – Methoden-Vergleich übersprungen")
+    else:
+        gui = "\n".join(open(os.path.join(ROOT, "tropfen", "gui", f), encoding="utf-8").read() for f in os.listdir(os.path.join(ROOT, "tropfen", "gui")) if f.endswith(".py"))
+        benutzt = set(re.findall(r"\.([a-z_]+)\(", gui)) | set(re.findall(r"command=[\w.]+\.([a-z_]+)", gui))
+        # gleiche Namen anderer Dinge (send = Senden, info = Hinweis, bbox/itemconfigure nur auf Zeichenflächen, index nur bei Text)
+        fehlt = {k: sorted(n for n in namen if n in benutzt and not hasattr(eval(k), n) and n not in ("send", "info", "bbox", "itemconfigure", "index", "insert"))
+                 for k, namen in json.loads(echt.stdout).items()}
+        ok(not any(fehlt.values()), f"alle {len(benutzt)} im Programm benutzten Aufrufe gibt es auch am Handy {({k: v for k, v in fehlt.items() if v})}")
 
     class Rec:
         def __init__(self): self.msgs = []
@@ -211,7 +225,7 @@ else:
     os.environ["ANDROID_ROOT"] = "/system"                        # wie auf dem Handy
     app = A.App(); app.update()
     nw = len(RT.widgets); texte = [str(w.cget("text")) for w in RT.widgets.values() if isinstance(w, (ttk.Button, ttk.Label))]
-    ok(sys.platform == "win32" or len(texte) > 50 and not any("Laufwerke verschlüsseln" in x for x in texte) and any(x.startswith("Verschlüsselte Laufwerke gibt es am PC") and "Kasten „Dateien“" in x for x in texte),
+    ok(sys.platform == "win32" or len(texte) > 50 and not any("Laufwerke öffnen" in x for x in texte) and any(x.startswith("Verschlüsselte Laufwerke gibt es am PC") and "Seite „Dateien“" in x for x in texte),
        "Handy: kein Knopf, der nur einen Fehler zeigen könnte – dafür steht da, was dort geht")
     app.quick.refresh(); app.show_details.set(True); app._toggle_details(); app.update()
     app.show_help(); app.update()
@@ -224,7 +238,7 @@ else:
     ok(nw > 100 and len(RT.widgets) > 200 and not [o for o in rec.ops("toast") if o.get("kind") == "err"],
        f"Tropfen-Oberfläche auf tkweb: Hauptfenster {nw} Widgets, mit Details, Hilfe und Live-Funk "
        f"{len(RT.widgets)} Widgets, {sent // 1024} KiB übertragen ({time.time() - t:.1f} s)")
-    tops = [w for w in RT.widgets.values() if w.__class__.__name__ == "Toplevel"]
+    tops = [w for w in RT.widgets.values() if isinstance(w, A.tk.Toplevel)]
     ok(len(tops) >= 2 and app._live.win.state() == "normal", f"{len(tops)} Fenster (Hilfe, Live-Funk über „Mehr…“)")
     # (3.9.7) „Schützen…“: gespeicherte Schlüsselbunde verschlüsseln – ganzer Ablauf mit den Handy-Fenstern
     from tropfen.data import kontakte, tresor
@@ -248,6 +262,28 @@ else:
     od = tresordlg.OeffnenDialog(app, D7); od.pw.set("wolke-treppe-geige-salz-mond"); knopf7(od.win, "Entsperren").invoke()
     ok(gut7 and pump7(lambda: tresor.zustand(D7) == "offen") and [x[0] for x in kontakte.list_all(app._kontakt_dir())] == ["Anna"]
        and not [o for o in rec.ops("toast") if o.get("kind") == "err"], "Handy: Schlüsselbunde verschlüsseln, sperren und entsperren")
+    # (3.9.7) Texte, die Android selbst zeigt (Benachrichtigung, „Öffnen mit“): Python schickt sie in der gewählten Sprache
+    from tropfen import i18n
+    from tropfen_android import platform as AP
+    java = "".join(open(os.path.join(ROOT, "android/app/src/main/java/de/tropfen/app", f), encoding="utf-8").read()
+                   for f in ("MainActivity.java", "LiveService.java", "FileShareProvider.java"))
+    benutzt = set()
+    for arg in re.findall(r"MainActivity\.text\(([^)]*)\)", java): benutzt |= set(re.findall(r'"([^"]+)"', arg))
+    gesagt = []
+    class Akt:
+        def texte(self, j): gesagt.append(json.loads(j))
+    AP.AndroidPlatform._act = staticmethod(lambda: Akt())
+    i18n.set_language("en")
+    AP.AndroidPlatform({}).texte(i18n.t); i18n.set_language("de")
+    ok(benutzt == set(AP.JAVA_TEXTE) and gesagt and set(gesagt[0]) == benutzt and all(gesagt[0][x] != x for x in benutzt),
+       f"Handy: Benachrichtigung und App-Auswahl in der Sprache der App ({gesagt[0] if gesagt else '–'})")
+    css = open(os.path.join(ROOT, "android/app/src/main/assets/web/tk.css"), encoding="utf-8").read()
+    farbe = lambda d: re.search(r'name="tropfen_bg">#FF([0-9A-Fa-f]{6})<', open(os.path.join(ROOT, "android/app/src/main/res", d, "colors.xml"), encoding="utf-8").read()).group(1).lower()
+    seiten = [x.lower() for x in re.findall(r"--seite: #([0-9a-f]{6});", css)]
+    ok(farbe("values") == seiten[0] and farbe("values-night") == seiten[1] and "Material.NoActionBar" in open(os.path.join(ROOT, "android/app/src/main/res/values-night/themes.xml"), encoding="utf-8").read(),
+       "Handy: Startbild hell und dunkel in derselben Farbe wie die Seite (nichts blitzt auf)")
+    ok(all(x in java for x in ("public void leisten(final String farbe, final boolean dunkel)", "tkSystemDunkel(", "onConfigurationChanged(")),
+       "Handy: Leisten folgen dem Aussehen, Nachtmodus wird gemeldet")
     app._finish_close() if hasattr(app, "_finish_close") else app.destroy()
 
 print(f"\n{'ALLE OK' if not fails else f'{fails} FEHLER'}  ({time.time() - T0:.0f} s)")

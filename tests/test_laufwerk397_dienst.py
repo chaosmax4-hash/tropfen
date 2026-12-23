@@ -383,6 +383,8 @@ except Exception as ex:
 if root is not None:
     from tropfen.gui import laufwerke as G
     G.WIN = False
+    for _n in ("showerror", "showwarning", "showinfo"):     # eine unerwartete Meldung darf den Test nicht anhalten – sie steht im Protokoll
+        setattr(G.messagebox, _n, lambda *a, _n=_n, **k: print("   Meldung:", _n, *a[:2], flush=True))
     w = G.Fenster(root)
     for _ in range(80):
         root.update(); time.sleep(0.05)
@@ -418,13 +420,13 @@ if root is not None:
     for var, x in zip(d.bundwahl.vars, (GUI_BUND["s1_master"], GUI_BUND["s2_master"], GUI_BUND["s3_master"], GUI_BUND["extra_text"])):
         var.set(x)
     root.update()
-    ok(d.bundwahl.bits() >= G.MIN_BITS_LAUFWERK and "zu schwach" not in d.bundwahl.info.cget("text"),
+    ok(d.bundwahl.bits() >= G.MIN_BITS_LAUFWERK and "Bit" in d.bundwahl._info.get() and "zu schwach" not in d.bundwahl._info.get(),
        "Neu-Dialog: Stärke des ganzen Schlüsselbunds wird gezeigt (stark genug)")
     seen = {}
     def close_wh():
         for t in root.winfo_children():
             if isinstance(t, tk.Toplevel) and t.winfo_exists() and "Wiederherstellungs" in t.title():
-                txt = [c for c in t.winfo_children() if c.winfo_class() == "Text"]
+                txt = [c for c in alle(t) if c.winfo_class() == "Text"]
                 seen["wh"] = txt[0].get("1.0", "end").strip() if txt else "?"
                 t.destroy(); return
         root.after(150, close_wh)

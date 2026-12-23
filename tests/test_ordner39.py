@@ -8,7 +8,8 @@ try:
 except ImportError:                                      # Windows: Speicher wird dort nicht gemessen
     speicher = lambda: 0
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
+import altdatei
 from tropfen.core import filecrypt, folder
 import atexit, shutil
 _BASIS = tempfile.mkdtemp(prefix="tropfen-ordner39-"); tempfile.tempdir = _BASIS   # alles darunter, am Ende weg
@@ -29,9 +30,9 @@ open(os.path.join(src, "leere.txt"), "wb").close()
 open(os.path.join(src, "Grüße 😀.txt"), "w", encoding="utf-8").write("Hallo\n" * 1000)
 open(os.path.join(src, "a", "b" * 120, "c", "lang" * 30 + ".bin"), "wb").write(os.urandom(3_500_123))
 open(os.path.join(src, "a", "bild.jpg"), "wb").write(os.urandom(70_000))
-for st in (2, 3):
+for st in (2, 3):                                              # Stufe 2: alte Datei, neue gibt es nur noch mit allen drei Schichten
     dst = os.path.join(T, f"ordner{st}.trpf")
-    info = folder.encrypt_folder(src, dst, st, "m2", "m3", None, master1="m1")
+    with altdatei.stufe(st): info = folder.encrypt_folder(src, dst, "m1", "m2", "m3")
     ok(info["dateien"] == 4 and info["size"] == folder.plan(src)[1], f"S{st}: Ordner → .trpf (4 Dateien, Größe vorab exakt berechnet)")
     out = tempfile.mkdtemp()
     r = filecrypt.decrypt_file(dst, out, "m2", "m3", None, master1="m1")
@@ -46,11 +47,11 @@ data = open(dst, "rb").read(); cut = os.path.join(T, "kaputt.trpf"); open(cut, "
 try: filecrypt.decrypt_file(cut, out, "m2", "m3", None, master1="m1"); ok(False, "abgeschnitten")
 except Exception: ok(os.listdir(out) == [], "abgeschnitten: Fehler, kein halber Ordner (Temp-Ordner gelöscht)")
 # einzeln
-eo = os.path.join(T, "einzeln"); r = folder.encrypt_folder_each(src, eo, 2, "m2", master1="m1")
+eo = os.path.join(T, "einzeln"); r = folder.encrypt_folder_each(src, eo, "m1", "m2", "m3")
 ok(r["dateien"] == 4 and os.path.isfile(os.path.join(eo, "a", "bild.jpg.trpf")) and os.path.isdir(os.path.join(eo, "leer")), "einzeln: jede Datei als .trpf, gleiche Struktur")
-d1 = filecrypt.decrypt_file(os.path.join(eo, "a", "bild.jpg.trpf"), tempfile.mkdtemp(), "m2", master1="m1")
+d1 = filecrypt.decrypt_file(os.path.join(eo, "a", "bild.jpg.trpf"), tempfile.mkdtemp(), "m2", "m3", master1="m1")
 ok(open(d1["path"], "rb").read() == open(os.path.join(src, "a", "bild.jpg"), "rb").read(), "einzeln: Datei wieder lesbar")
-try: folder.encrypt_folder_each(src, os.path.join(src, "x"), 2, "m2", master1="m1"); ok(False, "Ziel im Quellordner")
+try: folder.encrypt_folder_each(src, os.path.join(src, "x"), "m1", "m2", "m3"); ok(False, "Ziel im Quellordner")
 except folder.FolderError: ok(True, "Ziel im Quellordner wird abgelehnt")
 # Pfad-Ausbruch im tar wird abgelehnt
 import tarfile, io
@@ -60,17 +61,17 @@ with tarfile.open(fileobj=evil, mode="w", format=tarfile.PAX_FORMAT) as tf:
 class Src:
     def __init__(s, b): s.b = io.BytesIO(b); s.size = len(b); s.name = "x.tar"; s.mtime = 0
     def read(s, n): return s.b.read(n)
-ev = os.path.join(T, "evil.trpf"); filecrypt.encrypt_file(None, ev, 2, "m2", source=Src(evil.getvalue()), meta_extra={"ordner": True}, master1="m1")
+ev = os.path.join(T, "evil.trpf"); filecrypt.encrypt_file(None, ev, "m1", "m2", "m3", source=Src(evil.getvalue()), meta_extra={"ordner": True})
 o2 = tempfile.mkdtemp()
-try: filecrypt.decrypt_file(ev, o2, "m2", master1="m1"); ok(False, "Ausbruch")
+try: filecrypt.decrypt_file(ev, o2, "m2", "m3", master1="m1"); ok(False, "Ausbruch")
 except Exception: ok(not os.path.exists(os.path.join(T, "boese.txt")) and os.listdir(o2) == [], "„../“ im Archiv: abgelehnt, nichts außerhalb geschrieben")
 # groß: Speicher bleibt klein (dünn belegte Datei, standardmäßig 1,5 GB; „gross“: 6 GB)
 g = os.path.join(T, "gross"); os.makedirs(g)
 N = (6 if "gross" in sys.argv else 1.5) * (1 << 30)
 with open(os.path.join(g, "riesig.bin"), "wb") as f: f.truncate(int(N))
 before = speicher()
-gd = os.path.join(T, "gross.trpf"); folder.encrypt_folder(g, gd, 2, "m2", master1="m1")
-ro = tempfile.mkdtemp(); filecrypt.decrypt_file(gd, ro, "m2", master1="m1")
+gd = os.path.join(T, "gross.trpf"); folder.encrypt_folder(g, gd, "m1", "m2", "m3")
+ro = tempfile.mkdtemp(); filecrypt.decrypt_file(gd, ro, "m2", "m3", master1="m1")
 grow = (speicher() - before) / 1024
 ok(os.path.getsize(os.path.join(ro, "gross", "riesig.bin")) == int(N) and grow < 200, f"{N / (1 << 30):.1f} GB Ordner hin und zurück, Speicherzuwachs {grow:.0f} MB (gleichbleibend)")
 # Oberfläche: „Ordner verschlüsseln…“ (fake_tk, echte App)
@@ -90,6 +91,7 @@ while app._busy_flag and _t.time() < end:
     while Q: Q.pop(0)()
     _t.sleep(0.05)
 while Q: Q.pop(0)()
-gout = tempfile.mkdtemp(); r = filecrypt.decrypt_file(gdst, gout, "gui-m2", master1=app.master1.get())
+gout = tempfile.mkdtemp(); r = filecrypt.decrypt_file(gdst, gout, "gui-m2", app.master3.get(), app._extra_bytes(), master1=app.master1.get())
+ok(filecrypt.peek_file(gdst)["stage"] == 3, "Oberfläche: Ordner immer mit S1 → S2 → S3, auch wenn für Nachrichten Stufe 2 eingestellt ist")
 ok(tree(r["path"]) == tree(src) and "Ordner verschlüsselt" in app.file_info.get(), "Oberfläche: „Ordner verschlüsseln…“ (Archiv-Strom) – " + app.file_info.get()[:80])
 print("\nOrdner: ALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

@@ -11,7 +11,9 @@ def ok(c, n):
     global fails
     print(("PASS " if c else "FAIL ") + n); fails += not c
 
-files = subprocess.check_output(["git", "ls-files", "*.ps1"], cwd=ROOT, text=True).split()
+try: files = subprocess.check_output(["git", "ls-files", "*.ps1"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).split()
+except (OSError, subprocess.CalledProcessError):                   # aus einem Archiv ohne Git
+    files = [os.path.relpath(os.path.join(d, f), ROOT).replace(os.sep, "/") for d, o, fs in os.walk(ROOT) for f in fs if f.endswith(".ps1") and "node_modules" not in d]
 ok(len(files) >= 3 and "android/selbst-bauen/bauen.ps1" in files and "packaging/windows/selbst-bauen/pc_bauen.ps1" in files,
    f"{len(files)} PowerShell-Dateien gefunden (beide Bau-Werkzeuge dabei)")
 mit_ts = True

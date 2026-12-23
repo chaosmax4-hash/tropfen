@@ -1,11 +1,11 @@
-﻿# Tropfen – APK auf diesem Windows-PC bauen (ohne GitHub).
+﻿# Tropfen – APK auf diesem Windows-PC bauen (bei GitHub wird nie gebaut). Alles auf einmal: ALLES_BAUEN.bat im Ordner darüber.
 # Lädt beim ersten Mal (alles nur in den Ordner „werkzeuge“ daneben, nichts wird systemweit installiert):
 #   Java 21 (Eclipse Temurin), Android-Kommandozeilenwerkzeuge + SDK, Gradle 9.6.0, ggf. Python 3.13 (python.org)
 # Danach baut Gradle die APK (64 Bit) und – für sehr alte Handys – die 32-Bit-APK (Python 3.11, lädt dafür einmal
 # Python 3.11 in den Werkzeug-Ordner). Nur 64 Bit: APK_BAUEN.bat 64
-# Zum Schluss die Unterschrift für die Auto-Updates (UNTERSCHRIFT.txt). Nur diese: NUR_UNTERSCHREIBEN.bat
+# Zum Schluss Prüfsummen und Unterschrift für alle fertigen Pakete im Versions-Ordner. Nur diese: NUR_UNTERSCHREIBEN.bat
 # Ein Handy mit USB-Debugging am Kabel bekommt die 64-Bit-APK gleich installiert.
-param([string]$Nur = "")
+param([string]$Nur = "", [switch]$Still)          # -Still: keinen Ordner öffnen (ALLES_BAUEN.bat)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -51,19 +51,18 @@ if ((Test-Path "$Root\keystore\keystore.properties") -and (Test-Path "$Src\andro
 }
 
 function Schritt($t) { Write-Host ""; Write-Host "==> $t" -ForegroundColor Cyan; "==> $t" | Out-File $Log -Append -Encoding utf8 }
-# (3.9.7) Unterschrift für die Auto-Updates (Groks Prüfung): Für jedes Paket im GitHub-Release muss belegt sein, dass es aus
-# genau diesem Quelltext gebaut wurde. Dann unterschreibt der Tropfen-Schlüssel die Prüfsummen (Unterschreiben.java).
+# (3.9.7) Unterschrift für die Auto-Updates (Groks Prüfung): Prüfsummen aller fertigen Pakete im Versions-Ordner aufschreiben
+# (SHA256SUMS.txt) und mit dem Tropfen-Schlüssel unterschreiben (UNTERSCHRIFT.txt). Beides braucht nur Dateien von diesem PC.
 function Unterschreiben($wohin) {
-    Schritt "Unterschrift für die Auto-Updates"
-    $rcU = Nativ "`"$W\jdk\bin\java.exe`" `"$Src\android\selbst-bauen\Unterschreiben.java`" `"$Src`" `"$Root\src.zip`" `"$wohin`""
-    if ($rcU -eq 0) {
-        Write-Host "FERTIG: $wohin\UNTERSCHRIFT.txt" -ForegroundColor Green
-        Write-Host "    zusammen mit der APK ins GitHub-Release ziehen" -ForegroundColor Green
-    } elseif ($rcU -eq 3) {
-        Write-Host "Unterschrift: noch nicht möglich (siehe oben). Später NUR_UNTERSCHREIBEN.bat doppelklicken." -ForegroundColor Yellow
-    } else {
-        Write-Host "Unterschrift hat nicht geklappt (siehe oben)." -ForegroundColor Yellow
-    }
+    Schritt "Prüfsummen und Unterschrift für die Auto-Updates"
+    $py = @("$W\python313\python.exe", "$W\python311\python.exe", "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe", "C:\Program Files\Python313\python.exe") |
+          Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $py) { throw "Python fehlt noch – einmal APK_BAUEN.bat laufen lassen." }
+    $env:PYTHONUTF8 = '1'; [Console]::OutputEncoding = [Text.Encoding]::UTF8          # Umlaute in der Ausgabe
+    if ((Nativ "`"$py`" `"$Src\packaging\pakete.py`" summen `"$wohin`"") -ne 0) { throw "SHA256SUMS.txt ließ sich nicht schreiben (siehe oben)." }
+    $rcU = Nativ "`"$W\jdk\bin\java.exe`" -Dfile.encoding=UTF-8 `"$Src\android\selbst-bauen\Unterschreiben.java`" `"$Src`" `"$Root\src.zip`" `"$wohin`""
+    if ($rcU -ne 0) { throw "Die Unterschrift hat nicht geklappt (siehe oben)." }
+    Write-Host "FERTIG: $wohin\UNTERSCHRIFT.txt und SHA256SUMS.txt" -ForegroundColor Green
 }
 function Laden($url, $ziel) {
     if (Test-Path $ziel) { return }
@@ -101,7 +100,7 @@ try {
     Laden 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk' "$W\jdk21.zip"
     Auspacken "$W\jdk21.zip" "$W\jdk"
     $env:JAVA_HOME = "$W\jdk"; $env:Path = "$W\jdk\bin;$env:Path"
-    if ($Nur -eq 'unterschrift') { Unterschreiben $Wohin; return }
+    if ($Nur -eq 'unterschrift') { Unterschreiben $Wohin; exit 0 }
 
     Schritt "2/5 Android-SDK"
     $Sdk = "$W\android-sdk"
@@ -226,10 +225,12 @@ try {
         Write-Host "Aufs Handy: Datei per USB-Kabel, Cloud oder Mail aufs Handy kopieren und dort antippen" -ForegroundColor Yellow
         Write-Host "('Aus dieser Quelle installieren' erlauben)." -ForegroundColor Yellow
     }
-    Start-Process explorer.exe "/select,`"$apk`""
+    if (-not $Still) { Start-Process explorer.exe "/select,`"$apk`"" }
+    exit 0
 } catch {
     Write-Host ""
     Write-Host "FEHLER: $($_.Exception.Message)" -ForegroundColor Red
     "FEHLER: $($_.Exception.Message)" | Out-File $Log -Append -Encoding utf8
     Write-Host "Das Protokoll steht in bau-log.txt – einfach Claude Bescheid sagen, Claude liest es selbst."
+    exit 1
 }

@@ -50,7 +50,7 @@ def _need():
 
 def _ctx():
     from tropfen_android import main
-    if main.ACT is None: raise PortAudioError("App nicht im Vordergrund")
+    if main.ACT is None: raise PortAudioError("Die App ist gerade nicht im Vordergrund – bitte Tropfen öffnen und noch einmal versuchen.")
     return main.ACT
 
 

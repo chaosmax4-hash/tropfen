@@ -2,7 +2,7 @@
 // Einschalten, sperren, Start mit Passwort-Frage, Wiederherstellungsdatei, Benutzerkonto der Discord-App; und: ein gesperrter
 // oder gelöschter Schlüsselbund wird nie still durch die öffentlichen Standard-Schlüssel ersetzt.
 import { createRequire } from "module"; import { execFileSync } from "child_process"; import fs from "fs"; import os from "os"; import path from "path";
-import { serve, webserver } from "./serve.mjs"; 
+import { serve, webserver, reiter } from "./serve.mjs"; 
 const require = createRequire(import.meta.url), OUT = new URL("../out", import.meta.url).pathname;
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const py = jobs => JSON.parse(execFileSync("python3", [new URL("./pyref.py", import.meta.url).pathname], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString());
@@ -22,7 +22,7 @@ const wartet = (re, ms = 40000) => page.waitForFunction(s => new RegExp(s).test(
 // ---------- Discord-Plugin
 await start({ fn: a => { BdApi.Data.save("Tropfen", "settings", { notice: 1, stage: 2 }); BdApi.Data.save("Tropfen", "keyrings", [{ id: "kA", name: "Anna", ...a }]); BdApi.Data.save("Tropfen", "sync", { art: "gist", token: "ghp_GEHEIM" }); BdApi.Data.save("Tropfen", "channels", { 111: { on: true, kr: "kA" } }); }, arg: ANNA });
 let mid = await page.evaluate(t => addMsg("111", t), m1); ok(await box([mid, "Hallo von Anna"]), "Ausgangslage: Nachricht mit Anna entschlüsselt");
-await page.click(LOCK, { button: "right" });
+await page.click(LOCK, { button: "right" }); await reiter(page, "Schlüssel");
 ok((await panel().innerText()).includes("auf diesem Gerät lesbar") && (await speicher()).includes("Kätzchen"), "Fenster sagt ehrlich: Schlüsselbunde liegen lesbar");
 await knopf("Schützen…").click();
 ok(await panel().locator("input[type=radio]").count() === 0 && (await panel().innerText()).includes("Mit einem Passwort"), "ohne Discords Schlüsselspeicher: nur das Passwort");
@@ -82,7 +82,7 @@ await w.goto(W + "#text"); await w.reload(); ok(await wt("Passwort eingeben"), "
 await w.locator("textarea").first().fill("Test"); await wk(/^Verschlüsseln$/).click(); ok(await wt("sind gesperrt") && (await w.locator("textarea").nth(1).inputValue()) === "", "Web-App: gesperrt wird nicht mit den öffentlichen Schlüsseln verschlüsselt");
 const [fc] = await Promise.all([w.waitForEvent("filechooser"), wk("Wiederherstellungsdatei").click()]); await fc.setFiles(WH); ok(await wt("gehört nicht zu diesen"), "Web-App: fremde Wiederherstellungsdatei passt nicht");
 const [f2] = await Promise.all([w.waitForEvent("filechooser"), wk("Wiederherstellungsdatei").click()]); await f2.setFiles(WH2); ok(await w.waitForFunction(() => !document.body.innerText.includes("Passwort eingeben"), null, { timeout: 40000 }).then(() => true, () => false), "Web-App: die eigene öffnet");
-await w.locator("textarea").first().fill("Hallo Web"); await wk(/^Verschlüsseln$/).click(); await wt("Verschlüsselt: S2 mit „Anna“"); const cw = await w.locator("textarea").nth(1).inputValue(); ok(py([{ op: "dec", until: 2, code: cw, kr: ANNA }])[0].r === "Hallo Web", "Web-App: danach geht alles wie vorher (App entschlüsselt)");
+await w.locator("textarea").first().fill("Hallo Web"); await wk(/^Verschlüsseln$/).click(); await wt("Verschlüsselt .Stufe 2."); const cw = await w.locator("textarea").nth(1).inputValue(); ok(py([{ op: "dec", until: 2, code: cw, kr: ANNA }])[0].r === "Hallo Web", "Web-App: danach geht alles wie vorher (App entschlüsselt)");
 ok(!errs.length, "keine Fehler in der Konsole " + errs.join(" | "));
 await browser.close(); srv.close(); ws.close();
 console.log(fails ? fails + " FEHLER" : "Tresor-Oberfläche: ALLE OK"); process.exit(fails ? 1 : 0);

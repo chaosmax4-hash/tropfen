@@ -1,6 +1,7 @@
 // Tropfen-Kern in JavaScript – byte-genau wie Tropfen 3.9 (tropfen/core/*.py, app/jobs.py, core/filecrypt.py,
 // data/bundle.py). Schwere Teile (Argon2id, scrypt, Hashes, XChaCha20-Poly1305) laufen als WebAssembly (tcore.c),
 // AES-256-CTR kommt aus WebCrypto.
+import { abnehmen, erkennen, schuetzen } from "./fehlerschutz.js";
 const TE = new TextEncoder();
 const TD = new TextDecoder("utf-8", { fatal: true });
 
@@ -45,9 +46,9 @@ function randbelowSecure(n) {
   for (;;) { crypto.getRandomValues(b); if (b[0] < lim) return b[0] % n; }
 }
 const u32be = v => Uint8Array.of(v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);
-function u64be(v) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(v)); return b; }
+export function u64be(v) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(v)); return b; }
 const xor = (a, b) => { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] ^ b[i]; return o; };
-const eq = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };
+export const eq = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };
 
 export const sha256 = d => call(SMALL, io => { const o = io.out(32); SMALL.sha256(io.put(d), d.length, o); return io.get(o, 32); });
 export const sha512 = d => call(SMALL, io => { const o = io.out(64); SMALL.sha512(io.put(d), d.length, o); return io.get(o, 64); });
@@ -353,7 +354,7 @@ const mod26 = x => ((x % 26) + 26) % 26;
 export function lexEncode(text) {
   const cps = Array.from(text);
   const bad = [...new Set(cps.filter(c => RESERVED.has(c)))].sort();
-  if (bad.length) throw new TropfenError("Der Text enthält reservierte Tropfen-Symbole, die beim Decodieren nicht von verschlüsselten Zeichen unterscheidbar wären: " + bad.join(" "), "input");
+  if (bad.length) throw new TropfenError("Der Text enthält reservierte Tropfen-Symbole, die beim Entschlüsseln nicht von verschlüsselten Zeichen unterscheidbar wären: " + bad.join(" "), "input");
   let out = "";
   for (const ch of cps) {
     const lo = ch.toLowerCase();
@@ -939,10 +940,15 @@ const zlibCompress = d => streamAll(new CompressionStream("deflate"), d);
 const zlibDecompress = (d, limit) => streamAll(new DecompressionStream("deflate"), d, limit);
 const NO_ZIP = /\.(zip|7z|rar|gz|xz|bz2|zst|jpe?g|png|gif|webp|avif|heic|mp4|mkv|webm|mov|avi|m4v|mp3|ogg|opus|m4a|aac|flac|pdf|docx|xlsx|pptx|odt|apk|jar|trpf)$/i;
 
-/** Datei (Bytes) -> .trpf-Bytes. onProgress(anteil) optional. */
-export async function encryptFile(data, name, stage, kr, opts = {}) {
-  if (stage !== 2 && stage !== 3) throw new TropfenError("Dateien: Stufe 2 (S1 + S2) oder 3 (S1 + S2 + S3).", "input");
-  if (!kr || !kr.s1_master) throw new TropfenError("Dateien: Master S1 fehlt – S1 und S2 kommen immer zuerst.", "input");
+/** Datei (Bytes) -> .trpf-Bytes, immer durch S1 → S2 → S3 (Teng, 23.12.) – eine Wahl gibt es nicht; fehlt ein Master, bricht es ab.
+ *  opts.salt3: gemeinsames Salz für viele Dateien EINES Auftrags – die langsame Ableitung läuft dann nur einmal (die Schlüssel jeder
+ *  Datei hängen zusätzlich an ihrer zufälligen Nonce). opts.schutz: Fehlerschutz-Stufe 1–5 (fehlerschutz.js), 0 = ohne.
+ *  opts.alt: nur für Prüfungen – baut eine alte Datei der Stufe 2 nach.
+ *  onProgress(anteil) optional. */
+export async function encryptFile(data, name, kr, opts = {}) {
+  const stage = opts.alt === 2 ? 2 : 3;
+  for (const [n, w] of [["Master S1", kr && kr.s1_master], ["Master S2", kr && kr.s2_master], ["Master S3", stage === 2 || kr && kr.s3_master]])
+    if (!w) throw new TropfenError(`${n} fehlt. Dateien gehen immer durch S1, S2 und S3 – dafür braucht Tropfen alle drei Schlüssel.`, "input");
   let compress = opts.compress;
   if (compress == null) {
     compress = !NO_ZIP.test(name || "");
@@ -950,7 +956,7 @@ export async function encryptFile(data, name, stage, kr, opts = {}) {
     else compress = false;
   }
   const n2 = randomBytes(24), n1 = randomBytes(24);
-  const salt3 = stage === 3 ? randomBytes(32) : new Uint8Array(0), n3 = stage === 3 ? randomBytes(24) : new Uint8Array(0);
+  const salt3 = stage === 3 ? opts.salt3 || randomBytes(32) : new Uint8Array(0), n3 = stage === 3 ? randomBytes(24) : new Uint8Array(0);
   const head = cat(utf8("TRPF"), Uint8Array.of(FILE_VERSION, stage, compress ? 1 : 0, 0), u32be(CHUNK), n2, n1, salt3, n3);
   const hh = sha512(cat(FCTX, utf8("/head|"), head)).subarray(0, 32);
   const K = fileKeys(stage, kr, n2, salt3, n3, n1);
@@ -975,14 +981,15 @@ export async function encryptFile(data, name, stage, kr, opts = {}) {
   }
   const end = u32be(0); out.push(end);
   if (mac) { mac.update(cat(end, be64(i))); out.push(mac.digest().subarray(0, 32)); }
-  return cat(...out);
+  return opts.schutz ? schuetzen(cat(...out), opts.schutz) : cat(...out);
 }
 export function peekFile(b) {
   if (b.length < 12 || b[0] !== 0x54 || b[1] !== 0x52 || b[2] !== 0x50 || b[3] !== 0x46) return null;
+  if (b[4] === 4) return { stage: 3, compressed: false, version: 4, s1: true };                   // mit Fehlerschutz: innen steckt immer Stufe 3
   return { stage: b[5], compressed: !!(b[6] & 1), version: b[4], s1: b[4] >= 2 };
 }
-/** .trpf-Bytes -> {name, size, mtime, typ, data, stage} */
-export async function decryptFile(b, kr, opts = {}) {
+/** Kopf einer .trpf-Datei lesen und prüfen (auch für filecheck.js) */
+export function dateiKopf(b) {
   if (b.length < 12 || fromUtf8(b.subarray(0, 4)) !== "TRPF") throw new TropfenError("Das ist keine Tropfen-Datei (.trpf): Kennung „TRPF“ fehlt.");
   const ver = b[4], stage = b[5], flags = b[6];
   if (ver !== 1 && ver !== 2 && ver !== 3) throw new TropfenError(`Tropfen-Datei Version ${ver} wird nicht unterstützt (neueres Tropfen nötig).`);
@@ -994,10 +1001,24 @@ export async function decryptFile(b, kr, opts = {}) {
   if (b.length < hl) throw new TropfenError("Tropfen-Datei: Kopf abgeschnitten.");
   const head = b.subarray(0, hl), n2 = b.subarray(12, 36), n1 = ver >= 2 ? b.subarray(36, 60) : null;
   const salt3 = stage === 3 ? b.subarray(o3, o3 + 32) : null, n3 = stage === 3 ? b.subarray(o3 + 32, o3 + 56) : null;
-  const hh = sha512(cat(FCTX, utf8("/head|"), head)).subarray(0, 32);
-  const K = fileKeys(stage, kr, n2, salt3, n3, n1, ver);
-  const mac = stage === 3 ? new Hmac512(K.mac).update(cat(FCTX, utf8("/mac|"), head)) : null;
-  const maxct = chunk + Math.floor(chunk / 100) + 1024 + 32;
+  return { ver, stage, flags, chunk, hl, head, n2, n1, salt3, n3, dv, hh: sha512(cat(FCTX, utf8("/head|"), head)).subarray(0, 32), maxct: chunk + Math.floor(chunk / 100) + 1024 + 32 };
+}
+export const dateiSchluessel = (k, kr) => fileKeys(k.stage, kr, k.n2, k.salt3, k.n3, k.n1, k.ver);
+export const dateiBlock = (K, k, i, last, ct) => openBlock(K, k.n2, i, last, ct, k.hh);
+export const dateiMac = (K, k) => new Hmac512(K.mac).update(cat(FCTX, utf8("/mac|"), k.head));
+export const entpacken = (d, limit) => zlibDecompress(d, limit);
+/** Dateiname aus den Metadaten: nur der letzte Teil, ohne verbotene Zeichen */
+export function sichererName(name, ersatz = "entschluesselt.bin") {
+  let n = String(name || "").split(/[\\/]/).pop().trim() || ersatz;
+  n = Array.from(n, c => ('<>:"/\\|?*\0'.includes(c) || c.charCodeAt(0) < 32 ? "_" : c)).join("").slice(0, 200);
+  return n === "." || n === ".." || !n ? ersatz : n;
+}
+/** .trpf-Bytes -> {name, size, mtime, typ, data, stage, schutz, repariert}. Mit Fehlerschutz werden kaputte Stellen dabei von selbst wieder ganz. */
+export async function decryptFile(b, kr, opts = {}) {
+  let schutz = 0, repariert = 0;
+  if (erkennen(b)) { const h = abnehmen(b); b = h.inhalt; schutz = h.stufe; repariert = h.repariert; }
+  const k = dateiKopf(b), { ver, stage, flags, chunk, hl, n2, n1, dv, hh, maxct } = k;
+  const K = dateiSchluessel(k, kr), mac = stage === 3 ? dateiMac(K, k) : null;
   let pos = hl;
   const readRec = () => {
     if (pos + 4 > b.length) throw new TropfenError("Tropfen-Datei ist abgeschnitten (Ende fehlt).");
@@ -1027,9 +1048,7 @@ export async function decryptFile(b, kr, opts = {}) {
                                                : "Tropfen-Datei: Master S1 falsch (S2 hat gepasst) – es wurde nichts gespeichert.", "auth");
     throw new TropfenError("Tropfen-Datei: Metadaten unlesbar.");
   }
-  let name = String(meta.name || "").split(/[\\/]/).pop().trim() || "entschluesselt.bin";
-  name = Array.from(name, c => ('<>:"/\\|?*\0'.includes(c) || c.charCodeAt(0) < 32 ? "_" : c)).join("").slice(0, 200);
-  if (name === "." || name === ".." || !name) name = "entschluesselt.bin";
+  const name = sichererName(meta.name);
   const parts = []; let i = 1, done = 0;
   cur = nxt;
   while (cur !== null) {
@@ -1050,7 +1069,7 @@ export async function decryptFile(b, kr, opts = {}) {
   }
   if (pos !== b.length) throw new TropfenError("Tropfen-Datei: Daten nach dem Ende (verändert oder zusammengeklebt).");
   if (done !== meta.size) throw new TropfenError("Tropfen-Datei: Größe stimmt nicht (abgeschnitten oder verändert).");
-  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, version: ver, data: cat(...parts) };
+  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, version: ver, schutz, repariert, data: cat(...parts) };
 }
 
 

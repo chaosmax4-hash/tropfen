@@ -1,7 +1,8 @@
 TROPFEN – WINDOWS-PAKETE SELBST BAUEN (MSI + portabel, 64 und 32 Bit)
 =====================================================================
 
-Wozu? Dasselbe wie der GitHub-Ablauf „PC-Pakete“ – nur auf diesem PC, ohne GitHub:
+Am einfachsten ist ALLES_BAUEN.bat im Ordner darüber: Das baut diese Pakete, die APKs und die Unterschrift in einem Rutsch.
+Dieser Teil allein macht:
   Tropfen-<Version>-windows-x64.msi            Installer für normale PCs (64 Bit)
   Tropfen-<Version>-windows-x64-portable.zip   ohne Installation: entpacken, Tropfen.exe starten
   Tropfen-<Version>-windows-x86.msi / -x86-portable.zip   für alte 32-Bit-Windows
@@ -27,7 +28,7 @@ ein MSI unter 10 MB gilt als kaputt. Geht etwas schief: das Protokoll steht in b
 sagen, Claude liest es selbst.
 
 Neuer Quelltext: eine neue src.zip hierher legen – sie wird beim nächsten Bau von selbst neu ausgepackt.
-Unsigniert (wie die GitHub-Pakete ohne Zertifikat): Windows SmartScreen fragt beim ersten Start einmal nach.
+Ohne gekauftes Zertifikat: Windows SmartScreen fragt beim ersten Start einmal nach.
 
 Im Repository (packaging/windows/selbst-bauen) liegen nur diese drei Dateien. Zum Bauen kommt src.zip daneben
 (git archive --prefix=src/ -o src.zip HEAD).

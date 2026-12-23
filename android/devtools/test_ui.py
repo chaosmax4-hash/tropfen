@@ -2,7 +2,7 @@
    Oberfläche läuft über tkweb und wird wie von Hand bedient – Text, Dateien mit Dateiauswahl, Schlüsselbund,
    Ton-Datei, Meldungen, Hilfe, Live-Leiste und Live-Funk-Fenster („Mehr…“), Zurück-Taste, Beenden.
    Aufruf: python3 test_ui.py [Tropfen-Ordner]   (braucht: pip install playwright; playwright install chromium)"""
-import hashlib, os, shutil, sys, time
+import hashlib, os, re, shutil, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 if len(sys.argv) > 1: os.environ["TROPFEN_SRC"] = os.path.abspath(sys.argv[1])
@@ -48,9 +48,16 @@ pg = u.pg
 try:
     title = lambda: pg.locator(".tkwin:not(.hidden) .tktitle").inner_text()
     ok(pg.locator(".tkwin.modal").count() == 0 and f"Tropfen {VER}" in title(), f"Start: sofort das Hauptfenster, keine Auswahl ({title()[:40]})")
-    ok(pg.locator(".tkwin:not(.hidden) button", has_text="Live verbinden").count() == 1
-       and pg.locator(".tkwin:not(.hidden) button", has_text="Mehr…").count() == 1, "Live-Leiste im Hauptfenster")
+    ok(pg.locator(".tkwin:not(.hidden) .k-Reiter .tkbtn").all_inner_texts()[:4] == ["Nachricht", "Dateien", "Laufwerke", "Schlüssel"]
+       and pg.locator(".tkwin:not(.hidden) button", has_text="Live verbinden").count() == 1, "Reiter oben, Live-Leiste auf der ersten Seite")
     u.shot("ui_00_haupt")
+    # --- Leisten: die Seite meldet Android Farbe und Helligkeit; Android meldet den Nachtmodus
+    pg.evaluate("window.TkBridge = {leisten: (f, d) => { window.LEISTEN = [f, d]; }}")
+    pg.evaluate("tkSystemDunkel(true)"); dunkel = pg.evaluate("[document.documentElement.dataset.modus, ...LEISTEN]")
+    pg.evaluate("tkSystemDunkel(false)"); hell = pg.evaluate("[document.documentElement.dataset.modus, ...LEISTEN]")
+    pg.evaluate("delete window.TkBridge")
+    ok(dunkel == ["dunkel", "#16181d", True] and hell == ["hell", "#f3f5fa", False], f"Nachtmodus des Handys gilt sofort, Leisten in derselben Farbe {dunkel} {hell}")
+    u.seite("Dateien")
     # --- Datei verschlüsseln über die Dateiauswahl
     u.click("Datei verschlüsseln…"); u.wait(600)
     fd = pg.locator("#overlay .tkfd")
@@ -68,6 +75,10 @@ try:
     enc = os.path.join(HOME, got[0]) if got else ""
     wait_for(lambda: pg.locator(".tkwin:not(.hidden) button", has_text="Datei entschlüsseln…").is_enabled(), 60)
     if pg.locator("#overlay .tkdlg").count(): u.dlg_click("OK")
+    # --- prüfen: heil, passt zum eingesetzten Schlüsselbund
+    u.click("Dateien prüfen…"); u.wait(900)
+    ok("Dateien prüfen" in title(), f"Fenster „Dateien prüfen“ ({title()})")
+    pg.locator(".tkwin:not(.hidden) .tkclose").click(); u.wait(500)
     # --- entschlüsseln in neuen Ordner
     u.click("Datei entschlüsseln…"); u.wait(600)
     fd = pg.locator("#overlay .tkfd")
@@ -98,25 +109,25 @@ try:
     ok(f"Tropfen {VER}" in pg.locator(".tkwin:not(.hidden) .tktitle").inner_text(), "alter Aufruf „erweitert“ startet das Hauptfenster")
     inp = pg.locator(".tkwin:not(.hidden) textarea").nth(0)
     inp.fill("Probe 123"); u.wait(300)
-    u.click("Encodieren")
+    u.click("Verschlüsseln")
     outa = pg.locator(".tkwin:not(.hidden) textarea").nth(1)
     code = wait_for(lambda: outa.input_value().strip(), 90)
-    ok(bool(code), f"Encodieren ({len(code or '')} Zeichen)")
-    inp.fill(code); u.wait(300); u.click("Decodieren")
-    ok(wait_for(lambda: outa.input_value().strip() == "Probe 123", 90), "Decodieren -> Original")
+    ok(bool(code), f"Verschlüsseln ({len(code or '')} Zeichen)")
+    inp.fill(code); u.wait(300); u.click("Entschlüsseln")
+    ok(wait_for(lambda: outa.input_value().strip() == "Probe 123", 90), "Entschlüsseln -> Original")
     # Schlüsselbund speichern
-    u.click("Schlüsselbund speichern…"); u.wait(700)
+    u.seite("Schlüssel"); u.click("In Datei speichern…"); u.wait(700)
     fd = pg.locator("#overlay .tkfd")
     ok(fd.count() == 1, "Schlüsselbund speichern: Dateiauswahl")
     nm = fd.locator(".tkfd-foot input"); nm.fill("bund"); fd.locator("button", has_text="Speichern").click(); u.wait(800)
     if pg.locator("#overlay .tkdlg").count(): print("Meldung:", u.dlg_text()); u.dlg_click("OK")
     saved = [f for f in os.listdir(HOME) if f.startswith("bund")]
     ok(bool(saved), f"Schlüsselbund gespeichert: {saved}")
-    # Ton-Datei (BFSK) über Ausgabe-Format „Audio WAV“
-    pg.locator(".tkwin:not(.hidden) .tkradio", has_text="Audio WAV").click(); u.wait(200)
-    inp.fill("Funkspruch"); u.wait(300); u.click("Encodieren")
+    # Ton-Datei: „Verschlüsseln als“ → „Ton-Datei (WAV)“
+    u.seite("Nachricht"); pg.locator(".tkwin:not(.hidden) .tkradio", has_text="Ton-Datei (WAV)").click(); u.wait(200)
+    inp.fill("Funkspruch"); u.wait(300); u.click("Verschlüsseln")
     fd = pg.locator("#overlay .tkfd")
-    ok(wait_for(lambda: fd.count() == 1, 60), "Audio WAV: Speichern-Dialog erscheint nach dem Encodieren")
+    ok(wait_for(lambda: fd.count() == 1, 90), "Ton-Datei: Speichern-Fenster erscheint nach dem Verschlüsseln")
     ok("wav" in fd.locator(".tkfd-foot select").inner_text().lower(), "Dateityp-Filter „WAV“")
     u.shot("ui_05_wav")
     nm = fd.locator(".tkfd-foot input"); nm.fill("funk"); fd.locator("button", has_text="Speichern").click(); u.wait(1500)
@@ -124,19 +135,25 @@ try:
     wavs = [f for f in os.listdir(HOME) if f.endswith(".wav")]
     ok(bool(wavs), f"WAV gespeichert: {wavs}")
     # Hilfe und Zurück
-    u.click("Hilfe / Dokumentation"); u.wait(700)
+    u.seite("Hilfe"); u.wait(700)
     ok("Hilfe" in pg.locator(".tkwin:not(.hidden) .tktitle").inner_text()
        and pg.locator(".tkwin:not(.hidden) .tkrich .t-h1").count() >= 1, "Hilfe mit Überschriften (Tags)")
+    pg.locator(".tkwin:not(.hidden) .tkrich .klick", has_text=re.compile(r"^8\. ")).first.click(); u.wait(700)
+    kopf = pg.evaluate("""() => { const e = [...document.querySelectorAll('.tkwin:not(.hidden) .tkrich .t-h2')].find(x => /^8\\. /.test(x.textContent));
+        const z = e.closest('.zeile'), n = z.nextElementSibling; return [z.getBoundingClientRect().top, n.children.length, n.getBoundingClientRect().height, innerHeight]; }""")
+    ok(0 < kopf[0] < 200, f"Hilfe: Antippen im Inhalt führt zum Kapitel (steht bei {kopf[0]:.0f} px)")
+    ok(pg.locator(".tkwin:not(.hidden) .tkrich .zeile").count() > 300 and pg.locator(".tkwin:not(.hidden) .tkrich .zeile > .t-fett").count() > 100,
+       "Hilfe: jede Zeile ein Absatz, fette Wörter stehen im Satz")
     ok(pg.evaluate("tkBack()") is True, "Zurück-Taste (tkBack) bearbeitet")
     u.wait(500)
-    ok(f"Tropfen {VER} —" in pg.locator(".tkwin:not(.hidden) .tktitle").inner_text(), "Zurück schließt die Hilfe")
+    ok(pg.locator(".tkwin:not(.hidden) .tktitle").inner_text().startswith(f"Tropfen {VER}"), "Zurück schließt die Hilfe")
     # Live-Funk-Fenster
-    u.click("Mehr…"); u.wait(900)
+    u.seite("Nachricht"); u.click("Mehr…"); u.wait(900)
     ok("Live-Funk" in pg.locator(".tkwin:not(.hidden) .tktitle").inner_text(), "Live-Funk-Fenster geöffnet")
     u.shot("ui_06_live")
     pg.locator(".tkwin:not(.hidden) .tkclose").click(); u.wait(800)
-    ok(f"Tropfen {VER} —" in pg.locator(".tkwin:not(.hidden) .tktitle").inner_text(), "Live-Funk geschlossen (✕)")
-    # Beenden über ✕ des Hauptfensters
+    ok(pg.locator(".tkwin:not(.hidden) .tktitle").inner_text().startswith(f"Tropfen {VER}"), "Live-Funk geschlossen (×)")
+    # Beenden über × des Hauptfensters
     pg.locator(".tkwin:not(.hidden) .tkclose").click(); u.wait(1500)
     if pg.locator("#overlay .tkdlg").count():
         print("Rückfrage:", u.dlg_text()); u.dlg_click("Ja"); u.wait(1500)

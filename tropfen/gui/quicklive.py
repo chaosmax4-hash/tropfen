@@ -19,13 +19,15 @@ except ImportError:                     # nur mit GUI benutzt (Kern und Tests la
 
 from tropfen import deps
 from tropfen.audio.live import list_devices
+from tropfen.gui import bausteine as B, mass, theme
 from tropfen.gui.linkchat import tempo_fix, tempo_row, tempo_vars
 from tropfen.i18n import roh, t as _t
 
 STANDARD = "Standard"
 BUSY = ("ruft", "antwortet", "verbindet", "verbunden")
-CABLE_HINT = ("Spiel/Discord: „Als Spiel-Mikrofon“ – Tropfen sendet in ein virtuelles Kabel, das Spiel nimmt es als Mikrofon "
-              "„CABLE Output“ (dort Rauschunterdrückung aus).")
+CABLE_HINT = ("Für Spiele und Discord: „Als Spiel-Mikrofon…“ drücken, dort dann „CABLE Output“ als Mikrofon wählen und die Rauschunterdrückung "
+              "ausschalten.")
+AUS = "Aus. Beide Seiten drücken „Live verbinden“ (oder eine verbindet, während die andere Live schon an hat)."
 
 
 def cable_devices(devices):
@@ -46,60 +48,48 @@ class QuickLive:
         self.lw = None
         self.devices = []
         self._last = None
-        f = self.frame = ttk.LabelFrame(parent, text="Live-Funk – direkt mit der Gegenstelle (Text oben eintippen, Dateien)")
-        # Zeile 1: Geräte
-        r = ttk.Frame(f); r.pack(fill="x", padx=6, pady=(4, 0))
-        ttk.Label(r, text="Hören von:").pack(side="left")
-        old = c.get("quick_card") or c.get("live_in", "").split(": ", 1)[-1]
-        self.in_name = tk.StringVar(value=c.get("quick_in") or old or STANDARD)
-        self.in_box = ttk.Combobox(r, textvariable=self.in_name, state="readonly", width=32)
-        self.in_box.pack(side="left", padx=(4, 12))
-        ttk.Label(r, text="Senden an:").pack(side="left")
-        self.out_name = tk.StringVar(value=c.get("quick_out") or "")
-        self.out_box = ttk.Combobox(r, textvariable=self.out_name, state="readonly", width=32)
-        self.out_box.pack(side="left", padx=4)
-        self.rescan_btn = ttk.Button(r, text="Geräte neu einlesen", command=lambda: self.refresh(rescan=True))
-        self.rescan_btn.pack(side="left", padx=6)
-        self.game_btn = ttk.Button(r, text="Als Spiel-Mikrofon…", command=self.game_mic)
-        self.game_btn.pack(side="left", padx=2)
-        ttk.Button(r, text="Einrichtungshilfe…", command=self.setup_help).pack(side="left", padx=2)
-        self.dev_txt, self.dev_fehler = tk.StringVar(value=""), False
-        ttk.Label(f, textvariable=self.dev_txt, foreground="#555555", wraplength=1040, justify="left").pack(anchor="w", padx=6)
-        ttk.Label(f, text=CABLE_HINT, foreground="#555555", wraplength=1040, justify="left").pack(anchor="w", padx=6)
-        # Zeile 2: Tempo und Fehlerschutz je Richtung (gemeinsam mit dem Fenster Live-Funk); das Band (schmal/breit)
-        # misst die Verbindung selbst – keine Funk-Arten mehr
-        tempo_vars(app)
-        row, _b = tempo_row(f, app)
-        row.pack(fill="x", padx=6, pady=2)
-        for var in (app.live_tx_lbl, app.live_rx_lbl, app.live_tx_cr, app.live_rx_cr):
-            var.trace_add("write", lambda *a: self._tempo_changed())
-        # Zeile 3: Bedienung
-        r = ttk.Frame(f); r.pack(fill="x", padx=6, pady=2)
-        self.connect_btn = ttk.Button(r, text="Live verbinden", command=self.connect)
-        self.connect_btn.pack(side="left")
-        self.sas_btn = ttk.Button(r, text="✓ Code stimmt", command=self.sas_ok)
-        self.send_btn = ttk.Button(r, text="Senden (Eingabefeld)", command=self.send, state="disabled")
-        self.send_btn.pack(side="left", padx=6)
-        self.file_btn = ttk.Button(r, text="Datei senden…", command=self.send_file, state="disabled")
-        self.file_btn.pack(side="left")
+        f = self.frame = ttk.LabelFrame(parent, text="Live-Funk – direkt zur Gegenstelle (schickt den Text von oben)")
+        # Zeile 1: Bedienung
+        r = self.zeile = B.Fluss(f); r.pack(fill="x")
+        self.connect_btn = r.dazu(ttk.Button(r, text="Live verbinden", command=self.connect, style="Haupt.TButton"))
+        self.sas_btn = r.dazu(ttk.Button(r, text="Code stimmt", command=self.sas_ok, style="Haupt.TButton")); r.weg(self.sas_btn)
+        self.send_btn = r.dazu(ttk.Button(r, text="Text senden", command=self.send, state="disabled"))
+        self.file_btn = r.dazu(ttk.Button(r, text="Datei senden…", command=self.send_file, state="disabled"))
         from tropfen.gui.linkchat import VoiceKey
         self.voice = VoiceKey(r, app, self.send_voice, lambda t, tag="sys": self.last_txt.set(t))   # (3.9.1) Sprechtaste
-        self.voice.btn.pack(side="left", padx=(6, 0))
-        self.test_btn = ttk.Button(r, text="Qualitätstest", command=self.test)
-        self.test_btn.pack(side="left", padx=6)
-        self.stop_btn = ttk.Button(r, text="■ Trennen / aus", command=self.stop, state="disabled")
-        self.stop_btn.pack(side="left")
-        self.more_btn = ttk.Button(r, text="Mehr…", command=self.more); self.more_btn.pack(side="right")
-        self.state_txt = tk.StringVar(value="aus – „Live verbinden“ auf beiden Seiten (oder eine Seite verbindet, "
-                                            "die andere hat Live an)")
-        self.state_lbl = ttk.Label(f, textvariable=self.state_txt, font=("Segoe UI", 10, "bold"), wraplength=1040,
-                                   justify="left")
-        self.state_lbl.pack(anchor="w", padx=6, pady=(2, 0))
+        r.dazu(self.voice.btn)
+        self.stop_btn = r.dazu(ttk.Button(r, text="Trennen / aus", command=self.stop, state="disabled"))
+        self.more_btn = r.dazu(ttk.Button(r, text="Mehr…", command=self.more), rechts=True)
+        self.state_txt = tk.StringVar(value=AUS)
+        self.state_lbl = B.text(f, textvariable=self.state_txt, art="fett"); self.state_lbl.pack(fill="x", pady=(8, 0))
         self.tempo_txt = tk.StringVar(value="")            # Senden: … · Empfangen: … (je Richtung)
-        ttk.Label(f, textvariable=self.tempo_txt, wraplength=1040, justify="left").pack(anchor="w", padx=6)
+        B.meldung(f, self.tempo_txt, "mut")
         self.last_txt = tk.StringVar(value="")             # zuletzt Empfangenes / Testergebnis
-        self.last_lbl = ttk.Label(f, textvariable=self.last_txt, wraplength=1040, justify="left")
-        self.last_lbl.pack(anchor="w", padx=6, pady=(0, 4))
+        self.last_lbl = B.meldung(f, self.last_txt)
+        # Zeile 2: Geräte
+        r = B.Fluss(f); r.pack(fill="x", pady=(8, 0))
+        r.dazu(ttk.Label(r, text="Hören von:"), mit=True)
+        old = c.get("quick_card") or c.get("live_in", "").split(": ", 1)[-1]
+        self.in_name = tk.StringVar(value=c.get("quick_in") or old or STANDARD)
+        self.in_box = r.dazu(ttk.Combobox(r, textvariable=self.in_name, state="readonly", width=30))
+        r.dazu(ttk.Label(r, text="Senden an:"), links=12, mit=True)
+        self.out_name = tk.StringVar(value=c.get("quick_out") or "")
+        self.out_box = r.dazu(ttk.Combobox(r, textvariable=self.out_name, state="readonly", width=30))
+        self.rescan_btn = r.dazu(ttk.Button(r, text="Geräte neu suchen", command=lambda: self.refresh(rescan=True), style="Klein.TButton"))
+        self.dev_txt, self.dev_fehler = tk.StringVar(value=""), False
+        self.dev_lbl = B.meldung(f, self.dev_txt, "mut")
+        # Zeile 3: Tempo und Fehlerschutz je Richtung (gemeinsam mit dem Fenster Live-Funk); das Band (schmal/breit)
+        # misst die Verbindung selbst – keine Funk-Arten mehr
+        tempo_vars(app)
+        row, self.test_btn = tempo_row(f, app, self.test)
+        row.pack(fill="x", pady=(8, 0))
+        for var in (app.live_tx_lbl, app.live_rx_lbl, app.live_tx_cr, app.live_rx_cr):
+            var.trace_add("write", lambda *a: self._tempo_changed())
+        r = B.Fluss(f); r.pack(fill="x", pady=(8, 0))
+        self.game_btn = ttk.Button(r, text="Als Spiel-Mikrofon…", command=self.game_mic)
+        if not mass.web(): r.dazu(self.game_btn)           # Android lässt Apps kein Mikrofon für andere Apps sein
+        r.dazu(ttk.Button(r, text="Einrichten und testen…", command=self.setup_help))
+        B.tipp(self.game_btn, CABLE_HINT)
         self._pending_test = None                          # Live-Funk-Kanaltest: Kennung der laufenden Messung
         self._mic_busy = False
         self.refresh()
@@ -126,6 +116,7 @@ class QuickLive:
         if self.out_name.get() not in [STANDARD] + outs:
             self.out_name.set(self._guess_out(self.in_name.get(), outs))
         self.dev_fehler = bool(err)
+        self.dev_lbl.configure(foreground=theme.farbe("warn" if err else "mut"))
         if err: self.dev_txt.set(f"Achtung: {err}")
         elif rescan:
             self.dev_txt.set(_t(f"{len(ins)} Eingänge, {len(outs)} Ausgänge gefunden")
@@ -167,8 +158,8 @@ class QuickLive:
             messagebox.showinfo("Als Spiel-Mikrofon", "Android erlaubt Apps nicht, anderen Apps ein Mikrofon anzubieten "
                                 "(nur mit Root). Am Handy geht das leider nicht – am PC schon.", parent=self.app); return
         if kind == "mac":
-            messagebox.showinfo("Als Spiel-Mikrofon", "macOS: ein virtuelles Kabel wie „BlackHole“ installieren und hier "
-                                "bei „Senden an“ wählen; im Spiel als Mikrofon „BlackHole“.", parent=self.app); return
+            messagebox.showinfo("Als Spiel-Mikrofon", "Auf dem Mac: ein virtuelles Kabel wie „BlackHole“ installieren, hier bei „Senden an“ "
+                                "auswählen und im Spiel als Mikrofon „BlackHole“ nehmen.", parent=self.app); return
         if kind == "linux":
             q = ("Ein virtuelles Mikrofon über PulseAudio/PipeWire anlegen?\n\nTropfen sendet dann in den Ausgang "
                  f"„{virtmic.LINUX_SINK}“; im Spiel/Discord als Mikrofon „{virtmic.LINUX_SOURCE}“ wählen. Kein Treiber nötig; "
@@ -213,7 +204,7 @@ class QuickLive:
             if kind == "linux":
                 os.environ["PULSE_SINK"] = virtmic.LINUX_SINK       # PortAudio „Standard“ -> virtueller Ausgang
                 self.out_name.set(STANDARD)
-                self.last_txt.set(f"✓ {text} Im Spiel/Discord als Mikrofon „{virtmic.LINUX_SOURCE}“ wählen.")
+                self.last_txt.set(f"{text} Im Spiel/Discord als Mikrofon „{virtmic.LINUX_SOURCE}“ wählen.")
                 return
             self.last_txt.set(f"Installer gestartet ({text}). Im Installer „Install Driver“ – Tropfen sucht das Kabel "
                               "danach selbst (bis 5 Minuten).")
@@ -225,7 +216,7 @@ class QuickLive:
         out, inp = cable_devices(self.devices)
         if not out: return False
         self.out_name.set(out)
-        self.last_txt.set(f"✓ Spiel-Mikrofon: Tropfen sendet an „{out}“. Im Spiel/Discord als Mikrofon "
+        self.last_txt.set(f"Spiel-Mikrofon: Tropfen sendet an „{out}“. Im Spiel/Discord als Mikrofon "
                           f"„{inp or 'CABLE Output'}“ wählen, Rauschunterdrückung/Echo-Unterdrückung/automatische Lautstärke "
                           "aus, „immer senden“ statt Sprachaktivierung.")
         return True
@@ -321,7 +312,7 @@ class QuickLive:
         if lw is None or lw.runner is None: return
         text = self.app.input.get("1.0", "end-1c").strip()
         if not text:
-            messagebox.showinfo("Live-Funk", "Erst oben ins Eingabefeld schreiben, dann „Senden“.", parent=self.app); return
+            messagebox.showinfo("Live-Funk", "Erst oben einen Text schreiben, dann „Text senden“.", parent=self.app); return
         if lw.chat.connected():
             if lw.chat.send_text(text):
                 kurz = text[:60] + ("…" if len(text) > 60 else "")      # eigener Text: nie übersetzen, nur der Rahmen
@@ -381,15 +372,15 @@ class QuickLive:
             a.output.insert("end", ("\n" if a.output.get("1.0", "end-1c") else "") + _t("Gegenstelle:") + " " + d["text"])
             a.output.see("end")
             t = d["text"]                                        # Nachricht der Gegenstelle: nie übersetzen
-            roh(self.last_txt, _t("Gegenstelle: {0}   (alles in der Ausgabe)").replace("{0}", t[:300] + ("…" if len(t) > 300 else "")))
-            a._set_status("Live: Nachricht der Gegenstelle empfangen (steht in der Ausgabe).", "ok")
+            roh(self.last_txt, _t("Gegenstelle: {0}").replace("{0}", t[:300] + ("…" if len(t) > 300 else "")))
+            a._set_status("Live: Nachricht empfangen – sie steht unter „Ergebnis“.", "ok")
         elif kind == "link_status":
             self.tempo_txt.set(self.lw.chat.tempo_txt.get() if self.lw is not None else "")
         elif kind == "link_test":
             from tropfen.audio.link import mode_text
             snr = d.get("empfangen_snr") or {}
             s_txt = ", ".join(f"Band P{p}: {v:.0f} dB" for p, v in sorted(snr.items()))
-            msg = _t(f"✓ Qualitätstest fertig: ich sende jetzt mit {mode_text(d['senden'])}")
+            msg = _t(f"Qualitätstest fertig: ich sende jetzt mit {mode_text(d['senden'])}")
             if d.get("hand"): msg += _t(" (von Hand festgelegt)")
             if s_txt: msg += " · " + _t(f"Signal der Gegenstelle hier: {s_txt}")
             self.last_txt.set(msg + " · " + _t("die Gegenstelle stellt ihr Tempo nach meiner Messung ein."))
@@ -408,7 +399,7 @@ class QuickLive:
             self._pending_test = None
             self.last_txt.set(self.lw.apply_report(d))
         elif kind in ("nachricht", "sitzung"):
-            self.last_txt.set("Live-Funk: Nachricht empfangen – entschlüsselt in der Ausgabe (sonst „Decodieren“).")
+            self.last_txt.set("Live-Funk: Nachricht empfangen – sie steht entschlüsselt unter „Ergebnis“.")
 
     def update(self):
         """Anzeige nach dem Zustand der Direktverbindung (bei jedem Zustandswechsel vom Live-Fenster gerufen)."""
@@ -425,27 +416,23 @@ class QuickLive:
         conn = st == "verbunden"
         on = st in ("frei", "getrennt", "verbunden")             # Live läuft, der Kanal ist bereit
         if sas:
-            self.state_txt.set(f"Vergleichscode {sas} – bei beiden gleich? Dann „Code stimmt“ (nur beim ersten Mal).")
-            self.sas_btn.pack(side="left", padx=6, after=self.connect_btn)
+            self.state_txt.set(f"Vergleichscode {sas} – steht bei beiden dasselbe? Dann „Code stimmt“ (nur beim ersten Mal nötig).")
+            self.zeile.zeigen(self.sas_btn)
         else:
-            self.sas_btn.pack_forget()
-            if st == "aus": self.state_txt.set("aus")
+            self.zeile.weg(self.sas_btn)
+            if st == "aus": self.state_txt.set(AUS)
             elif st in ("frei", "getrennt"):
                 self.state_txt.set((_t("Nicht verbunden.") + " " if st == "getrennt" else "")
-                                   + _t("Live an: „Senden“ funkt an alle, die zuhören (ohne feste Verbindung) – "
-                                        "„Live verbinden“ für eine feste Verbindung mit Bestätigung."))
-            elif conn: self.state_txt.set("✓ verbunden – oben schreiben und „Senden“; Empfangenes erscheint in der Ausgabe.")
+                                   + _t("Live ist an: „Text senden“ geht an alle, die zuhören. Mit „Live verbinden“ bekommst du eine feste "
+                                        "Verbindung mit Bestätigung."))
+            elif conn: self.state_txt.set("Verbunden. Oben schreiben, dann „Text senden“. Was ankommt, steht unter „Ergebnis“.")
             else: self.state_txt.set(text or st)
         self.connect_btn.configure(state="disabled" if st in BUSY or st == "startet" else "normal")
         self.stop_btn.configure(state="normal" if st != "aus" else "disabled")
         for b in (self.send_btn, self.file_btn): b.configure(state="normal" if on else "disabled")
         self.test_btn.configure(state="disabled" if st in ("startet", "ruft", "antwortet", "verbindet") else "normal")
         if not conn: self.tempo_txt.set("")
-        try:
-            from tropfen.gui.app import _LEVEL_COLORS
-            self.state_lbl.configure(foreground=_LEVEL_COLORS["ok" if conn else "warn" if sas or st in BUSY else ""])
-        except Exception:
-            pass
+        self.state_lbl.configure(foreground=theme.farbe("ok" if conn else "warn" if sas or st in BUSY else ""))
 
     def settings(self) -> dict:
         return {"quick_in": self.in_name.get(), "quick_out": self.out_name.get()}

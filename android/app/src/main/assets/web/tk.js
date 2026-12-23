@@ -15,6 +15,24 @@
   const touch = matchMedia('(pointer: coarse)').matches;
   let popup = null;
 
+  // ------------------------------------------------------------ Aussehen und Sprache (Nachrichten „thema“ und „texte“, tkweb/core.py)
+  let TEXTE = {};
+  function T(text, ...werte) {               // deutscher Text -> Sprache der Anwendung; {0}, {1} = eingesetzte Werte
+    return (TEXTE[text] || text).replace(/\{(\d)\}/g, (m, i) => (werte[i] === undefined ? m : String(werte[i])));
+  }
+  const mqDunkel = matchMedia('(prefers-color-scheme: dark)');
+  let systemDunkel = mqDunkel.matches, thema = { modus: 'system', skala: 1 };
+  try { thema = Object.assign(thema, JSON.parse(localStorage.getItem('tk-thema') || '{}')); } catch (e) { /* ohne Gedächtnis */ }
+  function themaAnwenden() {
+    const r = document.documentElement, modus = thema.modus === 'system' ? (systemDunkel ? 'dunkel' : 'hell') : thema.modus;
+    r.dataset.modus = modus; r.style.setProperty('--skala', String(+thema.skala || 1));
+    if (window.TkBridge && window.TkBridge.leisten) window.TkBridge.leisten(getComputedStyle(r).getPropertyValue('--seite').trim(), modus !== 'hell');
+    for (const n of N.values()) if (n.box && n.box.classList.contains('tk-grid')) gridCheck.add(n.id);
+  }
+  mqDunkel.addEventListener('change', (e) => { systemDunkel = e.matches; themaAnwenden(); });
+  window.tkSystemDunkel = (an) => { systemDunkel = !!an; themaAnwenden(); };      // Android meldet den Nachtmodus des Handys
+  themaAnwenden();
+
   function el(tag, cls, parent, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -22,6 +40,12 @@
     if (parent) parent.appendChild(e);
     return e;
   }
+
+  // Startbild: hier läuft Python noch nicht – Sprache des Geräts
+  const START = { de: ['Tropfen startet …', 'Tropfen konnte nicht starten:'], zh: ['Tropfen 正在启动…', 'Tropfen 无法启动：'],
+    ja: ['Tropfen を起動しています…', 'Tropfen を起動できませんでした：'] }[(navigator.language || 'de').slice(0, 2).toLowerCase()]
+    || ['Tropfen is starting …', 'Tropfen could not start:'];
+  splash.querySelector('.msg').textContent = START[0];
 
   // ------------------------------------------------------------ Verbindung
   let sse = null;
@@ -35,11 +59,11 @@
   window.tkRecv = function (text) {
     let msg;
     try { msg = typeof text === 'string' ? JSON.parse(text) : text; } catch (e) { console.error(e); return; }
-    try { handle(msg); } catch (e) { console.error(e); toast('Anzeigefehler: ' + (e && e.message || e), 'err'); }
+    try { handle(msg); } catch (e) { console.error(e); toast(T('Anzeigefehler: {0}', e && e.message || e), 'err'); }
   };
   window.tkFatal = function (text) {
     splash.classList.remove('gone');
-    splash.querySelector('.msg').textContent = 'Tropfen konnte nicht starten:';
+    splash.querySelector('.msg').textContent = START[1];
     let pre = splash.querySelector('.err');
     if (!pre) pre = el('div', 'err', splash);
     pre.textContent = text;
@@ -80,6 +104,11 @@
   function applyOp(op) {
     switch (op.op) {
       case 'reset': reset(); break;
+      case 'thema':
+        thema = { modus: op.modus || 'system', skala: +op.skala || 1 };
+        try { localStorage.setItem('tk-thema', JSON.stringify(thema)); } catch (e) { /* ohne Gedächtnis */ }
+        themaAnwenden(); break;
+      case 'texte': TEXTE = op.texte || {}; document.documentElement.lang = op.sprache || 'de'; break;
       case 'w': upsert(op); break;
       case 'del': remove(op.id); break;
       case 'text': textOp(op); break;
@@ -164,7 +193,7 @@
         n.el = el('section', 'tkwin hidden', winsEl);
         const head = el('header', 'tkhead', n.el);
         n.titleEl = el('div', 'tktitle', head);
-        const x = el('button', 'tkclose', head, '✕'); x.title = 'Schließen'; x.setAttribute('aria-label', 'Schließen');
+        const x = el('button', 'tkclose', head, '×'); x.title = T('Schließen'); x.setAttribute('aria-label', T('Schließen'));
         x.onclick = () => ev(id, 'close');
         n.box = el('div', 'tkbody', n.el);
         break;
@@ -245,6 +274,11 @@
       default: n.el = el('div', 'tkframe'); n.box = n.el;
     }
     if (!n.box) n.box = n.el;
+    if (s.k) n.el.classList.add('k-' + s.k);                // Baustein der Anwendung (Fluss, Reiter …)
+    if (s.k === 'Reiter') {
+      n.el.addEventListener('scroll', () => randPruefen(n.el), { passive: true });
+      if (window.ResizeObserver) { n.ro = new ResizeObserver(() => randPruefen(n.el)); n.ro.observe(n.el); }
+    }
     n.el.dataset.tk = String(id);
     return n;
   }
@@ -259,15 +293,23 @@
 
   // ------------------------------------------------------------ Optionen anwenden
   const PT = 1.45;
+  function groesse(pt) { return `calc(var(--skala) * ${Math.max(10, Math.round(pt * PT * 10) / 10)}px)`; }
   function fontCss(f, st) {
     if (!f) return;
     st.fontFamily = f.mono ? 'ui-monospace, "Roboto Mono", "Cascadia Mono", Consolas, monospace' : '';
-    st.fontSize = Math.max(10, Math.round(f.size * PT * 10) / 10) + 'px';
+    st.fontSize = groesse(f.size);
     st.fontWeight = f.bold ? '700' : '';
     st.fontStyle = f.italic ? 'italic' : '';
   }
   function common(n) {
     const o = n.o, st = n.el.style;
+    const stil = /^(\w+)\.T\w+$/.exec(o.style || ''), klasse = stil ? 's-' + stil[1] : '';      // „Haupt.TButton“ -> s-Haupt (tk.css)
+    if (klasse !== (n.klasse || '')) {
+      if (n.klasse) n.el.classList.remove(n.klasse);
+      if (klasse) n.el.classList.add(klasse);
+      n.klasse = klasse;
+      if (klasse === 's-ReiterAn') requestAnimationFrame(() => n.el.scrollIntoView({ block: 'nearest', inline: 'center' }));
+    }
     if (o.font) fontCss(o.font, st);
     if (o.foreground !== undefined) st.color = o.foreground || '';
     if (o.background !== undefined && n.cls !== 'Tk' && n.cls !== 'Toplevel') st.backgroundColor = o.background || '';
@@ -381,7 +423,7 @@
         const wrap = el('span', 'tkcombo-wrap', n.el);
         n.input = el('input', 'tkcombo', wrap); n.input.type = 'text'; n.input.autocomplete = 'off';
         n.input.spellcheck = false;
-        const b = el('button', '', wrap, '▾'); b.type = 'button'; b.tabIndex = -1;
+        const b = el('button', '', wrap); b.type = 'button'; b.tabIndex = -1;
         b.addEventListener('click', (e) => { e.preventDefault(); openPopup(n, b); });
         n.input.addEventListener('input', () => { n.seq++; ev(n.id, 'input', { v: n.input.value, seq: n.seq }); });
         n.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') ev(n.id, 'key', { key: 'Return' }); });
@@ -471,8 +513,9 @@
     const lines = o.height || 0;
     const target = n.area || n.rich;
     const lh = 1.42 * (o.font ? Math.max(10, o.font.size * PT) : 14.5);
-    target.style.height = lines ? Math.round(lines * lh + 18) + 'px' : '';
-    target.style.minHeight = lines ? Math.round(Math.min(lines, 3) * lh + 18) + 'px' : '';
+    const hoch = (z) => `calc(var(--skala) * ${Math.round(z * lh)}px + 18px)`;
+    target.style.height = lines ? hoch(lines) : '';
+    target.style.minHeight = lines ? hoch(Math.min(lines, 3)) : '';
     if (o.font) fontCss(o.font, target.style);
     if (n.rich) n.rich.classList.toggle('nowrap', o.wrap === 'none');
     if (n.area) n.area.wrap = o.wrap === 'none' ? 'off' : 'soft';
@@ -483,7 +526,7 @@
       const r = [];
       if (c.font) {
         if (c.font.mono) r.push('font-family: ui-monospace, "Roboto Mono", Consolas, monospace');
-        r.push('font-size:' + Math.max(10, c.font.size * PT) + 'px');
+        r.push('font-size:' + groesse(c.font.size));
         if (c.font.bold) r.push('font-weight:700');
         if (c.font.italic) r.push('font-style:italic');
       }
@@ -491,18 +534,20 @@
       if (c.background) r.push('background:' + c.background);
       if (c.underline) r.push('text-decoration:underline');
       if (c.overstrike) r.push('text-decoration:line-through');
-      if (c.spacing1) r.push('margin-top:' + c.spacing1 + 'px');
-      if (c.spacing3) r.push('margin-bottom:' + c.spacing3 + 'px');
-      if (c.justify) r.push('text-align:' + c.justify);
-      if (c.lmargin1) r.push('padding-left:' + c.lmargin1 + 'px');
       if (c.elide) r.push('display:none');
-      return `[data-tk="${n.id}"] .${tagClass(t)}{${r.join(';')}}`;
+      if (c.klick) r.push('cursor:pointer');
+      const z = [];                              // gilt wie in Tk für die ganze Zeile (Tags ihres ersten Zeichens)
+      if (c.spacing1) z.push('margin-top:' + c.spacing1 + 'px');
+      if (c.spacing3) z.push('margin-bottom:' + c.spacing3 + 'px');
+      if (c.justify) z.push('text-align:' + c.justify);
+      if (c.lmargin1 || c.lmargin2) z.push(`padding-left:${c.lmargin2 || 0}px;text-indent:${(c.lmargin1 || 0) - (c.lmargin2 || 0)}px`);
+      return `[data-tk="${n.id}"] .${tagClass(t)}{${r.join(';')}}` + (z.length ? `\n[data-tk="${n.id}"] .z${tagClass(t)}{${z.join(';')}}` : '');
     }).join('\n');
     if (css !== n.css) {
       n.css = css;
       if (!n.styleEl) { n.styleEl = document.createElement('style'); document.head.appendChild(n.styleEl); }
       n.styleEl.textContent = css;
-      n.blockTags = new Set(tags.filter(([t, c]) => c.spacing1 || c.spacing3 || c.justify).map(([t]) => t));
+      n.klickTags = new Set(tags.filter(([t, c]) => c.klick).map(([t]) => t));
       if (n.rich) renderText(n);
     }
   }
@@ -512,12 +557,13 @@
     const s = document.createElement('span');
     const list = tags.split(' ');
     s.className = list.map(tagClass).join(' ');
-    let t = text;
-    if (n.blockTags && list.some(x => n.blockTags.has(x))) {
-      s.classList.add('blk');
-      if (t.endsWith('\n')) t = t.slice(0, -1);
+    s.textContent = text;
+    const klick = n.klickTags ? list.filter(x => n.klickTags.has(x)) : [];
+    if (klick.length) {                      // antippbare Stelle (Text.tag_bind)
+      s.classList.add('klick'); s.setAttribute('role', 'link'); s.tabIndex = 0;
+      s.addEventListener('click', e => { e.stopPropagation(); ev(n.id, 'tag', { tags: klick }); });
+      s.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ev(n.id, 'tag', { tags: klick }); } });
     }
-    s.textContent = t;
     return s;
   }
   function renderText(n) {
@@ -527,9 +573,27 @@
     } else if (n.rich) {
       const atEnd = n.rich.scrollTop + n.rich.clientHeight >= n.rich.scrollHeight - 4;
       const frag = document.createDocumentFragment();
-      for (const [t, tags] of n.text.runs) frag.appendChild(runEl(n, t, tags));
+      n.zeilen = []; n.offen = null; n.laenge = 0;
+      anhaengen(n, n.text.runs, frag);
       n.rich.textContent = ''; n.rich.appendChild(frag);
       if (atEnd && n.rich.scrollTop) n.rich.scrollTop = n.rich.scrollHeight;
+    }
+  }
+  // Text zeilenweise aufbauen: jede Zeile ein Kasten (Abstand und Einzug wie in Tk), darin die Stellen mit Schrift und Farbe
+  function anhaengen(n, runs, wohin) {
+    for (const [t, tags] of runs) {
+      for (let a = 0; a < t.length;) {
+        if (!n.offen) {
+          n.offen = el('div', 'zeile' + (tags ? ' ' + tags.split(' ').map(x => 'z' + tagClass(x)).join(' ') : ''), wohin);
+          n.zeilen.push([n.laenge, n.offen]);
+        }
+        const e = t.indexOf('\n', a), ende = e < 0 ? t.length : e;
+        if (ende > a) n.offen.appendChild(runEl(n, t.slice(a, ende), tags));
+        else if (!n.offen.firstChild) n.offen.appendChild(runEl(n, '\u200b', tags));      // leere Zeile: Höhe ihrer Schrift
+        n.laenge += ende - a + (e < 0 ? 0 : 1);
+        if (e < 0) break;
+        n.offen = null; a = e + 1;
+      }
     }
   }
   function textOp(op) {
@@ -542,7 +606,7 @@
       if (n.area) { n.area.value += op.app.map(r => r[0]).join(''); }
       else if (n.rich) {
         const atEnd = n.rich.scrollTop + n.rich.clientHeight >= n.rich.scrollHeight - 4;
-        for (const [t, tags] of op.app) n.rich.appendChild(runEl(n, t, tags));
+        anhaengen(n, op.app, n.rich);
         if (atEnd) n.rich.scrollTop = n.rich.scrollHeight;
       }
     }
@@ -550,14 +614,17 @@
   function scrollTarget(n) { return n.area || n.rich || n.el; }
   // Bildschirmposition eines Zeichens im Rich-Text (für see(): genau die Zeile, nicht nur ungefähr)
   function posRect(n, pos) {
-    const root = n.rich; if (!root) return null;
+    if (!n.rich || !n.zeilen || !n.zeilen.length) return null;
+    let i = n.zeilen.length - 1;
+    while (i > 0 && n.zeilen[i][0] > pos) i--;
+    const root = n.zeilen[i][1]; pos -= n.zeilen[i][0];
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let k = 0, node;
     while ((node = w.nextNode())) {
       const L = node.data.length;
       if (k + L > pos) { const r = document.createRange(); r.setStart(node, pos - k); r.setEnd(node, Math.min(L, pos - k + 1)); return r.getBoundingClientRect(); }
       k += L;
     }
-    return null;
+    return root.getBoundingClientRect();
   }
   function scrollerOf(el) {
     for (let p = el; p; p = p.parentElement)
@@ -691,7 +758,7 @@
       else if (k.el.parentNode !== hold) hold.appendChild(k.el);
     }
     const box = n.box;
-    box.classList.remove('tk-col', 'tk-row', 'tk-grid', 'tk-gridwrap', 'nowrap', 'tk-place');
+    box.classList.remove('tk-col', 'tk-row', 'tk-grid', 'tk-gridwrap', 'roll', 'tk-place');
     box.style.gridTemplateColumns = ''; box.style.gridTemplateRows = '';
     if (grid.length) layoutGrid(n, grid);
     else layoutPack(n, pack);
@@ -732,6 +799,8 @@
       const kids = [];
       const row = c.dir === 'row';
       c.el.classList.add(row ? 'tk-row' : 'tk-col');
+      // rollbarer Inhalt in einer Zeile: nie umbrechen – sonst wächst die Zeile mit dem Inhalt, statt dass er darin rollt
+      c.el.classList.toggle('roll', row && c.start.concat(c.end).some(k => k.cls === 'Canvas' && (k.o.items || []).some(it => it[1] === 'window')));
       let grow = false;
       const place = (k, first) => {
         resetGeo(k); ipad(k, k.g);
@@ -749,7 +818,15 @@
         }
         kids.push(k.el);
       };
-      for (const k of c.start) place(k, false);
+      let gruppe = null;                                    // „mit“: Beschriftung und Feld umbrechen nur zusammen
+      for (const k of c.start) {
+        place(k, false);
+        if (!row || !(gruppe || k.g.mit)) continue;
+        kids.pop();
+        if (!gruppe) { gruppe = document.createElement('div'); gruppe.className = 'tk-gruppe'; kids.push(gruppe); }
+        gruppe.appendChild(k.el); if (k.g.expand) gruppe.classList.add('dehnen');
+        if (!k.g.mit) gruppe = null;
+      }
       if (c.nested) {
         kids.push(c.nested.el);
         c.nested.el.style.flex = '1 1 auto';
@@ -759,8 +836,14 @@
       }
       const ends = c.end.slice().reverse();
       ends.forEach((k, i) => place(k, i === 0 && !c.nested && !c.start.some(x => x.g.expand)));
-      c.el.replaceChildren(...kids);
+      const alt = c.el.children;
+      if (alt.length !== kids.length || kids.some((k, i) => alt[i] !== k)) c.el.replaceChildren(...kids);
     }
+  }
+  // Reiter-Leiste, die nicht ganz auf den Bildschirm passt: am Rand ausblenden, wo es weitergeht (tk.css .mehr-…)
+  function randPruefen(e) {
+    e.classList.toggle('mehr-links', e.scrollLeft > 4);
+    e.classList.toggle('mehr-rechts', e.scrollLeft + e.clientWidth < e.scrollWidth - 4);
   }
   function anchorH(a) {
     a = a || 'center';
@@ -875,7 +958,7 @@
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('width', '100%');
     svg.style.minWidth = Math.min(W, 640) + 'px';
-    svg.style.background = n.o.background || '#fff';
+    svg.style.background = n.o.background || 'var(--feld)';
     for (const it of draws) {
       const [iid, type, c, o] = it;
       let e = null;
@@ -884,7 +967,7 @@
         e = document.createElementNS(svgNS, 'polyline');
         const pts = []; for (let i = 0; i + 1 < c.length; i += 2) pts.push(c[i] + ',' + c[i + 1]);
         e.setAttribute('points', pts.join(' '));
-        e.setAttribute('fill', 'none'); e.setAttribute('stroke', stroke(o.fill, '#000'));
+        e.setAttribute('fill', 'none'); e.setAttribute('stroke', stroke(o.fill, 'var(--text)'));
         e.setAttribute('stroke-width', o.width || 1);
         if (o.dash) e.setAttribute('stroke-dasharray', Array.isArray(o.dash) ? o.dash.join(' ') : String(o.dash));
       } else if ((type === 'rectangle' || type === 'oval') && c.length >= 4) {
@@ -896,21 +979,21 @@
           e = document.createElementNS(svgNS, 'ellipse');
           e.setAttribute('cx', x + w / 2); e.setAttribute('cy', y + h / 2); e.setAttribute('rx', w / 2); e.setAttribute('ry', h / 2);
         }
-        e.setAttribute('fill', stroke(o.fill, 'none')); e.setAttribute('stroke', stroke(o.outline, '#000'));
+        e.setAttribute('fill', stroke(o.fill, 'none')); e.setAttribute('stroke', stroke(o.outline, 'var(--text)'));
         e.setAttribute('stroke-width', o.width || 1);
         if (o.dash) e.setAttribute('stroke-dasharray', Array.isArray(o.dash) ? o.dash.join(' ') : String(o.dash));
       } else if (type === 'polygon' && c.length >= 6) {
         e = document.createElementNS(svgNS, 'polygon');
         const pts = []; for (let i = 0; i + 1 < c.length; i += 2) pts.push(c[i] + ',' + c[i + 1]);
         e.setAttribute('points', pts.join(' '));
-        e.setAttribute('fill', stroke(o.fill, '#000')); e.setAttribute('stroke', stroke(o.outline, 'none'));
+        e.setAttribute('fill', stroke(o.fill, 'var(--text)')); e.setAttribute('stroke', stroke(o.outline, 'none'));
       } else if (type === 'text' && c.length >= 2) {
         e = document.createElementNS(svgNS, 'text');
         e.setAttribute('x', c[0]); e.setAttribute('y', c[1]);
         const a = (o.anchor && o.anchor !== 'center') ? o.anchor : '';
         e.setAttribute('text-anchor', a.indexOf('w') >= 0 ? 'start' : a.indexOf('e') >= 0 ? 'end' : 'middle');
         e.setAttribute('dominant-baseline', a.indexOf('n') >= 0 ? 'hanging' : a.indexOf('s') >= 0 ? 'auto' : 'central');
-        e.setAttribute('fill', stroke(o.fill, '#000'));
+        e.setAttribute('fill', stroke(o.fill, 'var(--text)'));
         const f = o.font;
         e.setAttribute('font-size', f ? f.size * 1.333 : 13);
         if (f && f.bold) e.setAttribute('font-weight', '700');
@@ -1057,11 +1140,11 @@
       if (op.type === 'float') inp.inputMode = 'decimal';
       inp.value = op.init || '';
       if (op.min != null || op.max != null) {
-        el('div', 'tkdlg-detail', box, `Erlaubt: ${op.min != null ? op.min : '…'} bis ${op.max != null ? op.max : '…'}`);
+        el('div', 'tkdlg-detail', box, T('Erlaubt: {0} bis {1}', op.min != null ? op.min : '…', op.max != null ? op.max : '…'));
       }
       const btns = el('div', 'tkdlg-btns', box);
-      const cancel = el('button', 'tkbtn', btns, 'Abbrechen'); cancel.type = 'button';
-      const ok = el('button', 'tkbtn default', btns, 'OK'); ok.type = 'button';
+      const cancel = el('button', 'tkbtn', btns, T('Abbrechen')); cancel.type = 'button';
+      const ok = el('button', 'tkbtn default', btns, T('OK')); ok.type = 'button';
       ok.onclick = () => answer(op.did, inp.value);
       cancel.onclick = () => answer(op.did, null);
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok.click(); });
@@ -1077,11 +1160,10 @@
     if (b < 1024) return b + ' B';
     const u = ['KB', 'MB', 'GB', 'TB']; let v = b / 1024, i = 0;
     while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-    return v.toFixed(v < 10 ? 1 : 0).replace('.', ',') + ' ' + u[i];
+    return v.toLocaleString(document.documentElement.lang || 'de', { maximumFractionDigits: v < 10 ? 1 : 0 }) + ' ' + u[i];
   }
   function fmtDate(t) {
-    const d = new Date(t * 1000), p = (x) => String(x).padStart(2, '0');
-    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return new Date(t * 1000).toLocaleString(document.documentElement.lang || 'de', { dateStyle: 'short', timeStyle: 'short' });
   }
   function globRe(pats) {
     const res = [];
@@ -1101,22 +1183,22 @@
     const back = el('div', 'tkfd', overlay);
     const st = { path: op.dir, entries: [], sel: new Set(), filter: 0, perm: op.perm !== false, parent: null };
     const head = el('header', 'tkhead', back);
-    el('div', 'tktitle', head, op.title || ({ open: 'Datei öffnen', opens: 'Dateien öffnen', save: 'Speichern unter', dir: 'Ordner wählen', browse: 'Dateien' })[mode] || 'Datei');
-    const x = el('button', 'tkclose', head, '✕'); x.type = 'button';
+    el('div', 'tktitle', head, op.title || T({ open: 'Datei öffnen', opens: 'Dateien öffnen', save: 'Speichern unter', dir: 'Ordner wählen', browse: 'Dateien' }[mode] || 'Dateien'));
+    const x = el('button', 'tkclose', head, '×'); x.type = 'button'; x.title = T('Schließen'); x.setAttribute('aria-label', T('Schließen'));
     const bar = el('div', 'tkfd-bar', back);
-    const up = el('button', 'tkbtn', bar, '↑'); up.type = 'button'; up.title = 'Übergeordneter Ordner';
+    const up = el('button', 'tkbtn', bar, '↑'); up.type = 'button'; up.title = T('Übergeordneter Ordner'); up.setAttribute('aria-label', up.title);
     const pathEl = el('div', 'tkfd-path', bar);
     const roots = el('select', 'tkcombo', bar);
     const permBox = el('div', 'tkfd-perm', back);
-    el('span', 'grow', permBox, 'Tropfen darf noch nicht auf deine Dateien zugreifen.');
-    const permBtn = el('button', 'tkbtn default', permBox, 'Zugriff erlauben'); permBtn.type = 'button';
+    el('span', 'grow', permBox, T('Tropfen darf noch nicht auf deine Dateien zugreifen.'));
+    const permBtn = el('button', 'tkbtn default', permBox, T('Zugriff erlauben')); permBtn.type = 'button';
     const errEl = el('div', 'tkfd-err', back); errEl.style.display = 'none';
     const list = el('div', 'tkfd-list', back);
     const foot = el('div', 'tkfd-foot', back);
     let nameIn = null, typeSel = null, okBtn = null;
-    const mk = el('button', 'tkbtn', foot, '＋ Ordner'); mk.type = 'button';
+    const mk = el('button', 'tkbtn', foot, '＋ ' + T('Neuer Ordner')); mk.type = 'button';
     if (mode === 'save') {
-      nameIn = el('input', 'tkentry', foot); nameIn.value = op.file || ''; nameIn.placeholder = 'Dateiname';
+      nameIn = el('input', 'tkentry', foot); nameIn.value = op.file || ''; nameIn.placeholder = T('Dateiname');
       nameIn.autocomplete = 'off'; nameIn.spellcheck = false;
     } else el('span', 'grow', foot);
     if ((op.types || []).length && mode !== 'dir') {
@@ -1125,7 +1207,7 @@
       typeSel.onchange = () => { st.filter = +typeSel.value; render(); };
     }
     if (mode !== 'browse') {
-      okBtn = el('button', 'tkbtn default', foot, mode === 'save' ? 'Speichern' : mode === 'dir' ? 'Diesen Ordner wählen' : 'Öffnen');
+      okBtn = el('button', 'tkbtn default', foot, T(mode === 'save' ? 'Speichern' : mode === 'dir' ? 'Diesen Ordner wählen' : 'Öffnen'));
       okBtn.type = 'button';
     }
     const d = { el: back };
@@ -1143,7 +1225,7 @@
       permBox.style.display = st.perm ? 'none' : '';
       errEl.style.display = err ? '' : 'none'; errEl.textContent = err || '';
       roots.textContent = '';
-      const r0 = el('option', '', roots, 'Orte …'); r0.value = '';
+      const r0 = el('option', '', roots, T('Orte …')); r0.value = '';
       for (const [label, p] of op.roots || []) { const o = el('option', '', roots, label); o.value = p; }
       roots.value = '';
       const re = typeSel ? globRe(op.types[st.filter][1]) : null;
@@ -1175,13 +1257,13 @@
         shown++;
       }
       list.replaceChildren(frag);
-      if (!shown) el('div', 'tkfd-empty', list, st.perm ? 'Keine passenden Dateien in diesem Ordner.' : '');
+      if (!shown) el('div', 'tkfd-empty', list, st.perm ? T('Keine passenden Dateien in diesem Ordner.') : '');
       updOk();
     }
     function updOk() {
       if (!okBtn) return;
       if (mode === 'open') okBtn.disabled = st.sel.size !== 1;
-      if (mode === 'opens') { okBtn.disabled = !st.sel.size; okBtn.textContent = st.sel.size > 1 ? `Öffnen (${st.sel.size})` : 'Öffnen'; }
+      if (mode === 'opens') { okBtn.disabled = !st.sel.size; okBtn.textContent = st.sel.size > 1 ? T('Öffnen ({0})', st.sel.size) : T('Öffnen'); }
     }
     function fileActions(full) {
       const sheet = el('div', 'tkdlg-back tksheet', overlay);
@@ -1189,17 +1271,17 @@
       el('div', 'tkdlg-head', box, full.split('/').pop());
       const btns = el('div', 'tkdlg-btns', box);
       const close = () => sheet.remove();
-      const b1 = el('button', 'tkbtn', btns, 'Öffnen mit …'); b1.type = 'button';
+      const b1 = el('button', 'tkbtn', btns, T('Öffnen mit …')); b1.type = 'button';
       b1.onclick = () => { send({ t: 'fs', did: op.did, op: 'open', path: full }); close(); };
-      const b2 = el('button', 'tkbtn', btns, 'Teilen …'); b2.type = 'button';
+      const b2 = el('button', 'tkbtn', btns, T('Teilen …')); b2.type = 'button';
       b2.onclick = () => { send({ t: 'fs', did: op.did, op: 'share', path: full }); close(); };
-      const b3 = el('button', 'tkbtn', btns, 'Abbrechen'); b3.type = 'button'; b3.onclick = close;
+      const b3 = el('button', 'tkbtn', btns, T('Abbrechen')); b3.type = 'button'; b3.onclick = close;
       sheet.onclick = (e) => { if (e.target === sheet) close(); };
     }
     up.onclick = () => { if (st.parent) request(st.parent); };
     roots.onchange = () => { if (roots.value) request(roots.value); };
     permBtn.onclick = () => send({ t: 'fs', did: op.did, op: 'perm', path: st.path });
-    mk.onclick = () => askText('Neuer Ordner', 'Name des neuen Ordners:', '', (name) => {
+    mk.onclick = () => askText(T('Neuer Ordner'), T('Name des neuen Ordners:'), '', (name) => {
       if (name) send({ t: 'fs', did: op.did, op: 'mkdir', path: st.path, name: name });
     });
     x.onclick = () => answer(op.did, mode === 'opens' ? [] : null);
@@ -1210,7 +1292,7 @@
       if (mode === 'opens') { if (st.sel.size) answer(op.did, [...st.sel]); return; }
       if (mode === 'save') {
         let name = (nameIn.value || '').trim();
-        if (!name || name.indexOf('/') >= 0) { nameIn.focus(); toast('Bitte einen gültigen Dateinamen eingeben.'); return; }
+        if (!name || name.indexOf('/') >= 0) { nameIn.focus(); toast(T('Bitte einen gültigen Dateinamen eingeben.')); return; }
         if (name.indexOf('.') < 0) {
           const ext = op.ext || (typeSel ? extOf(op.types[st.filter][1]) : '');
           if (ext) name += ext.startsWith('.') ? ext : '.' + ext;
@@ -1218,7 +1300,7 @@
         const exists = st.entries.some(e => e[0] === name && !e[1]);
         const full = st.path.replace(/\/+$/, '') + '/' + name;
         if (exists && op.confirm !== false) {
-          confirmBox(`„${name}“ gibt es schon.\nErsetzen?`, () => answer(op.did, full));
+          confirmBox(T('„{0}“ gibt es schon.\nErsetzen?', name), () => answer(op.did, full));
           return;
         }
         answer(op.did, full);
@@ -1227,11 +1309,11 @@
     function confirmBox(text, yes) {
       const sheet = el('div', 'tkdlg-back tksheet', overlay);
       const box = el('div', 'tkdlg icon-warning', sheet);
-      const h = el('div', 'tkdlg-head', box); el('span', 'tkdlg-icon', h, ICONS.warning); el('span', '', h, 'Datei ersetzen?');
+      const h = el('div', 'tkdlg-head', box); el('span', 'tkdlg-icon', h, ICONS.warning); el('span', '', h, T('Datei ersetzen?'));
       el('div', 'tkdlg-msg', box, text);
       const btns = el('div', 'tkdlg-btns', box);
-      const no = el('button', 'tkbtn', btns, 'Nein'); no.type = 'button'; no.onclick = () => sheet.remove();
-      const ja = el('button', 'tkbtn default', btns, 'Ersetzen'); ja.type = 'button';
+      const no = el('button', 'tkbtn', btns, T('Nein')); no.type = 'button'; no.onclick = () => sheet.remove();
+      const ja = el('button', 'tkbtn default', btns, T('Ersetzen')); ja.type = 'button';
       ja.onclick = () => { sheet.remove(); yes(); };
     }
     dialogs.set(op.did, d);
@@ -1247,8 +1329,8 @@
     const wrap = el('div', 'tkdlg-in', box);
     const inp = el('input', 'tkentry', wrap); inp.value = init || ''; inp.autocomplete = 'off'; inp.spellcheck = false;
     const btns = el('div', 'tkdlg-btns', box);
-    const no = el('button', 'tkbtn', btns, 'Abbrechen'); no.type = 'button';
-    const ja = el('button', 'tkbtn default', btns, 'OK'); ja.type = 'button';
+    const no = el('button', 'tkbtn', btns, T('Abbrechen')); no.type = 'button';
+    const ja = el('button', 'tkbtn default', btns, T('OK')); ja.type = 'button';
     const close = (v) => { sheet.remove(); done(v); };
     no.onclick = () => close(null);
     ja.onclick = () => close(inp.value.trim());

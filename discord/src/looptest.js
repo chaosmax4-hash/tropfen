@@ -59,9 +59,8 @@ export function analyze(x, fs) {
 
 const LABELS = { gut: "Gut", mittel: "Mittel", schlecht: "Schlecht" };
 export function summary(r, T = s => s) {
-  if (r.stufe === "nichts") return T("✗ Schleifentest: nichts empfangen.");
-  const icon = { gut: "✓", mittel: "◐", schlecht: "✗" }[r.stufe];
-  return T(`${icon} Schleifentest: ${T(LABELS[r.stufe])} – Pegel ${Math.round(r.pegel_db)} dBFS, Störabstand ${Math.round(r.snr_db)} dB, Verzögerung ${r.verzoegerung_ms} ms.`);
+  if (r.stufe === "nichts") return T("Test: nichts empfangen.");
+  return T(`Test: ${T(LABELS[r.stufe])} – Pegel ${Math.round(r.pegel_db)} dBFS, Störabstand ${Math.round(r.snr_db)} dB, Verzögerung ${r.verzoegerung_ms} ms.`);
 }
 
 /** Im Browser/Discord: Prüftöne auf Ausgabegerät outId spielen und Eingabegerät inId aufnehmen (WebAudio). */

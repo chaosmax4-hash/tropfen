@@ -394,9 +394,10 @@ export class LinkEngine extends LiveEngine {
     const lost = this.out.filter(t => !t.done), lostIn = [...this.inc.values()].filter(t => t.state === ST_RUN);
     this._cleanupTransfers();
     this.out = []; this.inc = new Map(); this.oweAck = this.waiting = false; this.handshake = null;
-    if (lost.length) text += ` ${lost.length} ausgehende Übertragung(en) nicht zugestellt.`;
-    if (lostIn.length) text += ` ${lostIn.length} eingehende Übertragung(en) unvollständig – Fertiges bleibt aufgehoben, es geht beim nächsten Senden weiter.`;
-    if (lost.length) text += " Nach dem Wiederverbinden sendet Tropfen sie automatisch weiter.";
+    if (lost.length) text += " " + (lost.length === 1 ? "Eine Sendung ist noch nicht angekommen – nach dem Wiederverbinden geht sie von selbst weiter."
+      : `${lost.length} Sendungen sind noch nicht angekommen – nach dem Wiederverbinden gehen sie von selbst weiter.`);
+    if (lostIn.length) text += " " + (lostIn.length === 1 ? "Eine Datei der Gegenstelle ist noch unvollständig – beim nächsten Mal geht es dort weiter."
+      : `${lostIn.length} Dateien der Gegenstelle sind noch unvollständig – beim nächsten Mal geht es dort weiter.`);
     this._setState("getrennt", text);
     this.sess = this.sessPre = null; this.linkId = null; this.connectTries = 0; this.confirmPending = false; this.forceKex = false;
   }
@@ -480,8 +481,8 @@ export class LinkEngine extends LiveEngine {
     else if (k === K_BYE) { if (["verbunden", "verbindet", "antwortet"].includes(this.state)) this._drop("Die Gegenstelle hat die Verbindung getrennt."); }
   }
   _connectedText() {
-    if (this.modeKex) return `Verbunden ✓ – Schlüssel getauscht (${this.kemUsed ? `X25519 + ML-KEM-${this.kemLvl || 768}` : "X25519, ohne Post-Quanten-Schutz"}). Vergleichscode folgt – vorlesen und vergleichen!`;
-    let txt = `Verbunden ✓ – gleicher Schlüsselbund (${this.keys.name || this.keys.fingerprint})`;
+    if (this.modeKex) return `Verbunden – Schlüssel getauscht (${this.kemUsed ? `X25519 + ML-KEM-${this.kemLvl || 768}` : "X25519, ohne Post-Quanten-Schutz"}). Vergleichscode folgt – vorlesen und vergleichen!`;
+    let txt = `Verbunden – gleicher Schlüsselbund (${this.keys.name || this.keys.fingerprint})`;
     if (this.keys.public) txt += " – Achtung, Standard-Schlüssel: jeder mit Tropfen kann sich verbinden";
     return txt + `. Ich sende mit ${modeText(this.txMode)}.`;
   }
@@ -602,7 +603,7 @@ export class LinkEngine extends LiveEngine {
     const tids = (Array.isArray(meta.probe) ? meta.probe : []).filter(t => isInt(t) && t >= 0 && t < TEST_PLAN.length);
     this.meas = {}; this.hist = {};
     this.handshake = { art: "bestaetigung", tids: new Set(tids), t_end: it.t_end, deadline: it.t_end + probeSeconds(tids) + 3 };
-    this._setState("verbindet", "Gegenstelle hat angenommen ✓ – " + (modus === "kex" ? "Schlüsseltausch, " : "") + "messe die Rückrichtung …");
+    this._setState("verbindet", "Gegenstelle hat angenommen – " + (modus === "kex" ? "Schlüsseltausch, " : "") + "messe die Rückrichtung …");
   }
   /** Die Annahme passt nicht zu meinem Schlüsselbund (ANDERER – oder gefälscht: auch dann nie verbinden). Mit erlaubtem
       Tausch gleich noch einmal rufen (jetzt „kex“ mit Vergleichscode), sonst ablehnen – beide Seiten sagen warum. */

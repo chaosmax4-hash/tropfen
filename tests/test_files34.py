@@ -10,6 +10,7 @@ except ImportError:
     sys.path.insert(0, os.path.join(HERE, "stubs_nacl"))
 import numpy as np
 from loadmod import load
+import altdatei
 N = load(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".."), "NEW")
 QUICK = len(sys.argv) > 2 and sys.argv[2] == "schnell"
 fails = 0
@@ -69,10 +70,10 @@ bad = [(want, N.detect_bytes(h)["desc"]) for h, want in cases.items() if want no
 ok(not bad, f"Dateitypen: AVIF, MP4/AV1, PNG, PDF, Word, WebM/VP9, Text (auch mit angeschnittenem UTF-8) {bad}")
 
 # ---------------------------------------------------------------- 2. Rundweg Stufe 2 und 3 (Video, Text, leer)
-for stage in (2, 3):
+for stage in (2, 3):                                               # Stufe 2: alte Dateien (S1 + S2) – neue gehen immer durch alle drei Schichten
     dst = video + f".s{stage}.trpf"
     t = time.time()
-    r = N.encrypt_file(video, dst, stage, M2, M3, X3, file_type=info, master1=M1)
+    with altdatei.stufe(stage): r = N.encrypt_file(video, dst, M1, M2, M3, X3, file_type=info)
     enc_s = time.time() - t
     out = os.path.join(D, f"aus{stage}"); os.makedirs(out)
     t = time.time()
@@ -83,12 +84,12 @@ for stage in (2, 3):
        f"({enc_s:.1f} s / {time.time() - t:.1f} s, +{r['out_size'] - os.path.getsize(video)} Byte)")
 txt = os.path.join(D, "notizen.txt")
 with open(txt, "w", encoding="utf-8") as f: f.write("Funkprotokoll – Grüße an alle. " * 30000)
-r = N.encrypt_file(txt, txt + ".trpf", 2, M2, master1=M1)
-r2 = N.decrypt_file(txt + ".trpf", os.path.join(D, "aus2"), M2, master1=M1)
+r = N.encrypt_file(txt, txt + ".trpf", M1, M2, M3)
+r2 = N.decrypt_file(txt + ".trpf", os.path.join(D, "aus2"), M2, M3, master1=M1)
 ok(r["komprimiert"] and r["out_size"] < r["size"] / 20 and files_equal(txt, r2["path"]),
    f"Text wird komprimiert ({r['size']} → {r['out_size']} Byte) und exakt zurückgewonnen")
 empty = os.path.join(D, "leer.bin"); open(empty, "wb").close()
-N.encrypt_file(empty, empty + ".trpf", 3, M2, M3, X3, master1=M1)
+N.encrypt_file(empty, empty + ".trpf", M1, M2, M3, X3)
 r2 = N.decrypt_file(empty + ".trpf", os.path.join(D, "aus3"), M2, M3, X3, master1=M1)
 ok(os.path.getsize(r2["path"]) == 0, "leere Datei (Stufe 3)")
 r3 = N.decrypt_file(video + ".s2.trpf", os.path.join(D, "aus2"), M2, master1=M1)
@@ -126,7 +127,7 @@ old_chunk = N.resources.FILE_CHUNK
 N.resources.FILE_CHUNK = 4096
 small = os.path.join(D, "klein.bin")
 with open(small, "wb") as f: f.write(rng.bytes(20000))
-N.encrypt_file(small, small + ".trpf", 2, M2, master1=M1)
+with altdatei.stufe(2): N.encrypt_file(small, small + ".trpf", M1, M2, M3)
 N.resources.FILE_CHUNK = old_chunk
 b2 = open(small + ".trpf", "rb").read()
 recs, pos = [], 12 + 48
@@ -142,28 +143,32 @@ ok(all(e is not None and "Prüfung fehlgeschlagen" in str(e) for e in (e1, e2, e
 # (3.9.7) S1 zuerst: falscher Master S1 → klare Meldung; ohne Master S1 keine Verschlüsselung
 e4 = tamper(blob, "w4.trpf", m1="falsch"); e5 = tamper(open(video + ".s2.trpf", "rb").read(), "w5.trpf", (M2,), m1="falsch")
 ok(all(e is not None and "Prüfung fehlgeschlagen – Master S1" in str(e) for e in (e4, e5)), f"falscher Master S1 erkannt: {e4}")
-e = err(lambda: N.encrypt_file(txt, txt + ".ohne-s1.trpf", 2, M2), ValueError)
-ok(e is not None and "Master S1 fehlt" in str(e) and not os.path.exists(txt + ".ohne-s1.trpf"),
-   "ohne Master S1 wird keine Datei verschlüsselt (S1 und S2 kommen immer zuerst)")
+for nr, m in enumerate((("", M2, M3), (M1, "", M3), (M1, M2, ""))):
+    e = err(lambda: N.encrypt_file(txt, txt + ".ohne.trpf", *m), ValueError)
+    ok(e is not None and f"Master S{nr + 1} fehlt" in str(e) and not os.path.exists(txt + ".ohne.trpf"),
+       f"ohne Master S{nr + 1} entsteht keine Datei – nie werden still weniger Schichten benutzt")
 pk = N.peek_file(video + ".s3.trpf")
 ok(pk["version"] == 3 and pk["s1"] and pk["stage"] == 3, f"neue Dateien: Version 3 mit dem echten S1 ({pk})")
-# Die S1-Schicht ist wirklich da: nur S2 abnehmen (ohne S1) ergibt NICHT den Klartext von Block 0 (Metadaten)
+# Alle drei Schichten sind wirklich drauf (Teng, 23.12.: „es muss alle 3 für files genutzt werden s1 dann s2 dann s3“): Block 0 der neuen
+# Datei Schicht für Schicht von Hand abnehmen – S3, dann S2, dann S1. Vorher ist nie etwas lesbar.
+import hashlib
 from tropfen.core import filecrypt as FC
+from tropfen.core.backends import _xdec, aes256_ctr
+from tropfen.core.primitives import _xor
+from tropfen.core.s1daten import S1Daten
 with open(txt + ".trpf", "rb") as f:
     kk = FC.read_header(f); n0 = struct.unpack(">I", f.read(4))[0]; c0 = f.read(n0)
-K2 = FC._Keys(2, M2, "", None, kk.n2, master1=M1, n1=kk.n1); K2.k1 = K2.s1d = None      # nur S2 (S1 bleibt drauf)
-hh0 = __import__("hashlib").sha512(FC._CTX + b"/head|" + kk.head).digest()[:32]
-nur_s2 = FC._open_block(K2, kk.n2, 0, False, c0, hh0)
-mit_s1 = FC._open_block(FC._Keys(2, M2, "", None, kk.n2, master1=M1, n1=kk.n1), kk.n2, 0, False, c0, hh0)
-ok(mit_s1.lstrip().startswith(b"{") and not nur_s2.lstrip().startswith(b"{") and len(nur_s2) == len(mit_s1),
-   "S1-Schicht wirklich angewendet: nur mit S2 bleiben die Metadaten unlesbar")
-from tropfen.core.s1daten import S1Daten
-k1 = FC._Keys(2, M2, "", None, kk.n2, master1=M1, n1=kk.n1).k1
-ok(S1Daten(k1, FC._CTX + b"/S1-Daten").entschluesseln(nur_s2, struct.pack(">Q", 0)) == mit_s1,
-   "unter S2 liegt das ECHTE S1 (1a–1d), nicht nur ein Schlüsselstrom")
+KK, hh0, null = FC._Keys(3, M2, M3, None, kk.n2, kk.salt3, kk.n3, master1=M1, n1=kk.n1), hashlib.sha512(FC._CTX + b"/head|" + kk.head).digest()[:32], struct.pack(">Q", 0)
+ad = FC._aad(hh0, 0, False)
+ok(err(lambda: _xdec(c0, ad, kk.n2[:16] + null, KK.k2), Exception) is not None, "mit S2 allein geht eine neue Datei nicht auf – S3 liegt darüber")
+ohne_s3 = _xdec(aes256_ctr(KK.k_aes, hashlib.sha256(kk.n3 + null).digest()[:16], c0), ad, kk.n3[:16] + null, KK.k_aead)
+ohne_s3 = _xor(ohne_s3, hashlib.shake_256(KK.k_shake + kk.n3 + null).digest(len(ohne_s3)))
+ohne_s2 = _xdec(ohne_s3, ad, kk.n2[:16] + null, KK.k2)
+klar0 = S1Daten(KK.k1, FC._CTX + b"/S1-Daten").entschluesseln(ohne_s2[32:], null)
+ok(kk.stage == 3 and ohne_s2[:32] == KK.bindung and b"notizen" not in c0 + ohne_s3 + ohne_s2 and b"notizen.txt" in klar0 and klar0 == FC._open_block(KK, kk.n2, 0, False, c0, hh0),
+   "neue Datei: S3 abnehmen → S2 abnehmen → echtes S1 abnehmen → erst dann steht der Name da")
 ok(not os.listdir(bad_dir) and no_temp(D), "nach Fehlern: keine (halben) Dateien, keine Temp-Reste")
-e = err(lambda: N.encrypt_file(video, video + ".x", 1, M2), ValueError)
-ok(e is not None and "Stufe" in str(e), "Stufe 1 für Dateien abgelehnt (reine Textverschleierung)")
+ok("stage" not in __import__("inspect").signature(N.encrypt_file).parameters, "beim Schreiben gibt es keine Wahl der Stufe mehr")
 e = tamper(b"PK\x03\x04" + rng.bytes(500), "nicht.trpf")
 ok(e is not None and "TRPF" in str(e), "fremde Datei: „keine Tropfen-Datei“")
 
@@ -173,7 +178,7 @@ size = (24 if QUICK else 96) << 20
 with open(big, "wb") as f:
     blk = rng.bytes(1 << 20)
     for i in range(size >> 20): f.write(blk[i:] + blk[:i])
-job = N.resources.Job(N.file_plan(2, size, "enc"), "Test")
+job = N.resources.Job(N.file_plan(3, size, "enc"), "Test")
 fr = []
 
 
@@ -185,7 +190,7 @@ def watch():
 th = threading.Thread(target=watch, daemon=True); th.start()
 t = time.time()
 with N.resources.running(job):
-    r = N.encrypt_file(big, big + ".trpf", 2, M2, master1=M1)
+    r = N.encrypt_file(big, big + ".trpf", M1, M2, M3)
 dt = time.time() - t
 job.cancel(); th.join()
 ok(r["out_size"] >= size and fr and max(fr) > 0.5 and all(b >= a - 1e-9 for a, b in zip(fr, fr[1:])),
@@ -202,7 +207,7 @@ def cancel_later():                                   # abbrechen, sobald die er
 
 threading.Thread(target=cancel_later, daemon=True).start()
 with N.resources.running(job):
-    e = err(lambda: N.decrypt_file(big + ".trpf", outd, M2, master1=M1), N.Cancelled)
+    e = err(lambda: N.decrypt_file(big + ".trpf", outd, M2, M3, master1=M1), N.Cancelled)
 ok(isinstance(e, N.Cancelled) and not os.listdir(outd) and no_temp(D), "Abbruch mitten im Entschlüsseln: keine Datei, keine Reste")
 orig = N.resources.available_memory
 N.resources.available_memory = lambda: 100 << 20

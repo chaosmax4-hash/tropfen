@@ -26,9 +26,10 @@ await page.evaluate(async () => {
 });
 await page.waitForSelector(".trpf-bg", { timeout: 20000 });
 const nt = await page.locator(".trpf-bg").innerText();
-ok(/Nutzungsbedingungen/.test(nt) && /öffentlich/.test(nt) && /auditiert/.test(nt) && /Amateurfunk/.test(nt), "erster Start: Hinweise (Discord-Regeln, Standard-Schlüssel, kein Audit, Funk, Export)");
-await page.getByText("Verstanden").click();
-ok(await page.evaluate(() => BdApi.Data.load("Tropfen", "settings").notice === 1), "„Verstanden“ wird gemerkt (kommt nicht wieder)");
+ok(/Willkommen bei Tropfen/.test(nt) && /drei Schritten/.test(nt), "erster Start: Willkommen mit den drei Schritten");
+ok(/Discord erlaubt veränderte Programme/.test(nt) && /öffentlich/.test(nt) && /nicht von unabhängigen Fachleuten/.test(nt) && /Amateurfunk/.test(nt) && /Gesetze zu Verschlüsselung/.test(nt), "… und den Hinweisen (Discord-Regeln, Standard-Schlüssel, kein Audit, Funk, Gesetze)");
+await page.getByText("Später", { exact: true }).click();
+ok(await page.evaluate(() => BdApi.Data.load("Tropfen", "settings").notice === 1), "„Später“ wird gemerkt (kommt nicht wieder)");
 
 // Rand + Stufe
 await page.click(".trpf-btn:not(.trpf-livebtn)");
@@ -85,7 +86,7 @@ ok(/foto\.jpg/.test(xf) && /40 %/.test(xf) && /noch /.test(xf) && /\/s/.test(xf)
 await page.evaluate(() => { document.querySelector(".trpf-live").style.display = "none"; plug.t._live._onLive(["ev", "link_fortschritt", { richtung: "aus", tid: 7, fertig: 100, gesamt: 100, name: "foto.jpg", art: "datei", groesse: 500000 }]); });
 ok(/Gesendet: „foto\.jpg“/.test(await page.locator(".trpf-toast").innerText()), "fertig: Meldung „Gesendet: „foto.jpg““ (Fenster zu, Name in Anführungszeichen)");
 await page.evaluate(() => { document.querySelector(".trpf-live").style.display = ""; });
-await page.getByText("■ Stop").click();
+await page.getByRole("button", { name: "Live beenden" }).click();
 await page.waitForFunction(() => !plug.t._live.running, null, { timeout: 10000 });
 const after = await page.evaluate(() => ({ ...AUD, calls: undefined }));
 ok(after.echo && after.noise && after.krisp && after.agc && after.input === "mic1", "Live-Stopp: alle Discord-Einstellungen wie vorher " + JSON.stringify(after));

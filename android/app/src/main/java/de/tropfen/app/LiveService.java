@@ -46,7 +46,7 @@ public class LiveService extends Service {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             if (nm != null) {
-                nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Live-Funk",
+                nm.createNotificationChannel(new NotificationChannel(CHANNEL, MainActivity.text("Live-Funk"),
                         NotificationManager.IMPORTANCE_LOW));
             }
             b = new Notification.Builder(this, CHANNEL);
@@ -56,8 +56,8 @@ public class LiveService extends Service {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        b.setContentTitle("Tropfen – Live-Funk")
-                .setContentText("Empfang und Senden laufen")
+        b.setContentTitle("Tropfen – " + MainActivity.text("Live-Funk"))
+                .setContentText(MainActivity.text("Empfang und Senden laufen"))
                 .setSmallIcon(R.drawable.ic_stat)
                 .setOngoing(true)
                 .setContentIntent(pi);

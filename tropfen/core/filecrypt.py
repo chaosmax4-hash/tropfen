@@ -1,8 +1,8 @@
 """Krypto-Schicht: Datei-Container „.trpf“ – Dateien JEDER Größe (Bilder, PDF, Video wie AV1/MKV …) verschlüsselt
-   im Datenstrom (Block für Block, wenig Arbeitsspeicher). Wie bei Nachrichten kommen IMMER zuerst S1 und S2, erst
-   danach S3: Stufe 2 = S1 + S2, Stufe 3 = S1 + S2 + S3. Version 3 (3.9.7 ab 22.12.): S1 ist das ECHTE S1 mit seinen vier
-   Schritten 1a–1d und Tropfens Alphabet (core/s1daten.py). Versionen 1 (ohne S1) und 2 (S1 nur als Schlüsselstrom)
-   werden noch gelesen, aber nie mehr geschrieben.
+   im Datenstrom (Block für Block, wenig Arbeitsspeicher). Jede Datei geht IMMER durch alle drei Schichten, in dieser
+   Reihenfolge: S1 → S2 → S3 (Teng, 23.12.) – eine Wahl gibt es beim Schreiben nicht. Version 3 (3.9.7 ab 22.12.): S1 ist das
+   ECHTE S1 mit seinen vier Schritten 1a–1d und Tropfens Alphabet (core/s1daten.py). Nur noch gelesen werden Dateien der
+   Stufe 2 (S1 + S2) und die Versionen 1 (ohne S1) und 2 (S1 nur als Schlüsselstrom).
 
    Kopf (klar, aber authentisiert, siehe AAD):
        "TRPF" | Version 3 | Stufe 2/3 | Flags (Bit 0: zlib je Block) | 0 | Blockgröße u32 | Nonce S2 (24) | Nonce S1 (24)
@@ -20,13 +20,15 @@
             e = XChaCha20-Poly1305(k_aead, Nonce S3[0:16] | i)(d)
             f = AES-256-CTR(k_aes, SHA-256(Nonce S3 | i)[0:16])(e)                Schlüssel aus Master S3 + Zusatz,
        HMAC über Kopf und alle Blöcke (Stufe 3) – Argon2id 320 MiB + scrypt mit Zufalls-Salt (wie S3-Nachrichten)
+   Mit Fehlerschutz steckt das Ganze unverändert in einer Hülle mit Zusatzdaten (Version 4, core/fehlerschutz.py). lesen() nimmt sie ab.
    Jeder Block ist einzeln geprüft (Poly1305); das „letzter Block“-Bit erkennt Abschneiden oder Anhängen, die
    Metadaten nennen die Gesamtgröße (zweite Prüfung). Ausgabe immer erst in eine temporäre Datei, die nur bei
    vollständigem Erfolg an ihren Platz kommt – ein Fehler hinterlässt nie eine halbe Datei."""
-import hashlib, hmac, io, json, os, struct, time, zlib
+import contextlib, hashlib, hmac, io, json, os, struct, time, zlib
 from typing import Optional
 
 from tropfen import resources
+from tropfen.core import fehlerschutz
 from tropfen.core.backends import _xdec, _xenc, aes256_ctr, _need_x, _AES_BACKEND
 from tropfen.core.kdf import kdf_root, kdf_root2
 from tropfen.core.keys import s3_secret
@@ -40,6 +42,7 @@ FILE_VERSION = 3                  # 3 (3.9.7 ab 22.12.): echtes S1 (1a–1d, Tro
 FILE_VERSIONS = (1, 2, 3)         # 2 (21.12.): S1 nur als Schlüsselstrom; 1 (3.4–3.9.6): ohne S1 – nur noch lesen
 FILE_EXT = ".trpf"
 FLAG_ZLIB = 1
+_STUFE = 3                        # so wird geschrieben: S1 → S2 → S3. Nur Prüfungen stellen es um, um alte Dateien (Stufe 2) nachzubauen.
 _CTX = b"Tropfen3.4/Datei"
 
 
@@ -138,14 +141,16 @@ def _geaendert(soll: int, ist: int, source) -> None:
                      "gespeichert. Bitte erneut versuchen, wenn kein Programm mehr hineinschreibt.")
 
 
-def encrypt_file(src: str, dst: str, stage: int, master2: str, master3: str = "", extra: Optional[bytes] = None,
+def encrypt_file(src: str, dst: str, master1: str, master2: str, master3: str, extra: Optional[bytes] = None,
                  compress: Optional[bool] = None, file_type: Optional[dict] = None, source=None, meta_extra: Optional[dict] = None,
-                 master1: Optional[str] = None) -> dict:
-    """Verschlüsselt src nach dst (atomar): S1 → S2 → [S3]. master1 ist Pflicht (S1 und S2 kommen immer zuerst).
+                 salt3: Optional[bytes] = None, schutz: int = 0) -> dict:
+    """Verschlüsselt src nach dst (atomar): S1 → S2 → S3, immer alle drei. Fehlt ein Master, bricht es ab.
+       schutz: Fehlerschutz-Stufe 1–5 (core/fehlerschutz.py), 0 = ohne.
+       salt3: gemeinsames Salz für viele Dateien EINES Auftrags – dann läuft die langsame Ableitung nur einmal. Die Schlüssel
+       jeder Datei bleiben eigene: Sie hängen zusätzlich an ihrer zufälligen Nonce (24 Byte).
        file_type: Ergebnis von data.filetypes.detect_file (Beschreibung und ob Kompression lohnt). compress: None =
        automatisch (nur wenn der Typ nicht ohnehin komprimiert ist und eine Probe spürbar kleiner wird).
        Rückgabe: Info-dict (Größen, Typ, Dauer)."""
-    import contextlib
     # (3.9) source: Datenstrom statt Datei (z. B. ein Ordner als tar) – Objekt mit .read(n), .size, .name, .mtime
     if source is None:
         st = os.stat(src)
@@ -158,29 +163,33 @@ def encrypt_file(src: str, dst: str, stage: int, master2: str, master3: str = ""
 
     def ziel():
         offen["tmp"], offen["out"] = _temp_beside(dst)
-        return offen["out"]
+        if schutz: offen["huelle"] = fehlerschutz.Schreiber(offen["out"], schutz)
+        return offen.get("huelle") or offen["out"]
     ok = False
     try:
         meta = _schreiben(ziel, (lambda: contextlib.nullcontext(source)) if source is not None else (lambda: open(src, "rb")),
-                          q, stage, master2, master3, extra, compress, probe, file_type, meta_extra, master1, source)
+                          q, master1, master2, master3, extra, compress, probe, file_type, meta_extra, source, salt3)
+        if schutz: offen["huelle"].fertig()
         ok = True
     finally:
         if offen: _finish_temp(offen["tmp"], offen["out"], dst, ok)
-    return dict(meta, stage=stage, version=FILE_VERSION, out_size=os.path.getsize(dst), seconds=time.monotonic() - t0, path=dst)
+    return dict(meta, stage=_STUFE, version=FILE_VERSION, schutz=schutz, out_size=os.path.getsize(dst), seconds=time.monotonic() - t0, path=dst)
 
 
 PROBE = 256 << 10                                          # so viel vom Anfang entscheidet, ob Packen lohnt
 
 
-def _schreiben(ziel, quelle, q: dict, stage: int, master2: str, master3: str, extra, compress, probe, file_type, meta_extra,
-               master1: str, source=None) -> dict:
+def _schreiben(ziel, quelle, q: dict, master1: str, master2: str, master3: str, extra, compress, probe, file_type, meta_extra,
+               source=None, salt3: Optional[bytes] = None) -> dict:
     """Gemeinsamer Kern von encrypt_file und encrypt_bytes: Container in den Strom ziel() schreiben (erst wenn die Schlüssel
        fertig sind). quelle(): Kontext mit .read(n); q: name, size, mtime; probe(): Anfang der Daten (None = nie packen,
        außer compress=True). Rückgabe: Metadaten."""
-    if stage not in (2, 3): raise ValueError("Dateien: „Bis Stufe“ muss 2 oder 3 sein (Stufe 2 = S1 + S2, Stufe 3 = S1 + S2 + S3).")
-    if not master1: raise ValueError("Dateien: Master S1 fehlt – S1 und S2 kommen immer zuerst.")
+    stage = _STUFE
+    for name, wert in (("Master S1", master1), ("Master S2", master2), ("Master S3", master3)):
+        if not wert and (stage == 3 or name != "Master S3"):
+            raise ValueError(f"{name} fehlt. Dateien gehen immer durch S1, S2 und S3 – dafür braucht Tropfen alle drei Schlüssel.")
     _need_x()
-    if stage == 3 and _AES_BACKEND is None: raise RuntimeError("Stufe 3 braucht AES-256: pip install cryptography")
+    if stage == 3 and _AES_BACKEND is None: raise RuntimeError("S3 braucht AES-256: pip install cryptography")
     size = q["size"]
     kind = file_type or {"desc": "", "compressible": True}
     if compress is None:
@@ -189,11 +198,11 @@ def _schreiben(ziel, quelle, q: dict, stage: int, master2: str, master3: str, ex
             p = probe(); compress = bool(p) and len(zlib.compress(p, 6)) < 0.9 * len(p)
     chunk = resources.FILE_CHUNK
     n2, n1 = os.urandom(24), os.urandom(24)
-    salt3 = os.urandom(32) if stage == 3 else b""; n3 = os.urandom(24) if stage == 3 else b""
+    salt3 = (salt3 or os.urandom(32)) if stage == 3 else b""; n3 = os.urandom(24) if stage == 3 else b""
     head = FILE_MAGIC + bytes([FILE_VERSION, stage, FLAG_ZLIB if compress else 0, 0]) + struct.pack(">I", chunk) + n2 + n1 \
         + salt3 + n3
     hh = hashlib.sha512(_CTX + b"/head|" + head).digest()[:32]
-    resources.stage("file-kdf", "Datei: Schlüssel ableiten", 3.0 if stage == 3 else 1.5)
+    resources.stage("file-kdf", "Schlüssel berechnen", 3.0 if stage == 3 else 1.5)
     K = _Keys(stage, master2, master3, extra, n2, salt3 or None, n3 or None, master1=master1, n1=n1)
     meta = dict(q, typ=kind["desc"], komprimiert=bool(compress))
     if meta_extra: meta.update(meta_extra)
@@ -240,6 +249,24 @@ class Kopf:
         self.n2, self.n1, self.salt3, self.n3 = n2, n1, salt3, n3
 
 
+@contextlib.contextmanager
+def lesen(pfad: str):
+    """Eine .trpf-Datei öffnen. Mit Fehlerschutz (Version 4) kommt schon der reparierte Inhalt heraus: Kaputte Stellen sind wieder ganz."""
+    with open(pfad, "rb") as f:
+        yield fehlerschutz.Leser(f) if fehlerschutz.erkennen(f) else f
+
+
+def innen(f, pfad: str) -> int:
+    """Länge der Datei ohne Fehlerschutz."""
+    return f.laenge if isinstance(f, fehlerschutz.Leser) else os.path.getsize(pfad)
+
+
+def schutz_von(f) -> dict:
+    """Was der Fehlerschutz bisher gefunden hat: schutz (Stufe), repariert und offen (Anzahl Teile)."""
+    if not isinstance(f, fehlerschutz.Leser): return dict(schutz=0, repariert=0, offen=0)
+    return dict(schutz=f.stufe, repariert=f.kaputt - f.offen, offen=f.offen)
+
+
 def read_header(f) -> Kopf:
     head = f.read(12)
     if len(head) < 12 or head[:4] != FILE_MAGIC:
@@ -262,10 +289,10 @@ def read_header(f) -> Kopf:
 
 def peek_file(path: str) -> dict:
     """Kopf lesen ohne Schlüssel (Stufe, Kompression, Schichten) – für Anzeige und Vorab-Prüfung."""
-    with open(path, "rb") as f:
+    with lesen(path) as f:
         k = read_header(f)
-    return dict(stage=k.stage, compressed=bool(k.flags & FLAG_ZLIB), chunk=k.chunk, size=os.path.getsize(path),
-                version=k.ver, s1=k.n1 is not None)
+        return dict(stage=k.stage, compressed=bool(k.flags & FLAG_ZLIB), chunk=k.chunk, size=os.path.getsize(path),
+                    version=k.ver, s1=k.n1 is not None, schutz=schutz_von(f)["schutz"])
 
 
 def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = "", extra: Optional[bytes] = None,
@@ -274,16 +301,16 @@ def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = 
        „ (2)“ …). Erst nach vollständiger Prüfung wird die Datei angelegt (atomar). master1: für Dateien ab Version 2
        (3.9.7) nötig. Rückgabe: Info-dict."""
     _need_x()
-    with open(src, "rb") as f:
+    with lesen(src) as f:
         kopf = read_header(f)
         head, stage, flags, chunk, n2, salt3, n3 = kopf.head, kopf.stage, kopf.flags, kopf.chunk, kopf.n2, kopf.salt3, kopf.n3
-        if stage == 3 and _AES_BACKEND is None: raise RuntimeError("Stufe 3 braucht AES-256: pip install cryptography")
+        if stage == 3 and _AES_BACKEND is None: raise RuntimeError("S3 braucht AES-256: pip install cryptography")
         hh = hashlib.sha512(_CTX + b"/head|" + head).digest()[:32]
-        resources.stage("file-kdf", "Datei: Schlüssel ableiten", (3.0 if stage == 3 else 1.5) if kopf.n1 else
+        resources.stage("file-kdf", "Schlüssel berechnen", (3.0 if stage == 3 else 1.5) if kopf.n1 else
                         (2.5 if stage == 3 else 1.0))
         K = _Keys(stage, master2, master3, extra, n2, salt3, n3, master1=master1, n1=kopf.n1, ver=kopf.ver)
         mac = hmac.new(K.k_mac, _CTX + b"/mac|" + head, hashlib.sha512) if stage == 3 else None
-        total = os.path.getsize(src)
+        total = innen(f, src)
         maxct = chunk + chunk // 100 + 1024 + 32            # Obergrenze je Block (zlib-Puffer + Tags)
 
         def read_rec():
@@ -376,11 +403,12 @@ def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = 
         finally:
             if folder_mode: out.finish(ok)
             else: _finish_temp(tmp, out, dst, ok)
+        geschuetzt = schutz_von(f)
     try:
         if "mtime" in meta: os.utime(dst, (time.time(), int(meta["mtime"])))
     except (OSError, ValueError, TypeError, OverflowError):    # (Grok C-11) unmögliche Zeit: Datei ist trotzdem gespeichert
         pass
-    info = dict(meta, path=dst, stage=stage, version=kopf.ver)
+    info = dict(meta, path=dst, stage=stage, version=kopf.ver, **geschuetzt)
     if folder_mode and out.umbenannt: info["umbenannt"] = list(out.umbenannt)
     return info
 
@@ -400,12 +428,14 @@ def _size(n: int) -> str:
     return human_size(n)
 
 
-def encrypt_bytes(data: bytes, name: str, stage: int, master2: str, master3: str = "", extra: Optional[bytes] = None,
-                  file_type: Optional[dict] = None, master1: Optional[str] = None, mtime: Optional[float] = None) -> bytes:
+def encrypt_bytes(data: bytes, name: str, master1: str, master2: str, master3: str, extra: Optional[bytes] = None,
+                  file_type: Optional[dict] = None, mtime: Optional[float] = None, schutz: int = 0) -> bytes:
     """Container im Speicher (für kleine Dateien, z. B. im Bild versteckt). Gleiches Format wie encrypt_file.
        (3.9.7, Grok C-27) Der Klartext bleibt im Arbeitsspeicher – vorher lag er kurz lesbar in einem Temp-Ordner (und
        nach einem Absturz für immer). mtime: Änderungszeit der Datei (ohne Angabe: jetzt)."""
     out = io.BytesIO()
     q = dict(name=os.path.basename(name) or "datei.bin", size=len(data), mtime=int(time.time() if mtime is None else mtime))
-    _schreiben(lambda: out, lambda: io.BytesIO(data), q, stage, master2, master3, extra, None, lambda: data[:PROBE], file_type, None, master1)
+    ziel = fehlerschutz.Schreiber(out, schutz) if schutz else out
+    _schreiben(lambda: ziel, lambda: io.BytesIO(data), q, master1, master2, master3, extra, None, lambda: data[:PROBE], file_type, None)
+    if schutz: ziel.fertig()
     return out.getvalue()

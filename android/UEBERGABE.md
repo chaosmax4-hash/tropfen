@@ -32,12 +32,12 @@ MainActivity.java ── Chaquopy ──► tropfen_android/main.py ─► tkweb
 | `android/ci/` | `emulator.sh` (Emulator-Abbild suchen 37→36, starten), `app-test.sh` (installieren, Selbsttest, Bildschirmfotos). |
 | `android/devtools/` | `run_dev.py` (Oberfläche im Browser), `ui.py` + `test_ui.py` (Playwright-Ende-zu-Ende in 412×915), `test_android_py.py` (Android-Schicht mit nachgebautem `java`-Modul). |
 | `tests/test_android37.py` | ML-KEM-Ersatz gegen OpenSSL, tkweb-Grundlagen, ganze Oberfläche auf tkweb. |
-| `.github/workflows/android.yml` | baut nichts mehr: hängt nur die auf dem PC gebaute APK (Zweig `apk-upload`) ans Release. |
+| `android/selbst-bauen/` | baut die APKs auf dem eigenen PC (GitHub baut nichts); alles auf einmal: `packaging/selbst-bauen/`. |
 
 Kern-Änderungen für Android (am PC wirkungsgleich): `core/mlkem_py.py` (ML-KEM-768 in Python, da Chaquopy nur
 cryptography 42 hat; gegen OpenSSL kreuzgeprüft), Rückfall in `core/linkkeys.py`; `resources.available_memory` kennt
 `sys.platform == "android"`; `gui/linkchat.py`: Empfangsordner aus `TROPFEN_DOWNLOAD_DIR`, „Öffnen“ über
-`filedialog.browse`, falls vorhanden; `gui/help.py: reflow()` + Aufruf in `app.show_help` nur bei `tkinter.TKWEB`.
+`filedialog.browse`, falls vorhanden; `gui/hilfefenster.py`: Inhaltsverzeichnis im Text statt der Spalte links.
 
 ## Versionen (bewusst festgelegt)
 

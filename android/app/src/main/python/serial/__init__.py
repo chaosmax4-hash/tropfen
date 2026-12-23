@@ -15,7 +15,7 @@ def _usb():
 
 def _act():
     from tropfen_android import main
-    if main.ACT is None: raise SerialException("App nicht im Vordergrund")
+    if main.ACT is None: raise SerialException("Die App ist gerade nicht im Vordergrund – bitte Tropfen öffnen und noch einmal versuchen.")
     return main.ACT
 
 

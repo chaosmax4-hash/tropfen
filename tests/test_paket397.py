@@ -21,4 +21,50 @@ ok(len(daten) >= 2, f"{len(daten)} Datendateien unter tropfen/ gefunden")
 for f in daten:
     rel = f[len("tropfen/"):]
     ok(any(fnmatch.fnmatch(rel, pat) for pat in muster), f"{f} ist im pip-Paket (Muster {muster})")
+
+# ---- (3.9.7) Pakete vom eigenen PC (packaging/pakete.py): nur, was im Quelltext steht, und immer Byte für Byte gleich
+import hashlib, io, json, plistlib, struct, tempfile, zipfile
+sys.path.insert(0, os.path.join(ROOT, "packaging")); import pakete as P
+try: alle = subprocess.check_output(["git", "-c", "core.quotepath=off", "ls-files", "-z"], cwd=ROOT).decode("utf-8").split("\0")[:-1]
+except Exception: alle = [os.path.relpath(os.path.join(d, f), ROOT).replace(os.sep, "/") for d, _o, fs in os.walk(ROOT) for f in fs if "node_modules" not in d and "__pycache__" not in d and ".git" not in d.split(os.sep)]
+T = tempfile.mkdtemp(); src = os.path.join(T, "src.zip")
+with zipfile.ZipFile(src, "w") as z:
+    for f in alle:
+        if os.path.isfile(os.path.join(ROOT, f)):
+            i = zipfile.ZipInfo("src/" + f); i.external_attr = (0o755 if f.endswith(".sh") else 0o644) << 16; z.writestr(i, open(os.path.join(ROOT, f), "rb").read())
+def machen(n):
+    o = os.path.join(T, n); os.makedirs(o); aus = sys.stdout; sys.stdout = io.StringIO()
+    try: P.klein(P.Quelle(src), o)
+    finally: sys.stdout = aus
+    return o, {f: hashlib.sha256(open(os.path.join(o, f), "rb").read()).hexdigest() for f in os.listdir(o)}
+o, eins = machen("a"); _o, zwei = machen("b")
+ok(eins == zwei and len(eins) == 6 and all(f.startswith("Tropfen") for f in eins), "sechs kleine Pakete, zweimal gemacht: Byte für Byte gleich")
+name = lambda art: next(f for f in eins if art in f)
+def zip_(art): z = zipfile.ZipFile(os.path.join(o, name(art))); return z, z.namelist()
+z, n = zip_("Tropfen_3"); kopf = n[0].split("/")[0]
+ok(all(x.startswith(kopf + "/") for x in n) and f"{kopf}/Tropfen.pyw" in n and f"{kopf}/tropfen/gui/help_ja.py" in n and not [x for x in n if "/tests/" in x or "__pycache__" in x or "/packaging/" in x], "Python-Fassung: vollständig, ohne Tests und Bau-Werkzeug")
+z, n = zip_("Discord"); ok(any(x.endswith("Tropfen.plugin.js") for x in n) and any("/vencord/" in x for x in n) and all((z.getinfo(x).external_attr >> 16) & 0o111 for x in n if x.endswith(".sh")), "Discord-Paket: Plugin, Vencord, Installer (die .sh sind ausführbar)")
+z, n = zip_("chrome"); m = json.loads(z.read("manifest.json")); ok("service_worker" in m["background"] and "manifest.firefox.json" not in n, "Erweiterung für Chrome und Edge")
+z, n = zip_("firefox"); m = json.loads(z.read("manifest.json")); ok("scripts" in m["background"] and "gecko" in m["browser_specific_settings"], "Erweiterung für Firefox")
+z, n = zip_("Web"); ok("index.html" in n and "app.js" in n, "Web-App")
+P.weglegen(os.path.join(o, name("Web"))); ok(not os.path.exists(os.path.join(o, name("Web"))) and len(os.listdir(os.path.join(o, "alt - NICHT hochladen"))) == 1, "alte Pakete werden weggelegt, nicht gelöscht")
+
+# ---- Mac-App: Info.plist und die eigene Gegenprobe der Unterschrift (an einem nachgebauten Programm)
+i = plistlib.loads(plistlib.dumps(P.mac_info())); ok(i["CFBundleExecutable"] == "Tropfen" and i["NSMicrophoneUsageDescription"] and i["CFBundleDocumentTypes"][0]["LSItemContentTypes"], "Mac-App: Name, Mikrofon-Erlaubnis (ohne sie bricht macOS ab) und Dateityp .trpf")
+def macho(code: bytes, falsch=False):
+    seiten = [code[k:k + 4096] for k in range(0, len(code) + 48, 4096)]; ab = 32 + 16; gesamt = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 0, 2, 1, 16, 0, 0) + struct.pack("<4I", 0x1D, 16, 0, 0) + code
+    grenze = len(gesamt); gesamt = gesamt[:40] + struct.pack("<2I", grenze, 0) + gesamt[48:]
+    h = [hashlib.sha256(gesamt[k:k + 4096]).digest() for k in range(0, grenze, 4096)]
+    cd = struct.pack(">9I4B", 0xFADE0C02, 0, 0x20400, 2, 44 + 96, 44, 3, len(h), grenze, 32, 2, 0, 12) + b"\0" * 4 + b"3" * 32 + b"2" * 32 + b"1" * 32 + b"".join(h)
+    p = os.path.join(T, "prog"); d = gesamt + struct.pack(">5I", 0xFADE0CC0, 0, 1, 0, 20) + cd
+    if falsch: d = d[:100] + bytes([d[100] ^ 1]) + d[101:]
+    open(p, "wb").write(d); return p
+try: r = P.macho_pruefen(macho(os.urandom(9000)), 0x0100000C)
+except ValueError as e: r = str(e)
+ok(isinstance(r, dict) and r[1] == b"1" * 32 and r[3] == b"3" * 32, f"Unterschrift eines Mac-Programms wird Seite für Seite nachgerechnet {r if isinstance(r, str) else ''}")
+def fehler(p, cpu=0x0100000C):
+    try: P.macho_pruefen(p, cpu); return ""
+    except ValueError as e: return str(e)
+ok("verändert" in fehler(macho(os.urandom(9000), True)) and "Prozessor" in fehler(macho(b"x" * 99), 0x01000007), "ein verändertes Byte oder der falsche Prozessor fällt auf")
+import shutil; shutil.rmtree(T, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

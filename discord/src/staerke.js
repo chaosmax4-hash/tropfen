@@ -142,13 +142,20 @@ export function estimateBits(pw, generated = false) {
     return parts.length * 5 * Math.log2(GEN_ALPHABET.length);
   return schaetzen(pw);
 }
+/** wie keys.s3_bits: Master S3 + Zusatzschlüssel; gleiche oder ineinander enthaltene Texte zählen nur einmal, „datei:“/„hex:“ gar nicht */
+export function s3Bits(master3, zusatz) {
+  const bm = estimateBits(master3), x = String(zusatz || "");
+  if (!x || /^\s*(hex|datei):/i.test(x)) return bm;
+  const be = estimateBits(x), [a, b] = [master3, x].map(s => String(s || "").normalize("NFKC").toLowerCase());
+  return a && b && (a.includes(b) || b.includes(a)) ? Math.max(bm, be) : bm + be;
+}
 const ganz = b => { const f = Math.floor(b); return b - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(b); };   // wie Python „:.0f“
+export const SCHWACH = 60, MITTEL = 100;                       // Bit: darunter „leicht zu erraten“ bzw. „könnte stärker sein“ (auch in der Sicherheits-Übersicht)
 /** wie keys.strength_text: [Text (deutsch, für T()), Stufe "ok"|"warn"|"err"] */
 export function strengthText(b) {
   const n = ganz(b);
-  if (b < 40) return [`≈${n} Bit – sehr schwach (erlaubt, aber leicht zu erraten)`, "err"];
-  if (b < 80) return [`≈${n} Bit – schwach (erlaubt)`, "warn"];
-  if (b < 128) return [`≈${n} Bit – mittel`, "ok"];
+  if (b < SCHWACH) return [`≈${n} Bit – schwach, leicht zu erraten`, "err"];
+  if (b < MITTEL) return [`≈${n} Bit – mittel`, "warn"];
   if (b < 256) return [`≈${n} Bit – stark`, "ok"];
-  return [`≈${n} Bit – sehr stark (auch nach Grover noch ≥128 Bit)`, "ok"];
+  return [`≈${n} Bit – sehr stark`, "ok"];
 }

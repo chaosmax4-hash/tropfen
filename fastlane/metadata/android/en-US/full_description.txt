@@ -1,10 +1,14 @@
-<p><b>Tropfen</b> encrypts text and files in three stages – entirely on the device, without an account or server.</p>
+<p><b>Tropfen</b> encrypts messages, files and folders – entirely on the device, without an account and without a server.</p>
 <ul>
-<li><b>S1</b> camouflage, <b>S2</b> XChaCha20-Poly1305, <b>S3</b> high security (Argon2id + scrypt, SHAKE256 → XChaCha20-Poly1305 → AES-256, HMAC-SHA-512)</li>
-<li>Files of any size and whole folders as <i>.trpf</i></li>
-<li>Saved keyrings, one-time QR for transfer, encrypted device sync (folder, GitHub gist/repository, own server)</li>
-<li>Radio/sound: BFSK and OFDM modem as WAV or live, direct link with key exchange (X25519 + ML-KEM-768)</li>
-<li>“Share → Tropfen” from any app, decrypt from the clipboard</li>
-<li>Same formats as Tropfen for Windows/macOS/Linux, the Discord plugin and Tropfen Web</li>
+<li>Type a text, encrypt it, copy it and send it with any app. Only someone with the same keyring can read it</li>
+<li>Files of any size and whole folders; name, size and date are encrypted too</li>
+<li>Check encrypted files and rescue what is still intact from damaged ones</li>
+<li>Hide files invisibly in a photo</li>
+<li>Share keyrings by one-time QR and keep them the same everywhere with encrypted device sync</li>
+<li>Live radio: two devices connect by sound – chat, files and voice messages over a radio, a cable or the speaker</li>
+<li>“Share → Tropfen” from any app</li>
+<li>English, German, Chinese and Japanese, with built-in help</li>
+<li>Works with Tropfen for Windows, macOS and Linux, the Discord plugin, the web app and the browser extension</li>
 </ul>
-<p>Note: encrypted transmissions are forbidden in amateur radio. The encryption is checked against test vectors but not independently audited. MIT license.</p>
+<p>Methods: Tropfen's own alphabet as disguise, then XChaCha20-Poly1305, then SHAKE256, XChaCha20-Poly1305 and AES-256. Keys from Argon2id and scrypt. Key exchange when connecting live with X25519 and ML-KEM-1024.</p>
+<p>Note: encryption is forbidden in amateur radio. The encryption is checked against official test values, but not by independent experts. MIT licence.</p>

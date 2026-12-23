@@ -1,0 +1,24 @@
+TROPFEN – ALLES SELBST BAUEN
+===========================
+
+ALLES_BAUEN.bat doppelklicken und warten. Fertig ist es, wenn unten „ALLES FERTIG“ steht. Danach liegen im Versions-Ordner
+(eins darüber) alle Dateien, die ins Release gehören:
+
+  Windows     Tropfen-…-windows-x64.msi und -portable.zip, dasselbe für alte 32-Bit-Windows (x86)
+  Android     Tropfen-…-android.apk und Tropfen-…-android-32bit.apk
+  Überall     Tropfen_….zip (Python-Fassung), TropfenDiscord_….zip, Tropfen.plugin.js, Browser-Erweiterungen, Web-App
+  Dazu        SHA256SUMS.txt (Prüfsummen) und UNTERSCHRIFT.txt (damit die Auto-Updates sie annehmen)
+
+Die Pakete für Linux und macOS entstehen in einem Linux – auch in einer virtuellen Maschine auf demselben PC – und liegen
+am besten schon vorher im Versions-Ordner, dann werden sie gleich mit unterschrieben:
+  python3 packaging/pakete.py linux <Versions-Ordner>
+  python3 packaging/pakete.py mac   <Versions-Ordner>       (ein Mac ist dafür nicht nötig)
+
+Dauer: beim ersten Mal lange (lädt Werkzeuge, ungefähr 6 GB), danach etwa eine Viertelstunde.
+Nur ein Teil, in der Eingabeaufforderung: ALLES_BAUEN.bat windows | klein | android | unterschrift
+
+src.zip hier daneben ist der Quelltext für alle Teile (git archive --prefix=src/ -o src.zip HEAD). Eine neue src.zip reicht,
+der Rest geht von selbst. GitHub baut nichts, dorthin kommen nur die fertigen Dateien.
+
+Geht etwas schief: Claude Bescheid sagen. Die Protokolle stehen in alles-log.txt und in den Ordnern „Windows-Pakete“ und
+„Android-APK“ in bau-log.txt.

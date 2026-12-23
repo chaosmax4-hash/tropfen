@@ -42,7 +42,7 @@ def new_app(name):
     return a
 
 
-def names(a): return [kontakte.name_from_label(v) for v in a.kontakt_box.kw.get("values")]
+def names(a): return [kontakte.name_from_label(v) for v in a.kontakt_box.kw.get("values") if v != "Standard (öffentlich bekannt)"]      # „Standard“ steht immer oben
 
 
 simpledialog.askstring = lambda *a, **k: simpledialog.NEXT.pop(0)
@@ -59,7 +59,7 @@ for a in (pc, handy):
     filedialog.NEXT["dir"] = cloud; dlg._pick_dir()
     dlg.pw.set("unser Sync-Passwort mit Treppe und Wolke"); dlg.keep.set(True); dlg.auto.set(True)
     dlg.run(); S.pump(lambda: not a._busy_flag)
-    ok(dlg.status.get().startswith("✓"), f"{a is pc and 'PC' or 'Handy'}: „Jetzt abgleichen“ – {dlg.status.get()}")
+    ok(dlg.status.get().startswith("Abgeglichen: "), f"{a is pc and 'PC' or 'Handy'}: „Jetzt abgleichen“ – {dlg.status.get()}")
     dlg.close()
 dlg = syncdlg.SyncDialog(pc, pc._kontakt_dir()); dlg.run(); S.pump(lambda: not pc._busy_flag); dlg.close()
 ok(names(pc) == names(handy) == ["Anna", "Ben", "Carla"], f"beide Geräte: Anna, Ben, Carla ({names(pc)} / {names(handy)})")
@@ -87,5 +87,39 @@ S.pump(lambda: not neu._busy_flag)
 ok(names(neu) == ["Anna", "Carla"], f"Tresor exportieren/importieren: {names(neu)}")
 d2.pw.set("falsch"); d2.import_(); S.pump(lambda: not neu._busy_flag)
 ok("Falsches Sync-Passwort" in d2.status.get(), "falsches Passwort beim Import: klare Meldung")
+
+# (3.9.7) Weiteres Gerät koppeln: QR im Sync-Fenster → Link und Code auf dem neuen Gerät → alles eingerichtet und abgeglichen
+from tropfen.gui import qrdlg
+from tropfen.data import qrbund
+d1.close(); gemerkt = sync.load_device(pc2._kontakt_dir())
+ok(gemerkt["pw"] == "unser Sync-Passwort mit Treppe und Wolke" and gemerkt["auto"], "das einmalige Passwort der Datei ersetzt das gemerkte Sync-Passwort nicht")
+d1 = syncdlg.SyncDialog(pc2, pc2._kontakt_dir()); d1.pw.set("vertippt vertippt vertippt vertippt"); d1.run(); S.pump(lambda: not pc2._busy_flag); d1.close()
+ok("Falsches Sync-Passwort" in d1.status.get() and sync.load_device(pc2._kontakt_dir())["pw"] == gemerkt["pw"], "ein vertipptes Passwort auch nicht – gemerkt wird nur, was geklappt hat")
+d1 = syncdlg.SyncDialog(pc2, pc2._kontakt_dir()); q = d1.koppeln(); q.make()
+ok(q.text.startswith(qrbund.URL_PREFIX) and len(qrbund.norm_code(q.code)) == 12 and "Wolke" not in q.text and cloud not in q.text, f"Koppeln: QR und Code mit 12 Zeichen ({q.code}), im Link steht nichts lesbar")
+drei = new_app("drei"); gefragt = []
+messagebox.askyesno = lambda t, m, **k: (gefragt.append(m), True)[1]; filedialog.NEXT["dir"] = cloud
+simpledialog.NEXT = [q.code[:9]]; fehler = []; drei._fail = lambda t, e: fehler.append(str(e))
+ok(not qrdlg.import_text(drei, q.text) and "12 Zeichen" in fehler[0], "Koppeln: unvollständiger Code – klare Meldung, der QR bleibt gültig")
+simpledialog.NEXT = [q.code]
+ok(qrdlg.import_text(drei, q.text) and S.pump(lambda: not drei._busy_flag), "Koppeln: Link und Code auf dem neuen Gerät")
+dev = sync.load_device(drei._kontakt_dir())
+ok(names(drei) == ["Anna", "Carla"] and dev["pw"] == "unser Sync-Passwort mit Treppe und Wolke" and dev["ziele"]["ordner"] == cloud and dev["auto"], f"danach sind dieselben Schlüsselbunde da: {names(drei)}")
+ok("Danach gleicht Tropfen" in gefragt[-1] and "Ordner" in gefragt[-1], "Rückfrage nennt den Ablageort und dass danach von selbst abgeglichen wird")
+fehler.clear(); simpledialog.NEXT = [q.code]
+ok(not qrdlg.import_text(drei, q.text) and "schon benutzt" in fehler[0], "derselbe QR geht auf diesem Gerät kein zweites Mal")
+leer = new_app("leer"); d4 = syncdlg.SyncDialog(leer, leer._kontakt_dir()); ok(d4.koppeln() is None and d4.status.get().startswith("Achtung: "), "ohne eingerichteten Geräte-Sync kein QR, sondern ein Hinweis")
+
+# Abbrechen und „läuft schon etwas“: die Zeile im Fenster bleibt nicht bei „Gleiche ab …“ stehen
+import threading
+halt = threading.Event(); echt = sync.sync_once
+def langsam(*a, **k):
+    from tropfen import resources
+    while not halt.wait(0.02): resources.checkpoint()
+    return echt(*a, **k)
+sync.sync_once = langsam; d1.run(); vorher = d1.status.get(); d1.run()
+ok("arbeitet noch an etwas anderem" in d1.status.get(), "zweiter Klick, während noch abgeglichen wird: sagt es")
+pc2.cancel_job(); S.pump(lambda: not pc2._busy_flag); sync.sync_once = echt
+ok(vorher.startswith("Gleiche ab") and d1.status.get() == "Abgebrochen.", "abgebrochen: steht auch im Sync-Fenster")
 print("\nalle GUI-Sync-Prüfungen bestanden" if not fails else f"\n{fails} FEHLER")
 sys.exit(1 if fails else 0)

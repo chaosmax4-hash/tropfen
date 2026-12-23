@@ -3,7 +3,8 @@
    Aufruf: python3 fuzz39.py [Durchläufe] [Startwert]   (Standard 300, zufälliger Startwert – wird ausgegeben)"""
 import os, random, sys, tempfile, json
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
+import altdatei
 from tropfen.core import filecrypt
 from tropfen.data import sync
 from tropfen.data.bundle import bundle_from_json_text, bundle_make, bundle_to_json
@@ -31,7 +32,9 @@ T = tempfile.mkdtemp(); fails = 0
 src = os.path.join(T, "x.bin"); open(src, "wb").write(os.urandom(rnd.randint(0, 3_000_000)))
 good = {}
 for st in (2, 3):
-    p = os.path.join(T, f"g{st}.trpf"); filecrypt.encrypt_file(src, p, st, "m2", "m3", master1="m1"); good[st] = open(p, "rb").read()
+    p = os.path.join(T, f"g{st}.trpf")
+    with altdatei.stufe(st): filecrypt.encrypt_file(src, p, "m1", "m2", "m3")
+    good[st] = open(p, "rb").read()
 blob = sync.seal({"items": {}}, "pw")
 P = dict(until=2, master1="A1B2C3D4", master2="DULLUNGEN", master3="DACHADUS", extra3=None, cal_active=False, cal_ts=None, inv=False, rev=False, in_fmt="text")
 code = encode_job(dict(P, raw="Fuzz-Text mit Ümlauten"))["code"]

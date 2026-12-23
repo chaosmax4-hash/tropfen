@@ -140,9 +140,9 @@ s = N.LiveSender(A.eng, payload, N.ITYPE_RAW, mode=(0, 2, 1), probe=True, frame_
 A.eng.start_sender(s)
 T = live_sim.run(A, B, nfm(30, seed=7), nfm(30, seed=8), 300, until=lambda: s.finished)
 L = logs(A)
-ok(s.state == "fehler" and s.probes == 2 and any("eingestellte Einstellung" in x for x in L)
+ok(s.state == "fehler" and s.probes == 2 and any("eingestellten Tempo" in x for x in L)
    and any("Zu viele Runden" in x for x in L),
-   "ohne Antwort: Probe zweimal, dann eingestellte Einstellung, dann Abbruch nach den erlaubten Runden")
+   "ohne Antwort: Probe zweimal, dann eingestelltes Tempo, dann Abbruch nach den erlaubten Runden")
 ok(session_payloads(B) == [payload] and not B.sent, "die Gegenstelle hat trotzdem alles (ohne selbst zu senden)")
 
 # ---------------------------------------------------------------- 6. einzelne Nachricht live + Sendung in mehreren Teilen (TOT)
@@ -367,7 +367,7 @@ try:
     N.LiveRunner(N.LiveEngine(FS))
 except RuntimeError as ex:
     e = ex
-ok(e is not None and "pip install sounddevice" in str(e), "ohne sounddevice: Hinweis mit pip-Befehl")
+ok(e is not None and any(x in str(e) for x in ("pip install sounddevice", "apt install libportaudio2")), "ohne sounddevice/PortAudio: Hinweis mit dem passenden Befehl")
 ok(N.PTT.ports() == [] or isinstance(N.PTT.ports(), list), "PTT.ports() ohne pyserial: leere Liste statt Absturz")
 
 print(f"\n{'ALLE TESTS BESTANDEN' if not fails else f'{fails} FEHLER'}  ({time.time() - T0:.0f} s)")

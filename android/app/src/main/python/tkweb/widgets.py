@@ -1,7 +1,7 @@
 """tkweb – die Widgets (tk und ttk teilen sich die Umsetzung, nur der Klassenname unterscheidet sich)."""
 from tkweb import core
 from tkweb.core import RT, TclError, call, jsonable, mark, queue_msg
-from tkweb.base import (BaseWidget, BooleanVar, DoubleVar, Event, IntVar, Misc, StringVar, Variable, Wm, _var_of,
+from tkweb.base import (BaseWidget, Bildlauf, BooleanVar, DoubleVar, Event, IntVar, Misc, StringVar, Variable, Wm, _var_of,
                         getboolean)
 from tkweb.textmodel import TextModel
 
@@ -328,7 +328,7 @@ class Entry(BaseWidget):
 
     def _ropts(self):
         r = super()._ropts()
-        r["value"] = self.get(); r["seq"] = self._seq
+        r["value"] = Entry.get(self); r["seq"] = self._seq         # was angezeigt wird – get() darf die Anwendung umlenken (übersetzte Listen)
         if "show" in self._o: r["show"] = str(self._o["show"])
         return r
 
@@ -354,7 +354,7 @@ class Combobox(Entry):
     def current(self, newindex=None):
         vals = [_tclstr(v) for v in self._values()]
         if newindex is None:
-            try: return vals.index(self.get())
+            try: return vals.index(Entry.get(self))
             except ValueError: return -1
         i = int(newindex)
         if not 0 <= i < len(vals): raise TclError(f'index "{newindex}" out of range')
@@ -514,7 +514,7 @@ class Sizegrip(BaseWidget):
 
 
 # ================================================================ Text
-class Text(TextModel, BaseWidget):
+class Text(TextModel, Bildlauf, BaseWidget):
     _tkclass = "Text"; _rcls = "Text"
 
     def __init__(self, master=None, cnf=None, **kw):
@@ -533,12 +533,14 @@ class Text(TextModel, BaseWidget):
         if msg.get("k") == "text":
             self._client_text(msg.get("v", ""), msg.get("seq"))
             if self._binds.get("<<Modified>>"): self._fire("<<Modified>>", Event(self))
+        elif msg.get("k") == "tag":
+            self._tag_geklickt([str(t) for t in msg.get("tags", ())])
         else:
             BaseWidget._client_event(self, msg)
 
 
 # ================================================================ Canvas
-class Canvas(BaseWidget):
+class Canvas(Bildlauf, BaseWidget):
     _tkclass = "Canvas"; _rcls = "Canvas"
 
     def __init__(self, master=None, cnf=None, **kw):
@@ -713,23 +715,6 @@ class Canvas(BaseWidget):
     def canvasx(self, screenx, gridspacing=None): return float(screenx)
     def canvasy(self, screeny, gridspacing=None): return float(screeny)
 
-    def xview(self, *args): return (0.0, 1.0) if not args else None
-
-    def yview(self, *args):
-        if not args: return (0.0, 1.0)
-        if args[0] == "moveto": self.yview_moveto(args[1])
-        elif args[0] == "scroll": self.yview_scroll(args[1], args[2] if len(args) > 2 else "units")
-        return None
-
-    def xview_moveto(self, fraction): pass
-    def xview_scroll(self, number, what): pass
-
-    def yview_moveto(self, fraction):
-        queue_msg({"op": "yview", "id": self._id, "f": float(fraction)})
-
-    def yview_scroll(self, number, what="units"):
-        queue_msg({"op": "yscroll", "id": self._id, "n": int(number), "what": str(what)})
-
     def scan_mark(self, x, y): pass
     def scan_dragto(self, x, y, gain=10): pass
     def postscript(self, cnf=None, **kw): return ""
@@ -759,7 +744,7 @@ class Canvas(BaseWidget):
 
 
 # ================================================================ Treeview
-class Treeview(BaseWidget):
+class Treeview(Bildlauf, BaseWidget):
     _tkclass = "Treeview"; _rcls = "Treeview"
 
     def __init__(self, master=None, cnf=None, **kw):
@@ -1093,7 +1078,7 @@ PanedWindow = Panedwindow
 
 
 # ================================================================ Listbox (einfach)
-class Listbox(BaseWidget):
+class Listbox(Bildlauf, BaseWidget):
     _tkclass = "Listbox"; _rcls = "Listbox"
 
     def __init__(self, master=None, cnf=None, **kw):

@@ -1,6 +1,6 @@
 // Erweiterungen (118) im Plugin: Textbaustein beim Senden, Anzeige-Ersetzung beim Entschlüsseln, Sprache aus der Erweiterung
 import { createRequire } from "module"; import fs from "fs";
-import { serve } from "./serve.mjs";
+import { serve, reiter } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
@@ -18,7 +18,7 @@ const sent = await page.evaluate(() => LOG.sent[LOG.sent.length - 1].content);
 const box = await page.evaluate(() => [...document.querySelectorAll(".trpf-box")].map(b => b.textContent).find(t => /Funkrunde/.test(t)));
 ok(!/gruss|Funkrunde/.test(sent), "verschlüsselt gesendet (kein Klartext im Chat)");
 ok(/Viele Grüße aus der Funkrunde Nord, ruf DL1ABC \[Funk\]/.test(box), "Textbaustein ersetzt + Anzeige-Ersetzung: " + box);
-await page.evaluate(() => plug.t._openPanel(null));
+await page.evaluate(() => plug.t._openPanel(null)); await reiter(page, "Einstellungen");
 const opts = await page.$$eval(".trpf-panel select option", o => o.map(x => x.textContent));
 ok(opts.includes("Plattdüütsch") && (await page.$eval(".trpf-panel", p => p.innerText)).includes("Funkrunde Nord"), "Einstellungen: Erweiterung gelistet, Sprache wählbar");
 ok(errs.length === 0, "keine Seitenfehler " + JSON.stringify(errs));

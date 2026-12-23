@@ -1,10 +1,10 @@
 PackageIdentifier: chaosmax4-hash.Tropfen
-PackageVersion: 3.9.0
+PackageVersion: 3.9.7
 PackageLocale: de-DE
 Publisher: chaosmax4-hash
 PackageName: Tropfen
 License: MIT
-ShortDescription: Verschlüsselung in drei Stufen (S1/S2/S3) für Text und Dateien, Funkmodem und Geräte-Sync.
+ShortDescription: Verschlüsselung für Nachrichten, Dateien, Ordner und Laufwerke – auch per Funk und mit Geräte-Sync.
 PackageUrl: https://github.com/chaosmax4-hash/tropfen
 Tags: [encryption, cryptography, privacy, ofdm, modem]
 ManifestType: defaultLocale

@@ -1,6 +1,6 @@
-# Live-Link über Discord & Co. auf macOS und Linux
+# Live-Funk über Discord und Spiele auf macOS und Linux
 
-Der Live-Link (Discord-Plugin oder Tropfen-App „Live“) braucht zwei Tonwege: **Tropfen → Discord-Mikrofon** und
+Der Live-Funk (in der App oder im Discord-Plugin) braucht zwei Tonwege: **Tropfen → Discord-Mikrofon** und
 **Discord-Ausgabe → Tropfen**. Unter Windows macht das VB-CABLE, hier die Gegenstücke.
 
 ## macOS – BlackHole (kostenlos)
@@ -21,6 +21,7 @@ pactl load-module module-remap-source master=tropfen_tx.monitor source_name=trop
 pactl load-module module-null-sink sink_name=tropfen_rx sink_properties=device.description=Tropfen-Hoeren
 pactl load-module module-loopback source=tropfen_rx.monitor          # damit du Discord weiter hörst
 ```
+Schneller geht der erste Teil mit dem Knopf „Als Spiel-Mikrofon…“ in der App: Er legt das virtuelle Mikrofon selbst an.
 In Tropfen: „Senden an“ = **Tropfen-Senden**, „Hören von“ = **Monitor of Tropfen-Hoeren**. In Discord: Eingabegerät
 **Tropfen-Mikrofon**, Ausgabegerät **Tropfen-Hoeren**. (Mit `pavucontrol` lässt sich alles auch klicken.) Die Module
 verschwinden beim Neustart – die Befehle in `~/.config/pipewire` bzw. `default.pa` eintragen, wenn sie bleiben sollen.

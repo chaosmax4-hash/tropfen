@@ -748,7 +748,7 @@ function rxAll(x, fsIn, firstOnly) {
 export function ofdmRx(x, fsIn) {
   const { frames, errs } = rxAll(x, fsIn, true);
   if (frames.length) return frames[0];
-  if (errs.length) throw new OFDMError("OFDM-Rahmen erkannt, aber nicht decodierbar: " + errs[errs.length - 1].message);
+  if (errs.length) throw new OFDMError("OFDM-Rahmen erkannt, aber nicht lesbar: " + errs[errs.length - 1].message);
   throw new OFDMNotFound("Kein OFDM-Rahmen gefunden.");
 }
 export const ofdmRxAll = (x, fsIn) => rxAll(x, fsIn, false);

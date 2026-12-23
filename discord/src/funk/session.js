@@ -64,7 +64,7 @@ export class FountainDecoder {
 }
 // ---------- Sitzungen ----------
 export const ITYPE_RAW = 1, ITYPE_TEXT = 2, ITYPE_BUNDLE = 3, ITYPE_FILE = 8;
-export const ITYPE_NAMES = { 1: "Stufe-2/3-Nachricht", 2: "Stufe-1-Text", 3: "Schlüsselbund", 8: "Datei" };
+export const ITYPE_NAMES = { 1: "Nachricht", 2: "Text (nur S1)", 3: "Schlüsselbund", 8: "Datei" };
 export const SESSION_HEAD = 24;
 export function packPacket(itype, sid, total, K, T, esi, data) {
   const h = new Uint8Array(SESSION_HEAD), dv = new DataView(h.buffer);

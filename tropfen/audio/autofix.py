@@ -101,8 +101,8 @@ def auto_search(cands, attempt: Callable[[bytes], object], *, min_frac: float = 
     ranked = []; best_err = None                         # wird nicht unterbrochen, danach wird abgebrochen)
 
     def tick(what):                                      # Abbruch prüfen, Fortschritt nach verbrauchtem Zeitbudget
-        resources.progress(min(0.99, (time.monotonic() - t_start) / max(max_seconds, 1e-3)), "Auto-Suche: " + what)
-    resources.stage("search", "Auto-Suche: Varianten", 2.0)
+        resources.progress(min(0.99, (time.monotonic() - t_start) / max(max_seconds, 1e-3)), what)
+    resources.stage("search", "Passende Einstellung suchen", 2.0)
     for label, bits, conf in cands:
         b = clean_bits(bits)
         for inv, rev in _COMBOS:
@@ -113,7 +113,7 @@ def auto_search(cands, attempt: Callable[[bytes], object], *, min_frac: float = 
                 frac = _alpha_fraction(by)
                 ranked.append((frac, label, inv, rev, off, by, tc if tc is not None else [1.0] * len(tb)))
                 if frac < min_frac or time.monotonic() > deadline: continue
-                tick(f"{label}, invert={inv}, rückwärts={rev}, offset={off}")
+                tick("Passende Einstellung suchen")
                 try:
                     return attempt(by), f"{label}: invert={inv}, rückwärts={rev}, offset={off}"
                 except (ValueError, UnicodeDecodeError) as e:        # CryptoError/DecodeError sind ValueErrors
@@ -129,7 +129,7 @@ def auto_search(cands, attempt: Callable[[bytes], object], *, min_frac: float = 
                 if time.monotonic() > deadline: break
                 for k, fixed in stage(by, tc):
                     if time.monotonic() > deadline: break
-                    tick(f"Bitfehler-Korrektur ({label})")
+                    tick("Bitfehler korrigieren")
                     try:
                         res = attempt(fixed)
                     except (ValueError, UnicodeDecodeError):

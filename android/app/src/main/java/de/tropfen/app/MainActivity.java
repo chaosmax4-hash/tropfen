@@ -6,7 +6,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -39,6 +41,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
@@ -54,7 +59,7 @@ public class MainActivity extends Activity {
     static final int REQ_STORAGE = 12;
 
     private WebView web;
-    private View topBar, bottomBar;
+    private View topBar, bottomBar, wurzel;
     private PyObject pyMain;
     private final Handler ui = new Handler(Looper.getMainLooper());
     /** WebView -> Python in EINEM eigenen Faden: die WebView wartet nie auf Python, die Reihenfolge bleibt. */
@@ -65,17 +70,19 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFEEF1F5);
+        wurzel = root;
         topBar = new View(this);
-        topBar.setBackgroundColor(0xFF1764C0);
         bottomBar = new View(this);
-        bottomBar.setBackgroundColor(0xFFEEF1F5);
         web = new WebView(this);
         root.addView(topBar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0));
         root.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         root.addView(bottomBar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0));
         setContentView(root);
         setupBars();
+        // Farben vom letzten Mal, damit beim Start nichts aufblitzt – außer das Handy hat inzwischen zwischen Hell und Dunkel gewechselt
+        SharedPreferences p = getSharedPreferences("aussehen", MODE_PRIVATE);
+        boolean nacht = nacht(), gilt = p.contains("farbe") && p.getBoolean("nacht", nacht) == nacht;
+        faerben(gilt ? p.getInt("farbe", 0) : getColor(R.color.tropfen_bg), gilt ? p.getBoolean("dunkel", nacht) : nacht);
         setupInsets(root);
 
         WebSettings s = web.getSettings();
@@ -91,6 +98,11 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;                                  // keine Navigation weg von der Oberfläche
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                nachtMelden();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -135,7 +147,7 @@ public class MainActivity extends Activity {
             if (dirs[i] == null) continue;
             String p = dirs[i].getAbsolutePath();
             int k = p.indexOf("/Android/data/");
-            if (k > 0) vols.put(new JSONArray().put(i == 1 ? "SD-Karte" : "SD-Karte " + i).put(p.substring(0, k)));
+            if (k > 0) vols.put(new JSONArray().put(i == 1 ? "SD-Karte" : "SD-Karte " + i).put(p.substring(0, k)));   // (übersetzt wird beim Anzeigen)
         }
         a.put("volumes", vols);
         a.put("selftest", it != null && it.getBooleanExtra("selftest", false));
@@ -180,6 +192,58 @@ public class MainActivity extends Activity {
                     Log.e(TAG, "Brücke", t);
                 }
             });
+        }
+
+        /** Die Seite hat ihr Aussehen gewählt: Statusleiste und Navigationsleiste in derselben Farbe, Symbole passend hell oder dunkel. */
+        @JavascriptInterface
+        public void leisten(final String farbe, final boolean dunkel) {
+            final int f;
+            try {
+                f = Color.parseColor(farbe.trim()) | 0xFF000000;
+            } catch (RuntimeException e) {
+                return;                                       // keine Farbe, die Android kennt – so lassen, wie es ist
+            }
+            ui.post(() -> {
+                faerben(f, dunkel);
+                getSharedPreferences("aussehen", MODE_PRIVATE).edit().putInt("farbe", f).putBoolean("dunkel", dunkel).putBoolean("nacht", nacht()).apply();
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ Hell und dunkel
+    private boolean nacht() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Nachtmodus des Handys an die Seite melden (sie richtet sich danach, wenn in den Einstellungen „Wie das System“ steht). */
+    private void nachtMelden() {
+        if (web != null) web.evaluateJavascript("window.tkSystemDunkel && tkSystemDunkel(" + nacht() + ")", null);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration neu) {
+        super.onConfigurationChanged(neu);
+        nachtMelden();
+    }
+
+    // ------------------------------------------------------------------ Texte in der Sprache der App (für Meldungen von Android)
+    private static final Map<String, String> TEXTE = new ConcurrentHashMap<>();
+
+    /** Deutscher Text -> Sprache, die in Tropfen gewählt ist (Python schickt die Liste beim Start und beim Wechsel). */
+    static String text(String deutsch) {
+        String s = TEXTE.get(deutsch);
+        return s != null ? s : deutsch;
+    }
+
+    public void texte(String json) {
+        try {
+            JSONObject j = new JSONObject(json);
+            for (Iterator<String> it = j.keys(); it.hasNext(); ) {
+                String k = it.next();
+                TEXTE.put(k, j.getString(k));
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Texte", e);
         }
     }
 
@@ -344,6 +408,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        nachtMelden();
         if (web != null) web.evaluateJavascript("window.tkResume && tkResume()", null);
         PyObject m = pyMain;
         if (m != null) {
@@ -403,21 +468,33 @@ public class MainActivity extends Activity {
         Window w = getWindow();
         if (Build.VERSION.SDK_INT >= 30) {
             w.setDecorFitsSystemWindows(false);
-            WindowInsetsController c = w.getInsetsController();
-            if (c != null) {
-                c.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-            }
         } else {
-            int f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-            if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            w.getDecorView().setSystemUiVisibility(f);
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
         if (Build.VERSION.SDK_INT < 35) {
             w.setStatusBarColor(Color.TRANSPARENT);
             w.setNavigationBarColor(Color.TRANSPARENT);
+        }
+    }
+
+    /** Hintergrund hinter den Leisten und die Helligkeit ihrer Symbole (Uhrzeit, Akku, Zurück-Taste) */
+    @SuppressWarnings("deprecation")
+    private void faerben(int farbe, boolean dunkel) {
+        wurzel.setBackgroundColor(farbe);
+        topBar.setBackgroundColor(farbe);
+        web.setBackgroundColor(farbe);
+        // Android 7 kann keine dunklen Symbole in der Navigationsleiste zeichnen: dort bleibt sie auf hellem Grund schwarz
+        bottomBar.setBackgroundColor(!dunkel && Build.VERSION.SDK_INT < 26 ? Color.BLACK : farbe);
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            int beide = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (c != null) c.setSystemBarsAppearance(dunkel ? 0 : beide, beide);
+        } else {
+            int hell = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+            int f = w.getDecorView().getSystemUiVisibility();
+            w.getDecorView().setSystemUiVisibility(dunkel ? f & ~hell : f | hell);
         }
     }
 
