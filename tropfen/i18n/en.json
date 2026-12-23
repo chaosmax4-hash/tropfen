@@ -2569,6 +2569,7 @@
   "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows could not flush the drive of {0} ({1})",
   "Laufwerk bleibt, wie es war …": "The drive stays as it was …",
   "Anlegen von {0}": "Creating {0}",
-  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "Internal error while comparing – nothing was deleted."
+  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "Internal error while comparing – nothing was deleted.",
+  "Dieser Datenträger kann keine so große Datei speichern (FAT32: höchstens 4 GB). Bitte kleiner wählen oder den Datenträger mit NTFS oder exFAT formatieren.": "This disk cannot store such a large file (FAT32: 4 GB at most). Please choose a smaller size or format the disk with NTFS or exFAT."
  }
 }

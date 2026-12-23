@@ -11,7 +11,8 @@ Ablauf (alles im Ordner, Standard: Desktop\\Tropfen-Laufwerk-Selbsttest):
      (eine offene Datei, ein Explorer-Fenster – erkennen, Explorer-Fenster schließen, „Trotzdem übernehmen“ wie
      chkdsk /X), im Betrieb prüfen, mit dem Wiederherstellungsschlüssel (512 Zeichen) öffnen, Tropfen wieder entfernen,
      Dateien direkt prüfen
-  4. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
+  4. Partition und ganzen Datenträger neu einrichten (Test-VHD, alles darauf wird gelöscht), wiederfinden, entsperren
+  5. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
      Bereitstellungspunkt, sperren (Ordner leer bis auf Hinweis, Schreiben verboten), entsperren, Ordnerschutz entfernen
 Danach wird alles wieder entfernt (nur was der Test selbst angelegt hat). Protokoll: selbsttest-protokoll.txt"""
 import hashlib, os, platform, sys, time, traceback
@@ -135,6 +136,13 @@ def test_container(L: Lauf, v: Verwaltung):
         with open(os.path.join(root, "gross.bin"), "rb") as f:
             ok = ok and f.read() == big
         L.ok(ok, f"mit dem Schlüsselbund wieder eingebunden ({l2}:) – alle Daten heil")
+        v.auto_an(e)
+        _trennen(L, v, e)
+        geheim = v.auto_geheimnis(e)
+        L.ok(isinstance(geheim, bytes) and v.auto_hat(e) and v.entsperren(e, geheim), "automatisch entsperren mit dem Windows-Konto (DPAPI)")
+        root = v.einbinden(e) + ":\\"
+        v.auto_aus(e)
+        L.ok(_pruefen(os.path.join(root, "daten"), soll) and not v.auto_hat(e) and v.auto_geheimnis(e) is None, "… und wieder abgeschaltet")
         test_bitlocker_darauf(L, v, e, soll)
     finally:
         if e is not None:
@@ -207,6 +215,62 @@ if ($b.LockStatus -eq 'Locked') { Unlock-BitLocker -MountPoint ($env:T_L + ':') 
         e.buchstabe = l2
     except Exception as ex:
         L.ok(False, f"BitLocker auf dem Tropfen-Laufwerk: {ex}")
+
+
+def test_fat32(L: Lauf, v: Verwaltung):
+    """(3.9.7) Viele USB-Sticks haben FAT32: dort geht kein Container ab 4 GB – mit einer Meldung, die man versteht."""
+    from tropfen.laufwerk import traeger as T
+    pfad = os.path.join(L.ordner, "selbsttest-fat32.vhdx")
+    try:
+        d = _vhd(L, pfad, 5000, fs="fat32")
+        c = d["Letter"] + ":\\gross.tlw"
+        try:
+            T.container_anlegen(c, (4 << 30) + (64 << 20))
+            L.ok(False, "FAT32: Container über 4 GB hätte abgelehnt werden müssen")
+        except T.TraegerFehler as ex:
+            L.ok("FAT32" in str(ex) and not os.path.exists(c), f"FAT32: Container über 4 GB wird verständlich abgelehnt ({str(ex)[:60]} …)")
+    finally:
+        _vhd_weg(L, pfad)
+
+
+def test_neu(L: Lauf, v: Verwaltung):
+    """(3.9.7) Neu einrichten – alles darauf wird gelöscht: zuerst nur die Partition, dann der ganze Datenträger (Test-VHD)."""
+    pfad = os.path.join(L.ordner, "selbsttest-neu.vhdx")
+    e = None
+    try:
+        d = _vhd(L, pfad, 260)
+        with open(d["Letter"] + ":\\alt.txt", "w") as f:
+            f.write("wird geloescht")
+        for ganz, was in ((False, "Partition"), (True, "ganzer Datenträger")):
+            t0 = time.time()
+            e, wh = v.neu_partition(d["Disk"], None if ganz else d["Part"], "TTEST-N", BUND, gruendlich=ganz, inventar=W.inventar(),
+                                    ganzer_datentraeger=ganz, fortschritt=L.log)
+            root = e.buchstabe + ":\\"
+            L.ok(bool(e.buchstabe) and os.path.isdir(root) and not os.path.exists(root + "alt.txt") and not os.path.exists(root + "daten"),
+                 f"{was} neu eingerichtet, leer, als {e.buchstabe}: eingebunden ({time.time() - t0:.1f} s)")
+            soll = _dateien(os.path.join(root, "daten"), n=3, mib=6)
+            if ganz:
+                L.ok(_warten(e, "fertig"), "gründlich: auch der freie Platz ist verschlüsselt")
+            _trennen(L, v, e)
+            nr = e.disk
+            e.schliessen()
+            e = next((x for x in v.suchen(W.inventar()) if x.quelle == "partition" and x.disk == nr and x.lw is not None), None)
+            if not L.ok(e is not None, f"{was}: nach dem Trennen am Partitionstyp wiedergefunden"):
+                return
+            l = v.einbinden(e, wh if ganz else BUND)
+            L.ok(_pruefen(os.path.join(l + ":\\", "daten"), soll), f"{was}: wieder entsperrt, alle Dateien da")
+            _trennen(L, v, e)
+            e.schliessen()
+            v.eintraege.remove(e)
+            e = None
+    finally:
+        if e is not None:
+            try:
+                v.trennen(e, erzwingen=True)
+            except Exception as ex:
+                L.log(f"Aufräumen (trennen): {ex}")
+            e.schliessen()
+        _vhd_weg(L, pfad)
 
 
 def test_ordner(L: Lauf, v: Verwaltung):
@@ -332,11 +396,11 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
 _soll_cache = {}
 
 
-def _vhd(L: Lauf, pfad: str, mib: int) -> dict:
+def _vhd(L: Lauf, pfad: str, mib: int, fs: str = "ntfs") -> dict:
     import tempfile
     script = (f'create vdisk file="{pfad}" maximum={mib} type=expandable\n'
               f'select vdisk file="{pfad}"\nattach vdisk\nconvert gpt\ncreate partition primary\n'
-              f'format fs=ntfs quick label=TTEST\nassign\n')
+              f'format fs={fs} quick label=TTEST\nassign\n')
     fd, sp = tempfile.mkstemp(suffix=".txt")
     with os.fdopen(fd, "w", encoding="ascii") as f:
         f.write(script)
@@ -476,7 +540,8 @@ def main(argv=None) -> int:
     except W.WinFehler:
         iscsi_vorher = ""
     v = Verwaltung(log=L.log)
-    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln),
+    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln), ("Neu einrichten", test_neu),
+                     ("Container auf FAT32", test_fat32),
                      ("Ordner wie BitLocker", test_ordner)):
         L.log(f"--- {name} ---")
         try:

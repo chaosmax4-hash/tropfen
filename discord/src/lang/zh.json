@@ -2569,6 +2569,7 @@
   "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows 无法把 {0} 所在的驱动器写入完成（{1}）",
   "Laufwerk bleibt, wie es war …": "驱动器保持原样 …",
   "Anlegen von {0}": "创建 {0}",
-  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "比较时发生内部错误——没有删除任何内容。"
+  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "比较时发生内部错误——没有删除任何内容。",
+  "Dieser Datenträger kann keine so große Datei speichern (FAT32: höchstens 4 GB). Bitte kleiner wählen oder den Datenträger mit NTFS oder exFAT formatieren.": "此磁盘无法存储这么大的文件（FAT32：最多 4 GB）。请选择更小的大小，或将磁盘格式化为 NTFS 或 exFAT。"
  }
 }

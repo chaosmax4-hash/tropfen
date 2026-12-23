@@ -2569,6 +2569,7 @@
   "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows は {0} のドライブへの書き込みを完了できませんでした（{1}）",
   "Laufwerk bleibt, wie es war …": "ドライブは元のままです …",
   "Anlegen von {0}": "{0} の作成",
-  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "比較中に内部エラーが発生しました – 何も削除されていません。"
+  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "比較中に内部エラーが発生しました – 何も削除されていません。",
+  "Dieser Datenträger kann keine so große Datei speichern (FAT32: höchstens 4 GB). Bitte kleiner wählen oder den Datenträger mit NTFS oder exFAT formatieren.": "このディスクにはこれほど大きなファイルを保存できません（FAT32：最大 4 GB）。サイズを小さくするか、ディスクを NTFS または exFAT でフォーマットしてください。"
  }
 }

@@ -251,17 +251,34 @@ class Gesperrt:
                                   "Explorer-Fenster usw. auf diesem Laufwerk schließen und nochmal versuchen.", anzeige)
         try:
             T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)
+            if not self.gesperrt:
+                self._uebernehmen(p)
         except OSError:
             self.close()                       # Sperre nie offen liegen lassen
             raise
-        if not self.gesperrt:                  # (3.9.7) erzwungen abgemeldet: fremde Griffe sind jetzt ungültig
-            self.erzwungen = True
-            self._sperren(20)
-            if not self.gesperrt and muss_sperren:
-                self.close()
-                raise LaufwerkBenutzt("Das Laufwerk ließ sich auch nach dem Abmelden nicht exklusiv sperren – ein "
-                                      "Programm öffnet es sofort wieder (z. B. ein Programm, das von diesem Laufwerk "
-                                      "läuft). Bitte dieses Programm beenden und nochmal versuchen.", anzeige)
+        if not self.gesperrt and muss_sperren:
+            self.close()
+            raise LaufwerkBenutzt("Das Laufwerk ließ sich auch nach dem Abmelden nicht exklusiv sperren – ein "
+                                  "Programm öffnet es sofort wieder (z. B. ein Programm, das von diesem Laufwerk "
+                                  "läuft). Bitte dieses Programm beenden und nochmal versuchen.", anzeige)
+
+    def _uebernehmen(self, p: str):
+        """(3.9.7) Erzwungen abgemeldet: Fremde Griffe sind jetzt ungültig, also noch einmal sperren. Manche Windows-Fassungen
+           (Server 2025) zählen beim alten Griff die alten offenen Dateien weiter mit. Mit einem neuen Griff sind wir dagegen der
+           Erste auf dem frisch eingehängten Laufwerk – außer ein Programm ist schneller, dann beginnt es von vorn."""
+        T = self.T
+        self.erzwungen = True
+        for _ in range(20):
+            self._sperren(1)
+            if self.gesperrt:
+                return
+            T.k32.CloseHandle(self.h)
+            self.h = None
+            self.h = T.win_open(p, write=True)
+            self._sperren(1)
+            T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)       # gesperrt: Windows vergisst, was es davon noch im Speicher hat
+            if self.gesperrt:
+                return
 
     def _sperren(self, n: int):
         for _ in range(n):

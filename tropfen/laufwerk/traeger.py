@@ -327,9 +327,10 @@ def container_anlegen(path: str, size: int) -> None:
             # dauerte bei großen Containern lange und belegte doch den ganzen Platz
             if not k32.SetFilePointerEx(h, size, None, 0) or not k32.SetEndOfFile(h):
                 raise _err(f"Anlegen von {path}")
-        except OSError:
+        except OSError as ex:
             k32.CloseHandle(h)
             os.remove(path)
+            _zu_gross(ex, size)
             raise
         k32.CloseHandle(h)
     else:
@@ -337,9 +338,17 @@ def container_anlegen(path: str, size: int) -> None:
             try:
                 f.truncate(size)
                 _platz_belegen(f.fileno(), size)
-            except OSError:
+            except OSError as ex:
                 os.remove(path)
+                _zu_gross(ex, size)
                 raise
+
+
+def _zu_gross(ex: OSError, size: int):
+    """FAT32 (viele USB-Sticks) kennt keine Dateien ab 4 GB: verständlich sagen statt „Parameter falsch“. (Windows: 87 oder 223)"""
+    if size >= 1 << 32 and ex.errno in ((87, 223) if WIN else (errno.EFBIG, errno.EINVAL)):
+        raise TraegerFehler("Dieser Datenträger kann keine so große Datei speichern (FAT32: höchstens 4 GB). Bitte kleiner wählen oder "
+                            "den Datenträger mit NTFS oder exFAT formatieren.") from ex
 
 
 def _platz_belegen(fd: int, size: int):
