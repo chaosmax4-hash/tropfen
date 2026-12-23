@@ -399,39 +399,42 @@ ok([FO._name_fuer_hier(x, win=True) for x in ("NUL", "a:b", "x.", "con.txt", "CO
    == ["_NUL", "a_b", "x", "_con.txt", "_COM1", "_LPT9.log", "_", "ok_.txt", "Ä ö"]
    and [FO._name_fuer_hier(x, win=False) for x in ("NUL", "a:b", "x.")] == ["NUL", "a:b", "x."],
    "B3: Namen für Windows angepasst (Gerätenamen, : ? usw., Punkt am Ende), unter Linux unverändert")
-d = os.path.join(TMP, "b3"); quelle = os.path.join(d, "Projekt")
-os.makedirs(os.path.join(quelle, "a:b")); os.makedirs(os.path.join(quelle, "Daten"))
-for rel, inhalt in (("File.txt", b"erste"), ("file.txt", b"zweite"), ("a:b/x.txt", b"im Doppelpunkt-Ordner"),
-                    ("Daten/NUL", b"kein Geraet"), ("Daten/ende.", b"Punkt am Ende")):
-    open(os.path.join(quelle, rel), "wb").write(inhalt)
-FO.encrypt_folder(quelle, os.path.join(d, "Projekt.trpf"), 2, M2, master1=M1)
-aus = os.path.join(d, "aus"); os.makedirs(aus)
-r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus, M2, master1=M1)
-inh = {os.path.relpath(os.path.join(dp, f), r["path"]): open(os.path.join(dp, f), "rb").read()
-       for dp, _, fs in os.walk(r["path"]) for f in fs}
-ok(inh == {"File.txt": b"erste", "file.txt": b"zweite", "a:b/x.txt": b"im Doppelpunkt-Ordner", "Daten/NUL": b"kein Geraet",
-           "Daten/ende.": b"Punkt am Ende"}, f"B3: Linux-Ordner mit „a:b“ wird wieder genau so entpackt (vorher abgelehnt): {sorted(inh)}")
-# Windows/macOS nachgestellt: Groß/klein egal (lexists ohne Unterschied) + Windows-Namen
-alt_lex, alt_win = FO.os.path.lexists, FO._WIN
+if os.name == "nt":
+    print("(einen Ordner „a:b“ gibt es unter Windows nicht – dieser Teil läuft unter Linux)")
+else:
+    d = os.path.join(TMP, "b3"); quelle = os.path.join(d, "Projekt")
+    os.makedirs(os.path.join(quelle, "a:b")); os.makedirs(os.path.join(quelle, "Daten"))
+    for rel, inhalt in (("File.txt", b"erste"), ("file.txt", b"zweite"), ("a:b/x.txt", b"im Doppelpunkt-Ordner"),
+                        ("Daten/NUL", b"kein Geraet"), ("Daten/ende.", b"Punkt am Ende")):
+        open(os.path.join(quelle, rel), "wb").write(inhalt)
+    FO.encrypt_folder(quelle, os.path.join(d, "Projekt.trpf"), 2, M2, master1=M1)
+    aus = os.path.join(d, "aus"); os.makedirs(aus)
+    r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus, M2, master1=M1)
+    inh = {os.path.relpath(os.path.join(dp, f), r["path"]): open(os.path.join(dp, f), "rb").read()
+           for dp, _, fs in os.walk(r["path"]) for f in fs}
+    ok(inh == {"File.txt": b"erste", "file.txt": b"zweite", "a:b/x.txt": b"im Doppelpunkt-Ordner", "Daten/NUL": b"kein Geraet",
+               "Daten/ende.": b"Punkt am Ende"}, f"B3: Linux-Ordner mit „a:b“ wird wieder genau so entpackt (vorher abgelehnt): {sorted(inh)}")
+    # Windows/macOS nachgestellt: Groß/klein egal (lexists ohne Unterschied) + Windows-Namen
+    alt_lex, alt_win = FO.os.path.lexists, FO._WIN
 
 
-def lex_ohne_gross_klein(p):
-    ordner, name = os.path.split(p)
-    try: return any(x.lower() == name.lower() for x in os.listdir(ordner))
-    except OSError: return False
+    def lex_ohne_gross_klein(p):
+        ordner, name = os.path.split(p)
+        try: return any(x.lower() == name.lower() for x in os.listdir(ordner))
+        except OSError: return False
 
 
-FO.os.path.lexists, FO._WIN = lex_ohne_gross_klein, True
-try:
-    aus2 = os.path.join(d, "aus2"); os.makedirs(aus2)
-    r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus2, M2, master1=M1)
-finally:
-    FO.os.path.lexists, FO._WIN = alt_lex, alt_win
-inh = {os.path.relpath(os.path.join(dp, f), r["path"]): open(os.path.join(dp, f), "rb").read()
-       for dp, _, fs in os.walk(r["path"]) for f in fs}
-ok(len(inh) == 5 and sorted(inh.values()) == sorted([b"erste", b"zweite", b"im Doppelpunkt-Ordner", b"kein Geraet", b"Punkt am Ende"])
-   and "a_b/x.txt" in inh and "Daten/_NUL" in inh and "Daten/ende" in inh and len(r.get("umbenannt", [])) >= 3,
-   f"B3: wie unter Windows: nichts überschrieben („ (2)“), a:b -> a_b, NUL -> _NUL, „ende.“ -> „ende“ ({sorted(inh)})")
+    FO.os.path.lexists, FO._WIN = lex_ohne_gross_klein, True
+    try:
+        aus2 = os.path.join(d, "aus2"); os.makedirs(aus2)
+        r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus2, M2, master1=M1)
+    finally:
+        FO.os.path.lexists, FO._WIN = alt_lex, alt_win
+    inh = {os.path.relpath(os.path.join(dp, f), r["path"]): open(os.path.join(dp, f), "rb").read()
+           for dp, _, fs in os.walk(r["path"]) for f in fs}
+    ok(len(inh) == 5 and sorted(inh.values()) == sorted([b"erste", b"zweite", b"im Doppelpunkt-Ordner", b"kein Geraet", b"Punkt am Ende"])
+       and "a_b/x.txt" in inh and "Daten/_NUL" in inh and "Daten/ende" in inh and len(r.get("umbenannt", [])) >= 3,
+       f"B3: wie unter Windows: nichts überschrieben („ (2)“), a:b -> a_b, NUL -> _NUL, „ende.“ -> „ende“ ({sorted(inh)})")
 
 # ---------------------------------------------------------------- B5: „Auto“ verschlüsselt immer den Text
 from tropfen.app.jobs import resolve_plaintext

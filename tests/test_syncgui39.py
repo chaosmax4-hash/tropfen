@@ -10,6 +10,7 @@ from loadmod import load
 N = load(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".."), "NEW")
 from tkinter import filedialog, simpledialog
 from tropfen.data import kontakte, sync
+from tropfen.data import tresor; tresor.konto_dienst = lambda: None      # die Frage „Schlüsselbunde schützen?“ prüft test_tresor397.py
 from tropfen.gui import syncdlg
 sync.KDF_T, sync.KDF_M = 1, 8192
 fails = 0

@@ -10,6 +10,8 @@ Die echten Windows-Teile (NTFS-Bereitstellungspunkt, robocopy, Schreibschutz, Sc
 Laufwerk-Selbsttest unter Windows."""
 import hashlib, os, shutil, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
+if sys.platform.startswith("win"):
+    print("(unter Windows prüft das der Laufwerk-Selbsttest mit echten Laufwerken – übersprungen)\nALLE OK"); sys.exit(0)
 TMP = tempfile.mkdtemp(prefix="ordner397-")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "cfg")
 from tropfen.laufwerk import kopf as K, windows as W, dienst as D, ordner as O

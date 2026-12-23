@@ -1,5 +1,5 @@
 """Punkt 34: Einmal-QR – QR-Erzeuger (gegen OpenCV geprüft), Inhalt, Ablauf, „nur einmal“, Code; Oberfläche mit echtem Tk."""
-import json, os, random, subprocess, sys, tempfile, time
+import json, os, random, shutil, subprocess, sys, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 try: import nacl.bindings  # noqa: F401
@@ -88,7 +88,7 @@ app = A.App(); app.update()
 app.master1.set("Q1-geheim"); app.master2.set("Q2-geheim"); app.master3.set("Q3-geheim"); app.extra3.set("")
 dlg = qrdlg.QRDialog(app); dlg.make(); app.update()
 ok(dlg.text.startswith(qrbund.URL_PREFIX) and dlg.canvas.find_all(), "Fenster zeigt QR (" + dlg.info.get() + ")")
-if "cv2" in globals():
+if "cv2" in globals() and shutil.which("import"):
     shot = os.path.join(home, "qr.png")
     subprocess.run(["import", "-window", "root", shot], check=False)
     img = cv2.imread(shot, cv2.IMREAD_GRAYSCALE) if os.path.exists(shot) else None

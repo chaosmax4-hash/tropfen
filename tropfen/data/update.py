@@ -296,13 +296,26 @@ def apply_on_exit(prepared: str, k: Optional[str]) -> None:
         _tauschen(prepared, dest, ("tropfen", "tools", "docs", "Tropfen.pyw", "LIESMICH.txt", "pyproject.toml", "LICENSE"))
         return
     if k == "portable" and sys.platform.startswith("win"):
-        pid = os.getpid()
         bat = os.path.join(os.path.dirname(prepared), "tropfen-update.cmd")
-        with open(bat, "w", encoding="utf-8") as f:
-            f.write("@echo off\r\nchcp 65001 >nul\r\n"
-                    f':warte\r\ntasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto warte)\r\n'
-                    f'robocopy "{prepared}" "{dest}" /E /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n')
-        _detached(["cmd", "/c", bat])
+        with open(bat, "w", encoding="utf-8", newline="") as f: f.write(portable_skript(prepared, dest, os.getpid()))
+        # eigene, unsichtbare Konsole: ohne Konsole (DETACHED) ginge für jeden Befehl kurz ein schwarzes Fenster auf
+        subprocess.Popen(["cmd", "/c", bat], close_fds=True, creationflags=0x08000000 | 0x00000200)
+
+
+def portable_skript(prepared: str, dest: str, pid: int) -> str:
+    """Windows, portable Fassung: warten, bis Tropfen zu ist – auch das Laufwerke-Fenster, das dieselbe Tropfen.exe benutzt. Erst wenn
+       sich die Datei zum Schreiben öffnen lässt, wird kopiert, sonst entstünde eine Mischung aus alter und neuer Fassung. Bleibt
+       etwas länger als zwei Minuten offen, passiert nichts – beim nächsten Beenden kommt der nächste Versuch."""
+    q = lambda p: p.replace("%", "%%")                        # im Skript beginnt mit % ein Platzhalter
+    dest = dest.rstrip("\\")                                  # „D:\\“ (USB-Stick): ein \\ vor dem Anführungszeichen verschluckte es
+    ordner = dest + "\\." if dest.endswith(":") else dest
+    zeilen = ["@echo off", "chcp 65001 >nul", "set N=0",
+              ":warte", "set /a N+=1", "if %N% gtr 120 exit /b 1",
+              "ping -n 2 127.0.0.1 >nul",                     # eine Sekunde warten (timeout braucht eine Tastatur)
+              f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && goto warte',
+              f'if exist "{q(dest)}\\Tropfen.exe" 2>nul (>>"{q(dest)}\\Tropfen.exe" (call )) || goto warte',
+              f'robocopy "{q(prepared)}" "{q(ordner)}" /E /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >nul']
+    return "\r\n".join(zeilen) + "\r\n"
 
 
 def _tauschen(neu_ordner: str, dest: str, namen) -> None:
