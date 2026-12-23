@@ -70,7 +70,7 @@ t, e = altes(name, umschreiben(chiffre="S1>S2>S3>S4 etwas Neues")); a = V.Laufwe
 ok("nicht kennt" in fehler(lambda: a.entsperren(B)) and not a.offen, "unbekanntes Verfahren: Fehler statt Datensalat")
 t, e = altes(name, umschreiben(v=3)); a = V.Laufwerk(t)
 ok("nicht kennt" in fehler(lambda: a.entsperren(B)) and not a.offen, "Nummer und Verfahren passen nicht zusammen: Fehler statt Datensalat")
-t, e = altes(name, umschreiben(v=5)); vorher = t.read(t.size - K.META, K.META)
+t, e = altes(name, umschreiben(v=6)); vorher = t.read(t.size - K.META, K.META)
 ok("neueren Tropfen-Version" in fehler(lambda: V.Laufwerk(t)) and V.Laufwerk.zu_neu(t) and "neueren Tropfen-Version" in fehler(lambda: V.kopf_einspielen(t, base64.b64decode(e["kopf"]).ljust(K.HDR, b"\0"), B))
    and t.read(t.size - K.META, K.META) == vorher, "Laufwerk einer neueren Tropfen-Version: klare Meldung, nichts verändert")
 ok(fehler(lambda: V.Laufwerk.anlegen(T.SpeicherTraeger(48 * MiB), "x", [("bund", B, "")], kdf=KDF, fmt=2)), "Format 2 wird nicht mehr neu angelegt")

@@ -33,6 +33,12 @@ Journal mit dem fertigen Geheimtext.
   Belegungstabelle des NTFS, unter exklusiver Sperre (ntfs.py). Schreibt Windows später in ein leeres Stück, das noch nicht
   dran war, kommt sein Bit ZUERST fest auf die Platte, dann die Daten. So stimmt die Karte auch nach einem Stromausfall.
   Jede Seite (4 KiB) hat ein HMAC; ist eine kaputt, gilt dort alles als belegt.
+Format 5 heißt: Die Festplatte hat Stellen, die sich beim Umwandeln nicht lesen ließen (Feld „stellen“: Sektor, Anzahl, was dort auf der
+Platte steht: 0 Klartext, 1 Geheimtext). Dort ist es umgekehrt wie ringsum. Eine solche Stelle meldet weiter einen Lesefehler, oder sie
+liefert den richtigen Inhalt, falls die Platte ihn doch noch hergibt – nie Datensalat. 3 heißt „unbekannt“: Die Platte hat bei einem
+Stromausfall das Journal verloren, obwohl sie es als gesichert gemeldet hatte; dort kommt immer ein Lesefehler. Neu beschrieben ist jede
+Stelle wieder ganz normal; dafür gibt es ein eigenes kleines Journal (OFF_NACHTRAG, Kopf-Feld „nachtrag“). Ohne solche Stellen steht
+wieder Format 3 (bzw. 4) da.
 Format 2 (nur am 22.12.2026) gab es unter EINER Nummer in zwei Fassungen: bis zum Vormittag drei XTS-Schichten (CIPHER2),
 danach schon wie Format 3. Das war ein Fehler (Grok R-1): mit falschem Verfahren geöffnet, zeigt ein Laufwerk Datensalat,
 und Schreiben zerstört es. Darum entscheidet überall das mit HMAC geprüfte Feld „chiffre“ (verfahren), nie die Nummer
@@ -50,6 +56,8 @@ JMAGIC = b"TROPFEN-JOURNAL\x00"            # 16 Byte
 FORMAT = 3                                  # neue Laufwerke: echtes S1 → S2 → S3 mit Schlüsselbund
 FORMATE = (1, 2, 3)                         # lesbar
 FORMAT_WANDELT = 4                          # nur während einer Umwandlung (Belegungskarte, Journal mit Geheimtext)
+FORMAT_STELLEN = 5                          # solange es unlesbare Stellen gibt, während und nach einer Umwandlung
+STELLEN_MAX = 1000                          # mehr davon: die Platte geht kaputt, da hilft kein Weitermachen
 ALTFORMAT_ANLEGEN = False                   # (Grok B10/L-01) ältere Formate (1: ein Passwort, eine Schicht; 2) NEU anlegen: nur in
                                             # Tests, die das alte Format prüfen – sonst nie (S1 → S2 → S3 immer)
 MASTER_LEN = {1: 64, 2: 192, 3: 192}        # Format 1: eine Schicht, ab Format 2: drei (S1, S2, S3)
@@ -58,6 +66,8 @@ HDR = 64 << 10                              # eine Kopf-Kopie
 OFF_HEAD = 1 * MiB                          # virtueller GPT-Anfang (1 MiB, verschlüsselt)
 OFF_TAIL = 2 * MiB                          # virtuelles GPT-Ende (1 MiB, verschlüsselt)
 OFF_JHDR = 3 * MiB                          # Journal-Kopf: 2 Plätze × 4 KiB
+OFF_NACHTRAG = 3 * MiB + (64 << 10)         # kleines Journal für unlesbare Stellen, die neu beschrieben werden (höchstens NACHTRAG)
+NACHTRAG = 256 << 10
 JSLOT = 4096
 OFF_JDATA = 4 * MiB                         # Journal-Daten (ein Umwandlungsschritt)
 CHUNK = 16 * MiB                            # so viel wird pro Schritt umgewandelt
@@ -108,9 +118,20 @@ def hkdf(ikm: bytes, salt: bytes, info: bytes, n: int = 32) -> bytes:
 
 
 def format_von(kopf: dict) -> int:
-    """Das eigentliche Format – während einer Umwandlung steht im Kopf FORMAT_WANDELT."""
+    """Das eigentliche Format – im Kopf kann FORMAT_WANDELT oder FORMAT_STELLEN stehen (stempeln)."""
     v = kopf.get("v", 1)
-    return kopf.get("v_fertig") if v == FORMAT_WANDELT else v
+    return kopf.get("v_fertig") if v in (FORMAT_WANDELT, FORMAT_STELLEN) else v
+
+
+def stempeln(kopf: dict):
+    """Die Nummer im Kopf passend zum Inhalt setzen – sie hält ältere Fassungen fern, die ihn falsch verstünden."""
+    fmt = format_von(kopf)
+    v = FORMAT_STELLEN if kopf.get("stellen") else FORMAT_WANDELT if kopf["zustand"] in ("verschluesseln", "entschluesseln") else fmt
+    kopf["v"] = v
+    if v == fmt:
+        kopf.pop("v_fertig", None)
+    else:
+        kopf["v_fertig"] = fmt
 
 
 def verfahren(kopf: dict) -> str:
@@ -412,7 +433,7 @@ def kopf_bytes(body: dict, master: bytes) -> bytes:
 def kopf_zu_neu(blob: bytes) -> bool:
     """Kopf einer NEUEREN Tropfen-Version? Der darf nie als „kein Tropfen-Laufwerk“ gelten – sonst würde angeboten, das
        Laufwerk neu zu verschlüsseln, und die Schlüssel wären weg."""
-    return len(blob) >= 64 and blob[:16] == MAGIC and struct.unpack_from("<H", blob, 16)[0] > FORMAT_WANDELT
+    return len(blob) >= 64 and blob[:16] == MAGIC and struct.unpack_from("<H", blob, 16)[0] > FORMAT_STELLEN
 
 
 def kopf_parsen(blob: bytes):
@@ -420,7 +441,7 @@ def kopf_parsen(blob: bytes):
     if len(blob) < 64 or blob[:16] != MAGIC:
         return None
     fmt, _flags, n = struct.unpack_from("<HHI", blob, 16)
-    if fmt not in FORMATE + (FORMAT_WANDELT,) or n > HDR - 64 or 64 + n > len(blob):
+    if fmt not in FORMATE + (FORMAT_WANDELT, FORMAT_STELLEN) or n > HDR - 64 or 64 + n > len(blob):
         return None
     raw = blob[64:64 + n]
     if hashlib.sha256(raw).digest() != blob[24:56]:
@@ -442,9 +463,14 @@ def _kopf_felder_ok(d: dict) -> bool:
     if not (_ganz(d.get("sektoren")) and d["sektoren"] >= 0): return False
     if not (_ganz(d.get("seq", 0)) and d.get("seq", 0) >= 0): return False
     if d.get("zustand") not in ZUSTAENDE: return False
-    if d["v"] == FORMAT_WANDELT:
-        k = d.get("karte")
-        if d["zustand"] not in ("verschluesseln", "entschluesseln") or not _ganz(d.get("v_fertig")) or d["v_fertig"] not in FORMATE: return False
+    if d["v"] in (FORMAT_WANDELT, FORMAT_STELLEN):
+        k, st, nt = d.get("karte"), d.get("stellen", []), d.get("nachtrag")
+        if d["v"] == FORMAT_WANDELT and d["zustand"] not in ("verschluesseln", "entschluesseln"): return False
+        if not _ganz(d.get("v_fertig")) or d["v_fertig"] not in FORMATE: return False
+        if not isinstance(st, list) or len(st) > 2 * STELLEN_MAX: return False
+        if not all(isinstance(x, list) and len(x) == 3 and all(_ganz(y) and y >= 0 for y in x) and x[1] and x[2] in (0, 1, 3) for x in st): return False
+        if nt is not None and not (isinstance(nt, dict) and isinstance(nt.get("mac"), str) and isinstance(nt.get("wo"), list) and nt["wo"]
+                                   and all(isinstance(x, list) and len(x) == 2 and all(_ganz(y) and y >= 0 for y in x) for x in nt["wo"])): return False
         if k is not None and not (isinstance(k, dict) and isinstance(k.get("id"), str) and len(k["id"]) == 16
                                   and all(c in "0123456789abcdef" for c in k["id"]) and isinstance(k.get("gruendlich"), bool)): return False
     slots = d.get("slots", [])

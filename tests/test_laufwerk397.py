@@ -74,8 +74,9 @@ except K.KopfFehler:
 # Kopf beschädigt: Kopie B kaputt -> Kopie A trägt; beide kaputt -> Sicherung einspielen
 lwk = V.Laufwerk(t); lwk.entsperren(wh2); backup = lwk.kopf_sichern()
 t.buf[t.size - K.HDR + 100] ^= 0xFF
-ok(V.Laufwerk(t).entsperren(wh2), "Kopf-Kopie B beschädigt: Kopie A reicht")
-t.buf[lw.meta_off + 100] ^= 0xFF
+ok(len(V.Laufwerk(t).kopien) == 1 and V.Laufwerk(t).entsperren(wh2), "Kopf-Kopie B beschädigt: Kopie A reicht")
+ok(len(V.Laufwerk(t).kopien) == 2, "… und beim Entsperren gibt es gleich wieder zwei gute")
+t.buf[lw.meta_off + 100] ^= 0xFF; t.buf[t.size - K.HDR + 100] ^= 0xFF
 ok(V.Laufwerk.erkennen(t) is None, "beide Kopien kaputt: kein Laufwerk erkennbar")
 ok(not V.kopf_einspielen(t, backup, "falsch") and V.kopf_einspielen(t, backup, wh2), "Kopf-Sicherung einspielen (nur mit richtigem Schlüssel)")
 lwr = V.Laufwerk(t)

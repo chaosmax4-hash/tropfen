@@ -289,7 +289,10 @@ TEIL B – SO GEHT'S
    • Ohne Datenverlust (wie BitLocker): ein NTFS-Laufwerk wählen. Tropfen verkleinert das Dateisystem um 32 MiB (dort
      liegen Kopf und Schlüssel). Das Laufwerk ist sofort wieder da – mit demselben Buchstaben – und wird im Hintergrund
      verschlüsselt. Pausieren geht. Stromausfall mittendrin schadet nicht (Journal): beim nächsten Entsperren geht es
-     an derselben Stelle weiter.
+     an derselben Stelle weiter. Doch nicht? „Tropfen entfernen“ geht auch mittendrin.
+   • Defekte Stellen auf der Festplatte halten nichts auf: Tropfen lässt sie, wie sie sind, macht mit dem Rest weiter und
+     sagt Bescheid. Nimmt die Festplatte eine Weile nichts an (Wackelkontakt), hält das Umwandeln an, und nichts geht
+     verloren – danach „Umwandlung fortsetzen“.
    • Wie lange das dauert, zeigt Tropfen vorher an. Leere Stellen gehen schnell: „Gründlich“ überschreibt sie mit Zufall –
      Reste gelöschter Dateien sind dann weg. Ohne „Gründlich“ bleiben sie, wie sie sind, und nur der belegte Platz wird
      verschlüsselt (wie bei BitLocker „nur verwendeten Speicherplatz“). Bei einer großen, halb leeren Platte spart das
@@ -332,7 +335,8 @@ TEIL B – SO GEHT'S
      wenn der Kopf beschädigt wird – ohne Schlüsselbund nutzlos; nicht auf dem Laufwerk selbst ablegen), „Kopf-Sicherung
      einspielen…“, „Aus der Liste nehmen“ (nur die Zeile – die Container-Datei bleibt) und „Protokoll-Datei
      öffnen“ (laufwerke-protokoll.txt im Einstellungsordner – hilft bei der Fehlersuche, enthält keine Schlüssel).
-   • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk.
+   • „Tropfen entfernen“: entschlüsselt im Hintergrund wieder. Danach ist es ein ganz normales NTFS-Laufwerk. Wird es gerade
+     noch verschlüsselt, macht Tropfen nur den fertigen Teil rückgängig.
    • Direkt im Explorer (wie bei BitLocker): Rechtsklick auf ein Laufwerk → „Tropfen“ → „Mit Tropfen verschlüsseln…“,
      „Tropfen-Laufwerk sperren (trennen)“ oder „Tropfen-Laufwerke verwalten…“; Rechtsklick auf einen Ordner → „Tropfen“
      (Windows 11: zuerst „Weitere Optionen anzeigen“). Doppelklick auf eine .tlw-Datei entsperrt den Container. Windows
@@ -952,6 +956,12 @@ TEIL C – WENN ETWAS NICHT KLAPPT
      „Tropfen“. „Mehr → Wieder als normales Laufwerk zeigen…“ – die Daten werden dabei nicht verändert.
    • Nach einem Absturz oder Neustart fehlt das Laufwerk: Tropfen → „Laufwerke verschlüsseln…“ → entsperren. Eine
      unterbrochene Verschlüsselung läuft dort weiter, wo sie war.
+   • „Umwandlung angehalten: Die Festplatte antwortet nicht richtig“: Kabel und Strom der Festplatte prüfen, dann „Umwandlung
+     fortsetzen“. Das Laufwerk geht so lange weiter, nur ein kleines Stück (16 MiB) wartet. Kommt das öfter, geht die
+     Festplatte vielleicht kaputt: zuerst wichtige Dateien woanders sichern.
+   • Meldung über Stellen, die sich nicht lesen lassen oder beim Stromausfall verloren gingen: Dort kommt ein Lesefehler, nie
+     etwas Falsches. Welche Dateien es trifft: Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“. Diese Dateien aus
+     einer Sicherung zurückholen; neu beschrieben sind die Stellen wieder in Ordnung.
    • Windows fragt „Datenträger formatieren?“: NEIN klicken – das wäre die verschlüsselte Partition. Tropfen markiert
      seine Partitionen so, dass Windows sie normalerweise gar nicht anzeigt.
    • „Achtung: Kopf beschädigt“: Tropfen hat zwei Kopien (Anfang und Ende der Verwaltung). Sind beide kaputt: „Mehr →
@@ -1281,7 +1291,9 @@ TEIL E – WAS IST NEU
    • Große Laufwerke: Tropfen fragt Windows, was belegt ist, und muss leere Stellen nicht erst retten – eine große, halb
      leere Platte ist so in Stunden statt Tagen verschlüsselt. Vorher steht da, wie lange es dauert. Die Verschlüsselung
      der Laufwerke rechnet jetzt ein Vielfaches schneller (in C, auf mehreren Prozessorkernen; gleiches Verfahren).
-     Geprüft mit einer 24-TB-Platte und Hunderten nachgemachten Stromausfällen.
+     Geprüft mit einer 24-TB-Platte und Tausenden nachgemachten Stromausfällen.
+   • Das Umwandeln verträgt jetzt auch eine Festplatte, die nicht mitspielt: Defekte Stellen, Wackelkontakte und verlorene
+     Schreibvorgänge halten es nicht auf und verfälschen nichts. „Tropfen entfernen“ geht auch mitten im Verschlüsseln.
    • „Laufwerk wird benutzt“: Tropfen zeigt jetzt auch Programme, die dort nur eine Datei offen haben.
    • Neue Zeile ganz oben: „Laufwerke verschlüsseln…“ und „Explorer / Rechtsklick…“ sind immer sichtbar (das Fenster
      ist länger als der Bildschirm – der Rest kommt mit dem Mausrad; die Bildlaufleiste ist jetzt auch im Dunkel-Modus

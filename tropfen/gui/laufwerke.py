@@ -343,7 +343,7 @@ class Fenster:
             if m is not None:
                 self.mehr.entryconfigure(i, state="normal" if geht[m[0]] and not self.busy else "disabled")
         if e is not None:
-            self.btn["pause"].configure(text="Umwandlung fortsetzen" if e.pause.is_set() else "Umwandlung pausieren")
+            self.btn["pause"].configure(text="Umwandlung fortsetzen" if e.pause.is_set() or (geht["pause"] and e.fehler) else "Umwandlung pausieren")
         if self.v.eintraege:
             self.leer.place_forget()
         else:
@@ -465,7 +465,11 @@ class Fenster:
                 # in der Liste (sonst käme z. B. bei jedem Start eine Meldung für einen abgezogenen USB-Stick)
                 if e.fehler and e.lw is not None and not getattr(e, "_gemeldet", False):
                     e._gemeldet = True
-                    messagebox.showwarning("Laufwerke", f"{e.name}: {e.fehler}")
+                    self._knoepfe()
+                    messagebox.showwarning("Laufwerke", f"{e.name}: {_t(e.fehler)}")
+                if e.warnung:
+                    w, e.warnung = e.warnung, ""
+                    messagebox.showwarning("Laufwerke", f"{e.name}: {_t(w)}")
             self._platz_warnen()
             if self._zu:                              # während einer Meldung geschlossen
                 return
@@ -480,7 +484,7 @@ class Fenster:
                     rest = _t(", noch ca. {0} ({1}/s)").replace("{0}", dauer(x.rest)).replace("{1}", groesse(x.tempo))
                 head = _t("Verschlüsseln „{0}“: {1} %" if enc else "Entschlüsseln „{0}“: {1} %")
                 self.p_txt.configure(text=head.replace("{0}", x.name).replace("{1}", f"{f * 100:.1f}") + rest +
-                                     (_t(" – pausiert") if x.pause.is_set() else ""))
+                                     (_t(" – pausiert") if x.pause.is_set() else _t(" – angehalten") if x.fehler else ""))
                 self.bar.configure(value=int(f * 1000))
                 self._liste_werte()
             elif not self.busy:
@@ -959,6 +963,9 @@ class Fenster:
             return
         if e.pause.is_set():
             e.pause.clear()
+        elif e.thread is None or not e.thread.is_alive():      # angehalten, weil die Festplatte nicht antwortete: neuer Versuch
+            e._gemeldet = False
+            self.v.wandler_start(e)
         else:
             e.pause.set()
         self._knoepfe()
@@ -973,13 +980,25 @@ class Fenster:
         if self._abschlussbereit(e):
             self._abschliessen(e)
             return
-        if not messagebox.askyesno("Tropfen entfernen", f"„{e.name}“ wieder entschlüsseln?\n\nDas läuft im Hintergrund, "
-                                   "das Laufwerk bleibt benutzbar. Danach ist es ein normales Windows-Laufwerk ohne "
-                                   "Tropfen-Schutz."):
+        if e.lw is not None and e.lw.kopf.get("zustand") == "verschluesseln":
+            frage = _t("„{0}“ wird gerade noch verschlüsselt ({1} %). Doch nicht? Dann macht Tropfen den fertigen Teil wieder rückgängig.\n\n"
+                       "Das läuft im Hintergrund, das Laufwerk bleibt benutzbar. Danach ist es ein normales Windows-Laufwerk ohne "
+                       "Tropfen-Schutz.").replace("{0}", e.name).replace("{1}", f"{self._erledigt(e) * 100:.0f}")
+        else:
+            frage = (f"„{e.name}“ wieder entschlüsseln?\n\nDas läuft im Hintergrund, das Laufwerk bleibt benutzbar. Danach ist es ein "
+                     "normales Windows-Laufwerk ohne Tropfen-Schutz.")
+        if not messagebox.askyesno("Tropfen entfernen", frage):
             return
         self._bg("Entschlüsseln wird gestartet …", lambda: self.v.entfernen_starten(e))
 
     def _abschliessen(self, e):
+        unklar = e.lw.unklar() if e.lw is not None else 0
+        if unklar and not messagebox.askyesno("Tropfen entfernen", _t(
+                "Bei {0} KiB weiß niemand mehr, was dort steht: Die Festplatte hatte bei einem Stromausfall etwas verloren. Solange "
+                "Tropfen da ist, kommt dort ein Lesefehler. Danach zeigt Windows einfach, was gerade dort steht – das kann falsch sein.\n\n"
+                "Bitte zuerst nachsehen, welche Dateien es trifft (Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“), und "
+                "sie aus einer Sicherung zurückholen.\n\nTrotzdem jetzt fertig machen?").replace("{0}", str(unklar >> 10)), icon="warning", default="no"):
+            return
         # danach immer neu einlesen – auch wenn etwas schiefging, zeigt die Liste dann den echten Stand
         self._bg("Tropfen wird entfernt …", lambda: self.v.entfernen_abschliessen(e),
                  lambda l: self._log_bg(_t("Fertig: normales Laufwerk {0}").replace("{0}", f"{l}:" if l else "")),

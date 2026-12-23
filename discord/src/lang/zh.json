@@ -2605,6 +2605,19 @@
   "Windows hält das Dateisystem für fehlerhaft – bitte einmal chkdsk /F laufen lassen": "Windows 认为文件系统有错误 – 请运行一次 chkdsk /F",
   "Protokoll des Dateisystems nicht abgeschlossen": "文件系统日志未正常关闭",
   "Tropfen liest, wo Dateien liegen …": "Tropfen 正在读取文件的位置 …",
-  "Das Dateisystem auf diesem Laufwerk hat Fehler. Bitte zuerst reparieren lassen: im Explorer Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“ (oder als Administrator chkdsk mit /F). Danach nochmal verschlüsseln. Es wurde nichts verändert.": "该驱动器上的文件系统有错误。请先修复：在资源管理器中右键单击驱动器 → 属性 → 工具 → “检查”（或以管理员身份运行 chkdsk /F）。然后再加密。没有任何更改。"
+  "Das Dateisystem auf diesem Laufwerk hat Fehler. Bitte zuerst reparieren lassen: im Explorer Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“ (oder als Administrator chkdsk mit /F). Danach nochmal verschlüsseln. Es wurde nichts verändert.": "该驱动器上的文件系统有错误。请先修复：在资源管理器中右键单击驱动器 → 属性 → 工具 → “检查”（或以管理员身份运行 chkdsk /F）。然后再加密。没有任何更改。",
+  "„{0}“ wird gerade noch verschlüsselt ({1} %). Doch nicht? Dann macht Tropfen den fertigen Teil wieder rückgängig.\n\nDas läuft im Hintergrund, das Laufwerk bleibt benutzbar. Danach ist es ein normales Windows-Laufwerk ohne Tropfen-Schutz.": "“{0}”还在加密（{1} %）。不想加密了吗？那么 Tropfen 会把已完成的部分还原。\n\n这会在后台进行，驱动器仍可使用。之后它就是没有 Tropfen 保护的普通 Windows 驱动器。",
+  " – angehalten": " – 已停止",
+  "Umwandlung angehalten: Die Festplatte antwortet nicht richtig. Es ist nichts verloren. Bitte Kabel und Strom der Festplatte prüfen, dann „Umwandlung fortsetzen“ drücken. Kommt das öfter, geht die Festplatte vielleicht kaputt – dann bitte zuerst wichtige Dateien woanders sichern.": "转换已停止：硬盘没有正常响应。没有丢失任何数据。请检查硬盘的数据线和电源，然后点击“继续转换”。如果经常出现，硬盘可能快坏了 – 请先把重要文件备份到别处。",
+  "{0}: unlesbare Stellen auf der Festplatte: {1} KiB": "{0}：硬盘上无法读取的位置：{1} KiB",
+  "Die Festplatte hat Stellen, die sich nicht lesen lassen. Das war schon vorher so, Tropfen lässt sie, wie sie sind, und macht mit dem Rest weiter. Bitte wichtige Dateien bald woanders sichern. Welche Dateien es trifft, zeigt Windows: Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“.": "硬盘上有无法读取的位置。之前就是这样，Tropfen 保持它们不变，并继续处理其余部分。请尽快把重要文件备份到别处。Windows 会显示哪些文件受影响：右键单击驱动器 → 属性 → 工具 → “检查”。",
+  "Das Laufwerk ist nicht verschlüsselt": "该驱动器没有加密",
+  "Dieser Teil wartet auf die Platte (die Umwandlung ist dort angehalten)": "这部分正在等待磁盘（转换在此处停止）",
+  "Der Strom oder die Verbindung zur Festplatte war mitten im Umwandeln weg, und die Festplatte hat dabei etwas verloren, das sie schon als gespeichert gemeldet hatte. Tropfen hat gerettet, was sicher stimmt. Bei einem kleinen Rest ist es unklar: Dort kommt jetzt ein Lesefehler, nie etwas Falsches. Welche Dateien es trifft, zeigt Windows: Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“.": "转换过程中断电或硬盘连接中断，硬盘丢失了一些它已经报告为已保存的数据。Tropfen 已挽救所有确定正确的内容。剩下一小部分无法确定：读取那里现在会报错，但绝不会显示错误的内容。Windows 会显示哪些文件受影响：右键单击驱动器 → 属性 → 工具 → “检查”。",
+  "Die Festplatte antwortet nicht": "硬盘没有响应",
+  "Die Festplatte hat zu viele unlesbare Stellen": "硬盘上无法读取的位置太多",
+  "Der neue Kopf ist nicht lesbar – nichts verändert": "新的头部无法读取 – 没有更改任何内容",
+  "Was hier stand, ist verloren (Stromausfall beim Umwandeln)": "这里的内容已丢失（转换时断电）",
+  "Bei {0} KiB weiß niemand mehr, was dort steht: Die Festplatte hatte bei einem Stromausfall etwas verloren. Solange Tropfen da ist, kommt dort ein Lesefehler. Danach zeigt Windows einfach, was gerade dort steht – das kann falsch sein.\n\nBitte zuerst nachsehen, welche Dateien es trifft (Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“), und sie aus einer Sicherung zurückholen.\n\nTrotzdem jetzt fertig machen?": "有 {0} KiB 的内容已无人知道是什么：硬盘在断电时丢失了一些数据。只要 Tropfen 还在，读取那里就会报错。之后 Windows 会直接显示那里现有的内容 – 这可能是错误的。\n\n请先查看哪些文件受影响（右键单击驱动器 → 属性 → 工具 → “检查”），并从备份中恢复它们。\n\n仍然现在完成吗？"
  }
 }

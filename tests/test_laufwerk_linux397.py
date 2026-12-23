@@ -211,6 +211,7 @@ if "NTFS" in X.dateisysteme() and (shutil.which("mount.ntfs-3g", path=X.SUCHPFAD
         lw8.schreiben(lw8.lay["pad"], open(nt, "rb").read()); t.close()
         dev = subprocess.run(WEG + ["losetup", "--find", "--show", "--partscan", st1], capture_output=True, text=True, check=True).stdout.strip(); time.sleep(0.3)
         if not os.path.exists(dev + "p1"): subprocess.run(WEG + ["partx", "-a", dev], check=True)
+        if shutil.which("udevadm", path=umg["PATH"]): subprocess.run(["udevadm", "settle", "--timeout=20"], env=umg)      # erst jetzt hat das System den Besitzer gesetzt
         g = dev + "p1"; besitzer = lambda x: (os.stat(x).st_uid, os.stat(x).st_gid); vor = besitzer(g)
         X.partitionen = lambda: [{"pfad": g, "groesse": 150 * MiB, "bs": 512, "modell": "SanDisk Ultra"}]
         v8 = D.Verwaltung(log=log.append, kdf=KDF); e8 = next(x for x in v8.suchen(None) if x.quelle == "partition")
@@ -218,6 +219,11 @@ if "NTFS" in X.dateisysteme() and (shutil.which("mount.ntfs-3g", path=X.SUCHPFAD
         ok(not v8.entsperren(e8, dict(BUND, s1_master="falsch falsch")) and besitzer(g) == vor, "falscher Schlüsselbund: bleibt zu, das Gerät gehört wieder dem System")
         erstes = e8.platte; v8.einbinden(e8, BUND); ok((not NICHT_ROOT or e8.platte is erstes) and e8.name == "Windows-Stick" and open(e8.vpfad + "/w.txt").read() == "aus Windows", "danach mit dem richtigen – ohne neue Passwort-Frage: Dateien aus Windows da")
         open(e8.vpfad + "/l.txt", "w").write("aus Linux"); v8.trennen(e8); ok(not e8.eingebunden and e8.platte is None and besitzer(g) == vor and (e8.t is None or not NICHT_ROOT), "getrennt: Tropfen hält das Gerät nicht mehr fest")
+        if NICHT_ROOT:                                        # gerade erst eingesteckt: Das System setzt die Gruppe, während Tropfen das Gerät geliehen hat
+            geoeffnet = X.Platte.geoeffnet
+            def spaet(p): subprocess.run(WEG + ["chgrp", "24", g], check=True); geoeffnet(p)
+            X.Platte.geoeffnet = spaet; v8.einbinden(e8, BUND); v8.trennen(e8); X.Platte.geoeffnet = geoeffnet
+            ok(besitzer(g) == (vor[0], 24), "Tropfen gibt nur den Besitzer zurück, die neue Gruppe bleibt"); subprocess.run(WEG + ["chgrp", str(vor[1]), g], check=True)
         v8.einbinden(e8, wh8); ok(open(e8.vpfad + "/l.txt").read() == "aus Linux", "wieder geöffnet (Wiederherstellungsschlüssel): Geschriebenes ist da"); v8.trennen(e8); e8.schliessen()
         vor2 = besitzer(dev + "p2"); ex = wirft(lambda: X.Platte(None, "x", "", print, partition=dev + "p2").start(), X.LinuxFehler)
         ok(ex is not None and besitzer(dev + "p2") == vor2 and not reste().replace(dev, ""), "andere Partitionen rührt das Hilfsprogramm nicht an")
