@@ -121,9 +121,20 @@ async function discordReady() {
   return false;
 }
 
+/** Darf Tropfen hier? Die Erweiterung liest erst ihren Schalter, dann hängt sie den Rahmen ein oder meldet „aus“ (discord-bridge.js).
+ *  Auf langsamen Rechnern ist die Seite manchmal früher fertig – bis zur Antwort bleibt Discord unberührt. */
+async function erlaubt() {
+  for (let i = 0; i < 300; i++) {
+    if (document.documentElement.dataset.tropfen === "aus") return false;
+    if (document.getElementById("tropfen-engine")) return true;
+    await sleep(100);
+  }
+  throw new Error("Tropfen-Erweiterung: Rechenwerk-Rahmen fehlt");
+}
+
 export async function boot() {
+  if (!await erlaubt()) return null;
   if (window.__tropfenWeb) return window.__tropfenWeb;
-  if (document.documentElement.dataset.tropfen === "aus") return null;      // (3.9.7) im Erweiterungs-Fenster abgeschaltet
   const st = window.__tropfenWeb = { status: "lädt" };
   const ready = await discordReady();
   await connect();
