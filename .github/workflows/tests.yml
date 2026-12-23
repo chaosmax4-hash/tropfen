@@ -1,5 +1,6 @@
 # Alle Prüfungen bei jedem Push (Punkt 86): App (Python, mit echter Tk-Oberfläche unter xvfb) und
 # Plugin/Web/Erweiterung (JavaScript + Chromium) – inklusive der Kompatibilität zwischen beiden.
+# GitHub prüft nur. Gebaut wird nichts davon: Alle Pakete entstehen auf dem eigenen PC (packaging/selbst-bauen).
 name: Prüfungen
 on:
   push:
@@ -22,7 +23,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick ntfs-3g gdisk qemu-utils qemu-block-extra libiscsi-bin
-      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow
+      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow tkinterdnd2
       # (3.9.7) hier laufen alle Prüfungen mit der schnellen Laufwerks-Verschlüsselung in C, unter „windows-python“ mit der in Python
       - run: python tools/kern_bauen.py --muss
       - name: Alle schnellen Prüfungen
@@ -40,12 +41,11 @@ jobs:
         with:
           node-version: "22"
       - run: cd discord && npm install --no-audit --no-fund && npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
-      - name: Bauen und alle Prüfungen
+      - name: Alle Prüfungen
         run: cd discord && xvfb-run -a npm test
   # (3.9.7) Windows: die PowerShell-Skripte der Laufwerk-Funktion mit dem ECHTEN Parser von Windows PowerShell 5.1
-  # lesen (so, wie Tropfen sie ausführt), Abmelden/Aufräumen einmal laufen lassen (nichts zu tun – darf trotzdem
-  # nicht scheitern) und das MSI bauen (Platzhalter-Programm) – Fehler zeigen sich so vor dem Release, nicht erst
-  # beim Selbsttest auf dem PC. Baut kein Release und keine APK.
+  # lesen (so, wie Tropfen sie ausführt) und Abmelden/Aufräumen einmal laufen lassen (nichts zu tun – darf trotzdem
+  # nicht scheitern). Fehler zeigen sich so, bevor auf dem PC gebaut wird.
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -88,25 +88,14 @@ jobs:
         run: |
           python tools/ci_windows_probe.py
           if ($LASTEXITCODE) { exit 1 }
-      - name: MSI bauen (WiX 5, Platzhalter-Programm)
-        shell: pwsh
+      # (3.9.7) installieren, aktualisieren (auch auf Dateien mit kleinerer Dateiversion, und während Tropfen noch läuft), entfernen
+      - name: Update mit dem Windows Installer wirklich einspielen (mit einem Wegwerf-Programm)
         run: |
           dotnet tool install --global wix --version 5.0.2
-          New-Item -ItemType Directory -Force probe\Tropfen | Out-Null
-          Copy-Item (Get-Command python).Source probe\Tropfen\Tropfen.exe
-          $DIST = (Resolve-Path probe\Tropfen).Path
-          wix build packaging\windows\tropfen.wxs -d Version=0.0.1 -d "Dist=$DIST" -arch x64 -o probe.msi 2>&1 | Tee-Object -Variable wixout
-          if ($LASTEXITCODE -or -not (Test-Path probe.msi)) {
-            Write-Host ("::error title=MSI::wix build: {0}" -f (($wixout | Select-Object -Last 5) -join ' | '))
-            throw "MSI ließ sich nicht bauen"
-          }
-          Write-Host ("MSI gebaut: {0} Bytes" -f (Get-Item probe.msi).Length)
-      # (3.9.7) installieren, aktualisieren (auch auf Dateien mit kleinerer Dateiversion, und während Tropfen noch läuft), entfernen
-      - name: Update mit dem Windows Installer wirklich einspielen
-        run: python tests/test_update_windows397.py msi
+          python tests/test_update_windows397.py msi
       # (3.9.7) Laufwerke, Ordner wie BitLocker und das Umwandeln einmal wirklich durchspielen: echtes NTFS, echter
       # iSCSI-Initiator, nur Test-Container und Test-VHDs in einem eigenen Ordner
-      - name: Schnelle Laufwerks-Verschlüsselung (C) bauen und gegen Python prüfen
+      - name: Schnelle Laufwerks-Verschlüsselung (C) gegen Python prüfen
         run: |
           python tools/kern_bauen.py --muss
           if ($LASTEXITCODE) { exit 1 }
@@ -125,6 +114,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow
+      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow tkinterdnd2
       - name: Alle schnellen Prüfungen unter Windows
         run: python -u tests/run_all.py --schnell --jobs 4

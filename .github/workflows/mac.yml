@@ -1,6 +1,8 @@
 # (3.9.7) Prüfungen, die nur auf einem Mac gehen: Rechtsklick im Finder (Schnellaktion mit dem echten „automator“) und der
 # Schutz der gespeicherten Schlüsselbunde mit der echten Schlüsselbund-Verwaltung. Eigener Ablauf, weil GitHub oft lange keinen
 # Mac frei hat und nach 15 Minuten aufgibt – das soll die übrigen Prüfungen nicht rot machen.
+# Von Hand gestartet (Actions → Mac → Run workflow), probiert er zusätzlich die fertige Mac-App aus dem Release aus. Gebaut wird
+# hier nichts: Die App entsteht auf dem eigenen PC (packaging/pakete.py mac), dort gibt es keinen Mac zum Testen.
 name: Mac
 on:
   push:
@@ -11,7 +13,7 @@ permissions:
   contents: read
 # Kommt zu einem Vorschlag (Pull Request) ein neuer Stand dazu, wird die Prüfung des alten abgebrochen
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   mac:
@@ -25,3 +27,34 @@ jobs:
       - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy pillow
       - run: python tests/test_rechtsklick397.py
       - run: python tests/test_tresor397.py
+      - run: python tests/test_update_mac397.py
+  app:
+    name: Fertige App ausprobieren (${{ matrix.art }})
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, art: arm64 }
+          - { os: macos-15-intel, art: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Aus dem Release laden, Siegel prüfen, Selbsttest, Fenster fotografieren
+        run: |
+          V=$(grep -oE 'VERSION = "[^"]+' tropfen/version.py | cut -d'"' -f2); N="Tropfen-$V-macos-${{ matrix.art }}.zip"
+          curl -fsSL -o "$N" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$V/$N"
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/v$V/SHA256SUMS.txt" | grep "  $N\$" | shasum -a 256 -c -
+          ditto -x -k "$N" probe
+          codesign --verify --deep --strict --verbose=2 probe/Tropfen.app
+          probe/Tropfen.app/Contents/MacOS/Tropfen --version
+          probe/Tropfen.app/Contents/MacOS/Tropfen selbsttest
+          codesign --verify --deep --strict probe/Tropfen.app      # beim Laufen darf sich in der App nichts ändern
+          open -n probe/Tropfen.app; sleep 25; mkdir -p bild; screencapture -x "bild/tropfen-${{ matrix.art }}.png" || true
+          pgrep -fl "Tropfen.app/Contents/MacOS/Tropfen"            # läuft noch = nicht abgestürzt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bild-${{ matrix.art }}
+          path: bild
