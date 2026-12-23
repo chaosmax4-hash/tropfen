@@ -82,6 +82,7 @@ except Exception as e:
     print("SKIP Tk:", e); print("ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)
 from tropfen.data.config import save_config
 save_config({"hinweis_gesehen": True, "updates": "aus"})
+from tropfen.data import tresor; tresor.konto_dienst = lambda: None      # die Frage „Schlüsselbunde schützen?“ prüft test_tresor397.py
 from tropfen.gui import app as A, qrdlg
 from tkinter import simpledialog
 app = A.App(); app.update()

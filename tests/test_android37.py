@@ -176,7 +176,7 @@ else:
     ok(not l1.winfo_ismapped() and w.grid_info()["row"] == 1, "pack_forget, grid_remove + grid() stellt Position wieder her")
     # Dialoge (Antwort kommt aus einem anderen Faden wie aus der WebView)
     def answer(r):
-        for _ in range(200):
+        for _ in range(6000):                                # bis zu einer Minute: auf einem vollen Rechner kommt die Frage später
             time.sleep(0.01)
             d = [o for o in rec.ops("dlg")]
             if d: tkweb.post(json.dumps({"t": "dialog", "did": d[-1]["did"], "r": r})); return
