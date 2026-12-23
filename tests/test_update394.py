@@ -43,7 +43,8 @@ ok(info and info["version"] == NEU and info["sha256"], "neueres Release erkannt,
 p = update.download(info, get=get)
 prep = update.prepare(p, "quelle")
 ok(open(os.path.join(d, "Tropfen.pyw")).read() == "alt", "vor dem Beenden ändert sich nichts")
-update.apply_on_exit(prep, "quelle")
+os.environ["TROPFEN_CONFIG"] = os.path.join(tempfile.mkdtemp(), "einstellungen.json")
+update.merken(info, prep, "quelle"); update.beim_beenden()
 ok(open(os.path.join(d, "Tropfen.pyw")).read() == "neu" and NEU in open(os.path.join(d, "tropfen", "version.py")).read()
    and open(os.path.join(d, "meins.txt")).read() == "bleibt", "beim Beenden: Programm ersetzt, eigene Dateien bleiben")
 
@@ -60,7 +61,7 @@ except ValueError: ok(True, "Zip mit Pfad nach außen wird abgelehnt")
 # ---- portabel: Tropfen.exe im Zip nötig
 zp = os.path.join(tempfile.mkdtemp(), "p.zip"); open(zp, "wb").write(zipped({"Tropfen/Tropfen.exe": "exe", "Tropfen/_internal/x.dll": "dll"}))
 prep = update.prepare(zp, "portable")
-ok(prep and os.path.isfile(os.path.join(prep, "Tropfen.exe")), "portabel: entpackt, wird beim Beenden kopiert")
+ok(prep and os.path.isfile(os.path.join(prep, "Tropfen.exe")) and prep.startswith(d + os.sep), "portabel: neben dem Programm entpackt, wird beim Beenden getauscht")
 
 # ---- AppImage: Datei sofort ersetzen (gilt ab dem nächsten Start)
 app = os.path.join(tempfile.mkdtemp(), "Tropfen.AppImage"); open(app, "wb").write(b"alt")

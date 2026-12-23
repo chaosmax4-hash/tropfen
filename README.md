@@ -56,9 +56,11 @@ All versions understand each other – what the PC encrypts can be opened by the
 Discord plugin, without BetterDiscord or Vencord. It shares its keyrings with the extension's popup window.
 
 \*\* **Drives** need direct access to disks and administrator rights – Android, browsers and Discord do not allow that at all.
-On Windows, Tropfen mounts them with the built-in iSCSI initiator (no third-party driver). On Linux (as root) containers and
-folders work: Tropfen provides the disk and shows the open-iscsi commands to mount it. macOS: no drives. The Windows drive C:
-itself is not possible – use BitLocker for it and a Tropfen container on top.
+On Windows, Tropfen mounts them with the built-in iSCSI initiator (no third-party driver). On Linux, containers and single
+folders work by click: Linux asks for your password once, then a container is a normal drive and a folder stays in its place
+(FUSE and a loop device, no extra package). Whole drives and USB sticks are encrypted on Windows, but also open on Linux.
+macOS: no drives. The Windows drive
+C: itself is not possible – use BitLocker for it and a Tropfen container on top.
 
 ---
 

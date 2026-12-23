@@ -7,6 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 TMP = tempfile.mkdtemp(prefix="lw397d-")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "cfg")
 from tropfen.laufwerk import kopf as K, traeger as T, windows as W, dienst as D
+D.Verwaltung._linux_geht = staticmethod(lambda: False)      # hier geht es um Windows (Attrappe) und die Befehle; Linux: test_laufwerk_linux397.py
 fails = 0
 def ok(c, n):
     global fails
@@ -614,6 +615,15 @@ if root is not None:
     def klemmt(e, erzwingen=False, schluessel_behalten=False):
         raise W.WinFehler("Windows hat die Tropfen-Platte nicht abgemeldet. B Falscher Parameter")
     w.v.trennen = klemmt
+    fragen, alt_jn = [], G.messagebox.askyesno               # Linux: erst fragen, dann (nur bei Ja) erzwingen
+    G.messagebox.askyesno = lambda *a, **k: (fragen.append(a), False)[1]
+    w._schliessen()
+    for _ in range(300):
+        root.update(); time.sleep(0.02)
+        if not w.busy: break
+    ok(fragen and "GuiBox" in str(fragen[0]) and not warnungen and not w._zu and e5.eingebunden,
+       "Schließen unter Linux: benutztes Laufwerk – es wird gefragt, bei Nein bleibt alles, wie es ist")
+    G.messagebox.askyesno = alt_jn; G.WIN = True
     w._schliessen()
     for _ in range(300):
         root.update(); time.sleep(0.02)

@@ -251,17 +251,34 @@ class Gesperrt:
                                   "Explorer-Fenster usw. auf diesem Laufwerk schließen und nochmal versuchen.", anzeige)
         try:
             T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)
+            if not self.gesperrt:
+                self._uebernehmen(p)
         except OSError:
             self.close()                       # Sperre nie offen liegen lassen
             raise
-        if not self.gesperrt:                  # (3.9.7) erzwungen abgemeldet: fremde Griffe sind jetzt ungültig
-            self.erzwungen = True
-            self._sperren(20)
-            if not self.gesperrt and muss_sperren:
-                self.close()
-                raise LaufwerkBenutzt("Das Laufwerk ließ sich auch nach dem Abmelden nicht exklusiv sperren – ein "
-                                      "Programm öffnet es sofort wieder (z. B. ein Programm, das von diesem Laufwerk "
-                                      "läuft). Bitte dieses Programm beenden und nochmal versuchen.", anzeige)
+        if not self.gesperrt and muss_sperren:
+            self.close()
+            raise LaufwerkBenutzt("Das Laufwerk ließ sich auch nach dem Abmelden nicht exklusiv sperren – ein "
+                                  "Programm öffnet es sofort wieder (z. B. ein Programm, das von diesem Laufwerk "
+                                  "läuft). Bitte dieses Programm beenden und nochmal versuchen.", anzeige)
+
+    def _uebernehmen(self, p: str):
+        """(3.9.7) Erzwungen abgemeldet: Fremde Griffe sind jetzt ungültig, also noch einmal sperren. Manche Windows-Fassungen
+           (Server 2025) zählen beim alten Griff die alten offenen Dateien weiter mit. Mit einem neuen Griff sind wir dagegen der
+           Erste auf dem frisch eingehängten Laufwerk – außer ein Programm ist schneller, dann beginnt es von vorn."""
+        T = self.T
+        self.erzwungen = True
+        for _ in range(20):
+            self._sperren(1)
+            if self.gesperrt:
+                return
+            T.k32.CloseHandle(self.h)
+            self.h = None
+            self.h = T.win_open(p, write=True)
+            self._sperren(1)
+            T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)       # gesperrt: Windows vergisst, was es davon noch im Speicher hat
+            if self.gesperrt:
+                return
 
     def _sperren(self, n: int):
         for _ in range(n):
@@ -668,6 +685,22 @@ def bereitstellung_weg(ordner: str) -> bool:
     return True
 
 
+def bereitstellung_suchen(eltern: str, volume: str) -> str:
+    """Der entsperrte Ordner wurde umbenannt: Unter welchem Namen in eltern ist dieses Volume (\\\\?\\Volume{…}\\) jetzt
+       bereitgestellt? Leer = nirgends."""
+    try:
+        for d in os.scandir(eltern):
+            if getattr(d.stat(follow_symlinks=False), "st_file_attributes", 0) & 0x400:
+                try:
+                    if os.readlink(d.path).rstrip("\\").lower() == volume.rstrip("\\").lower() != "":
+                        return d.path
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return ""
+
+
 def dateisystem_von(pfad: str) -> tuple:
     """(Dateisystem, Art) des Laufwerks, auf dem pfad liegt – Art: fest, wechsel, netz, cd, ram, unbekannt."""
     if not WIN:
@@ -681,6 +714,26 @@ def dateisystem_von(pfad: str) -> tuple:
     ok = k32.GetVolumeInformationW(wurzel, None, 0, None, None, None, fs, 64)
     typ = {2: "wechsel", 3: "fest", 4: "netz", 5: "cd", 6: "ram"}.get(k32.GetDriveTypeW(wurzel), "unbekannt")
     return (fs.value if ok else ""), typ
+
+
+def volume_sichern(pfad: str):
+    """Alles, was Windows für dieses Laufwerk noch im Zwischenspeicher hat, wirklich auf den Datenträger schreiben. (Leeren über
+       den Griff des ganzen Laufwerks – das braucht Adminrechte, und die hat das Laufwerke-Fenster.)"""
+    if not WIN:
+        return
+    import ctypes
+    from tropfen.laufwerk import traeger as T
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    wurzel, name = ctypes.create_unicode_buffer(1024), ctypes.create_unicode_buffer(64)
+    if not k32.GetVolumePathNameW(ctypes.c_wchar_p(os.path.abspath(pfad)), wurzel, 1024) or \
+            not k32.GetVolumeNameForVolumeMountPointW(wurzel, name, 64):
+        raise WinFehler(f"Laufwerk zu {pfad} nicht gefunden ({ctypes.get_last_error()})")
+    h = T.win_open(name.value.rstrip("\\"), write=True)
+    try:
+        if not T.k32.FlushFileBuffers(h):
+            raise WinFehler(f"Windows konnte das Laufwerk zu {pfad} nicht fest speichern ({ctypes.get_last_error()})")
+    finally:
+        T.k32.CloseHandle(h)
 
 
 def attribute(pfad: str, setzen: int = 0, loeschen: int = 0):
@@ -722,13 +775,21 @@ def shell_aktualisieren(pfad: str):
         pass
 
 
-def robocopy(quelle: str, ziel: str, say=print):
+def robocopy(quelle: str, ziel: str, say=print, ohne=()):
     """Ordnerinhalt kopieren wie Windows selbst: lange Pfade, Attribute, Zeiten, Datenströme; Links werden nicht
-       verfolgt (/XJ). Exit 0–7 = gut, ab 8 = Fehler (robocopy-Doku)."""
+       verfolgt (/XJ). ohne: Ordner, die nicht mitkommen (ganze Pfade). Exit 0–7 = gut, ab 8 = Fehler (robocopy-Doku)."""
     exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "Robocopy.exe")
+    try:
+        vorher = os.stat(ziel).st_file_attributes
+    except (OSError, AttributeError):
+        vorher = 0
     r = subprocess.run([exe, quelle, ziel, "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:2", "/W:1", "/MT:8", "/NP",
-                        "/NDL", "/NJH", "/BYTES"], capture_output=True, timeout=7 * 24 * 3600,
+                        "/NDL", "/NJH", "/BYTES"] + (["/XD", *ohne] if ohne else []), capture_output=True, timeout=7 * 24 * 3600,
                        creationflags=CREATE_NO_WINDOW)
+    try:                                                    # Die Wurzel eines Laufwerks ist „versteckt“ und „System“: Das würde
+        attribute(ziel, loeschen=0x6 & ~vorher)             # robocopy auf den Zielordner übertragen – er wäre unsichtbar
+    except OSError as ex:
+        say(f"Hinweis: {ex}")
     text = r.stdout.decode("cp850", "replace").replace("\r", "")
     if r.returncode >= 8:
         fehl = [z.strip() for z in text.splitlines() if "FEHLER" in z.upper() or "ERROR" in z.upper()][:20]

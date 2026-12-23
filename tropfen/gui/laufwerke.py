@@ -1,6 +1,7 @@
 """(3.9.7) Fenster „Laufwerke verschlüsseln“ – wie BitLocker, auch über oder unter BitLocker.
 
-Läuft als eigener Prozess mit Administratorrechten (python -m tropfen laufwerke). Das Fenster muss offen bleiben
+Läuft als eigener Prozess (python -m tropfen laufwerke): Windows mit Administratorrechten, Linux als normaler Benutzer –
+dort fragt das System beim Einbinden einmal nach dem Passwort (tropfen/laufwerk/linux.py). Das Fenster muss offen bleiben
 (oder minimiert), solange Tropfen-Laufwerke eingebunden sind – beim Schließen werden sie sicher getrennt."""
 import os, shutil, sys, threading, time, traceback
 
@@ -98,6 +99,8 @@ class Fenster:
             self._log_bg(f"Tropfen {VERSION}: Fenster „Laufwerke“ gestartet")
         root.after(300, lambda: self.aktualisieren(auto_einbinden=auto))
         self._tick_id = root.after(1000, self._tick)
+        self._geholt = None              # (Nummer, Stand) des Updates, das dieses Fenster schon geladen hat
+        root.after(60000, self._updates)
 
     # ------------------------------------------------------------------ Aufbau
     def _bauen(self):
@@ -109,17 +112,25 @@ class Fenster:
         self.status = ttk.Label(top, text="", foreground="#555555")
         self.status.pack(side="right")
         ttk.Label(f, wraplength=1000, justify="left", foreground="#444444", text=(
-            "Wie BitLocker: ganze Laufwerke mit XTS-AES-256 verschlüsseln – vorhandene Daten bleiben erhalten, die "
-            "Verschlüsselung läuft im Hintergrund, das Laufwerk bleibt benutzbar. Geht auch zusammen mit BitLocker: "
-            "Tropfen ÜBER BitLocker = Container auf einem BitLocker-Laufwerk; Tropfen UNTER BitLocker = BitLocker auf "
-            "dem Tropfen-Laufwerk einschalten. Das Windows-Laufwerk C: selbst geht nicht (dafür BitLocker).")
+            "Wie BitLocker: ganze Laufwerke mit S1 → S2 → S3 verschlüsseln (jeder Sektor geht durch alle drei) – vorhandene "
+            "Daten bleiben erhalten, die Verschlüsselung läuft im Hintergrund, das Laufwerk bleibt benutzbar. Geht auch "
+            "zusammen mit BitLocker: Tropfen ÜBER BitLocker = Container auf einem BitLocker-Laufwerk; Tropfen UNTER "
+            "BitLocker = BitLocker auf dem Tropfen-Laufwerk einschalten. Das Windows-Laufwerk C: selbst geht nicht (dafür "
+            "BitLocker).") if WIN else (
+            "Wie BitLocker, für Linux: Container-Dateien und einzelne Ordner mit S1 → S2 → S3 verschlüsseln (jeder Sektor geht "
+            "durch alle drei). Entsperrt sind sie ein ganz normales Laufwerk – ein Ordner bleibt an seinem Platz. "
+            "USB-Sticks und Laufwerke, die unter Windows verschlüsselt wurden, stehen von selbst in der Liste. Beim Einbinden "
+            "fragt Linux einmal nach deinem Passwort. Dieses Fenster muss offen bleiben, solange etwas entsperrt ist "
+            "(verkleinern geht).")
                   ).pack(fill="x", pady=(4, 8))
         cols = ("name", "ort", "groesse", "zustand", "laufwerk", "bitlocker")
         self.tree = ttk.Treeview(f, columns=cols, show="headings", height=9, selectmode="browse")
-        for c, txt, wd in (("name", "Name", 150), ("ort", "Ort", 280), ("groesse", "Größe", 80),
-                           ("zustand", "Zustand", 230), ("laufwerk", "Laufwerk", 70), ("bitlocker", "Schichten", 220)):
+        for c, txt, wd in (("name", "Name", 150), ("ort", "Ort", 280), ("groesse", "Größe", 80), ("zustand", "Zustand", 230),
+                           ("laufwerk", "Laufwerk" if WIN else "Eingebunden in", 70 if WIN else 280), ("bitlocker", "Schichten", 220)):
             self.tree.heading(c, text=_t(txt))
             self.tree.column(c, width=wd, anchor="w")
+        if not WIN:
+            self.tree.configure(displaycolumns=cols[:-1])        # BitLocker gibt es nur unter Windows
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._knoepfe())
         self.tree.bind("<Double-1>", lambda e: self.einbinden_oder_oeffnen())
@@ -130,7 +141,7 @@ class Fenster:
                               ("hinzu", "Container-Datei öffnen…", self.container_oeffnen),
                               ("ein", "Entsperren und einbinden…", self.einbinden),
                               ("aus", "Trennen (sperren)", self.trennen),
-                              ("explorer", "Im Explorer öffnen", self.explorer),
+                              ("explorer", "Im Explorer öffnen" if WIN else "Im Dateimanager öffnen", self.explorer),
                               ("neu_laden", "⟳ Aktualisieren", lambda: self.aktualisieren())):
             b = ttk.Button(b1, text=txt, command=cmd)
             b.pack(side="left", padx=(0, 6))
@@ -142,7 +153,8 @@ class Fenster:
                               ("pause", "Umwandlung pausieren", self.pause),
                               ("entfernen", "Tropfen entfernen (entschlüsseln)…", self.entfernen)):
             b = ttk.Button(b2, text=txt, command=cmd)
-            b.pack(side="left", padx=(0, 6))
+            if WIN or key not in ("bitlocker", "entfernen"):       # die zwei gibt es nur unter Windows
+                b.pack(side="left", padx=(0, 6))
             self.btn[key] = b
         # Seltenere Aktionen: Knopf „Mehr“ und Rechtsklick auf ein Laufwerk
         self.mehr = tk.Menu(self.w, tearoff=0)
@@ -176,9 +188,8 @@ class Fenster:
         self.v_auto = tk.BooleanVar(value=False)
         self.cb_auto = ttk.Checkbutton(b3, text="Beim Anmelden starten (automatisch entsperrte Laufwerke einbinden)",
                                        variable=self.v_auto, command=self.autostart)
-        self.cb_auto.pack(side="left")
-        if not WIN:
-            self.cb_auto.state(["disabled"])
+        if WIN:
+            self.cb_auto.pack(side="left")
         pf = ttk.Frame(f)
         pf.pack(fill="x", pady=(8, 2))
         self.p_txt = ttk.Label(pf, text="")
@@ -280,11 +291,17 @@ class Fenster:
         i = int(s[0])
         return self.v.eintraege[i] if i < len(self.v.eintraege) else None
 
+    @staticmethod
+    def _pfad(e) -> str:
+        """Linux: wo das Laufwerk gerade eingehängt ist (sonst leer)."""
+        return e.platte.pfad if e.platte is not None else ""
+
     def _moeglich(self, e) -> dict:
         """Was mit dem gewählten Laufwerk gerade geht (für Knöpfe, „Mehr“ und das Rechtsklick-Menü)."""
         lesbar = e is not None and e.lw is not None
-        return {"ein": lesbar and not e.eingebunden, "aus": e is not None and e.eingebunden,
-                "explorer": e is not None and (bool(e.buchstabe) or bool(e.vordner)),
+        rechte = e is not None and e.fehler_art == "rechte"      # Linux: Partition, das System fragt beim Entsperren
+        return {"ein": (lesbar or rechte) and not e.eingebunden, "aus": e is not None and e.eingebunden,
+                "explorer": e is not None and (bool(e.buchstabe) or bool(e.vordner) or bool(self._pfad(e))),
                 "ordner_fertig": lesbar and bool(e.ordner) and e.lw.kopf.get("ordner_zustand", "fertig") != "fertig",
                 "ordner_zurueck": lesbar and bool(e.ordner) and e.lw.kopf.get("ordner_zustand", "fertig") == "fertig",
                 "schluessel": lesbar, "bitlocker": lesbar and bool(e.buchstabe) and WIN and not self._bl_darauf(e),
@@ -294,7 +311,7 @@ class Fenster:
                 "einspielen": e is not None and not e.eingebunden and not lesbar and e.fehler_art == "kopf",
                 "sichtbar": e is not None and WIN and e.quelle == "partition" and e.fehler_art == "klartext",
                 "vergessen": e is not None and e.quelle == "container" and not e.eingebunden and not e.ordner,
-                "fehler": e is not None and bool(e.fehler), "protokoll": True}
+                "fehler": e is not None and bool(e.fehler) and not rechte, "protokoll": True}
 
     def _knoepfe(self):
         e = self._sel()
@@ -326,7 +343,7 @@ class Fenster:
         geht = self._moeglich(e)
         m = tk.Menu(self.w, tearoff=0)
         for k, txt, cmd in (("ein", "Entsperren und einbinden…", self.einbinden), ("aus", "Trennen (sperren)", self.trennen),
-                            ("explorer", "Im Explorer öffnen", self.explorer),
+                            ("explorer", "Im Explorer öffnen" if WIN else "Im Dateimanager öffnen", self.explorer),
                             ("schluessel", "Schlüssel verwalten…", self.schluessel)):
             if geht[k]:
                 m.add_command(label=txt, command=cmd)
@@ -347,7 +364,7 @@ class Fenster:
             txt, benannt = _t(ZUSTAND.get(z, z)), False       # benannt: der Fehler steht schon im Zustand
             if e.lw is None and e.fehler and not e.eingebunden:
                 benannt = True
-                txt = _t({"fehlt": "Achtung: Datei nicht gefunden" if e.quelle == "container" else "Achtung: nicht gefunden",
+                txt = _t({"rechte": "gesperrt", "fehlt": "Achtung: Datei nicht gefunden" if e.quelle == "container" else "Achtung: nicht gefunden",
                           "kopf": "Achtung: Kopf beschädigt", "klartext": "Achtung: schon entschlüsselt (versteckt)"}
                          .get(e.fehler_art, "Achtung: nicht lesbar"))
             elif e.lw is not None and e.lw.offen and e.lw.wandelt:
@@ -360,13 +377,13 @@ class Fenster:
                 txt += _t(" – Fehler, siehe unten")
             elif e.lw is not None and z == "fertig" and e.lw.kopf.get("chiffre") != CIPHER3:
                 txt += _t(" (älteres Verfahren)")
-            ort = e.ordner if e.ordner else e.pfad if e.quelle == "container" else \
+            ort = e.ordner if e.ordner else e.pfad if e.quelle == "container" or e.pfad else \
                 _t("Datenträger {0}, Partition {1}").replace("{0}", str(e.disk)).replace("{1}", str(e.part))
             if e.ordner and e.lw is not None and e.lw.kopf.get("ordner_zustand", "fertig") != "fertig":
                 txt = _t("Achtung: Ordner noch nicht fertig gesperrt")
             gr = info.get("groesse") or (e.groesse if e.quelle == "partition" else 0)
             self.tree.insert("", "end", iid=str(i), values=(e.name, ort, groesse(gr) if gr else "–", txt,
-                                                            (e.buchstabe + ":") if e.buchstabe else
+                                                            (e.buchstabe + ":") if e.buchstabe else self._pfad(e) or
                                                             (_t("Ordner") if e.vordner else "–"),
                                                             _t(schichten(self._bl_ueber(e), self._bl_darauf(e)))))
         if sel and self.tree.exists(sel[0]):
@@ -398,6 +415,20 @@ class Fenster:
         z = e.lw.kopf.get("zustand") if e.lw is not None else ""
         return z == "klar" or (z == "entschluesseln" and e.lw.grenze <= e.lw.erster_schritt)
 
+    def _platz_warnen(self):
+        """Alle 30 Sekunden: Wird der Datenträger voll, auf dem ein eingebundener Container noch wachsen will? Einmal je Laufwerk."""
+        if time.monotonic() < getattr(self, "_platz_zeit", 0):
+            return
+        self._platz_zeit = time.monotonic() + 30
+        knapp = {id(e): (e, frei, offen) for e, frei, offen in self.v.platz_knapp()}
+        neu = [knapp[k] for k in knapp if k not in getattr(self, "_platz_gemeldet", set())]
+        self._platz_gemeldet = set(knapp)
+        for e, frei, offen in neu:
+            messagebox.showwarning("Laufwerke", _t(
+                "Der Datenträger, auf dem „{0}“ liegt, ist fast voll: frei sind nur noch {1}, der Container kann aber noch um {2} "
+                "wachsen. Bitte dort Platz schaffen – sonst gehen neue Dateien auf dem Tropfen-Laufwerk kaputt.")
+                .replace("{0}", e.name).replace("{1}", groesse(frei)).replace("{2}", groesse(offen)), parent=self.w)
+
     def _tick(self):
         self._log_flush()
         try:
@@ -418,6 +449,9 @@ class Fenster:
                 if e.fehler and e.lw is not None and not getattr(e, "_gemeldet", False):
                     e._gemeldet = True
                     messagebox.showwarning("Laufwerke", f"{e.name}: {e.fehler}")
+            self._platz_warnen()
+            if self._zu:                              # während einer Meldung geschlossen
+                return
             e = self._sel()
             wand = [x for x in self.v.eintraege if x.lw is not None and x.lw.offen and x.lw.wandelt and x.eingebunden]
             if wand and not self.busy:
@@ -485,7 +519,11 @@ class Fenster:
 
         def done(r):
             inv, got = r
-            st = _t("Admin {0}").replace("{0}", "✓" if self._admin() else _t("✗ (keine Administratorrechte)"))
+            if WIN:
+                st = _t("Admin {0}").replace("{0}", "✓" if self._admin() else _t("✗ (keine Administratorrechte)"))
+            else:
+                st = _t("Einbinden: per Klick (Linux fragt nach deinem Passwort)") if self.v.linux else \
+                    _t("Einbinden: mit Befehlen (hier fehlt pkexec)")
             if inv:
                 dienst = inv.get("iscsi")
                 st += _t("   iSCSI-Dienst: {0}   BitLocker: {1}").replace(
@@ -509,9 +547,9 @@ class Fenster:
         e = self._sel()
         if e is None:
             return
-        if e.lw is None and e.fehler and not e.eingebunden:
+        if e.lw is None and e.fehler and not e.eingebunden and e.fehler_art != "rechte":
             self.fehler_zeigen()
-        elif e.buchstabe:
+        elif e.buchstabe or self._pfad(e):
             self.explorer()
         elif not e.eingebunden:
             self.einbinden()
@@ -535,6 +573,8 @@ class Fenster:
             if g is None:
                 g = self._geheimnis_fragen(e, f"„{e.name}“ entsperren", "", fehler=hinweis)
                 if not g:
+                    if e.platte is not None:                # Linux: Hilfsprogramm vom ersten Versuch beenden
+                        self._bg("Trennen …", lambda: self.v.trennen(e), danach=self._liste)
                     return
 
         def work():
@@ -547,11 +587,18 @@ class Fenster:
                 self.einbinden(e, "Automatisch entsperren hat nicht geklappt – bitte von Hand entsperren." if auto
                                else "Das war nicht richtig – bitte nochmal.")
                 return
-            self._log_bg(f"{e.name}: eingebunden als {l}:" if l else f"{e.name}: Ziel läuft")
-            if not l and not WIN:
-                self._linux_befehle(e)
+            if not self._pfad(e):                           # Linux mit pkexec: steht schon im Protokoll
+                self._log_bg(f"{e.name}: eingebunden als {l}:" if l else f"{e.name}: Ziel läuft")
+                if not l and not WIN:
+                    self._linux_befehle(e)
 
-        self._bg("Entsperren und einbinden …", work, done)
+        self._bg(self._passwort_folgt("Entsperren und einbinden …"), work, done)
+
+    def _passwort_folgt(self, text: str) -> str:
+        """Linux: vorher sagen, dass gleich das System nach dem Passwort fragt."""
+        if self.v.linux and hasattr(os, "geteuid") and os.geteuid() != 0:
+            return _t(text) + " " + _t("Linux fragt gleich nach deinem Passwort.")
+        return text
 
     def trennen(self):
         e = self._sel()
@@ -597,6 +644,14 @@ class Fenster:
         elif e and e.buchstabe and WIN:
             from tropfen.laufwerk import windows as W
             W.explorer(e.buchstabe)
+        elif e and self._pfad(e):
+            import subprocess
+            from tropfen.laufwerk.linux import umgebung
+            try:
+                subprocess.Popen(["xdg-open", self._pfad(e)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True, env=umgebung())
+            except OSError:                                 # kein xdg-open: wenigstens sagen, wo es ist
+                messagebox.showinfo("Laufwerke", self._pfad(e))
 
     def container_oeffnen(self):
         p = filedialog.askopenfilename(title="Tropfen-Container öffnen",
@@ -639,8 +694,11 @@ class Fenster:
                 if not e.eingebunden: self.einbinden(e)
             return
         if art.startswith("ordner"):                    # (3.9.7) Rechtsklick auf einen Ordner
-            nc = os.path.normcase
-            e = next((x for x in self.v.eintraege if x.ordner and nc(x.ordner) == nc(ziel)), None)
+            try:
+                e = self.v.ordner_finden(ziel)          # auch umbenannt, verschoben oder noch nicht in der Liste
+            except Exception as ex:
+                messagebox.showerror("Laufwerke", str(ex), parent=self.w); return
+            self._liste()
             if art == "ordner":
                 if e is not None:
                     self._waehlen(e)
@@ -900,12 +958,45 @@ class Fenster:
                  lambda l: self._log_bg(_t("Fertig: normales Laufwerk {0}").replace("{0}", f"{l}:" if l else "")),
                  danach=self.aktualisieren)
 
+    # ------------------------------------------------------------------ Updates
+    def _updates(self):
+        """(3.9.7) Wer nur seine Laufwerke benutzt, öffnet das Hauptfenster vielleicht nie. Darum sieht auch dieses Fenster nach
+           Updates: eine Minute nach dem Start, dann alle 6 Stunden – außer das Hauptfenster war in der Zeit schon dran."""
+        if self._zu:
+            return
+        self.w.after(6 * 3600 * 1000 + 60000, self._updates)
+        threading.Thread(target=self._updates_bg, daemon=True).start()
+
+    def _updates_bg(self):
+        try:
+            from tropfen.data import update
+            from tropfen.data.config import load_config, save_config
+            c = load_config()
+            if c.get("updates", "auto") != "auto" or not update.can_auto() or update.wird_eingespielt():
+                return
+            d = update.bereit()
+            if time.time() - c.get("update_geprueft", 0) >= update.INTERVAL:
+                st = update.zustand(c)
+                info = update.holen(st, update.kind(), (d["version"], d["stand"]) if d else self._geholt, d and d["sha256"])[0]
+                if info:
+                    self._geholt = (info["version"], info.get("stand", 0))
+                c = load_config()                            # das Hauptfenster kann inzwischen etwas gespeichert haben
+                update.zustand_merken(c, st)
+                save_config(c)
+                d = update.bereit()
+            if d:
+                self._log_bg(f"Tropfen {d['version']} ist geladen und geprüft – wird eingespielt, sobald auch das Fenster „Laufwerke“ zu ist.")
+        except Exception:                                    # kein Netz oder GitHub nicht erreichbar: beim nächsten Mal
+            pass
+
     # ------------------------------------------------------------------ Schließen
     def _schliessen(self):
         offen = [e for e in self.v.eintraege if e.eingebunden]
         if not offen:
             for e in self.v.eintraege:                      # nichts eingebunden: nur noch laufende Umwandlungen anhalten
                 self.v.wandler_stop(e)
+                if e.platte is not None:                    # Linux: Hilfsprogramm wartet noch (nach einem Fehler)
+                    self.v.trennen(e, erzwingen=True)
             self._zumachen()
             return
         r = messagebox.askyesnocancel("Laufwerke", "Es sind noch Tropfen-Laufwerke eingebunden.\n\n"
@@ -917,11 +1008,18 @@ class Fenster:
             self.w.iconify()
             return
 
-        def work():
-            self.v.alle_trennen(erzwingen=True)
+        def work(erzwingen: bool = WIN):
+            self.v.alle_trennen(erzwingen=erzwingen)
             return [e.name for e in self.v.eintraege if e.eingebunden]
 
         def done(rest):
+            if rest and not WIN and messagebox.askyesno("Laufwerk wird benutzt", _t("Nicht getrennt: {0}").replace(
+                    "{0}", ", ".join(rest)) + "\n\n" + _t("Trotzdem trennen? Ungespeicherte Änderungen in offenen Programmen "
+                                                         "auf diesem Laufwerk gehen dann verloren.")):
+                self.w.after(50, lambda: self._bg("Alle Laufwerke werden sicher getrennt …", lambda: work(True), done))
+                return
+            if rest and not WIN:
+                return
             if rest:
                 messagebox.showwarning("Laufwerke", _t("Nicht getrennt: {0}").replace("{0}", ", ".join(rest)) + "\n\n" +
                                        _t("Das Fenster bleibt offen, damit Windows nicht an einer verschwundenen Platte "
@@ -983,7 +1081,7 @@ class Fenster:
                 W.bitlocker_assistent(e.buchstabe)
             except Exception as ex:
                 messagebox.showwarning("BitLocker", str(ex))
-        if not WIN and e.eingebunden:
+        if not WIN and e.ziel is not None:                  # nur ohne pkexec
             self._linux_befehle(e)
         self.aktualisieren()
 
@@ -1004,7 +1102,7 @@ class Fenster:
                 threading.Thread(target=W.freien_platz_ueberschreiben, args=(ordner, self._log_bg),
                                  name="tropfen-cipher", daemon=True).start()
 
-        self._bg("Ordner wird verschlüsselt …", work, done, danach=self._liste)
+        self._bg(self._passwort_folgt("Ordner wird verschlüsselt …"), work, done, danach=self._liste)
 
     def ordner_fertig(self):
         e = self._sel()
@@ -1021,7 +1119,7 @@ class Fenster:
             if g is not None and not self.v.entsperren(e, g):
                 raise PermissionError(self._falsch_text(e))
             self.v.ordner_fertig(e, self._schritt_bg)
-        self._bg("Ordner wird fertig gesperrt …", work, lambda _r: self._liste(), danach=self._liste)
+        self._bg(self._passwort_folgt("Ordner wird fertig gesperrt …"), work, lambda _r: self._liste(), danach=self._liste)
 
     def ordner_zurueck(self):
         e = self._sel()
@@ -1042,7 +1140,7 @@ class Fenster:
             if g is not None and not self.v.entsperren(e, g):
                 raise PermissionError(self._falsch_text(e))
             self.v.ordner_zurueck(e, self._schritt_bg)
-        self._bg("Ordnerschutz wird entfernt …", work, lambda _r: self._liste(), danach=self._liste)
+        self._bg(self._passwort_folgt("Ordnerschutz wird entfernt …"), work, lambda _r: self._liste(), danach=self._liste)
 
     def _umwandeln(self, disk: int, part: int, name: str, bund: dict, mit_wh: bool, lw: str, opts: dict,
                    erzwingen: bool = False):
@@ -1082,11 +1180,14 @@ class Fenster:
             if wahl in ("schliessen", "nochmal", "erzwingen"):
                 self.w.after(300, lambda: self._umwandeln(disk, part, name, bund, mit_wh, lw, opts,
                                                           erzwingen=(wahl == "erzwingen")))
+            else:                                         # abgebrochen: das Laufwerk ist wieder genau wie vorher
+                self.w.after(300, lambda: self._bg("Laufwerk bleibt, wie es war …", lambda: v.umwandeln_absagen(disk, part, lw)))
 
         self._bg("Laufwerk wird ohne Datenverlust verschlüsselt …", work, done)
 
     def _abmelden(self):
-        self._log_bg("Windows meldet sich ab oder fährt herunter – alle Laufwerke werden getrennt")
+        self._log_bg("Windows meldet sich ab oder fährt herunter – alle Laufwerke werden getrennt" if WIN else
+                     "Abmelden oder Herunterfahren – alle Laufwerke werden getrennt")
         try:
             self.v.alle_trennen(erzwingen=True)
         except Exception:
@@ -1553,6 +1654,9 @@ def wh_zeigen(parent, name: str, wh: str, buchstabe: str = ""):
     parent.wait_window(d)
 
 
+FS_TEXT = {"ext4": "ext4 – für Linux, am besten", "NTFS": "NTFS – Linux und Windows", "exFAT": "exFAT – Linux, Windows und macOS"}
+
+
 class NeuDialog(tk.Toplevel):
     ARTEN = (("umwandeln", "Laufwerk verschlüsseln – Daten bleiben erhalten (wie BitLocker)"),
              ("ordner", "Ordner verschlüsseln – bleibt an seinem Platz (wie BitLocker, nur für einen Ordner)"),
@@ -1572,10 +1676,13 @@ class NeuDialog(tk.Toplevel):
         f.pack(fill="both", expand=True)
         ttk.Label(f, text="1. Was soll verschlüsselt werden?", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         for k, txt in self.ARTEN:
+            if not WIN:                                    # ganze Laufwerke umwandeln geht nur mit Windows/NTFS
+                if k not in ("container", "ordner"):
+                    continue
+                txt = {"container": "Container-Datei als Laufwerk – eine Datei, die sich wie ein USB-Stick benutzen lässt",
+                       "ordner": "Ordner verschlüsseln – bleibt an seinem Platz, gesperrt ist er leer"}[k]
             rb = ttk.Radiobutton(f, text=txt, value=k, variable=self.art, command=self._ziele)
             rb.pack(anchor="w", padx=10)
-            if not WIN and k not in ("container", "ordner"):
-                rb.state(["disabled"])
         ttk.Label(f, text="2. Wo?", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
         self.ziel = tk.StringVar()
         self.ziel_box = ttk.Combobox(f, textvariable=self.ziel, state="readonly", width=90)
@@ -1593,6 +1700,14 @@ class NeuDialog(tk.Toplevel):
         gz.grid(row=1, column=1, sticky="w", padx=4, pady=(2, 0))
         ttk.Entry(gz, textvariable=self.c_groesse, width=10).pack(side="left")
         ttk.Button(gz, text="So groß wie möglich", command=self._max).pack(side="left", padx=(8, 0))
+        self.fs_namen, self.fs = {}, tk.StringVar()
+        if app.v.linux:                                  # (3.9.7) Linux: Dateisystem wählen (nur, was hier geht)
+            from tropfen.laufwerk import linux as X
+            self.fs_namen = {_t(FS_TEXT[k]): k for k in X.dateisysteme()}
+            self.fs.set(next(iter(self.fs_namen), ""))
+            ttk.Label(cf, text="Dateisystem:").grid(row=2, column=0, sticky="w")
+            ttk.Combobox(cf, textvariable=self.fs, state="readonly", width=46, values=list(self.fs_namen)).grid(
+                row=2, column=1, sticky="w", padx=4, pady=(2, 0))
         self.c_frame = cf
         of = ttk.Frame(f)                                # (3.9.7) Ordner wie BitLocker
         self.o_pfad, self.o_groesse, self.o_info = tk.StringVar(value=ordner or ""), tk.StringVar(value=""), None
@@ -1606,9 +1721,10 @@ class NeuDialog(tk.Toplevel):
         self.o_text = ttk.Label(oz, text="", foreground="#555555")
         self.o_text.pack(side="left", padx=(8, 0))
         self.cipher = tk.BooleanVar(value=False)
-        ttk.Checkbutton(of, variable=self.cipher, text=_t(
-            "Danach den freien Platz überschreiben (cipher /w) – die gelöschten Originale sind dann wirklich weg (dauert)")
-        ).grid(row=2, column=0, columnspan=3, sticky="w")
+        if WIN:
+            ttk.Checkbutton(of, variable=self.cipher, text=_t(
+                "Danach den freien Platz überschreiben (cipher /w) – die gelöschten Originale sind dann wirklich weg (dauert)")
+            ).grid(row=2, column=0, columnspan=3, sticky="w")
         self.o_frame = of
         self.hinweis = ttk.Label(f, text="", foreground="#8a4b00", wraplength=760, justify="left")
         self.hinweis.pack(anchor="w", padx=10, pady=(4, 0))
@@ -1638,13 +1754,11 @@ class NeuDialog(tk.Toplevel):
         self.cb_gr.pack(anchor="w", padx=10)
         cb = ttk.Checkbutton(f, text="Auf diesem PC automatisch entsperren (wie BitLocker „automatisch entsperren“)",
                              variable=self.auto)
-        cb.pack(anchor="w", padx=10)
         cb2 = ttk.Checkbutton(f, text="Danach BitLocker darauf einschalten (Tropfen UNTER BitLocker – doppelt)",
                               variable=self.bl)
-        cb2.pack(anchor="w", padx=10)
-        if not WIN:
-            cb.state(["disabled"])
-            cb2.state(["disabled"])
+        if WIN:
+            cb.pack(anchor="w", padx=10)
+            cb2.pack(anchor="w", padx=10)
         b = ttk.Frame(f)
         b.pack(pady=(14, 0))
         ttk.Button(b, text="Verschlüsseln", command=self._los).pack(side="left", padx=4)
@@ -1817,9 +1931,14 @@ class NeuDialog(tk.Toplevel):
              "ordner": "Der Ordner bleibt, wo er ist: entsperrt ganz normal benutzbar, gesperrt leer (nur ein Hinweis). "
                        "Tropfen kopiert den Inhalt in einen verschlüsselten Container daneben, vergleicht JEDE Datei und "
                        "löscht erst dann die Originale. Nur auf NTFS, ohne Links/Junctions und ohne „nur online“-Dateien."
-                       if WIN else "Linux: Tropfen legt den verschlüsselten Container an; kopiert und im Ordner "
+                       if WIN else "Der Ordner bleibt, wo er ist: entsperrt ganz normal benutzbar, gesperrt leer (nur ein "
+                       "Hinweis). Tropfen kopiert den Inhalt in einen verschlüsselten Container daneben (Rechte, Zeiten und Links "
+                       "bleiben), vergleicht JEDE Datei und löscht erst dann die Originale."
+                       if self.app.v.linux else "Linux: Tropfen legt den verschlüsselten Container an; kopiert und im Ordner "
                        "eingehängt wird mit den angezeigten Befehlen (Originale werden erst nach dem Vergleich gelöscht).",
-             "container": "Tropfen ÜBER BitLocker: einfach die Datei auf ein BitLocker-Laufwerk legen (z. B. C:).",
+             "container": "Tropfen ÜBER BitLocker: einfach die Datei auf ein BitLocker-Laufwerk legen (z. B. C:)." if WIN else
+                          "Die Datei kann überall liegen, auch auf einem USB-Stick. Soll sie auch unter Windows aufgehen, NTFS oder "
+                          "exFAT wählen – ext4 kann nur Linux lesen.",
              "partition": "Achtung: alle Daten auf der Partition werden gelöscht.",
              "datentraeger": "Achtung: alle Partitionen und Daten auf dem Datenträger werden gelöscht."}[art]
         if art not in ("container", "ordner") and not getattr(self, "kand", None):
@@ -1889,8 +2008,8 @@ class NeuDialog(tk.Toplevel):
                 messagebox.showerror("Container", "Diese Datei gibt es schon. Tropfen überschreibt keine Dateien – "
                                      "bitte einen neuen Namen wählen.", parent=self)
                 return
-            gr = self.gruendlich.get()
-            work = lambda: v.neu_container(pfad, int(gb * (1 << 30)), name, pw, gr, fortschritt=app._schritt_bg,
+            gr, fs = self.gruendlich.get(), self.fs_namen.get(self.fs.get(), "")
+            work = lambda: v.neu_container(pfad, int(gb * (1 << 30)), name, pw, gr, fs, fortschritt=app._schritt_bg,
                                            mit_wh=mit_wh)
         else:
             k = next((k for k in getattr(self, "kand", []) if k[0] == self.ziel.get()), None)
@@ -1931,7 +2050,7 @@ class NeuDialog(tk.Toplevel):
             e, wh = r
             app._nach_anlegen(e, wh, opts)
 
-        app._bg("Tropfen-Laufwerk wird eingerichtet …", work, fertig)
+        app._bg(app._passwort_folgt("Tropfen-Laufwerk wird eingerichtet …"), work, fertig)
 
 
 class SchluesselDialog(tk.Toplevel):
@@ -1964,9 +2083,8 @@ class SchluesselDialog(tk.Toplevel):
             ttk.Button(b, text=_t(txt), command=cmd).pack(side="left", padx=(0, 6))
         self.auto = tk.BooleanVar(value=app.v.auto_hat(e) if WIN else False)
         cb = ttk.Checkbutton(f, text="Auf diesem PC automatisch entsperren", variable=self.auto, command=self.auto_set)
-        cb.pack(anchor="w", pady=(8, 0))
-        if not WIN:
-            cb.state(["disabled"])
+        if WIN:
+            cb.pack(anchor="w", pady=(8, 0))
         ttk.Label(f, foreground="#555555", wraplength=600, justify="left", text=_t(
             "Schlüsselbund verloren? Mit dem Wiederherstellungsschlüssel (512 Zeichen) entsperren, hier „Schlüsselbund "
             "hinzufügen…“ mit einem neuen Schlüsselbund und danach den alten auswählen und „Entfernen“. Jeder "
@@ -2287,6 +2405,21 @@ def _fenster_nach_vorn() -> bool:
         return False
 
 
+def _update(neustart=None) -> bool:
+    """(3.9.7) Geladenes Update einspielen: beim Schließen dieses Fensters oder – beim Anmelden, es bleibt dann meist bis zum
+       Herunterfahren offen – noch vor dem Start. Nur das Windows-Programm; bei der Python-Fassung macht es das Hauptfenster."""
+    if not (WIN and getattr(sys, "frozen", False)):
+        return False
+    try:
+        from tropfen.data import update
+        from tropfen.data.config import load_config
+        if load_config().get("updates", "auto") != "auto":
+            return False
+        return update.vor_dem_start(neustart) if neustart else update.beim_beenden()
+    except Exception:                               # ein Update darf die Laufwerke nie aufhalten
+        return False
+
+
 def run(auto: bool = False):
     from tropfen.gui.app import setup_language
     setup_language()
@@ -2297,6 +2430,8 @@ def run(auto: bool = False):
             messagebox.showinfo("Laufwerke", "Das Fenster „Laufwerke verschlüsseln“ ist schon offen – unten in der "
                                 "Taskleiste (vielleicht verkleinert).")
             r.destroy()
+        return
+    if auto and _update(["laufwerke", "--auto"]):                    # startet danach von selbst wieder
         return
     root = tk.Tk()
     try:
@@ -2315,9 +2450,18 @@ def run(auto: bool = False):
                                  "dann nach.")
             root.destroy()
             return
-    Fenster(root, auto=auto)
+    fenster = Fenster(root, auto=auto)
+    if not WIN:                                  # Linux: Abmelden/Herunterfahren schickt SIGTERM – vorher sicher trennen
+        import signal
+
+        def beenden(*_a):
+            fenster._abmelden()
+            os._exit(0)
+        for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(s, beenden)
     root.update_idletasks()
     _fenster_merken(root)
     if auto:                                     # beim Anmelden: still im Hintergrund (Taskleiste)
         root.iconify()
     root.mainloop()
+    _update()

@@ -1,7 +1,12 @@
 """3.9 Ordner verschlüsseln (Punkt 64): Datenstrom (tar → .trpf → direkt entpackt), einzeln, Unicode/lange Namen,
    leere Ordner/Dateien, falscher Schlüssel/abgeschnitten = nichts bleibt liegen, Speicher bleibt klein bei großen Daten.
    Aufruf: python3 test_ordner39.py .. [gross]"""
-import os, sys, tempfile, hashlib, resource
+import os, sys, tempfile, hashlib
+try:
+    import resource
+    speicher = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+except ImportError:                                      # Windows: Speicher wird dort nicht gemessen
+    speicher = lambda: 0
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..")); sys.path.append(os.path.join(HERE, "stubs_full"))
 from tropfen.core import filecrypt, folder
@@ -63,10 +68,10 @@ except Exception: ok(not os.path.exists(os.path.join(T, "boese.txt")) and os.lis
 g = os.path.join(T, "gross"); os.makedirs(g)
 N = (6 if "gross" in sys.argv else 1.5) * (1 << 30)
 with open(os.path.join(g, "riesig.bin"), "wb") as f: f.truncate(int(N))
-before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+before = speicher()
 gd = os.path.join(T, "gross.trpf"); folder.encrypt_folder(g, gd, 2, "m2", master1="m1")
 ro = tempfile.mkdtemp(); filecrypt.decrypt_file(gd, ro, "m2", master1="m1")
-grow = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024
+grow = (speicher() - before) / 1024
 ok(os.path.getsize(os.path.join(ro, "gross", "riesig.bin")) == int(N) and grow < 200, f"{N / (1 << 30):.1f} GB Ordner hin und zurück, Speicherzuwachs {grow:.0f} MB (gleichbleibend)")
 # Oberfläche: „Ordner verschlüsseln…“ (fake_tk, echte App)
 sys.path.insert(0, os.path.join(HERE, "fake_tk"))

@@ -24,6 +24,9 @@ def main():
             from tropfen.gui import posixshell
             posixshell.uninstall_files()
         sys.exit(0)
+    if len(sys.argv) > 1 and sys.argv[1] == "laufwerk-arbeit":           # Linux: kopieren und vergleichen (intern)
+        from tropfen.laufwerk.arbeit import main as lw_arbeit
+        sys.exit(lw_arbeit())
     if len(sys.argv) > 1 and sys.argv[1] == "laufwerk-selbsttest":
         from tropfen.laufwerk.selbsttest import main as lw_test
         sys.exit(lw_test(sys.argv[2:]))

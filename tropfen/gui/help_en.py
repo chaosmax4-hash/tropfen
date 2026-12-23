@@ -174,16 +174,20 @@ PART B – HOW TO
      see D:\Private\…), locked it is empty except for a note and a lock icon – nothing can be saved there then. How it
      works: next to the folder there is a hidden encrypted container (Name.tropfen.tlw, also S1 → S2 → S3); when
      unlocked it is mounted INSIDE the folder (NTFS mount point). When converting, Tropfen copies everything into it,
-     compares EVERY file (SHA-256) and only then deletes the originals – only unchanged ones. If a file is open right
+     compares EVERY file with what is really stored in the container (SHA-256) and only then deletes the originals – only
+     unchanged ones. If a file is open right
      now, it stays (nothing is lost): close the program, then “More → Finish locking folder”. The deleted originals
      are then only free space on the drive – “Overwrite the free space afterwards (cipher /w)” makes them really
      unreadable (takes long). Right-click → “Unlock/Lock Tropfen folder”; “More → Remove folder protection…” makes it a
      normal folder again (copy back, compare, only then delete the container). Not possible: drives without NTFS,
      folders with links/junctions, folders in OneDrive/Dropbox & co. (the cloud would delete the files when locking),
      Windows/program folders.
+     Renaming and moving: the locked folder may get another name or place, also on a USB stick in another PC. Right-click →
+     “Unlock Tropfen folder” finds the container next to it or brings it along.
    • Set up new: a partition or a whole disk (e.g. a USB stick) – everything on it is deleted. “Thorough” also encrypts
      the free space so that old remains become unreadable.
-   • Container: a file (.tlw) of any size, e.g. on C:, another drive or a USB stick.
+   • Container: a file (.tlw) of any size, e.g. on C:, another drive or a USB stick. On Windows it only grows when written
+     to (unless “Thorough” is on); if the disk is getting full, Tropfen warns you. Linux takes the space right away.
    • Unlock and mount: choose the keyring (or load the recovery key) – the drive appears with its letter in Explorer (a
      Tropfen folder in its folder). “Disconnect (lock)” locks it again. Optionally “unlock automatically on this PC”
      (Windows DPAPI, like BitLocker). Honestly: this protects against other Windows accounts and a removed disk – NOT
@@ -219,10 +223,20 @@ PART B – HOW TO
    a Ryzen 9 5950X, encryption only, one core: drives with 512-byte sectors (containers and most sticks) ≈ 45 MB/s
    writing and 40 MB/s reading, with 4096-byte sectors ≈ 75–80 MB/s; many small accesses (4 KB) ≈ 15–19 MB/s. The way
    through Windows costs a little more. Usually fine for USB sticks; on SSDs and fast hard disks BitLocker is much
-   faster. One-click mounting on Windows only (administrator rights);
-   on Linux (as root) containers and folders work: Tropfen provides the disk and shows the open-iscsi (iscsiadm)
-   commands to copy – for a folder the originals are only deleted when the comparison (diff) finds no difference.
-   macOS, Android, browsers and Discord cannot mount drives.
+   faster. macOS, Android, browsers and Discord cannot mount drives.
+   Linux: containers and single folders, by click and without extra packages.
+   • When mounting, Linux asks for your password once. Then the drive is simply there (under /media/… or /run/media/…), a
+     folder in its place. Permissions, times and links are kept.
+   • Right-clicking a folder (“Encrypt folder…”, “Unlock/Lock Tropfen folder”) and double-clicking a .tlw file work too.
+     “In use”: Tropfen names the programs that still have something open there.
+   • Choose the file system: ext4 is best for Linux, NTFS and exFAT can be opened on Windows as well.
+   • Whole drives and USB sticks that were encrypted on Windows appear in the list by themselves and open on Linux too
+     (reading and writing).
+   • How it works: Tropfen shows the decrypted disk to the system as one file (FUSE) that only you and the system can reach.
+     A small helper with system rights makes a drive of it and stays as long as the drive is there – so Linux does not ask
+     again when you disconnect. If Tropfen crashes, the helper cleans up.
+   • If there is no password window (pkexec), Tropfen provides the disk and shows the commands for open-iscsi.
+   • Setting up whole drives and converting them without losing data works on Windows only. Linux has LUKS for that.
    Self-test: tools\laufwerk_selbsttest.bat checks everything with test files only (container with keyring, BitLocker
    on it, “in use” and “Take over anyway”, converting a test VHD, folders like BitLocker, removing Tropfen again). Real
    drives are not touched.
@@ -557,6 +571,9 @@ PART D – SECURITY AND TECHNOLOGY
    next to Tropfen.pyw; otherwise %LOCALAPPDATA%\Tropfen\Browser-Erweiterung or ~/.local/share/tropfen/…) which the app
    replaces with the newest version – Chrome/Edge picks it up at the next start; Discord in the browser comes with it.
    macOS and Vencord show a note with a download link.
+   An update never disconnects open drives: while the “Drives” window is open (it uses the same program), the update waits.
+   If Tropfen opens your drives at sign-in, a downloaded update is installed first at the next sign-in, then the drives open.
+   The “Drives” window looks for updates every 6 hours too, for everybody who never opens the main window.
    Turn it off: “updates”: “aus” in the settings file (plugin: settings). Git working copies are never overwritten.
    Default values (public – replace them!): master S1 A1B2C3D4 · master S2 DULLUNGEN · master S3 DACHADUS · additional
    key ÖLLERS55. Up to stage: 3. Live bar: devices “Standard”, speed “Auto”, error protection 1/2.
@@ -584,11 +601,15 @@ PART E – WHAT IS NEW
    if the keyring of a channel is deleted or locked, nothing is sent (before, the public default keys were used silently).
    No lost data: the same source and target file is noticed, a changed keyring is only taken over after asking, unreadable
    keyrings survive the sync, pictures that are too large are refused. Right-click and double-click now also on Linux (Dolphin,
-   Nemo, Thunar, Files/Nautilus, Caja) and macOS (Finder). The interface now also speaks Simplified Chinese (简体中文) and
-   Japanese (日本語), in the app, on the phone, in the plugin, web app and extension (chapter 16). Browser extension: only runs on websites that you allow
-   (chapter 15; after the update click “Allow on this website” once per website) and warns before something readable gets into
-   a website’s field. Nothing freezes any more: long texts, rules in
-   extensions and hiding in pictures leave the window free; the web app and the plugin have “Cancel” too. Updates come by
+   Nemo, Thunar, Files/Nautilus, Caja) and macOS (Finder). Drives on Linux by click: containers, single folders and
+   USB sticks that were encrypted on Windows; Linux asks for the password once, no more commands to type (chapter 6).
+   Encrypting folders, even safer: before Tropfen deletes originals, it reads everything back from the encrypted container.
+   Locked folders may be renamed and moved, also on a USB stick in another PC. If the disk of a container is getting full,
+   Tropfen warns you in time. The interface now also speaks Simplified Chinese (简体中文) and Japanese (日本語), in the app, on
+   the phone, in the plugin, web app and extension (chapter 16). Browser extension: only runs on websites that you allow
+   (chapter 15; after the update click “Allow on this website” once per website) and warns before something readable gets
+   into a website’s field. Nothing freezes any more: long texts, rules in extensions and hiding in pictures leave the window
+   free; the web app and the plugin have “Cancel” too. Updates come by
    themselves even if the version number stays the same, and they are signed on the author’s own PC: somebody who takes over
    the GitHub account cannot slip you anything (chapter 22).
    3.9.6: Discord in the browser – the browser extension brings Tropfen to discord.com automatically, like the Discord

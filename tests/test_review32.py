@@ -59,7 +59,7 @@ N.resources.MAX_WAV_BYTES = old; os.remove(p)
 # Atomares, privates Schreiben
 fp = os.path.join(HERE, "_bund.json"); open(fp, "w").write("alt")
 N.write_private_file(fp, b"neu")
-ok(open(fp).read() == "neu" and stat.S_IMODE(os.stat(fp).st_mode) == 0o600 and
+ok(open(fp).read() == "neu" and (os.name == "nt" or stat.S_IMODE(os.stat(fp).st_mode) == 0o600) and
    not [f for f in os.listdir(HERE) if f.endswith(".tmp")], "atomar ersetzt, Rechte 600, keine Temp-Reste")
 os.remove(fp)
 

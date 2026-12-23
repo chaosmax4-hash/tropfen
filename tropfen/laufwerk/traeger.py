@@ -3,7 +3,7 @@
 Alle Zugriffe sind „positionell“ (Lesen/Schreiben an Byte-Position X), damit mehrere Threads gleichzeitig
 arbeiten können: unter Linux/macOS mit os.pread/os.pwrite, unter Windows mit ReadFile/WriteFile + OVERLAPPED
 (ctypes, kein Zusatzpaket). Eine Partition ist ein Ausschnitt (base, size) aus \\\\.\\PhysicalDriveN."""
-import os, sys, threading
+import errno, os, shutil, sys, threading
 
 WIN = sys.platform.startswith("win")
 
@@ -127,6 +127,10 @@ if WIN:
     k32.DeviceIoControl.restype = wt.BOOL
     k32.GetFileSizeEx.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_longlong)]
     k32.GetFileSizeEx.restype = wt.BOOL
+    k32.SetFilePointerEx.argtypes = [wt.HANDLE, ctypes.c_longlong, ctypes.POINTER(ctypes.c_longlong), wt.DWORD]
+    k32.SetFilePointerEx.restype = wt.BOOL
+    k32.SetEndOfFile.argtypes = [wt.HANDLE]
+    k32.SetEndOfFile.restype = wt.BOOL
     INVALID = wt.HANDLE(-1).value
 
     GENERIC_READ, GENERIC_WRITE = 0x80000000, 0x40000000
@@ -306,20 +310,71 @@ def oeffnen(path: str, bs: int = None, base: int = 0, size: int = None, nur_lese
 
 def container_anlegen(path: str, size: int) -> None:
     """Neue Container-Datei (darf noch nicht existieren). Unter Windows „sparse“: sofort fertig, Platz wird beim
-       Schreiben belegt (bei „gründlich“ füllt Tropfen danach alles mit verschlüsselten Daten)."""
+       Schreiben belegt (bei „gründlich“ füllt Tropfen danach alles mit verschlüsselten Daten). Linux: gleich fest belegt."""
     if os.path.exists(path):
         raise TraegerFehler(f"Datei gibt es schon: {path}")
+    frei = shutil.disk_usage(os.path.dirname(os.path.abspath(path))).free
+    if frei < size:                                          # sonst fehlte der Platz später mitten im Schreiben
+        raise TraegerFehler(f"Zu wenig freier Platz: Der Container braucht {size >> 20} MiB, frei sind {frei >> 20} MiB.")
     if WIN:
         h = win_open(path, write=True, create=True)
         try:
             try:
                 ioctl(h, FSCTL_SET_SPARSE)
-            except OSError:
+            except OSError:                                  # exFAT, FAT32: kennt das nicht
                 pass
-        finally:
+            # Das Ende über den Griff setzen: truncate() von Python schriebe unter Windows die ganze Datei voll Nullen – das
+            # dauerte bei großen Containern lange und belegte doch den ganzen Platz
+            if not k32.SetFilePointerEx(h, size, None, 0) or not k32.SetEndOfFile(h):
+                raise _err(f"Anlegen von {path}")
+        except OSError as ex:
             k32.CloseHandle(h)
-        with open(path, "r+b") as f:
-            f.truncate(size)
+            os.remove(path)
+            _zu_gross(ex, size)
+            raise
+        k32.CloseHandle(h)
     else:
-        with open(path, "xb") as f:
-            f.truncate(size)
+        with open(path, "xb", opener=lambda p, art: os.open(p, art, 0o600)) as f:      # nur für diesen Benutzer
+            try:
+                f.truncate(size)
+                _platz_belegen(f.fileno(), size)
+            except OSError as ex:
+                os.remove(path)
+                _zu_gross(ex, size)
+                raise
+
+
+def _zu_gross(ex: OSError, size: int):
+    """FAT32 (viele USB-Sticks) kennt keine Dateien ab 4 GB: verständlich sagen. Windows meldet dann „Datenträger voll“ (112), obwohl
+       genug frei ist (das ist hier schon geprüft), oder 87/223."""
+    if size >= 1 << 32 and ex.errno in ((87, 112, 223) if WIN else (errno.EFBIG, errno.EINVAL)):
+        raise TraegerFehler("Dieser Datenträger kann keine so große Datei speichern (FAT32: höchstens 4 GB). Bitte kleiner wählen oder "
+                            "den Datenträger mit NTFS oder exFAT formatieren.") from ex
+
+
+def _platz_belegen(fd: int, size: int):
+    """Linux: den ganzen Platz gleich fest belegen (fallocate – auf ext4, btrfs, xfs in einem Augenblick fertig). Sonst fehlte
+       er, wenn der Datenträger später voll wird: mitten im Schreiben auf das Tropfen-Laufwerk. Kann das Dateisystem das nicht,
+       wächst die Datei wie unter Windows beim Schreiben."""
+    import ctypes
+    lib = ctypes.CDLL(None, use_errno=True)
+    f = getattr(lib, "fallocate64", None) or getattr(lib, "fallocate", None)
+    if f is None:                                            # macOS
+        return
+    f.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_int64, ctypes.c_int64)
+    if f(fd, 0, 0, size) and ctypes.get_errno() in (errno.ENOSPC, errno.EDQUOT):
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+
+def belegt(path: str) -> int:
+    """So viel Platz belegt eine Datei wirklich – ein Container kann „sparse“ sein und beim Schreiben noch wachsen."""
+    if not WIN:
+        return os.stat(path).st_blocks * 512
+    f = k32.GetCompressedFileSizeW
+    f.restype, f.argtypes = wt.DWORD, (wt.LPCWSTR, ctypes.POINTER(wt.DWORD))
+    hoch = wt.DWORD(0)
+    ctypes.set_last_error(0)
+    tief = f(path, ctypes.byref(hoch))
+    if tief == 0xFFFFFFFF and ctypes.get_last_error():
+        raise _err(f"Größe von {path}")
+    return (hoch.value << 32) + tief

@@ -176,7 +176,7 @@ else:
     ok(not l1.winfo_ismapped() and w.grid_info()["row"] == 1, "pack_forget, grid_remove + grid() stellt Position wieder her")
     # Dialoge (Antwort kommt aus einem anderen Faden wie aus der WebView)
     def answer(r):
-        for _ in range(200):
+        for _ in range(6000):                                # bis zu einer Minute: auf einem vollen Rechner kommt die Frage später
             time.sleep(0.01)
             d = [o for o in rec.ops("dlg")]
             if d: tkweb.post(json.dumps({"t": "dialog", "did": d[-1]["did"], "r": r})); return
@@ -235,7 +235,7 @@ else:
         return False
     alles7 = lambda w: [x for c in w.winfo_children() for x in [c] + alles7(c)]
     knopf7 = lambda w, text: [x for x in alles7(w) if isinstance(x, ttk.Button) and str(x.cget("text")).startswith(text)][0]
-    sd = tresordlg.SchutzDialog(app, D7); sd.p1.set("wolke-treppe-geige-salz-mond"); sd.p2.set("wolke-treppe-geige-salz-mond"); sd.wieder.set(False)
+    sd = tresordlg.SchutzDialog(app, D7); sd.p1.set("wolke-treppe-geige-salz-mond"); sd.p2.set("wolke-treppe-geige-salz-mond"); sd.wieder.set(False); sd.art.set("passwort")
     rec.msgs.clear(); threading.Thread(target=answer, args=("yes",)).start(); knopf7(sd.f, "Jetzt verschlüsseln").invoke()
     gut7 = pump7(lambda: tresor.zustand(D7) == "offen" and "Verschlüsselt" in sd.info.get())
     knopf7(sd.f, "Jetzt sperren").invoke(); gut7 = gut7 and tresor.zustand(D7) == "zu" and "gesperrt" in app.kontakt_txt.get()

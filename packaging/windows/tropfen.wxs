@@ -7,6 +7,10 @@
            UpgradeCode="6b1c2d6e-3f0a-4c5b-9a7e-2d4f8e1a7c39" Scope="perUser" Language="1031" Codepage="65001">
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Eine neuere Tropfen-Version ist schon installiert." />
     <MediaTemplate EmbedCab="yes" />
+    <!-- Immer alle Dateien neu schreiben. Ohne das lässt der Windows Installer beim Update jede Datei WEG, deren Dateiversion kleiner
+         ist als die der installierten (z. B. python313.dll, wenn die alte Fassung auf einem PC mit neuerem Python gebaut wurde):
+         die alte wird gelöscht, die neue nicht eingespielt – Tropfen startete dann nicht mehr. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
     <Icon Id="TropfenIcon" SourceFile="$(var.Dist)\Tropfen.exe" />
     <Property Id="ARPPRODUCTICON" Value="TropfenIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/chaosmax4-hash/tropfen" />

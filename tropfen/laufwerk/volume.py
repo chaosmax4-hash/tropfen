@@ -278,6 +278,14 @@ class Laufwerk:
         traeger.flush()
         traeger.write(traeger.size - K.HDR, blob)
         traeger.flush()
+        # Gleich die Probe, so wie später: Kopf vom Datenträger lesen und mit jedem einzelnen Schlüssel öffnen. Erst danach wird
+        # etwas verschlüsselt oder ein Original gelöscht.
+        for g in [g for _art, g, _bez in schutz] + ([wh_txt] if wh_txt else []):
+            probe = cls(traeger)
+            if not probe.entsperren(g) or probe.master != master:
+                raise K.KopfFehler("Das neue Laufwerk ging bei der Probe nicht wieder auf – es wurde nichts verschlüsselt und "
+                                   "nichts gelöscht.")
+            probe.sperren()
         lw = cls(traeger)
         lw._mit_master(master)
         return lw, wh_txt

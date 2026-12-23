@@ -11,7 +11,8 @@ Ablauf (alles im Ordner, Standard: Desktop\\Tropfen-Laufwerk-Selbsttest):
      (eine offene Datei, ein Explorer-Fenster – erkennen, Explorer-Fenster schließen, „Trotzdem übernehmen“ wie
      chkdsk /X), im Betrieb prüfen, mit dem Wiederherstellungsschlüssel (512 Zeichen) öffnen, Tropfen wieder entfernen,
      Dateien direkt prüfen
-  4. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
+  4. Partition und ganzen Datenträger neu einrichten (Test-VHD, alles darauf wird gelöscht), wiederfinden, entsperren
+  5. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
      Bereitstellungspunkt, sperren (Ordner leer bis auf Hinweis, Schreiben verboten), entsperren, Ordnerschutz entfernen
 Danach wird alles wieder entfernt (nur was der Test selbst angelegt hat). Protokoll: selbsttest-protokoll.txt"""
 import hashlib, os, platform, sys, time, traceback
@@ -115,6 +116,7 @@ def test_container(L: Lauf, v: Verwaltung):
         root = e.buchstabe + ":\\"
         soll = _dateien(os.path.join(root, "daten"))
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Dateien auf dem Container-Laufwerk geschrieben und gelesen")
+        test_vergleich(L, root, soll)
         t0 = time.time()
         big = os.urandom(64 << 20)
         with open(os.path.join(root, "gross.bin"), "wb") as f:
@@ -134,6 +136,13 @@ def test_container(L: Lauf, v: Verwaltung):
         with open(os.path.join(root, "gross.bin"), "rb") as f:
             ok = ok and f.read() == big
         L.ok(ok, f"mit dem Schlüsselbund wieder eingebunden ({l2}:) – alle Daten heil")
+        v.auto_an(e)
+        _trennen(L, v, e)
+        geheim = v.auto_geheimnis(e)
+        L.ok(isinstance(geheim, bytes) and v.auto_hat(e) and v.entsperren(e, geheim), "automatisch entsperren mit dem Windows-Konto (DPAPI)")
+        root = v.einbinden(e) + ":\\"
+        v.auto_aus(e)
+        L.ok(_pruefen(os.path.join(root, "daten"), soll) and not v.auto_hat(e) and v.auto_geheimnis(e) is None, "… und wieder abgeschaltet")
         test_bitlocker_darauf(L, v, e, soll)
     finally:
         if e is not None:
@@ -148,6 +157,31 @@ def test_container(L: Lauf, v: Verwaltung):
                 os.remove(pfad)
         except OSError as ex:
             L.log(f"Aufräumen: Container-Datei bleibt liegen: {ex}")
+
+
+def test_vergleich(L: Lauf, root: str, soll: dict):
+    """(3.9.7) Ordnerschutz entfernen: Bestand und Vergleich mit einem ganzen Laufwerk als Quelle. Davon hängt ab, ob der Container
+       gelöscht wird – der Vergleich muss eine andere Datei wirklich finden."""
+    from tropfen.laufwerk import ordner as O
+    ziel = os.path.join(L.ordner, "vergleich")
+    try:
+        dateien, ordner = O.bestand(root)
+        L.ok(set(dateien) == {"daten\\" + n for n in soll} and ordner == {"daten"},
+             f"Bestand eines Laufwerks: nur die eigenen Dateien, ohne Laufwerk davor ({sorted(dateien)[:2]}, {sorted(ordner)})")
+        O.kopieren(root, ziel, L.log)
+        L.ok(O.vergleichen(root, ziel, dateien, ordner) == [] and not os.stat(ziel).st_file_attributes & 0x6,
+             "vom Laufwerk in einen Ordner kopiert: alles gleich, der Ordner ist sichtbar")
+        with open(os.path.join(ziel, "daten", "test1.bin"), "r+b") as f:
+            f.seek(1000)
+            f.write(b"anders")
+        L.ok([r for r, _g in O.vergleichen(root, ziel, dateien, ordner)] == ["daten\\test1.bin"], "eine veränderte Datei fällt beim Vergleichen auf")
+        O.sichern(ziel)
+    except Exception as ex:
+        L.ok(False, f"Kopieren und Vergleichen: {ex}")
+        L.log(traceback.format_exc())
+    finally:
+        import shutil
+        shutil.rmtree(ziel, ignore_errors=True)
 
 
 def test_bitlocker_darauf(L: Lauf, v: Verwaltung, e, soll: dict):
@@ -183,9 +217,65 @@ if ($b.LockStatus -eq 'Locked') { Unlock-BitLocker -MountPoint ($env:T_L + ':') 
         L.ok(False, f"BitLocker auf dem Tropfen-Laufwerk: {ex}")
 
 
+def test_fat32(L: Lauf, v: Verwaltung):
+    """(3.9.7) Viele USB-Sticks haben FAT32: dort geht kein Container ab 4 GB – mit einer Meldung, die man versteht."""
+    from tropfen.laufwerk import traeger as T
+    pfad = os.path.join(L.ordner, "selbsttest-fat32.vhdx")
+    try:
+        d = _vhd(L, pfad, 5000, fs="fat32")
+        c = d["Letter"] + ":\\gross.tlw"
+        try:
+            T.container_anlegen(c, (4 << 30) + (64 << 20))
+            L.ok(False, "FAT32: Container über 4 GB hätte abgelehnt werden müssen")
+        except T.TraegerFehler as ex:
+            L.ok("FAT32" in str(ex) and not os.path.exists(c), f"FAT32: Container über 4 GB wird verständlich abgelehnt ({str(ex)[:60]} …)")
+    finally:
+        _vhd_weg(L, pfad)
+
+
+def test_neu(L: Lauf, v: Verwaltung):
+    """(3.9.7) Neu einrichten – alles darauf wird gelöscht: zuerst nur die Partition, dann der ganze Datenträger (Test-VHD)."""
+    pfad = os.path.join(L.ordner, "selbsttest-neu.vhdx")
+    e = None
+    try:
+        d = _vhd(L, pfad, 260)
+        with open(d["Letter"] + ":\\alt.txt", "w") as f:
+            f.write("wird geloescht")
+        for ganz, was in ((False, "Partition"), (True, "ganzer Datenträger")):
+            t0 = time.time()
+            e, wh = v.neu_partition(d["Disk"], None if ganz else d["Part"], "TTEST-N", BUND, gruendlich=ganz, inventar=W.inventar(),
+                                    ganzer_datentraeger=ganz, fortschritt=L.log)
+            root = e.buchstabe + ":\\"
+            L.ok(bool(e.buchstabe) and os.path.isdir(root) and not os.path.exists(root + "alt.txt") and not os.path.exists(root + "daten"),
+                 f"{was} neu eingerichtet, leer, als {e.buchstabe}: eingebunden ({time.time() - t0:.1f} s)")
+            soll = _dateien(os.path.join(root, "daten"), n=3, mib=6)
+            if ganz:
+                L.ok(_warten(e, "fertig"), "gründlich: auch der freie Platz ist verschlüsselt")
+            _trennen(L, v, e)
+            nr = e.disk
+            e.schliessen()
+            e = next((x for x in v.suchen(W.inventar()) if x.quelle == "partition" and x.disk == nr and x.lw is not None), None)
+            if not L.ok(e is not None, f"{was}: nach dem Trennen am Partitionstyp wiedergefunden"):
+                return
+            l = v.einbinden(e, wh if ganz else BUND)
+            L.ok(_pruefen(os.path.join(l + ":\\", "daten"), soll), f"{was}: wieder entsperrt, alle Dateien da")
+            _trennen(L, v, e)
+            e.schliessen()
+            v.eintraege.remove(e)
+            e = None
+    finally:
+        if e is not None:
+            try:
+                v.trennen(e, erzwingen=True)
+            except Exception as ex:
+                L.log(f"Aufräumen (trennen): {ex}")
+            e.schliessen()
+        _vhd_weg(L, pfad)
+
+
 def test_ordner(L: Lauf, v: Verwaltung):
     """(3.9.7) Ordner wie BitLocker – echtes NTFS, echter Bereitstellungspunkt, echter Schreibschutz."""
-    from tropfen.laufwerk import ordner as O
+    from tropfen.laufwerk import ordner as O, traeger as T
     pfad = os.path.join(L.ordner, "selbsttest-ordner.vhdx")
     e = None
     try:
@@ -216,10 +306,32 @@ def test_ordner(L: Lauf, v: Verwaltung):
         v.einbinden(e, BUND)
         L.ok(os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll) and os.path.exists(os.path.join(o, "neu.txt")),
              "mit dem Schlüsselbund entsperrt: alle Dateien wieder im Ordner")
+        L.ok(0 < T.belegt(e.pfad) < e.t.size and not v.platz_knapp(), f"belegter Platz des Containers: {T.belegt(e.pfad) >> 20} von {e.t.size >> 20} MiB")
+        _trennen(L, v, e)
+        o2 = os.path.join(os.path.dirname(o), "Umbenannt")
+        os.rename(o, o2)
+        e2 = v.ordner_finden(o2)
+        L.ok(e2 is not None and e2.ordner == o2 and os.path.exists(O.container_fuer(o2)) and not os.path.exists(O.container_fuer(o)),
+             "gesperrter Ordner umbenannt: gefunden, sein Container kommt mit")
+        if e2 is not None:
+            e, o = e2, o2
+        v.einbinden(e, BUND)
+        L.ok(os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll), "… und geht unter dem neuen Namen auf")
+        o3 = os.path.join(os.path.dirname(o), "Offen umbenannt")
+        os.rename(o, o3)
+        _trennen(L, v, e)
+        L.ok(e.ordner == o3 and sorted(os.listdir(o3)) == sorted([O.HINWEIS, O.DESKTOP_INI]) and not os.path.lexists(o)
+             and os.path.exists(O.container_fuer(o3)) and not os.path.exists(O.container_fuer(o)),
+             f"entsperrten Ordner umbenannt: beim Sperren kommt der Container mit ({sorted(os.listdir(os.path.dirname(o)))})")
+        v.einbinden(e, BUND)
+        o = o3
+        L.ok(os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll), "… und alle Dateien sind da")
         v.ordner_zurueck(e, L.log)
         L.ok(not os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll) and os.path.exists(os.path.join(o, "neu.txt"))
              and not os.path.exists(O.container_fuer(o)),
              "Ordnerschutz entfernt: normaler Ordner mit allen Dateien, Container gelöscht")
+        L.ok(not os.stat(o).st_file_attributes & 0x6 and sorted(os.listdir(o)) == sorted(["unter", "ä ö ü 中文.txt", "neu.txt"]),
+             f"… sichtbar und ohne die Systemordner des Laufwerks ({sorted(os.listdir(o))})")
         e = None
     except Exception as ex:
         L.ok(False, f"Ordner wie BitLocker: {ex} {getattr(ex, 'liste', '')}")
@@ -252,6 +364,8 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
         L.ok(typ.lower() == W.K.GPT_BASIC.lower() and _pruefen(os.path.join(root, "daten"), _soll_cache.get(root, {})),
              "nach „wird benutzt“: Partition unverändert normal, Daten lesbar")
         try:                                       # Explorer-Fenster auf dem Laufwerk öffnen, erkennen, schließen
+            if os.environ.get("GITHUB_ACTIONS"):
+                raise NotImplementedError
             os.startfile(root)
             gefunden = []
             for _ in range(20):
@@ -264,6 +378,8 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
             time.sleep(1)
             L.ok(n >= 1 and not [x for x in W.wer_benutzt(lw) if x.get("art") == "explorer"],
                  f"Explorer-Fenster auf {lw} geschlossen ({n})")
+        except NotImplementedError:
+            L.log("GitHub-Rechner haben keinen Desktop – Prüfung mit dem Explorer-Fenster übersprungen")
         except Exception as ex:
             L.ok(False, f"Explorer-Fenster erkennen/schließen: {ex}")
         t0 = time.time()
@@ -280,11 +396,11 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
 _soll_cache = {}
 
 
-def _vhd(L: Lauf, pfad: str, mib: int) -> dict:
+def _vhd(L: Lauf, pfad: str, mib: int, fs: str = "ntfs") -> dict:
     import tempfile
     script = (f'create vdisk file="{pfad}" maximum={mib} type=expandable\n'
               f'select vdisk file="{pfad}"\nattach vdisk\nconvert gpt\ncreate partition primary\n'
-              f'format fs=ntfs quick label=TTEST\nassign\n')
+              f'format fs={fs} quick label=TTEST\nassign\n')
     fd, sp = tempfile.mkstemp(suffix=".txt")
     with os.fdopen(fd, "w", encoding="ascii") as f:
         f.write(script)
@@ -424,7 +540,8 @@ def main(argv=None) -> int:
     except W.WinFehler:
         iscsi_vorher = ""
     v = Verwaltung(log=L.log)
-    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln),
+    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln), ("Neu einrichten", test_neu),
+                     ("Container auf FAT32", test_fat32),
                      ("Ordner wie BitLocker", test_ordner)):
         L.log(f"--- {name} ---")
         try:

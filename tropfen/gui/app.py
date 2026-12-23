@@ -252,9 +252,11 @@ class App(_TkBase):
         lwf.pack(fill="x", pady=4)
         b = ttk.Button(lwf, text="Laufwerke verschlüsseln…", command=self.laufwerke_open)
         b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
-        ttk.Label(lwf, wraplength=900, justify="left", text="XTS-AES-256, Daten bleiben erhalten, läuft im Hintergrund. "
-                  "Auch zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk) oder darunter "
-                  "(BitLocker auf dem Tropfen-Laufwerk).").pack(side="left", padx=8, pady=4)
+        ttk.Label(lwf, wraplength=900, justify="left", text="Jeder Sektor geht durch S1 → S2 → S3, Daten bleiben erhalten, läuft im "
+                  "Hintergrund. Auch zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk) oder darunter "
+                  "(BitLocker auf dem Tropfen-Laufwerk)." if sys.platform.startswith("win") else
+                  "Container und einzelne Ordner, jeder Sektor geht durch S1 → S2 → S3. Entsperrt sind sie ein ganz normales "
+                  "Laufwerk – am PC mit Linux oder Windows.").pack(side="left", padx=8, pady=4)
 
         fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
         self.outFormat = tk.StringVar(value="text")
@@ -448,13 +450,13 @@ class App(_TkBase):
 
     def _finish_close(self):
         self.save_settings()
-        pend = self.__dict__.get("_pending_update")             # (3.9.4) geprüftes Update still einspielen
-        if pend and pend[0]:
-            try:
-                from tropfen.data import update
-                update.apply_on_exit(pend[0], pend[1])
-            except Exception:
-                pass
+        try:                                                    # (3.9.4) geprüftes Update still einspielen
+            from tropfen.data import update
+            if self._config.get("updates", "auto") == "auto" and update.bereit():
+                from tropfen.gui.laufwerke import laeuft_schon
+                if not laeuft_schon(): update.beim_beenden()    # sonst spielt es das Fenster „Laufwerke“ ein, wenn es zugeht
+        except Exception:
+            pass
         self.destroy()
 
     def _until_val(self) -> int:
@@ -1085,14 +1087,18 @@ class App(_TkBase):
             if not lw_win.als_admin_starten(["laufwerke"]):
                 messagebox.showerror("Laufwerke", "Ohne Administratorrechte geht es nicht (Windows hat abgelehnt).")
             return
-        if lw_win.ist_admin():
+        from tropfen.laufwerk import linux as lw_lin
+        if not lw_lin.LINUX:
+            messagebox.showinfo("Laufwerke", "Verschlüsselte Laufwerke gibt es am PC mit Windows und Linux. Handys und macOS lassen "
+                                "Programme keine eigenen Laufwerke einbinden. Einzelne Dateien und Ordner verschlüsselt Tropfen überall.")
+        elif lw_lin.geht() or lw_win.ist_admin():                      # (3.9.7) Linux: per Klick, das System fragt beim Einbinden nach dem Passwort
             import subprocess
-            subprocess.Popen([sys.executable, "-m", "tropfen", "laufwerke"],
-                             cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+            from tropfen.gui import posixshell                         # AppImage: eigenes Exemplar – es überlebt, wenn dieses Fenster zugeht
+            subprocess.Popen(posixshell.launch_command() + ["laufwerke"], start_new_session=True, env=lw_lin.umgebung(PYINSTALLER_RESET_ENVIRONMENT="1"))
         else:
-            messagebox.showinfo("Laufwerke", "Laufwerke brauchen Administratorrechte. Unter Linux im Terminal:\n\n"
-                                "sudo python3 -m tropfen laufwerke\n\nDas Einbinden geht dort über open-iscsi (iscsiadm); "
-                                "das volle Fenster mit Einbinden per Klick gibt es unter Windows.")
+            messagebox.showinfo("Laufwerke", "Zum Einbinden muss Linux nach dem Passwort fragen können. Dafür fehlt hier „pkexec“ "
+                                "(Paket „polkit“, „policykit-1“ oder „pkexec“).\n\nOhne pkexec geht es im Terminal:\n\n"
+                                "sudo python3 -m tropfen laufwerke")
 
     def _explorer_laufwerke(self):
         """(3.9.7) Windows: Laufwerke direkt im Explorer verschlüsseln/sperren (Rechtsklick auf ein Laufwerk →
@@ -1211,20 +1217,21 @@ class App(_TkBase):
                         self._set_status("Tropfen wird aktualisiert …", "ok"); return
                 except Exception:
                     pass
-        pend = self.__dict__.get("_pending_update")
-        m = re.fullmatch(r"([0-9a-f]{64}) (\d{1,3})", str(self._config.get("update_paket") or ""))
-        st = {"geprueft": self._config.get("update_geprueft", 0), "paket": [m.group(1), int(m.group(2))] if m else None,
-              "unterschrieben": self._config.get("update_unterschrieben") is True}
+        pend = self.__dict__.get("_pending_update")            # (Pfad, Art, (Nummer, Stand), Prüfsumme) – schon geladen
+        d = None if pend else update.bereit()                          # räumt auch auf, was angekommen ist
+        if update.wird_eingespielt():                                  # (3.9.7) jetzt gerade – nicht noch einmal laden
+            self._set_status("Tropfen wird aktualisiert …", "ok"); return
+        if d and mode == "auto":                                       # (3.9.7) beim letzten Mal geladen, noch nicht eingespielt
+            self._pending_update = pend = (d["pfad"], d["art"], (d["version"], d["stand"]), d["sha256"])
+            self._update_bereit(_t(f"{d['version']} (neuer Stand)") if update.vtuple(d["version"]) == update.vtuple(VERSION) else d["version"])
+        st = update.zustand(self._config)
         kennung = lambda info: (info["version"], info.get("stand", 0))      # was schon geladen ist (Nummer + Stand)
+        weg = []
         def bg():
             try:
-                info = update.check(st, force=True)                      # beim Start und alle 6 h – immer nachsehen
-                path = None
-                if info and pend and pend[2] == kennung(info): info = None            # schon geladen
-                elif info and mode == "auto" and update.can_auto() and info.get("asset") and info.get("sha256"):
-                    path = update.download(info, folder=self._update_dir() if k == "android" else None)
-                    if k == "android": update.apk_stand_merken(path, info)
-                    path = update.prepare(path, k); update.eingespielt(st, info)
+                info, path, verworfen = update.holen(st, k, pend and pend[2], pend[3] if pend and pend[0] and len(pend) > 3 else None,
+                                                     laden=mode == "auto", ordner=self._update_dir() if k == "android" else None)
+                if verworfen: weg.append(1)
                 ext = None
                 if mode == "auto" and k != "android":                  # (3.9.6) Browser-Erweiterung im festen Ordner aktuell halten
                     try: ext = update.sync_extension(st.get("rel"), state=st)
@@ -1236,9 +1243,8 @@ class App(_TkBase):
             try: self.after(0, lambda: done(*res))
             except Exception: pass
         def done(info, path, err):
-            self._config["update_geprueft"] = st.get("geprueft", 0)
-            if st.get("paket"): self._config["update_paket"] = f"{st['paket'][0]} {min(st['paket'][1], 999)}"
-            if st.get("unterschrieben"): self._config["update_unterschrieben"] = True
+            update.zustand_merken(self._config, st)
+            if weg: self._pending_update = None
             if err is not None:
                 if force or isinstance(err, update.unterschrift.UnterschriftFalsch): self._set_status(f"Update-Prüfung nicht möglich: {err}", "warn")
                 return
@@ -1257,13 +1263,20 @@ class App(_TkBase):
                 self._pending_update = (None, k, kennung(info))
                 self._set_status(f"Tropfen {v} ist geladen und geprüft – wird beim nächsten Start installiert.", "ok")
             elif path:
-                self._pending_update = (path, k, kennung(info))
-                self._set_status(f"Tropfen {v} ist geladen und geprüft – wird beim Beenden still eingespielt.", "ok")
+                self._pending_update = (path, k, kennung(info), info["sha256"])
+                self._update_bereit(v)
             elif info.get("ohne_unterschrift"):
                 self._set_status(f"Tropfen {v} ist da, aber noch nicht unterschrieben – wird nicht von selbst eingespielt: {info['url']}", "warn")
             else:
                 self._set_status(f"Neue Version: Tropfen {v} – {info['url']}", "warn")
         threading.Thread(target=bg, daemon=True).start()
+
+    def _update_bereit(self, v: str):
+        from tropfen.gui.laufwerke import laeuft_schon
+        if laeuft_schon():                                             # (3.9.7) eigenes Programm, benutzt dieselben Dateien
+            self._set_status(f"Tropfen {v} ist geladen und geprüft – wird eingespielt, sobald auch das Fenster „Laufwerke“ zu ist.", "ok")
+        else:
+            self._set_status(f"Tropfen {v} ist geladen und geprüft – wird beim Beenden still eingespielt.", "ok")
 
     def _update_dir(self) -> str:
         return os.path.join(os.path.expanduser("~"), ".tropfen-updates") if not getattr(tk, "TKWEB", False) \

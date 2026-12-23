@@ -50,11 +50,11 @@ def exec_zeile(s, dateien):
         else: wort += c
         i += 1
     if drin or wort: aus.append(wort)
-    return [x for a in aus for x in (dateien if a == "%F" else [a.replace("%%", "%")])]
+    return [x for a in aus for x in (dateien if a == "%F" else dateien[:1] if a == "%f" else [a.replace("%%", "%")])]
 
 
 if not ECHT_MAC:
-    P.MAC = False; BIN = os.path.join(D, "bin"); os.makedirs(BIN); echt = os.environ["PATH"]
+    P.MAC = False; P._laufwerke = lambda: False; BIN = os.path.join(D, "bin"); os.makedirs(BIN); echt = os.environ["PATH"]
     for n in ("dolphin", "nemo", "thunar", "nautilus", "caja"): open(os.path.join(BIN, n), "w").write("#!/bin/sh\n"); os.chmod(os.path.join(BIN, n), 0o755)
     ok(P.dateimanager() == [] or shutil.which("nautilus"), "ohne Dateimanager wird keiner erfunden"); nur = P._linux_dateien(CMD)
     ok(len(nur) == 2, "… dann nur Dateityp und Programmeintrag"); os.environ["PATH"] = BIN + os.pathsep + echt
@@ -84,6 +84,18 @@ if not ECHT_MAC:
     ok(open(uca, encoding="utf-8").read() == FREMD and os.path.exists(fremd_skript) and not [x for x in rest if "tropfen" in os.path.basename(x).lower() and not x.endswith(P.SICHERUNG)] and P.MIME not in (open(P._einst("mimeapps.list")).read() if os.path.exists(P._einst("mimeapps.list")) else ""), f"abschalten: alles weg, Fremdes unverändert {[x for x in rest if 'mime/' not in x]}")
     open(uca, "w", encoding="utf-8").write("<kaputt"); ok("Thunar" not in P.install_files(CMD) and open(uca, encoding="utf-8").read() == "<kaputt", "unbekannter Aufbau der Thunar-Datei: nicht angefasst")
     os.remove(uca); P.install_files(CMD); ok(len(ET.parse(uca).getroot().findall("action")) >= 2, "Thunar ohne eigene Datei: neu angelegt"); P.uninstall_files()
+    # Kann Tropfen hier Laufwerke einbinden: Ordner sperren/entsperren und Doppelklick auf .tlw
+    P._laufwerke = lambda: True; open(uca, "w", encoding="utf-8").write(FREMD); P.install_files(CMD); ok(P.files_installed(CMD), "mit Laufwerken: eingetragen")
+    ORDNER, TLW = os.path.join(D, "Mein 'privater' Ordner"), os.path.join(D, "Mein Laufwerk.tlw"); os.makedirs(ORDNER); open(TLW, "wb").write(b"x"); arten = ("ordner", "ordner-auf", "ordner-zu")
+    d = ini(P._daten("applications", "tropfen-laufwerk.desktop"))["Desktop Entry"]; ok(lauf(exec_zeile(d["Exec"], [TLW])) == ["--laufwerk-oeffnen", TLW] and d["MimeType"] == P.MIME_TLW + ";", "Doppelklick auf .tlw öffnet den Container")
+    ok(P.MIME_TLW in {x.get("type") for x in ET.parse(P._daten("mime", "packages", "tropfen.xml")).getroot()}, "Dateityp .tlw")
+    c = ini(P._daten("kio", "servicemenus", "tropfen-ordner.desktop")); ok(c["Desktop Entry"]["MimeType"] == "inode/directory;" and all(lauf(exec_zeile(c[f"Desktop Action tropfen_{k}"]["Exec"], [ORDNER, "/zu/viel"])) == [f"--laufwerk-{k}", ORDNER] for k in arten), "Dolphin: Ordner verschlüsseln, entsperren, sperren (Untermenü)")
+    for k in arten: c = ini(P._daten("nemo", "actions", f"tropfen-{k}.nemo_action"))["Nemo Action"]; ok(c["Extensions"] == "dir;" and c["Selection"] == "s" and lauf(exec_zeile(c["Exec"].replace("%F", '"' + ORDNER + '"'), [])) == [f"--laufwerk-{k}", ORDNER], f"Nemo: {k}")
+    for o in P._skript_ordner(): ok(lauf([os.path.join(o, "Tropfen-Ordner sperren"), ORDNER]) == ["--laufwerk-ordner-zu", ORDNER], f"Skript Ordner sperren für {'GNOME Dateien' if 'nautilus' in o else 'Caja'}")
+    a = {x.findtext("unique-id"): x for x in ET.fromstring(open(uca, encoding="utf-8").read().encode()).findall("action")}
+    ok(all(a[f"tropfen-{k}"].find("directories") is not None and a[f"tropfen-{k}"].find("text-files") is None and lauf(["sh", "-c", a[f"tropfen-{k}"].findtext("command").replace("%f", shlex.quote(ORDNER))]) == [f"--laufwerk-{k}", ORDNER] for k in arten), "Thunar: Ordner verschlüsseln, entsperren, sperren (nur bei Ordnern)")
+    P.uninstall_files(); rest = [f for w, _d, fs in os.walk(D) for f in fs if (".local" in w or ".config" in w) and "tropfen" in f.lower() and not f.endswith(P.SICHERUNG)]
+    ok(open(uca, encoding="utf-8").read() == FREMD and not rest and not [x for o in P._skript_ordner() for x in os.listdir(o) if x != "Mein Skript"], f"… und abschalten räumt auch das weg {rest}")
     os.environ["APPIMAGE"] = "/opt/Tropfen.AppImage"; ok(P.launch_command() == ["/opt/Tropfen.AppImage"], "AppImage: der Eintrag zeigt auf die AppImage-Datei"); os.environ.pop("APPIMAGE"); os.environ["PATH"] = echt
 # macOS: Aufbau überall prüfen, auf einem echten Mac wirklich ausführen
 P.MAC = True; vorher = P._mac_dienste(); P.install_files(CMD); o = P._dienst("Mit Tropfen verschlüsseln")
