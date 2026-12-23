@@ -345,8 +345,9 @@ def container_anlegen(path: str, size: int) -> None:
 
 
 def _zu_gross(ex: OSError, size: int):
-    """FAT32 (viele USB-Sticks) kennt keine Dateien ab 4 GB: verständlich sagen statt „Parameter falsch“. (Windows: 87 oder 223)"""
-    if size >= 1 << 32 and ex.errno in ((87, 223) if WIN else (errno.EFBIG, errno.EINVAL)):
+    """FAT32 (viele USB-Sticks) kennt keine Dateien ab 4 GB: verständlich sagen. Windows meldet dann „Datenträger voll“ (112), obwohl
+       genug frei ist (das ist hier schon geprüft), oder 87/223."""
+    if size >= 1 << 32 and ex.errno in ((87, 112, 223) if WIN else (errno.EFBIG, errno.EINVAL)):
         raise TraegerFehler("Dieser Datenträger kann keine so große Datei speichern (FAT32: höchstens 4 GB). Bitte kleiner wählen oder "
                             "den Datenträger mit NTFS oder exFAT formatieren.") from ex
 
