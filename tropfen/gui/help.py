@@ -246,7 +246,8 @@ TEIL B – SO GEHT'S
    • Auf discord.com startet Tropfen von selbst, genau wie das Plugin.
    • Andere Websites erlaubst du einzeln: Website öffnen, auf das Tropfen-Symbol klicken, „Auf dieser Website erlauben“. Dann gibt es dort ein Schloss an den Textfeldern.
    • Schreibe Geheimes gleich im Tropfen-Fenster. Was im Feld einer Website steht, kann sie schon beim Tippen mitlesen; Tropfen warnt dann.
-   • Laden: Chrome/Edge → Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“ → den Ordner „Browser-Erweiterung“ wählen, den die App aktuell hält. Firefox ab 128: about:debugging.
+   • Einsetzen: In der App am PC unter „Einstellungen“ → „Browser-Erweiterung…“ stehen der Ordner und jeder Schritt für Chrome, Edge und Firefox. Die App hält den Ordner aktuell.
+   • Ohne die App: die Zip von GitHub entpacken und in Chrome oder Edge unter „Erweiterungen“ den „Entwicklermodus“ einschalten, dann „Entpackte Erweiterung laden“.
    Was gibt es wo?
    • Überall: Nachrichten, Dateien und Ordner, Prüfen und Retten, Verstecken in Bildern, Schlüsselbunde, Einmal-QR, Geräte-Sync und Live-Funk.
    • Nur in der App, am PC und am Handy: Ton-Dateien und Kanaltest.

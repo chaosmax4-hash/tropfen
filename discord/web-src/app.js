@@ -226,7 +226,7 @@ export async function startApp(root, opts = {}) {
     return el;
   }
   const ALT = { info: "einstellungen" };                  // alte Adressen (#info) gehen weiter
-  let tab = opts.tab || location.hash.slice(1) || "text", editK = null; tab = ALT[tab] || tab;
+  let tab = opts.tab || location.hash.slice(1) || "text", editK = null; if (Object.hasOwn(ALT, tab)) tab = ALT[tab];
   const tabs = [["text", "Nachricht"], ["datei", "Dateien"], ["live", "Live-Funk"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
   if (!tabs.some(([k]) => k === tab)) tab = "text";
   const zeige = k => { tab = k; editK = null; if (!opts.embedded) location.hash = k; draw(); };
@@ -243,7 +243,7 @@ export async function startApp(root, opts = {}) {
   function draw() {
     root.replaceChildren(kopf,
       h("nav", {}, tabs.map(([k, t]) => h("button", { class: tab === k ? "on" : "", "aria-current": tab === k ? "page" : null, onclick: () => zeige(k) }, t))),
-      gesperrt() && !spaeter && !["bunde", "sync"].includes(tab) ? schutzKarte(() => { spaeter = true; draw(); }) : "", ...[SEITEN[tab]()].flat(), h("div", { class: "fuss" }, status, abbrKnopf));
+      gesperrt() && !spaeter && !["bunde", "sync"].includes(tab) ? schutzKarte(() => { spaeter = true; draw(); }) : "", ...[(SEITE.get(tab) || SEITEN.text)()].flat(), h("div", { class: "fuss" }, status, abbrKnopf));
     // Fenster über einer Website: „Schließen“ gleich oben neben dem Namen, nicht erst am Ende
     if (opts.schliessen) { zuKnopf?.remove(); (document.querySelector("header") || root).append(zuKnopf = h("button", { class: "zu", onclick: opts.schliessen }, "Schließen")); }
   }
@@ -541,6 +541,7 @@ export async function startApp(root, opts = {}) {
 
     hilfe() { return h("section", {}, hilfeView(h, T.lang || "de")); },
   };
+  const SEITE = new Map(Object.entries(SEITEN));          // nachschlagen nur unter eigenen Namen (die Adresse in der Browserzeile kann alles Mögliche sein)
 
   /** Schlüsselbund von Hand anlegen oder ändern */
   function bearbeiten(k) {
@@ -578,10 +579,10 @@ export async function startApp(root, opts = {}) {
     const mine = eigene(), suchen = h("div", { class: "row" }, h("button", { onclick: () => updCheck(true) }, "Jetzt nach Updates suchen"));
     if (!extUpd || UPD.vcmp(extUpd.ver, mine) <= 0)
       return h("div", {}, note(fill("Erweiterung {0} – aktuell. Tropfen schaut alle 6 Stunden bei GitHub nach neuen Versionen.", mine)), suchen,
-        note("Immer aktuell: Lade die Erweiterung aus dem Ordner „Browser-Erweiterung“, den die Tropfen-App pflegt (neben Tropfen.pyw bzw. %LOCALAPPDATA%\\Tropfen\\Browser-Erweiterung) – dann ist jede neue Version beim nächsten Browser-Start da."));
+        note("Immer aktuell: Lade die Erweiterung aus dem Ordner, den die Tropfen-App am PC aktuell hält (in der App: Einstellungen → „Browser-Erweiterung…“). Dann ist jede neue Version beim nächsten Start des Browsers da."));
     return h("div", {}, h("p", {}, fill("Neue Version {0} der Erweiterung ist da (installiert: {1}).", extUpd.ver, mine)),
       h("div", { class: "row" }, extUpd.ce ? h("a", { href: extUpd.ce, target: "_blank" }, "Chrome/Edge laden") : null, " ", extUpd.ff ? h("a", { href: extUpd.ff, target: "_blank" }, "Firefox laden") : null), suchen,
-      note("Aus dem Ordner „Browser-Erweiterung“ der Tropfen-App geladen? Dann ist sie schon da – Browser neu starten (oder chrome://extensions → „Neu laden“)."),
+      note("Hast du die Erweiterung aus dem Ordner der Tropfen-App geladen? Dann ist die neue Version schon da: Browser neu starten."),
       note("Browser lassen eine selbst geladene Erweiterung nicht automatisch ersetzen: Zip entpacken, den alten Ordner damit überschreiben, dann unter chrome://extensions bei Tropfen „Neu laden“ (Firefox: neu laden). Schlüsselbunde bleiben erhalten."));
   }
   async function updCheck(jetzt) {

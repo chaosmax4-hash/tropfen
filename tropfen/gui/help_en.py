@@ -200,7 +200,8 @@ PART B – HOW TO
    • On discord.com Tropfen starts by itself, just like the plugin.
    • You allow other websites one by one: open the website, click the Tropfen icon, “Allow on this website”. Then there is a lock on the text fields there.
    • Write secrets directly in the Tropfen window. A website can read what is in its own field while you type; Tropfen warns you then.
-   • Loading: Chrome/Edge → Extensions → Developer mode → “Load unpacked” → choose the folder “Browser-Erweiterung” that the app keeps up to date. Firefox 128 or newer: about:debugging.
+   • Installing: in the app on a PC, “Settings” → “Browser extension…” shows the folder and every step for Chrome, Edge and Firefox. The app keeps the folder up to date.
+   • Without the app: unzip the package from GitHub, turn on “Developer mode” under “Extensions” in Chrome or Edge, then “Load unpacked”.
    What is where?
    • Everywhere: messages, files and folders, checking and rescuing, hiding in images, keyrings, one-time QR, device sync and live radio.
    • Only in the app, on PC and phone: sound files and channel test.

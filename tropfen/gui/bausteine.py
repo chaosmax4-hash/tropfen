@@ -2,13 +2,13 @@
 
 Damit wird nichts mehr abgeschnitten – egal wie lang die Übersetzung, wie groß die Schrift oder wie schmal das Fenster ist.
 Auf Android (tkweb) bricht die Seite selbst um; dort werden daraus einfache Rahmen."""
-import re, sys, time
+import os, re, subprocess, sys, time
 
 try:
     import tkinter as tk
-    from tkinter import ttk
+    from tkinter import filedialog, messagebox, ttk
 except ImportError:                                    # nur mit GUI benutzt
-    tk = ttk = None
+    tk = ttk = filedialog = messagebox = None
 
 from tropfen.gui import mass, theme
 from tropfen.gui.mass import px
@@ -386,6 +386,38 @@ class Reiter(Fluss):
         self.offen = name
         self.seiten[name].pack(fill="both", expand=True); self.knoepfe[name].configure(style="ReiterAn.TButton")
         if self._nachher is not None: self._nachher(name)
+
+
+def oeffnen(pfad: str, eltern=None) -> bool:
+    """Ordner oder Datei mit dem Programm des Systems zeigen (am Handy: eigene Dateiansicht). False = hat nicht geklappt."""
+    try:
+        if sys.platform.startswith("win"): os.startfile(pfad)
+        elif hasattr(filedialog, "browse"): filedialog.browse(pfad, parent=eltern)
+        else:
+            from tropfen.laufwerk.linux import umgebung                          # ohne die Bibliotheken aus dem eigenen Paket
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", pfad], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, env=umgebung())
+        return True
+    except (OSError, AttributeError):
+        return False
+
+
+def ordnerzeile(eltern, pfad: str, pady=(4, 10)):
+    """Pfad eines Ordners zum Ablesen, darunter „Ordner öffnen“ und „Pfad kopieren“. Rückgabe: Zeile mit den Knöpfen."""
+    v = tk.StringVar(value=pfad)
+    e = ttk.Entry(eltern, textvariable=v, state="readonly"); e._var = v; e.pack(fill="x", pady=(pady[0], 6))
+    z = Fluss(eltern); z.pack(fill="x", pady=(0, pady[1]))
+
+    def auf():
+        if not oeffnen(pfad, eltern.winfo_toplevel()):
+            messagebox.showinfo("Ordner", _t("Der Ordner ließ sich nicht öffnen.") + "\n\n" + pfad, parent=eltern.winfo_toplevel())
+
+    def kopieren():
+        eltern.clipboard_clear(); eltern.clipboard_append(pfad)
+        k.configure(text="Kopiert"); eltern.after(2000, lambda: k.winfo_exists() and k.configure(text="Pfad kopieren"))
+    z.dazu(ttk.Button(z, text="Ordner öffnen", command=auf))
+    k = z.dazu(ttk.Button(z, text="Pfad kopieren", command=kopieren))
+    return z
 
 
 def leer(rahmen):

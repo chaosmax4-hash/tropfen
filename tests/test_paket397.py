@@ -40,7 +40,8 @@ def machen(n):
 o, eins = machen("a"); _o, zwei = machen("b")
 ok(eins == zwei and len(eins) == 6 and all(f.startswith("Tropfen") for f in eins), "sechs kleine Pakete, zweimal gemacht: Byte für Byte gleich")
 name = lambda art: next(f for f in eins if art in f)
-def zip_(art): z = zipfile.ZipFile(os.path.join(o, name(art))); return z, z.namelist()
+def zip_(art):                                          # ganz eingelesen: unter Windows ließe sich eine offene Datei nicht weglegen
+    z = zipfile.ZipFile(io.BytesIO(open(os.path.join(o, name(art)), "rb").read())); return z, z.namelist()
 z, n = zip_("Tropfen_3"); kopf = n[0].split("/")[0]
 ok(all(x.startswith(kopf + "/") for x in n) and f"{kopf}/Tropfen.pyw" in n and f"{kopf}/tropfen/gui/help_ja.py" in n and not [x for x in n if "/tests/" in x or "__pycache__" in x or "/packaging/" in x], "Python-Fassung: vollständig, ohne Tests und Bau-Werkzeug")
 z, n = zip_("Discord"); ok(any(x.endswith("Tropfen.plugin.js") for x in n) and any("/vencord/" in x for x in n) and all((z.getinfo(x).external_attr >> 16) & 0o111 for x in n if x.endswith(".sh")), "Discord-Paket: Plugin, Vencord, Installer (die .sh sind ausführbar)")
@@ -48,6 +49,20 @@ z, n = zip_("chrome"); m = json.loads(z.read("manifest.json")); ok("service_work
 z, n = zip_("firefox"); m = json.loads(z.read("manifest.json")); ok("scripts" in m["background"] and "gecko" in m["browser_specific_settings"], "Erweiterung für Firefox")
 z, n = zip_("Web"); ok("index.html" in n and "app.js" in n, "Web-App")
 P.weglegen(os.path.join(o, name("Web"))); ok(not os.path.exists(os.path.join(o, name("Web"))) and len(os.listdir(os.path.join(o, "alt - NICHT hochladen"))) == 1, "alte Pakete werden weggelegt, nicht gelöscht")
+echt, schlaf, mal = os.replace, P.time.sleep, []; P.time.sleep = lambda _s: None
+def klemmt(a, b):                                       # Windows: Virenschutz hält die neue Datei kurz fest
+    mal.append(1)
+    if len(mal) < 4: raise PermissionError(13, "in Benutzung", a)
+    echt(a, b)
+def zu(a, b): raise PermissionError(13, "in Benutzung", a)
+try:
+    a, b = os.path.join(T, "neu.txt"), os.path.join(T, "alt.txt"); open(a, "w").write("neu"); open(b, "w").write("alt")
+    os.replace = klemmt; P.ersetzen(a, b); ok(open(b).read() == "neu" and len(mal) == 4, "Datei kurz festgehalten: noch einmal versuchen")
+    open(a, "w").write("neuer"); os.replace = zu
+    try: P.ersetzen(a, b); m = ""
+    except SystemExit as e: m = str(e)
+    ok(m.startswith("alt.txt ist gerade in einem anderen Programm offen"), "Datei bleibt offen: klare Meldung statt Programmabsturz")
+finally: os.replace, P.time.sleep = echt, schlaf
 
 # ---- Mac-App: Info.plist und die eigene Gegenprobe der Unterschrift (an einem nachgebauten Programm)
 i = plistlib.loads(plistlib.dumps(P.mac_info())); ok(i["CFBundleExecutable"] == "Tropfen" and i["NSMicrophoneUsageDescription"] and i["CFBundleDocumentTypes"][0]["LSItemContentTypes"], "Mac-App: Name, Mikrofon-Erlaubnis (ohne sie bricht macOS ab) und Dateityp .trpf")

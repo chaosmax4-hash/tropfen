@@ -653,12 +653,7 @@ class Fenster:
             from tropfen.laufwerk import windows as W
             W.explorer(e.buchstabe)
         elif e and self._pfad(e):
-            import subprocess
-            from tropfen.laufwerk.linux import umgebung
-            try:
-                subprocess.Popen(["xdg-open", self._pfad(e)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=True, env=umgebung())
-            except OSError:                                 # kein xdg-open: wenigstens sagen, wo es ist
+            if not B.oeffnen(self._pfad(e)):                # kein xdg-open: wenigstens sagen, wo es ist
                 messagebox.showinfo("Laufwerke", self._pfad(e))
 
     def container_oeffnen(self):
@@ -894,14 +889,7 @@ class Fenster:
         if not os.path.exists(p):
             messagebox.showinfo("Protokoll", "Noch kein Protokoll vorhanden.")
             return
-        try:
-            if WIN:
-                os.startfile(p)                             # noqa – nur unter Windows vorhanden
-            else:
-                import subprocess
-                subprocess.Popen(["xdg-open", p])
-        except (OSError, AttributeError):
-            messagebox.showinfo("Protokoll", p)
+        if not B.oeffnen(p): messagebox.showinfo("Protokoll", p)
 
     def fehler_zeigen(self):
         e = self._sel()

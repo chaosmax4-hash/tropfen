@@ -58,6 +58,14 @@ ok(dec.name === "brief.txt" && Buffer.from(dec.data, "base64").toString() === "G
 const od = fs.mkdtempSync(path.join(os.tmpdir(), "od")), top = path.join(od, "Fotos");
 fs.mkdirSync(path.join(top, "sub", "x".repeat(110)), { recursive: true });
 fs.writeFileSync(path.join(top, "a.txt"), "eins"); fs.writeFileSync(path.join(top, "sub", "x".repeat(110), "bild.bin"), Buffer.alloc(70000, 7));
+{ // Adresse mit einem Namen, den es nicht gibt (auch Namen, die jedes Objekt kennt): Startseite statt leerer Seite
+  const pa = await ctx.newPage(), fehler = []; pa.on("pageerror", e => fehler.push(e.message)); let gut = 0;
+  for (const n of ["constructor", "toString", "__proto__", "gibtesnicht", "info"]) {
+    await pa.goto("about:blank"); await pa.goto(base + "#" + n); await pa.waitForSelector("nav button.on");
+    gut += (await pa.locator("nav button.on").innerText()) === (n === "info" ? "Einstellungen" : "Nachricht") && await pa.locator("section").count() > 0;
+  }
+  ok(gut === 5 && !fehler.length, "unbekannte Adressen (#constructor, #toString …) öffnen die Startseite, die alte Adresse #info die Einstellungen"); await pa.close();
+}
 const p2 = await ctx.newPage(); await p2.goto(base + "#datei"); await p2.waitForSelector("nav button");
 await p2.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
 await p2.getByRole("button", { name: "Ordner verschlüsseln…" }).click();

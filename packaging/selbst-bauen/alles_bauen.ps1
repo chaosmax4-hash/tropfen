@@ -5,6 +5,7 @@
 #   3. Android: APK mit 64 und 32 Bit                           (Android-APK\bauen.ps1)
 #   4. Prüfsummen und Unterschrift über alles, was dann im Versions-Ordner liegt – auch über die Pakete für Linux und macOS,
 #      die vorher in einem Linux entstanden sind (packaging/pakete.py linux und mac)
+#   5. Der Ordner „Hochladen“: genau die Dateien, die ins Release gehören, und sonst nichts
 # Der Quelltext ist src.zip hier daneben; er gilt für alle Teile.
 param([string]$Nur = "")                                         # windows | klein | android | unterschrift
 $ErrorActionPreference = 'Stop'
@@ -21,9 +22,21 @@ function Skript($datei, [string[]]$angaben) {                    # eigenes Power
     $p = Start-Process powershell.exe -NoNewWindow -Wait -PassThru -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$datei`"") + $angaben)
     return $p.ExitCode
 }
+function Hochladen {                                              # dieselben Dateien unter einem zweiten Namen (Hardlink): braucht keinen Platz
+    $Hoch = Join-Path $Ziel 'Hochladen'
+    New-Item -ItemType Directory -Force $Hoch | Out-Null
+    Get-ChildItem $Hoch -File | Remove-Item -Force
+    Get-ChildItem $Ziel -File | Where-Object { $_.Name -like 'Tropfen*' -or $_.Name -in 'SHA256SUMS.txt', 'UNTERSCHRIFT.txt' } | ForEach-Object {
+        $neu = Join-Path $Hoch $_.Name
+        try { New-Item -ItemType HardLink -Path $neu -Target $_.FullName | Out-Null } catch { Copy-Item -LiteralPath $_.FullName $neu }
+    }
+    return $Hoch
+}
 function Dran($teil) { return (-not $Nur) -or ($Nur -eq $teil) }
 
 try {
+    # Mit niedriger Priorität bauen (gilt auch für alle Programme, die von hier starten): Spiele und VR sollen dabei nicht ruckeln
+    try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch {}
     if ($Nur -and $Nur -notin 'windows', 'klein', 'android', 'unterschrift') { throw "Unbekannter Teil: $Nur (windows, klein, android, unterschrift)" }
     if ((Split-Path $Root -Leaf) -ne 'Selbst bauen') { throw 'ALLES_BAUEN.bat gehört in den Ordner <Version>\Selbst bauen.' }
     if (-not (Test-Path "$Root\src.zip")) { throw "src.zip (der Quelltext) fehlt neben ALLES_BAUEN.bat." }
@@ -58,7 +71,7 @@ try {
         Write-Host $z
         $z | Out-File $Log -Append -Encoding utf8
     }
-    Start-Process explorer.exe "`"$Ziel`""
+    Start-Process explorer.exe "`"$(Hochladen)`""
     exit 0
 } catch {
     Zeile "FEHLER: $($_.Exception.Message)" 'Red'

@@ -69,6 +69,15 @@ class Quelle:
             os.chmod(z, 0o755 if x else 0o644)
 
 
+def ersetzen(von: str, nach: str):
+    """Umbenennen, auch wenn Windows die Datei noch kurz festhält (Virenschutz). Bleibt sie offen, sagt eine klare Meldung, welche es ist."""
+    for n in range(20):
+        try: return os.replace(von, nach)
+        except PermissionError:
+            if n < 19: time.sleep(0.5)
+    sys.exit(f"{os.path.basename(nach if os.path.exists(nach) else von)} ist gerade in einem anderen Programm offen. Dort schließen und noch einmal bauen.")
+
+
 def zip_schreiben(ziel: str, eintraege: dict):
     """Überall gleiches Zip: sortiert, feste Zeit, Rechte wie im Repository. eintraege: {Pfad: (Bytes, ausführbar? | „link“)}."""
     with zipfile.ZipFile(ziel + ".neu", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -77,7 +86,7 @@ def zip_schreiben(ziel: str, eintraege: dict):
             i = zipfile.ZipInfo(p, ZEIT); i.compress_type = zipfile.ZIP_DEFLATED; i.create_system = 3
             i.external_attr = ((stat.S_IFLNK | 0o777) if art == "link" else stat.S_IFREG | (0o755 if art else 0o644)) << 16
             z.writestr(i, inhalt)
-    os.replace(ziel + ".neu", ziel); print(f"    {os.path.basename(ziel)}  {os.path.getsize(ziel) / 1048576:.1f} MB", flush=True)
+    ersetzen(ziel + ".neu", ziel); print(f"    {os.path.basename(ziel)}  {os.path.getsize(ziel) / 1048576:.1f} MB", flush=True)
 
 
 def klein(q: Quelle, ziel: str):
@@ -103,7 +112,7 @@ def klein(q: Quelle, ziel: str):
 def weglegen(p: str):
     """Datei einer älteren Fassung aus dem Weg räumen – gelöscht wird nichts."""
     o = os.path.join(os.path.dirname(p), "alt - NICHT hochladen"); os.makedirs(o, exist_ok=True)
-    os.replace(p, os.path.join(o, time.strftime("%Y%m%d-%H%M%S-") + os.path.basename(p))); print("    weggelegt:", os.path.basename(p))
+    ersetzen(p, os.path.join(o, time.strftime("%Y%m%d-%H%M%S-") + os.path.basename(p))); print("    weggelegt:", os.path.basename(p))
 
 
 # ------------------------------------------------------------------ Herunterladen
@@ -112,7 +121,7 @@ def holen(name: str, arbeit: str) -> str:
     if not os.path.exists(ziel):
         print("    lade", adresse, flush=True)
         with urllib.request.urlopen(adresse, timeout=120) as r, open(ziel + ".teil", "wb") as f: shutil.copyfileobj(r, f, 1 << 20)
-        os.replace(ziel + ".teil", ziel)
+        ersetzen(ziel + ".teil", ziel)
     ist = hashlib.sha256(open(ziel, "rb").read()).hexdigest()
     if ist != soll: os.remove(ziel); sys.exit(f"{name}: Prüfsumme stimmt nicht ({ist}) – nicht benutzt")
     return ziel

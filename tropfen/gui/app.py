@@ -460,8 +460,10 @@ class App(_TkBase):
 
         k = B.karte(s, "Erweiterungen und mehr")
         z = B.Fluss(k); z.pack(fill="x")
+        if not mass.web():
+            self._knopf(z, "Browser-Erweiterung…", self.browser_dialog, sperren=False)
+            self._knopf(z, "Rechtsklick einstellen…", self.explorer_dialog, sperren=False)
         self._knopf(z, "Erweiterungen…", self.ext_open, sperren=False)
-        if not mass.web(): self._knopf(z, "Rechtsklick einstellen…", self.explorer_dialog, sperren=False)
         self._knopf(z, "Hilfe öffnen", self.show_help, sperren=False)
         s1_ok = _HAS_ARGON2 and _HAS_SCRYPT; s2_ok = s1_ok and _HAS_X; s3_ok = s2_ok and _AES_BACKEND is not None
         bereit = " · ".join(f"S{i}" for i, ok in ((1, s1_ok), (2, s2_ok), (3, s3_ok)) if ok) or "–"
@@ -1432,11 +1434,9 @@ class App(_TkBase):
                 info, path, verworfen = update.holen(st, k, pend and pend[2], pend[3] if pend and pend[0] and len(pend) > 3 else None,
                                                      laden=mode == "auto", ordner=self._update_dir() if k == "android" else None)
                 if verworfen: weg.append(1)
-                ext = None
-                if mode == "auto" and k != "android":                  # (3.9.6) Browser-Erweiterung im festen Ordner aktuell halten
-                    try: ext = update.sync_extension(st.get("rel"), state=st)
-                    except Exception: ext = None
-                if ext: self._ext_updated = (ext, update.extension_dir())
+                if mode == "auto" and k != "android":                  # (3.9.6) Browser-Erweiterung im festen Ordner aktuell halten, ganz still
+                    try: update.sync_extension(st.get("rel"), state=st)
+                    except Exception: pass
                 res = (info, path, None)
             except Exception as e:
                 res = (None, None, e)
@@ -1447,10 +1447,6 @@ class App(_TkBase):
             if weg: self._pending_update = None
             if err is not None:
                 if force or isinstance(err, update.unterschrift.UnterschriftFalsch): self._set_status(f"Update-Prüfung nicht möglich: {klartext(err)}", "warn")
-                return
-            ext = self.__dict__.pop("_ext_updated", None)
-            if ext and not info:
-                self._set_status(f"Browser-Erweiterung {ext[0]} liegt in {ext[1]} – Chrome/Edge übernimmt sie beim nächsten Start.", "ok")
                 return
             if not info:
                 if force: self._set_status(f"Tropfen {VERSION} ist aktuell (Stand {stand_text()}).", "ok")
@@ -1616,12 +1612,61 @@ class App(_TkBase):
         self._ext_cache = erweiterungen.load_all()
         exts, errs = self._ext_cache
         d = erweiterungen.folder(); os.makedirs(d, exist_ok=True)
-        lines = [f"• {e['name']} {e['version']} – {e['beschreibung']}".rstrip(" –") for e in exts] or [_t("Keine Erweiterungen installiert.")]
-        if errs: lines += ["", _t("Nicht geladen:")] + ["Achtung: " + x for x in errs]
-        messagebox.showinfo("Erweiterungen", "\n".join(lines) + "\n\n" + _t("Ordner: {0}\nJSON-Dateien dort ablegen (Format: docs/ERWEITERUNGEN.md), dann Tropfen neu starten.").replace("{0}", d))
-        try:
-            if sys.platform.startswith("win"): os.startfile(d)
-        except OSError: pass
+        t, f = B.fenster(self, "Erweiterungen", 640)
+        B.hinweis(f, "Kleine JSON-Dateien ohne Programmcode: Textbausteine, Ersetzungen oder weitere Sprachen. Wie man sie schreibt, steht auf GitHub in "
+                  "docs/ERWEITERUNGEN.md.", pady=(0, 10))
+        if not exts: B.text(f, "Es ist keine Erweiterung da.").pack(fill="x", pady=2)
+        for e in exts: B.text(f, "•  " + f"{e['name']} {e['version']} – {e['beschreibung']}".rstrip(" –")).pack(fill="x", pady=2)
+        if errs: B.text(f, "Nicht geladen:", "warn", "fett").pack(fill="x", pady=(8, 2))
+        for x in errs:                                         # „Datei: Meldung“
+            datei, _p, grund = x.partition(": "); B.text(f, f"•  {datei}: {_t(grund)}", "warn").pack(fill="x", pady=2)
+        B.text(f, "Neue Dateien in diesen Ordner legen und Tropfen neu starten:").pack(fill="x", pady=(12, 0))
+        B.ordnerzeile(f, d, pady=(4, 0))
+        B.knopfzeile(f, ("Schließen", t.destroy, "rechts"))
+        return t
+
+    def browser_dialog(self):
+        """(3.9.7) Wo die Browser-Erweiterung liegt und wie sie in den Browser kommt. Den Ordner hält das Auto-Update still aktuell."""
+        from tropfen.data import update
+        d = update.extension_dir()
+        t, f = B.fenster(self, "Browser-Erweiterung", 640)
+        B.text(f, "Damit geht Tropfen direkt im Browser: auf discord.com von selbst, auf anderen Websites, sobald du sie erlaubst.").pack(fill="x")
+        B.text(f, "So kommt sie in Chrome oder Edge", art="fett").pack(fill="x", pady=(14, 4))
+        for zeile in ("1.  Im Browser diese Adresse öffnen: chrome://extensions (in Edge: edge://extensions).",
+                      "2.  Den Schalter „Entwicklermodus“ einschalten.",
+                      "3.  „Entpackte Erweiterung laden“ anklicken und diesen Ordner wählen:"):
+            B.text(f, zeile).pack(fill="x", pady=2)
+        z = B.ordnerzeile(f, d, pady=(4, 4))
+        holen = z.dazu(ttk.Button(z, text="Neueste Version laden"))
+        stand = tk.StringVar(); melden = B.meldung(f, stand)
+
+        def zeigen(fehler=None):
+            v = update.extension_version(d)
+            if fehler is not None: text, rolle = _t(f"Laden hat nicht geklappt: {klartext(fehler)}"), "err"
+            elif not v: text, rolle = _t("Der Ordner ist noch leer. „Neueste Version laden“ füllt ihn."), "warn"
+            else:
+                text, rolle = _t(f"Version {v} liegt bereit."), "ok"
+                if self._config.get("updates", "auto") == "auto":
+                    text += " " + _t("Tropfen hält sie von selbst aktuell. Der Browser übernimmt eine neue Version beim nächsten Start.")
+            stand.set(text); melden.configure(foreground=theme.farbe(rolle))
+
+        def laden():
+            def work():
+                st = update.zustand(self._config); update.check(st, force=True)
+                update.sync_extension(st.get("rel"), state=st); return st
+
+            def done(st, err):
+                if st: update.zustand_merken(self._config, st)
+                if t.winfo_exists(): zeigen(err); holen.configure(state="normal")
+                self._set_status("Browser-Erweiterung: nicht geladen." if err else "Browser-Erweiterung: aktuell.", "warn" if err else "ok")
+            holen.configure(state="disabled"); stand.set(_t("Wird geladen …")); melden.configure(foreground=theme.farbe("mut"))
+            self._run_bg("Browser-Erweiterung wird geladen …", work, done, sonst=lambda _g: t.winfo_exists() and (zeigen(), holen.configure(state="normal")))
+        holen.configure(command=laden); zeigen()
+        B.text(f, "Firefox (ab Version 128)", art="fett").pack(fill="x", pady=(14, 4))
+        B.text(f, "Die Firefox-Zip von GitHub laden, about:debugging öffnen, „Dieser Firefox“ und „Temporäres Add-on laden“ wählen und die Zip angeben. "
+               "Das gilt, bis Firefox neu startet.").pack(fill="x")
+        B.knopfzeile(f, ("Schließen", t.destroy, "rechts"))
+        return t
 
     def on_encode(self):
         hinweise = []                                          # (Grok C-15) Erweiterungen sagen, wenn sie nichts tun konnten

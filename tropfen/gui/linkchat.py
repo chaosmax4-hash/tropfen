@@ -6,7 +6,7 @@
    kommen über das Fenster (host._poll -> chat.event). Die Schlüssel der Verbindung werden einmal je Schlüsselbund im
    Hintergrund abgeleitet (derive_link_keys)."""
 from tropfen.i18n import anzeige, t as _t, zitat
-import datetime, os, re, subprocess, sys, threading, time
+import datetime, os, re, threading, time
 
 from tropfen import deps, resources
 from tropfen.deps import SOUNDDEVICE_HINT
@@ -432,13 +432,10 @@ class LinkChat:
     def open_dir(self):
         d = self.recv_dir
         try:
-            os.makedirs(d, exist_ok=True)
-            if sys.platform.startswith("win"): os.startfile(d)
-            elif hasattr(filedialog, "browse"): filedialog.browse(d, parent=self._par())   # Android: Dateiansicht
-            elif sys.platform == "darwin": subprocess.Popen(["open", d])
-            else: subprocess.Popen(["xdg-open", d])
-        except Exception as e:
-            self._info("Empfangene Dateien", f"{d}\n\n(Ordner ließ sich nicht öffnen: {klartext(e)})")
+            os.makedirs(d, exist_ok=True); auf = B.oeffnen(d, self._par())
+        except OSError:
+            auf = False
+        if not auf: self._info("Empfangene Dateien", _t("Der Ordner ließ sich nicht öffnen.") + "\n\n" + d)
 
     # ---------------------------------------------------------------- Verbinden / Senden
     def connect(self):
