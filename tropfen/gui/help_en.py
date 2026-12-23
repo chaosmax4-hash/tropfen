@@ -165,10 +165,14 @@ PART B – HOW TO
    • Without losing data (like BitLocker): choose an NTFS drive. Tropfen shrinks the file system by 32 MiB (header and
      keys go there). The drive is back at once – same letter – and is encrypted in the background. You can pause;
      a power cut in the middle does no harm (journal): it continues where it stopped the next time you unlock.
-   • “The drive is in use”: Tropfen shows what keeps it open (programs, services, Explorer windows) and offers: close
-     the Explorer windows and try again, try again, or “Take over anyway” – like chkdsk /X: Windows dismounts the
-     drive for a moment, then it belongs to Tropfen. Unsaved changes in programs that have files open there are lost.
-     Tropfen itself never holds the drive any more.
+   • Tropfen shows beforehand how long it will take. Empty places are quick: “Thorough” overwrites them with random data –
+     remains of deleted files are gone then. Without “Thorough” they stay as they are and only the used space is encrypted
+     (like BitLocker's “used disk space only”). On a large, half-empty disk that saves many hours. If there are shadow
+     copies of the drive, Tropfen always converts everything so that they stay intact.
+   • “The drive is in use”: Tropfen shows what keeps it open (programs with open files, services, Explorer windows) and
+     offers: close the Explorer windows and try again, try again, or “Take over anyway” – like chkdsk /X: Windows
+     dismounts the drive for a moment, then it belongs to Tropfen. Unsaved changes in programs that have files open there
+     are lost. Tropfen itself never holds the drive any more.
    • Folders like BitLocker: right-click a folder → “Tropfen” → “Encrypt folder (stays where it is)…” – or “New” →
      “Encrypt folder” in the window. The folder stays where it is: unlocked it works completely normally (all programs
      see D:\Private\…), locked it is empty except for a note and a lock icon – nothing can be saved there then. How it
@@ -501,10 +505,11 @@ PART D – SECURITY AND TECHNOLOGY
    • A keyring file (.json, .wav) is NOT encrypted: keep it safe, never send it openly. “Protect…” encrypts the keyrings
      saved on the device (chapter 7).
    • No encryption helps against malware on your own device.
-   • Drives: XTS-AES-256 protects data on a switched-off or stolen PC or disk – like BitLocker. While a drive is
-     mounted, every program on the PC sees the data (as with BitLocker). XTS does not detect targeted changes to single
-     sectors (like BitLocker); header and journal are protected with HMAC-SHA-256. The virtual disk is reachable only
-     on this PC (127.0.0.1) and only with a random CHAP password that is new for every mount.
+   • Drives: S1 → S2 → S3 protects data on a switched-off or stolen PC or disk – like BitLocker. While a drive is
+     mounted, every program on the PC sees the data (as with BitLocker). Targeted changes to single sectors are not
+     detected (like BitLocker): a disk has no room for a checksum per sector. Header and journal are protected with
+     HMAC-SHA-256. The virtual disk is reachable only on this PC (127.0.0.1) and only with a random CHAP password that
+     is new for every mount.
    • Radio/sound and Discord are only transport: listeners see ciphertext – and that something was sent.
    • The cryptography is checked against test vectors and between all implementations (Python, JavaScript/WebAssembly),
      but it has not been independently audited. Tropfen comes without warranty (MIT license).
@@ -586,6 +591,10 @@ PART E – WHAT IS NEW
    recovery key has 512 characters from all Tropfen alphabets, or there is none. Existing NTFS drives without losing data
    (in the background, drive stays usable, pause, safe against power cuts); above, below or together with BitLocker, no
    third-party driver. Details in chapter 6.
+   Large drives: Tropfen asks Windows what is in use and need not save empty places first – a large, half-empty disk is
+   encrypted in hours instead of days, and it says beforehand how long it takes. The drive encryption is many times faster
+   (in C, on several processor cores; same method). Tested with a 24 TB disk and hundreds of simulated power cuts. “The
+   drive is in use” now also shows programs that only have a file open there.
    A new row at the top keeps “Encrypt drives…” and “Explorer / right-click…” always visible (the window is taller than
    the screen – scroll with the mouse wheel; the scroll bar is now easy to see in dark mode too). A− / A+ moved into this
    row. “Explorer / right-click…”: switch files and folders (“Encrypt with Tropfen”, .trpf) and drives (“Tropfen”, .tlw)

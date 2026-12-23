@@ -204,7 +204,9 @@ else:
     core.reset(); rec.msgs.clear()
     tkweb.post('{"t":"hello","w":412,"h":900}')
     from tropfen.gui import app as A
-    t = time.time()
+    from tropfen.data.config import save_config
+    save_config({"hinweis_gesehen": True, "updates": "aus"})      # sonst kommt nach 0,7 s der Hinweis vom ersten Start, und auf einem
+    t = time.time()                                               # langsamen Rechner wartet er mitten in der Prüfung auf ein OK
     app = A.App(); app.update()
     nw = len(RT.widgets)
     app.quick.refresh(); app.show_details.set(True); app._toggle_details(); app.update()

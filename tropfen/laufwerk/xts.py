@@ -132,7 +132,7 @@ class Kaskade:
        und denselben Sektor beliebig oft neu schreiben darf; ein Stromverfahren würde dabei den Schlüsselstrom
        wiederverwenden. S1 für Daten behält die Länge ebenfalls (keine Füllpaare)."""
 
-    def __init__(self, key: bytes, bs: int, use_numpy: bool = True):
+    def __init__(self, key: bytes, bs: int, use_numpy: bool = True, schnell: bool = True):
         if len(key) != 3 * KEY_LEN:
             raise ValueError("Kaskade S1 → S2 → S3 braucht 3 × 64 Byte Schlüssel")
         from tropfen.core.s1daten import S1Daten
@@ -140,14 +140,22 @@ class Kaskade:
         self.s1 = S1Daten(key[:KEY_LEN], b"Tropfen-LW/S1-Daten")
         self.schichten = [XTS(key[i * KEY_LEN:(i + 1) * KEY_LEN], bs, use_numpy) for i in (1, 2)]
         self.fast = all(x.fast for x in self.schichten)
+        self.kern = None
+        if schnell:                                                        # (3.9.7) dasselbe in C, siehe laufwerk/kern
+            from tropfen.laufwerk import kern
+            self.kern = kern.fuer(self.s1, key[KEY_LEN:], bs)
 
     def encrypt(self, data, first_sector: int) -> bytes:
+        if self.kern is not None:
+            return self.kern.rechnen(data, first_sector, False)
         data = self.s1.sektoren_ver(bytes(data), first_sector, self.bs)     # S1 (1a–1d) je Sektor
         for x in self.schichten:                                           # dann S2, dann S3
             data = x.encrypt(data, first_sector)
         return data
 
     def decrypt(self, data, first_sector: int) -> bytes:
+        if self.kern is not None:
+            return self.kern.rechnen(data, first_sector, True)
         for x in reversed(self.schichten):                                 # S3, dann S2
             data = x.decrypt(data, first_sector)
         return self.s1.sektoren_ent(bytes(data), first_sector, self.bs)    # zuletzt S1

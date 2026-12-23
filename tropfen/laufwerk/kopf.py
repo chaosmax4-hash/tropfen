@@ -25,6 +25,14 @@ mit dem GANZEN Schlüsselbund: Master S1, Master S2, Master S3 + Zusatzschlüsse
   Dazu: Wiederherstellungsschlüssel „wiederherstellung2“ – 512 Zeichen aus allen Tropfen-Alphabeten (639 Zeichen,
   ≈ 4 772 Bit) oder gar keiner, „auto“ (Windows DPAPI, nur wenn
   gewünscht) und Schlüsseldatei. Ein Passwort-Platz und der 48-Ziffern-Schlüssel gehen ab Format 2 nicht.
+Format 4 gibt es nur WÄHREND einer Umwandlung (verschlüsseln oder entschlüsseln); danach steht wieder das eigentliche Format
+(Feld „v_fertig“) im Kopf. Es sagt älteren Fassungen: Hände weg. Neu daran (seit 23.12.2026): die Belegungskarte und das
+Journal mit dem fertigen Geheimtext.
+  Belegungskarte: ein Bit je 16-MiB-Stück, 1 = hier kann etwas liegen. Leere Stücke müssen nicht gelesen, ins Journal und
+  zurück geschrieben werden – bei einer großen, halb leeren Platte sind das Tage. Woher die Bits kommen: aus der
+  Belegungstabelle des NTFS, unter exklusiver Sperre (ntfs.py). Schreibt Windows später in ein leeres Stück, das noch nicht
+  dran war, kommt sein Bit ZUERST fest auf die Platte, dann die Daten. So stimmt die Karte auch nach einem Stromausfall.
+  Jede Seite (4 KiB) hat ein HMAC; ist eine kaputt, gilt dort alles als belegt.
 Format 2 (nur am 22.12.2026) gab es unter EINER Nummer in zwei Fassungen: bis zum Vormittag drei XTS-Schichten (CIPHER2),
 danach schon wie Format 3. Das war ein Fehler (Grok R-1): mit falschem Verfahren geöffnet, zeigt ein Laufwerk Datensalat,
 und Schreiben zerstört es. Darum entscheidet überall das mit HMAC geprüfte Feld „chiffre“ (verfahren), nie die Nummer
@@ -41,6 +49,7 @@ MAGIC = b"TROPFEN-LAUFWERK"                 # 16 Byte
 JMAGIC = b"TROPFEN-JOURNAL\x00"            # 16 Byte
 FORMAT = 3                                  # neue Laufwerke: echtes S1 → S2 → S3 mit Schlüsselbund
 FORMATE = (1, 2, 3)                         # lesbar
+FORMAT_WANDELT = 4                          # nur während einer Umwandlung (Belegungskarte, Journal mit Geheimtext)
 ALTFORMAT_ANLEGEN = False                   # (Grok B10/L-01) ältere Formate (1: ein Passwort, eine Schicht; 2) NEU anlegen: nur in
                                             # Tests, die das alte Format prüfen – sonst nie (S1 → S2 → S3 immer)
 MASTER_LEN = {1: 64, 2: 192, 3: 192}        # Format 1: eine Schicht, ab Format 2: drei (S1, S2, S3)
@@ -52,6 +61,10 @@ OFF_JHDR = 3 * MiB                          # Journal-Kopf: 2 Plätze × 4 KiB
 JSLOT = 4096
 OFF_JDATA = 4 * MiB                         # Journal-Daten (ein Umwandlungsschritt)
 CHUNK = 16 * MiB                            # so viel wird pro Schritt umgewandelt
+OFF_KARTE = 20 * MiB                        # Belegungskarte: Seiten zu 4 KiB
+KARTE_ENDE = 31 * MiB
+KSEITE, KNUTZ = 4096, 4048                  # je Seite: Kennung 8 | Nummer 4 | frei 4 | 4048 Byte Karte | HMAC 32
+KSTUECKE = KNUTZ * 8                        # so viele Stücke beschreibt eine Seite (506 GB)
 VIRT_PAD = 1 * MiB                          # GPT-Anfang und -Ende der virtuellen Platte
 MIN_DATA = 16 * MiB
 CIPHER = "aes-256-xts"
@@ -94,10 +107,16 @@ def hkdf(ikm: bytes, salt: bytes, info: bytes, n: int = 32) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=n, salt=salt, info=info).derive(ikm)
 
 
+def format_von(kopf: dict) -> int:
+    """Das eigentliche Format – während einer Umwandlung steht im Kopf FORMAT_WANDELT."""
+    v = kopf.get("v", 1)
+    return kopf.get("v_fertig") if v == FORMAT_WANDELT else v
+
+
 def verfahren(kopf: dict) -> str:
     """Sektor-Verfahren eines Laufwerks: „eine“ XTS-Schicht, „drei“ XTS-Schichten oder „s1“ (echtes S1, dann zwei
        XTS-Schichten). Unbekannte Kombination → KopfFehler: lieber gar nicht öffnen als mit dem falschen Verfahren."""
-    v = VERFAHREN.get((kopf.get("v", 1), kopf.get("chiffre")))
+    v = VERFAHREN.get((format_von(kopf), kopf.get("chiffre")))
     if not v:
         raise KopfFehler("Dieses Laufwerk benutzt ein Verfahren, das diese Tropfen-Version nicht kennt – bitte Tropfen "
                          "aktualisieren. Es wurde nichts verändert.")
@@ -393,7 +412,7 @@ def kopf_bytes(body: dict, master: bytes) -> bytes:
 def kopf_zu_neu(blob: bytes) -> bool:
     """Kopf einer NEUEREN Tropfen-Version? Der darf nie als „kein Tropfen-Laufwerk“ gelten – sonst würde angeboten, das
        Laufwerk neu zu verschlüsseln, und die Schlüssel wären weg."""
-    return len(blob) >= 64 and blob[:16] == MAGIC and struct.unpack_from("<H", blob, 16)[0] > max(FORMATE)
+    return len(blob) >= 64 and blob[:16] == MAGIC and struct.unpack_from("<H", blob, 16)[0] > FORMAT_WANDELT
 
 
 def kopf_parsen(blob: bytes):
@@ -401,7 +420,7 @@ def kopf_parsen(blob: bytes):
     if len(blob) < 64 or blob[:16] != MAGIC:
         return None
     fmt, _flags, n = struct.unpack_from("<HHI", blob, 16)
-    if fmt not in FORMATE or n > HDR - 64 or 64 + n > len(blob):
+    if fmt not in FORMATE + (FORMAT_WANDELT,) or n > HDR - 64 or 64 + n > len(blob):
         return None
     raw = blob[64:64 + n]
     if hashlib.sha256(raw).digest() != blob[24:56]:
@@ -423,6 +442,11 @@ def _kopf_felder_ok(d: dict) -> bool:
     if not (_ganz(d.get("sektoren")) and d["sektoren"] >= 0): return False
     if not (_ganz(d.get("seq", 0)) and d.get("seq", 0) >= 0): return False
     if d.get("zustand") not in ZUSTAENDE: return False
+    if d["v"] == FORMAT_WANDELT:
+        k = d.get("karte")
+        if d["zustand"] not in ("verschluesseln", "entschluesseln") or not _ganz(d.get("v_fertig")) or d["v_fertig"] not in FORMATE: return False
+        if k is not None and not (isinstance(k, dict) and isinstance(k.get("id"), str) and len(k["id"]) == 16
+                                  and all(c in "0123456789abcdef" for c in k["id"]) and isinstance(k.get("gruendlich"), bool)): return False
     slots = d.get("slots", [])
     if not isinstance(slots, list) or len(slots) > 64: return False
     if not all(isinstance(x, dict) and isinstance(x.get("id"), str) and isinstance(x.get("art"), str) for x in slots): return False
@@ -459,6 +483,25 @@ def journal_parsen(blob: bytes, master: bytes):
         return json.loads(raw.decode("utf-8"))
     except Exception:
         return None
+
+
+# ---- Belegungskarte (siehe oben, Format 4) ----
+_AN_TEXT, _VON_TEXT = bytes.maketrans(b"\x00\x01", b"01"), bytes.maketrans(b"01", b"\x00\x01")
+
+
+def karte_seite(kennung: bytes, nr: int, stuecke, schluessel: bytes) -> bytes:
+    """stuecke: höchstens KSTUECKE Bytes 0/1 (1 = belegt). Bit 0 im ersten Byte ist das erste Stück."""
+    z = int(bytes(stuecke)[::-1].translate(_AN_TEXT) or b"0", 2)
+    rumpf = kennung + struct.pack("<II", nr, 0) + z.to_bytes(KNUTZ, "little")
+    return rumpf + hmac.new(schluessel, b"karte|" + rumpf, hashlib.sha256).digest()
+
+
+def karte_lesen(blob: bytes, kennung: bytes, nr: int, schluessel: bytes) -> bytearray:
+    """KSTUECKE Bytes 0/1. Eine kaputte, fremde oder veraltete Seite heißt: alles belegt (kostet nur Zeit)."""
+    rumpf, tag = blob[:16 + KNUTZ], blob[16 + KNUTZ:]
+    if rumpf[:12] != kennung + struct.pack("<I", nr) or not hmac.compare_digest(tag, hmac.new(schluessel, b"karte|" + rumpf, hashlib.sha256).digest()):
+        return bytearray(b"\x01") * KSTUECKE
+    return bytearray(f"{int.from_bytes(rumpf[16:], 'little'):0{KSTUECKE}b}".encode("ascii").translate(_VON_TEXT)[::-1])
 
 
 def daten_mac(master: bytes, data: bytes) -> str:

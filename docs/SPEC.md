@@ -400,6 +400,9 @@ bis 64 · kanonisches JSON. Das JSON enthält `v` (Format), `uuid`, `name`, `bs`
 gültige Kopie (höchstes `seq`, echte HMAC) gilt.
 
 **Formate**
+- Format 4 steht nur WÄHREND einer Umwandlung im Kopf (`zustand` = `verschluesseln` oder `entschluesseln`); `v_fertig` nennt
+  das eigentliche Format, das danach wieder dort steht. Ältere Fassungen fassen so ein Laufwerk nicht an. Neu daran sind die
+  Belegungskarte und das Journal mit fertigem Geheimtext (unten, „Umwandeln“).
 - Format 3 (neu): Hauptschlüssel 3 × 64 Byte. Jeder Sektor: zuerst das echte S1 für Daten (§4.4: Wurzel = Schlüssel 1,
   Kontext `"Tropfen-LW/S1-Daten"`, Abschnitt = u64_be(Sektornummer)), dann XTS-AES-256 mit Schlüssel 2 (S2), dann mit
   Schlüssel 3 (S3), Tweak = Sektornummer (`chiffre = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"`). Schlüsselplätze:
@@ -428,7 +431,24 @@ Hauptschlüssel, AAD = "Tropfen-LW|" ‖ uuid ‖ "|" ‖ id ‖ "|" ‖ art).
 (`FSCTL_LOCK_VOLUME`; geht es nicht: Meldung „wird benutzt“ mit den Programmen/Explorer-Fenstern; auf Wunsch wie
 `chkdsk /X`: `FSCTL_DISMOUNT_VOLUME`, dann erneut sperren – ohne echte Sperre nie weiter), Kopf + Anfang über den
 gesperrten Griff schreiben, Partitionstyp `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b` + versteckt, dann im Hintergrund in
-16-MiB-Schritten mit Journal verschlüsseln (Stromausfall: geht an derselben Stelle weiter).
+16-MiB-Stücken verschlüsseln (Stromausfall: geht an derselben Stelle weiter).
+- Ein belegtes Stück: lesen, verschlüsseln, zur Gegenprobe wieder entschlüsseln und vergleichen, Geheimtext ins Journal (ab 4 MiB der Verwaltung), Puffer leeren, Journal-Kopf
+  `offen = {start, anzahl, art: "geheim", mac}` (mac = HMAC über SHA-256 des Geheimtexts), Puffer leeren, Geheimtext an seine Stelle,
+  Puffer leeren, Journal-Kopf mit neuer Grenze, Puffer leeren. Ein offener Schritt wird beim Entsperren aus dem Journal wiederholt.
+  Beim Entschlüsseln (von hinten nach vorn) ebenso; im Journal steht dann der alte Geheimtext.
+- Belegungskarte (`karte = {id, gruendlich}` im Kopf, Seiten zu 4 KiB ab 20 MiB der Verwaltung: id 8 B · Nummer u32 · 0 u32 · 4048 B
+  Bits · HMAC-SHA-256 über "karte|" ‖ Rest): Bit i = 1 heißt, Stück i ist belegt. Leere Stücke werden bei „gründlich“ mit Zufall
+  überschrieben, sonst übersprungen (keine Rettung nötig). Quelle der Bits: `$Bitmap` von der Platte ODER
+  `FSCTL_GET_VOLUME_BITMAP`, beides unter exklusiver Sperre; Anfang und Ende sind immer belegt. Antwortet eine der beiden Quellen
+  nicht oder gibt es Schattenkopien (deren alte Inhalte liegen in „leeren“ Clustern), wird ohne Karte alles umgewandelt.
+  Regel für jedes Schreiben in ein leeres Stück, das noch nicht dran war: erst Bit setzen, Seite schreiben, Puffer leeren – dann
+  die Daten. Eine Seite mit falschem HMAC gilt als ganz belegt.
+- „Tropfen entfernen“: ab jetzt jedes Schreiben vermerken, Windows alles wegschreiben lassen, Belegung erfragen, beides
+  zusammennehmen; leere Stücke bleiben stehen (Geheimtext, also Zufall).
+
+**Tempo**: S1 → S2 → S3 je Sektor gibt es zweimal, in Python (`xts.Kaskade`, das Vorbild) und in C (`laufwerk/kern/lwkern.c`, nur
+64-Bit-Windows/-Linux; vier SHAKE-256 gleichzeitig mit AVX2, AES-NI). Bei jedem Start rechnen beide dieselben Zufallsdaten; bei einer
+Abweichung oder ohne die Bibliothek rechnet Python. Große Anfragen laufen auf mehreren Fäden.
 
 **Ordner wie BitLocker** (Windows; Linux ebenso mit ext4, einem Einhängepunkt im Ordner, Modus 0500 statt ACE und Links, Rechten
 und Zeiten erhalten): neben dem Ordner `Name.tropfen.tlw` (unter Windows versteckt, Format 3, Kopf `art = "ordner"`,

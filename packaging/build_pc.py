@@ -13,6 +13,10 @@ try:                                                              # (3.9) tkdnd 
     args[4:4] = ["--collect-data", "tkinterdnd2"]
 except ImportError:
     pass
+# (3.9.7) schnelle Laufwerks-Verschlüsselung (C) – nur 64-Bit-Windows und -Linux; ohne sie rechnet Python
+subprocess.check_call([sys.executable, os.path.join(ROOT, "tools", "kern_bauen.py")] + (["--muss"] if os.environ.get("GITHUB_ACTIONS") else []))
+kern = os.path.join(ROOT, "tropfen", "laufwerk", "kern", "lwkern.dll" if sys.platform.startswith("win") else "lwkern.so.1")
+if os.path.exists(kern): args[4:4] = ["--add-binary", kern + os.pathsep + os.path.join("tropfen", "laufwerk", "kern")]
 if icon and os.path.exists(icon): args[4:4] = ["--icon", icon]
 if sys.platform != "darwin": args = [a for a in args if a not in ("--osx-bundle-identifier", "io.github.chaosmax4-hash.tropfen")]
 print(" ".join(args)); subprocess.check_call(args, cwd=ROOT)

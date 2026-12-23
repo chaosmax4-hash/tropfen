@@ -15,15 +15,21 @@ if "--schnell" in args: files = [f for f in files if f not in SLOW]
 elif "--langsam" in args: files = [f for f in files if f in SLOW]
 
 
+ZEIT = 900 if "--schnell" in args else 1800
+# (3.9.7) hängt eine Prüfung (meist wartet ein Fenster auf eine Antwort), zeigt Python kurz vor dem Zeitlimit, wo jeder Faden steht
+START = ("import faulthandler, os, runpy, sys; faulthandler.dump_traceback_later(float(sys.argv[1]), exit=True); sys.argv = sys.argv[2:]; "
+         "sys.path[0] = os.path.dirname(sys.argv[0]); runpy.run_path(sys.argv[0], run_name='__main__')")
+
+
 def one(f):
     t = time.time()
     try:
         extra = ["100"] if f == "fuzz39.py" and "--schnell" in args else []
-        r = subprocess.run([sys.executable, os.path.join(HERE, f)] + extra, capture_output=True, text=True, timeout=900 if "--schnell" in args else 1800)
+        r = subprocess.run([sys.executable, "-c", START, str(ZEIT - 20), os.path.join(HERE, f)] + extra, capture_output=True, text=True, timeout=ZEIT)
         rc, last = r.returncode, (r.stdout.strip().splitlines() or [""])[-1][:90]
         if rc:                                             # (3.9.7) nicht nur „1 FEHLER“: welche Prüfung war es?
             z = [x for x in r.stdout.splitlines() if x.startswith(("FAIL", "FEHLER "))] or r.stdout.strip().splitlines()[-3:]
-            last += "".join("\n        " + x[:300] for x in z[:8] + r.stderr.strip().splitlines()[-4:])
+            last += "".join("\n        " + x[:300] for x in z[:8] + r.stderr.strip().splitlines()[-40 if "Timeout (" in r.stderr else -4:])
     except subprocess.TimeoutExpired as e:                 # hängt – meist wartet ein Fenster auf eine Antwort: bis wohin kam es?
         aus = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
         rc, last = 1, f"Zeitlimit ({e.timeout:.0f} s) überschritten, zuletzt:" + "".join("\n        " + x[:300] for x in aus.strip().splitlines()[-3:])

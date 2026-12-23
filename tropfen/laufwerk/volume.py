@@ -9,9 +9,14 @@ Beim Verschlüsseln kommt der Anfang (mit dem NTFS-Bootsektor) ZUERST dran, beim
 Windows auf der Partition selbst nie ein halb verschlüsseltes NTFS (es könnte es sonst einhängen).
 
 Während der Umwandlung bleibt das Laufwerk benutzbar (wie bei BitLocker). Jeder Schritt (16 MiB) ist
-absturzsicher: erst wird der alte Inhalt verschlüsselt ins Journal geschrieben und gesichert, dann der Schritt
+absturzsicher: erst kommt der Geheimtext des Stücks ins Journal und wird gesichert, dann wird der Schritt
 als „offen“ vermerkt, dann umgewandelt, dann als erledigt vermerkt. Bricht der Strom mitten drin ab, wird der
-offene Schritt beim nächsten Entsperren aus dem Journal wiederholt."""
+offene Schritt beim nächsten Entsperren aus dem Journal wiederholt.
+
+(3.9.7) Leere Stücke gehen schneller: Ist bekannt, wo das Dateisystem gar nichts liegen hat (Belegungskarte, kopf.py), gibt
+es dort nichts zu retten. „Gründlich“ überschreibt sie mit Zufall (alte Reste sind dann weg), sonst werden sie
+übersprungen. Schreibt Windows in ein leeres Stück, das noch nicht dran war, steht es ab da als belegt in der Karte –
+und zwar fest auf der Platte, BEVOR die Daten geschrieben werden (_belegen)."""
 import os, threading, time, uuid as _uuid
 
 from tropfen.laufwerk import kopf as K
@@ -43,11 +48,15 @@ class Laufwerk:
         self.xts = None
         self.grenze = 0
         self.jseq = 0
+        self.karte = None                 # je 16-MiB-Stück 1 = belegt, 0 = leer; None = unbekannt: alles gilt als belegt
+        self.gruendlich = True            # leere Stücke mit Zufall überschreiben statt überspringen
+        self._kennung = b""               # dieser Umwandlung; leer: Karte (noch) nur im Speicher
+        self._karte_sperre = threading.Lock()
         self._cv = threading.Condition()
         self._busy = None
         self._aktiv = {}
         self._ioid = 0
-        self.stat = {"gelesen": 0, "geschrieben": 0, "letzte_io": 0.0}
+        self.stat = {"gelesen": 0, "geschrieben": 0, "letzte_io": 0.0, "umgewandelt": 0}
 
     # ------------------------------------------------------------------ Kopf
     def _kopien_lesen(self):
@@ -116,7 +125,7 @@ class Laufwerk:
     # ------------------------------------------------------------------ Entsperren
     @property
     def format(self) -> int:
-        return int(self.kopf.get("v", 1))
+        return int(K.format_von(self.kopf))
 
     def entsperren(self, geheimnis) -> bool:
         """Schlüsselbund (dict, ab Format 2), Wiederherstellungsschlüssel (Text: 512 Zeichen bzw. 48 Ziffern bei
@@ -161,7 +170,7 @@ class Laufwerk:
         if not echt:
             raise K.KopfFehler("Kopf ist nicht echt (wurde verändert oder ist beschädigt)")
         kopf = max(echt, key=lambda pd: pd[1].get("seq", 0))[1]
-        fmt = int(kopf.get("v", 1))
+        fmt = int(K.format_von(kopf))
         if len(m) != K.MASTER_LEN.get(fmt, -1):          # ab Format 2 drei Schichten (S1, S2, S3), Format 1 = eine
             raise K.KopfFehler("Hauptschlüssel passt nicht zum Laufwerk-Format")
         xts = sektor_verfahren(kopf, m, self.bs)         # unbekanntes Verfahren: Fehler, bevor irgendetwas offen ist
@@ -198,6 +207,7 @@ class Laufwerk:
             if best is None:
                 raise K.KopfFehler("Journal fehlt oder ist beschädigt – Umwandlung kann nicht fortgesetzt werden")
             self.grenze, self.jseq = int(best["grenze"]), int(best["seq"])
+            self._karte_laden()
             if best.get("offen"):
                 self._wiederholen(best["offen"])
         else:
@@ -216,24 +226,83 @@ class Laufwerk:
         if (cs != self.grenze if vor else cs + n != self.grenze) or n <= 0 or n * self.bs > K.CHUNK \
                 or cs < 0 or cs + n > self.lay["daten"]:
             raise K.KopfFehler("Journal-Eintrag passt nicht")
-        jd = self.t.read(self.meta_off + K.OFF_JDATA, n * self.bs)
-        plain = self.xts.decrypt(jd, self.meta_sec + K.OFF_JDATA // self.bs)
-        if K.daten_mac(self.master, plain) != offen.get("mac"):
+        geheim = self.t.read(self.meta_off + K.OFF_JDATA, n * self.bs)
+        if offen.get("art") == "geheim":             # der Geheimtext, wie er an seine Stelle gehört
+            heil = K.daten_mac(self.master, geheim) == offen.get("mac")
+        else:                                        # Umwandlung, die vor dem 23.12.2026 begann: für die Stelle im Journal verschlüsselt
+            plain = self.xts.decrypt(geheim, self.meta_sec + K.OFF_JDATA // self.bs)
+            heil = K.daten_mac(self.master, plain) == offen.get("mac")
+            geheim = self.xts.encrypt(plain, cs)
+        if not heil:
             raise K.KopfFehler("Journal-Daten passen nicht – Umwandlung angehalten, damit nichts verloren geht")
-        ziel = self.xts.encrypt(plain, cs) if vor else plain
-        self.t.write(cs * self.bs, ziel)
+        self.t.write(cs * self.bs, geheim if vor else self.xts.decrypt(geheim, cs))
         self.t.flush()
         self.grenze = cs + n if vor else cs
         self._journal_schreiben(None)
 
+    # ------------------------------------------------------------------ Belegungskarte (kopf.py, Format 4)
+    @property
+    def stueck(self) -> int:
+        """Sektoren eines Stücks der Karte (= ein Umwandlungsschritt)."""
+        return K.CHUNK // self.bs
+
+    def stuecke(self) -> int:
+        return -(-self.lay["daten"] // self.stueck)
+
+    def _karte_laden(self):
+        k = self.kopf.get("karte")
+        self.karte, self._kennung = None, b""
+        if not k:
+            return
+        self._kennung, self.gruendlich = bytes.fromhex(k["id"]), k["gruendlich"]
+        schluessel, karte, n = K.mac_key(self.master), bytearray(), self.stuecke()
+        for nr in range(-(-n // K.KSTUECKE)):
+            karte += K.karte_lesen(self.t.read(self.meta_off + K.OFF_KARTE + nr * K.KSEITE, K.KSEITE), self._kennung, nr, schluessel)
+        self.karte = karte[:n]
+
+    @staticmethod
+    def _karte_schreiben(traeger, meta_off: int, karte, kennung: bytes, schluessel: bytes, von: int = 0, bis: int = None):
+        """Die Seiten mit den Stücken von ... bis (ohne Leeren der Puffer)."""
+        bis = len(karte) if bis is None else bis
+        for nr in range(von // K.KSTUECKE, (bis - 1) // K.KSTUECKE + 1):
+            a = nr * K.KSTUECKE
+            traeger.write(meta_off + K.OFF_KARTE + nr * K.KSEITE, K.karte_seite(kennung, nr, karte[a:a + K.KSTUECKE], schluessel))
+
+    def _belegen(self, s: int, n: int, g: int, z: str):
+        """Windows schreibt gleich in [s, s+n): Leere Stücke, die noch nicht dran waren, gelten ab jetzt als belegt – erst fest auf der
+           Platte vermerkt, dann kommen die Daten (nach einem Stromausfall würde das Stück sonst übersprungen). Gleich ein paar
+           Stücke im Voraus, damit eine große Datei nicht für alle 16 MiB einmal warten muss."""
+        a, b = (max(s, g), s + n) if z == "verschluesseln" else (s, min(s + n, g)) if z == "entschluesseln" else (s, s + n)
+        if a >= b:                                   # schon umgewandelter Teil: die Karte zählt dort nicht mehr
+            return
+        von, bis = a // self.stueck, (b - 1) // self.stueck + 1
+        with self._karte_sperre:                     # wer hier wartet, geht erst weiter, wenn der Vermerk fest auf der Platte ist
+            karte = self.karte
+            if karte is None or 0 not in karte[von:bis]:
+                return
+            bis = min(bis + 7, len(karte))
+            karte[von:bis] = b"\x01" * (bis - von)
+            if self._kennung:
+                self._karte_schreiben(self.t, self.meta_off, karte, self._kennung, K.mac_key(self.master), von, bis)
+                self.t.flush()
+
+    def karte_aufnehmen(self):
+        """Ab jetzt merken, wohin geschrieben wird (nur im Speicher). Danach das Dateisystem fragen, was belegt ist, und beides an
+           entschluesseln_starten geben – so fehlt nichts, was währenddessen dazukommt."""
+        with self._cv:
+            if self.kopf.get("zustand") == "fertig":
+                self._kennung, self.karte = b"", bytearray(self.stuecke())
+
     # ------------------------------------------------------------------ Anlegen
     @classmethod
     def anlegen(cls, traeger, name: str, schutz, zustand: str = "fertig", extra: dict = None, kdf: dict = None,
-                mit_wh: bool = True, fmt: int = K.FORMAT):
+                mit_wh: bool = True, fmt: int = K.FORMAT, karte=None, gruendlich: bool = True):
         """Neues Tropfen-Laufwerk auf dem Träger. schutz = [(art, geheimnis, bezeichnung), …] – ab Format 2
            („bund“, Schlüsselbund S1/S2/S3 + Zusatzschlüssel). zustand „fertig“ (Inhalt egal, z. B. neuer Container)
            oder „verschluesseln“ (vorhandene Daten bleiben, werden im Hintergrund verschlüsselt).
            mit_wh: Wiederherstellungsschlüssel anlegen (ab Format 2: 512 Zeichen, Format 1: 48 Ziffern).
+           karte (nur „verschluesseln“): je 16-MiB-Stück 1 = belegt, 0 = leer; None = alles umwandeln. gruendlich: leere Stücke mit
+           Zufall überschreiben, sonst überspringen.
            Gibt (Laufwerk, Wiederherstellungsschlüssel-Text oder "") zurück.
            Schreibt NUR in den Verwaltungsbereich (letzte 32 MiB) – der Datenbereich bleibt unberührt."""
         if zustand not in ("fertig", "verschluesseln"):
@@ -272,6 +341,13 @@ class Laufwerk:
         if zustand == "verschluesseln":
             j = {"seq": 1, "modus": zustand, "grenze": 0, "offen": None}
             traeger.write(meta_off + K.OFF_JHDR + K.JSLOT, K.journal_bytes(j, master))
+            body.update(v=K.FORMAT_WANDELT, v_fertig=fmt)
+            if karte is not None:
+                if len(karte) != -(-lay["daten"] // (K.CHUNK // bs)):
+                    raise ValueError("Belegungskarte passt nicht zur Größe")
+                kennung = os.urandom(8)
+                body["karte"] = {"id": kennung.hex(), "gruendlich": bool(gruendlich)}
+                cls._karte_schreiben(traeger, meta_off, karte, kennung, K.mac_key(master))
         traeger.flush()
         blob = K.kopf_bytes(body, master)
         traeger.write(meta_off, blob)
@@ -352,6 +428,8 @@ class Laufwerk:
                     chunk = raw[(a - s) * bs:(a - s + k) * bs]
                     parts.append(self.xts.decrypt(chunk, a) if enc else chunk)
                 return parts[0] if len(parts) == 1 else b"".join(parts)
+            if self.karte is not None:
+                self._belegen(s, n, g, z)
             mv, parts = memoryview(data), []
             for a, k, enc in self._teile(s, n, g, z):
                 chunk = mv[(a - s) * bs:(a - s + k) * bs]
@@ -396,38 +474,64 @@ class Laufwerk:
         self.t.flush()
 
     # ------------------------------------------------------------------ Umwandlung
+    def arbeit(self) -> tuple:
+        """(erledigt, gesamt) der laufenden Umwandlung in Byte Lesen und Schreiben: Ein belegtes Stück wird gelesen, ins Journal und an
+           seine Stelle geschrieben (dreimal), ein leeres bei „gründlich“ nur überschrieben (einmal), sonst übersprungen."""
+        z, je, karte = self.kopf.get("zustand"), self.stueck, self.karte
+        n, g = self.stuecke(), self.grenze
+        if z not in ("verschluesseln", "entschluesseln"):
+            return 1, 1
+        von, bis = (0, g // je) if z == "verschluesseln" else (-(-g // je), n)      # fertige Stücke
+        leer = 1 if self.gruendlich and z == "verschluesseln" else 0
+        def last(a, b):
+            k = b - a if karte is None else karte.count(1, a, b)
+            return (3 * k + leer * (b - a - k)) * K.CHUNK
+        return last(von, bis), max(1, last(0, n))
+
     def fortschritt(self) -> float:
-        """Anteil verschlüsselt (0 … 1)."""
-        z, d = self.kopf.get("zustand"), self.lay["daten"]
+        """Anteil verschlüsselt (0 … 1) – während einer Umwandlung gemessen an der Arbeit (leere Stücke zählen wenig)."""
+        z = self.kopf.get("zustand")
         if z == "fertig":
             return 1.0
         if z == "klar":
             return 0.0
-        return self.grenze / d
+        fertig, gesamt = self.arbeit()
+        return fertig / gesamt if z == "verschluesseln" else 1.0 - fertig / gesamt
 
     @property
     def erster_schritt(self) -> int:
         """Sektoren des ersten Schritts (mit dem Bootsektor) – beim Entschlüsseln kommt er erst ganz am Ende dran."""
-        return min(self.lay["daten"], K.CHUNK // self.bs)
+        return min(self.lay["daten"], self.stueck)
 
     @property
     def wandelt(self) -> bool:
         return self.kopf.get("zustand") in ("verschluesseln", "entschluesseln")
 
-    def entschluesseln_starten(self):
-        """Tropfen entfernen: alles zurück in Klartext (im Hintergrund, Laufwerk bleibt nutzbar)."""
+    def entschluesseln_starten(self, belegt=None):
+        """Tropfen entfernen: alles zurück in Klartext (im Hintergrund, Laufwerk bleibt nutzbar). belegt (nach karte_aufnehmen): was laut
+           Dateisystem belegt ist, 1 je Stück – leere Stücke bleiben dann einfach stehen (dort liegt nur noch Zufall)."""
         if self.kopf.get("zustand") != "fertig":
             raise K.KopfFehler("Rückwandlung geht nur, wenn das Laufwerk fertig verschlüsselt ist")
-        self._umwandlung_beginnen("entschluesseln")
+        self._umwandlung_beginnen("entschluesseln", belegt)
 
-    def _umwandlung_beginnen(self, z: str):
+    def _umwandlung_beginnen(self, z: str, belegt=None):
         with self._cv:
             self._busy = (0, self.lay["daten"])
             while self._aktiv:
                 self._cv.wait()
             try:
+                self.kopf["v_fertig"], self.kopf["v"] = self.format, K.FORMAT_WANDELT
                 self.grenze, self.jseq = (0 if z == "verschluesseln" else self.lay["daten"]), 0
                 self.kopf["zustand"] = z
+                karte = self.karte if belegt is not None and self.karte is not None and len(belegt) == len(self.karte) else None
+                if karte is None:
+                    self.karte = None
+                else:                                    # belegt laut Dateisystem ODER seit karte_aufnehmen beschrieben
+                    karte[:] = bytes(a | b for a, b in zip(karte, belegt))
+                    karte[0] = karte[-1] = 1             # Bootsektor und sein Ersatz ganz am Ende
+                    self._kennung, self.gruendlich = os.urandom(8), False
+                    self.kopf["karte"] = {"id": self._kennung.hex(), "gruendlich": False}
+                    self._karte_schreiben(self.t, self.meta_off, karte, self._kennung, K.mac_key(self.master))
                 self.t.write(self.meta_off + K.OFF_JHDR, bytes(2 * K.JSLOT))
                 self._journal_schreiben(None)
                 self._kopf_schreiben()
@@ -435,50 +539,78 @@ class Laufwerk:
                 self._busy = None
                 self._cv.notify_all()
 
+    def _leere(self, i: int, vor: bool, unten: int) -> int:
+        """Wie viele Stücke ab i (in Laufrichtung, i eingeschlossen) nacheinander leer sind. Gründlich: höchstens vier auf einmal, damit
+           Windows nicht lange auf eine Antwort aus diesem Bereich wartet."""
+        if self.karte is None:
+            return 0
+        if vor:
+            bis = min(len(self.karte), i + 4) if self.gruendlich else len(self.karte)
+            j = self.karte.find(1, i, bis)
+            return (bis if j < 0 else j) - i
+        return i - max(self.karte.rfind(1, unten, i + 1), unten - 1)
+
     def schritt(self, untergrenze: int = 0) -> bool:
-        """Einen Umwandlungsschritt (bis 16 MiB). False = nichts (mehr) zu tun.
+        """Einen Umwandlungsschritt: ein belegtes Stück (16 MiB) oder mehrere leere. False = nichts (mehr) zu tun.
            Verschlüsseln geht von vorn nach hinten, Entschlüsseln von hinten nach vorn; untergrenze hält das
            Entschlüsseln vor dem Anfang an (den Bootsektor macht Tropfen erst, wenn das Laufwerk getrennt ist)."""
         z = self.kopf.get("zustand")
-        d, bs = self.lay["daten"], self.bs
+        d, bs, je = self.lay["daten"], self.bs, self.stueck
         if z not in ("verschluesseln", "entschluesseln"):
             return False
-        g = self.grenze
-        if z == "verschluesseln":
-            if g >= d:
-                self._umwandlung_ende()
-                return False
-            cs, n = g, min(K.CHUNK // bs, d - g)
-            neu = cs + n
-        else:
-            if g <= 0:
-                self._umwandlung_ende()
-                return False
-            if g <= untergrenze:
-                return False
-            cs = max(untergrenze, g - K.CHUNK // bs)
-            n, neu = g - cs, cs
+        vor, g = z == "verschluesseln", self.grenze
+        if g >= d if vor else g <= 0:
+            self._umwandlung_ende()
+            return False
+        if not vor and g <= untergrenze:
+            return False
+        if self.kopf["v"] != K.FORMAT_WANDELT:           # vor dem 23.12.2026 begonnen: ab hier mit dem neuen Journal
+            with self._cv:
+                self.kopf["v_fertig"], self.kopf["v"] = self.kopf["v"], K.FORMAT_WANDELT
+                self._kopf_schreiben()
+        i, unten = (g if vor else g - 1) // je, -(-untergrenze // je)
+        def bereich(k):                                  # k Stücke ab i in Laufrichtung → (erster Sektor, Anzahl)
+            a, b = (g, min(d, (i + k) * je)) if vor else (max(untergrenze, (i - k + 1) * je), g)
+            return a, b - a
         with self._cv:
+            cs, n = bereich(max(1, self._leere(i, vor, unten)))
             self._busy = (cs, cs + n)
             while any(a < cs + n and cs < b for a, b in self._aktiv.values()):
                 self._cv.wait()
+            # erst jetzt zählt die Karte: Wer hier noch geschrieben hat, hat sein Stück vorher als belegt vermerkt
+            leer = self._leere(i, vor, unten)
+            cs, n = bereich(max(1, leer))
+            self._busy = (cs, cs + n)
+            self._cv.notify_all()
         try:
-            raw = self.t.read(cs * bs, n * bs)
-            plain = raw if z == "verschluesseln" else self.xts.decrypt(raw, cs)
-            jpos = self.meta_off + K.OFF_JDATA
-            self.t.write(jpos, self.xts.encrypt(plain, jpos // bs))
-            self.t.flush()
-            self._journal_schreiben({"start": cs, "anzahl": n, "mac": K.daten_mac(self.master, plain)})
-            self.t.write(cs * bs, self.xts.encrypt(plain, cs) if z == "verschluesseln" else plain)
-            self.t.flush()
+            if leer:
+                if vor and self.gruendlich:
+                    for a in range(cs, cs + n, je):
+                        self.t.write(a * bs, os.urandom(min(je, cs + n - a) * bs))
+                    self.t.flush()
+                    self.stat["umgewandelt"] += n * bs
+            else:
+                raw = self.t.read(cs * bs, n * bs)
+                hin, zurueck = (self.xts.encrypt, self.xts.decrypt) if vor else (self.xts.decrypt, self.xts.encrypt)
+                neu = hin(raw, cs)
+                if zurueck(neu, cs) != raw:              # gleich gibt es den alten Inhalt nur noch so – also vorher nachrechnen
+                    raise K.KopfFehler("Der Prozessor hat sich verrechnet (die Gegenprobe stimmt nicht). An dieser Stelle wurde nichts "
+                                       "verändert. Bitte den PC prüfen (Übertaktung, Arbeitsspeicher).")
+                geheim = neu if vor else raw
+                self.t.write(self.meta_off + K.OFF_JDATA, geheim)
+                self.t.flush()
+                self._journal_schreiben({"start": cs, "anzahl": n, "art": "geheim", "mac": K.daten_mac(self.master, geheim)})
+                self.t.write(cs * bs, neu)
+                self.t.flush()
+                self.stat["umgewandelt"] += n * bs
             with self._cv:
-                self.grenze = neu
+                self.grenze = cs + n if vor else cs
             self._journal_schreiben(None)
         finally:
             with self._cv:
                 self._busy = None
                 self._cv.notify_all()
-        if (z == "verschluesseln" and self.grenze >= d) or (z == "entschluesseln" and self.grenze <= 0):
+        if self.grenze >= d if vor else self.grenze <= 0:
             self._umwandlung_ende()
         return True
 
@@ -486,8 +618,12 @@ class Laufwerk:
         with self._cv:
             z = self.kopf["zustand"]
             self.kopf["zustand"] = "fertig" if z == "verschluesseln" else "klar"
+            self.kopf["v"] = self.format                 # wieder das eigentliche Format, die Karte wird nicht mehr gebraucht
+            self.kopf.pop("v_fertig", None)
+            self.kopf.pop("karte", None)
             self.grenze = self.lay["daten"] if z == "verschluesseln" else 0
             self._kopf_schreiben()
+            self.karte = None
 
     # ------------------------------------------------------------------ Schlüssel
     def _offen_pruefen(self):

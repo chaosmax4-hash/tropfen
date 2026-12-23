@@ -124,7 +124,7 @@ class App(_TkBase):
         ttk.Checkbutton(top, text="Kontrast", variable=self.ui_contrast, command=lambda: self._ui_set(contrast=bool(self.ui_contrast.get()))).pack(side="right", padx=4)
         # (3.9.7) Schnellzugriff – immer sichtbar (das Fenster ist länger als der Bildschirm; der Rest kommt beim Scrollen)
         schnell = ttk.Frame(main); schnell.pack(fill="x", pady=(6, 0))
-        ttk.Button(schnell, text="Laufwerke verschlüsseln…", command=self.laufwerke_open).pack(side="left")
+        if self._laufwerke_da(): ttk.Button(schnell, text="Laufwerke verschlüsseln…", command=self.laufwerke_open).pack(side="left")
         if not getattr(tk, "TKWEB", False):                    # Android hat dafür „Teilen → Tropfen“
             ttk.Button(schnell, text="Explorer / Rechtsklick…" if sys.platform.startswith("win") else "Rechtsklick…", command=self.explorer_dialog).pack(side="left", padx=6)
         ttk.Label(schnell, text="Dateien, Ordner, Bild-Versteck und mehr: weiter unten (Mausrad oder Leiste rechts)")\
@@ -228,7 +228,7 @@ class App(_TkBase):
         ttk.Entry(calf, textvariable=self.cal_human, width=20).pack(side="left")
 
         df = ttk.LabelFrame(main, text="Dateien – jede Größe und Art (Video wie AV1/MKV, Bilder, PDF, Archive …), "
-                                       "verschlüsselt mit Stufe 2 bzw. 3 (nach „Bis Stufe“)")
+                                       "verschlüsselt wie Nachrichten: S1 → S2 → S3 („Bis Stufe“ 2: S1 → S2)")
         df.pack(fill="x", pady=4)
         dfo, df = df, ttk.Frame(df); df.pack(fill="x")        # Knöpfe in einer Zeile, Hinweis darunter (passt auch schmal)
         for txt, cmd in (("Datei verschlüsseln…", self.file_encrypt), ("Ordner verschlüsseln…", self.folder_encrypt),
@@ -250,13 +250,14 @@ class App(_TkBase):
         # (3.9.7) ganze Laufwerke verschlüsseln – wie BitLocker, auch über oder unter BitLocker
         lwf = ttk.LabelFrame(main, text="Laufwerke – ganze Festplatten, USB-Sticks oder Container verschlüsseln (wie BitLocker)")
         lwf.pack(fill="x", pady=4)
-        b = ttk.Button(lwf, text="Laufwerke verschlüsseln…", command=self.laufwerke_open)
-        b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
+        if self._laufwerke_da():                              # sonst (Handy, macOS) kein Knopf, der nur eine Meldung zeigen könnte
+            b = ttk.Button(lwf, text="Laufwerke verschlüsseln…", command=self.laufwerke_open)
+            b.pack(side="left", padx=6, pady=4); self._buttons.append(b)
         ttk.Label(lwf, wraplength=900, justify="left", text="Jeder Sektor geht durch S1 → S2 → S3, Daten bleiben erhalten, läuft im "
                   "Hintergrund. Auch zusammen mit BitLocker: Tropfen darüber (Container auf BitLocker-Laufwerk) oder darunter "
                   "(BitLocker auf dem Tropfen-Laufwerk)." if sys.platform.startswith("win") else
                   "Container und einzelne Ordner, jeder Sektor geht durch S1 → S2 → S3. Entsperrt sind sie ein ganz normales "
-                  "Laufwerk – am PC mit Linux oder Windows.").pack(side="left", padx=8, pady=4)
+                  "Laufwerk – am PC mit Linux oder Windows." if self._laufwerke_da() else self._OHNE_LAUFWERKE).pack(side="left", padx=8, pady=4)
 
         fmt = ttk.LabelFrame(main, text="Ausgabe-Format"); fmt.pack(fill="x", pady=4)
         self.outFormat = tk.StringVar(value="text")
@@ -1080,6 +1081,14 @@ class App(_TkBase):
                 else: self.open_paths(rest, verb)
             self.after(800, nxt)
 
+    _OHNE_LAUFWERKE = ("Verschlüsselte Laufwerke gibt es am PC mit Windows und Linux. Handys und macOS lassen Programme keine eigenen "
+                       "Laufwerke einbinden. Einzelne Dateien und Ordner verschlüsselt Tropfen überall – mit den Knöpfen im Kasten „Dateien“.")
+
+    @staticmethod
+    def _laufwerke_da() -> bool:
+        """Nur Windows und Linux am PC (wie laufwerk/linux.py LINUX) – Android meldet sich auch als „linux“."""
+        return sys.platform.startswith("win") or (sys.platform == "linux" and not hasattr(sys, "getandroidapilevel") and "ANDROID_ROOT" not in os.environ)
+
     def laufwerke_open(self):
         """(3.9.7) Fenster „Laufwerke verschlüsseln“ – eigener Prozess mit Administratorrechten (wie BitLocker)."""
         from tropfen.laufwerk import windows as lw_win
@@ -1089,8 +1098,7 @@ class App(_TkBase):
             return
         from tropfen.laufwerk import linux as lw_lin
         if not lw_lin.LINUX:
-            messagebox.showinfo("Laufwerke", "Verschlüsselte Laufwerke gibt es am PC mit Windows und Linux. Handys und macOS lassen "
-                                "Programme keine eigenen Laufwerke einbinden. Einzelne Dateien und Ordner verschlüsselt Tropfen überall.")
+            messagebox.showinfo("Laufwerke", self._OHNE_LAUFWERKE)
         elif lw_lin.geht() or lw_win.ist_admin():                      # (3.9.7) Linux: per Klick, das System fragt beim Einbinden nach dem Passwort
             import subprocess
             from tropfen.gui import posixshell                         # AppImage: eigenes Exemplar – es überlebt, wenn dieses Fenster zugeht

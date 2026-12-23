@@ -1,5 +1,9 @@
-TROPFEN FÜR DISCORD 1.4.11  (BetterDiscord, Vencord und Discord im Browser)
+TROPFEN FÜR DISCORD 1.4.12  (BetterDiscord, Vencord und Discord im Browser)
 ==========================================================================
+
+NEU IN 1.4.12 (zur Tropfen-App 3.9.7, Stand 23.12.)
+  • Hilfe und Web-App: Laufwerke gehen durch S1 → S2 → S3 – dort stand noch der alte Satz „XTS-AES-256“. Neu in der Hilfe:
+    große Laufwerke, „Gründlich“ und wie lange das Verschlüsseln dauert (Kapitel 6).
 
 NEU IN 1.4.11 (zur Tropfen-App 3.9.7, Stand 23.12.)
   • Hilfe auf dem neuen Stand: Laufwerke und Ordner verschlüsselt die App jetzt auch unter Linux per Klick (Kapitel 6).

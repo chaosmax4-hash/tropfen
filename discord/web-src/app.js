@@ -432,9 +432,9 @@ export async function startApp(root, opts = {}) {
         h("div", { class: "row" }, h("button", { onclick: () => extFile.click() }, "Erweiterung laden …"), extFile));
       if (isExt) box.append(h("h3", {}, "Discord im Browser"),
         h("p", {}, "Auf discord.com startet Tropfen mit dieser Erweiterung von selbst – wie das Discord-Plugin: Schloss neben dem Chat-Feld, Nachrichten und Anhänge werden automatisch entschlüsselt, Rechtsklick auf das Schloss öffnet das Panel. Die Schlüsselbunde hier gelten auch dort."));
-      // (3.9.7) Laufwerke verschlüsseln gibt es nur in der Windows-App – hier erklären, wo und wie
+      // (3.9.7) Laufwerke verschlüsseln gibt es nur in der App am PC – hier erklären, wo und wie
       box.append(h("h3", {}, "Laufwerke verschlüsseln (wie BitLocker)"),
-        h("p", {}, "Ganze Festplatten, USB-Sticks oder Container-Dateien mit XTS-AES-256 verschlüsseln – vorhandene Daten bleiben erhalten, auch über oder unter BitLocker. Das geht in der Tropfen-App (Knopf „Laufwerke verschlüsseln…“): unter Windows per Klick, unter Linux mit open-iscsi. Browser und Discord dürfen keine Laufwerke einbinden. Alles Weitere: Hilfe, Kapitel 6."));
+        h("p", {}, "Ganze Festplatten, USB-Sticks, einzelne Ordner oder Container – jeder Sektor geht durch S1 → S2 → S3, vorhandene Daten bleiben erhalten, auch über oder unter BitLocker. Das geht in der Tropfen-App am PC (Knopf „Laufwerke verschlüsseln…“): Windows alles, Linux Container und Ordner. Browser und Discord dürfen keine Laufwerke einbinden. Alles Weitere: Hilfe, Kapitel 6."));
       if (opts.abschnitt) { const s = h("div", {}), neu = () => opts.abschnitt({ h, zeichnen: () => { neu(); kopfLaden(); } }).then(x => s.replaceChildren(x), e => console.warn("[Tropfen]", e)); box.append(s); neu(); }
       if (isExt) box.append(h("h3", {}, "⟳ Updates"), updBox());
       box.append(h("h3", {}, "Sprache / Language"), h("div", { class: "row" }, lg, h("button", { onclick: () => lgFile.click() }, "Sprachdatei laden …"), lgFile));

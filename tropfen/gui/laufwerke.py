@@ -11,7 +11,7 @@ from tkinter import ttk, messagebox, filedialog
 from tropfen.laufwerk.dienst import Verwaltung, WIN
 from tropfen.laufwerk.kopf import CIPHER3
 from tropfen.version import VERSION
-from tropfen.i18n import roh, t as _t
+from tropfen.i18n import roh, t as _t, zahl
 
 ZUSTAND = {"fertig": "verschlüsselt", "verschluesseln": "wird verschlüsselt", "entschluesseln": "wird entschlüsselt",
            "klar": "entschlüsselt – Abschluss offen"}
@@ -51,9 +51,26 @@ def buchstabe_von(pfad: str) -> str:
 
 
 def dauer(sek: float) -> str:
-    """Restzeit lesbar: „12 min“ oder „3 h 25 min“."""
+    """Restzeit lesbar: „12 min“, „3 h 25 min“ oder „2 Tage 5 h“."""
     m = max(1, int(round(sek / 60)))
-    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
+    if m < 60:
+        return f"{m} min"
+    if m < 48 * 60:
+        return f"{m // 60} h {m % 60:02d} min"
+    return _t("{0} Tage {1} h").replace("{0}", str(m // 1440)).replace("{1}", str(m % 1440 // 60))
+
+
+def ungefaehr(sek: float) -> str:
+    """Geschätzte Dauer, grob gerundet – eine Schätzung soll nicht genauer aussehen, als sie ist."""
+    m = sek / 60
+    if m < 10:
+        return _t("ein paar Minuten")
+    if m < 90:
+        return f"{round(m / 5) * 5} min"
+    if m < 36 * 60:
+        return f"{round(m / 60)} h"
+    t = m / 1440
+    return _t("{0} Tage").replace("{0}", zahl(t) if t < 5 and round(t, 1) % 1 else str(round(t)))
 
 
 def schichten(unter: bool, darauf: bool) -> str:
@@ -460,9 +477,7 @@ class Fenster:
                 enc = x.lw.kopf["zustand"] == "verschluesseln"
                 rest = ""
                 if x.tempo > 0:
-                    todo = (1 - f) * x.lw.lay["daten"] * x.lw.bs
-                    rest = _t(", noch ca. {0} ({1}/s)").replace("{0}", dauer(todo / x.tempo)) \
-                        .replace("{1}", groesse(x.tempo))
+                    rest = _t(", noch ca. {0} ({1}/s)").replace("{0}", dauer(x.rest)).replace("{1}", groesse(x.tempo))
                 head = _t("Verschlüsseln „{0}“: {1} %" if enc else "Entschlüsseln „{0}“: {1} %")
                 self.p_txt.configure(text=head.replace("{0}", x.name).replace("{1}", f"{f * 100:.1f}") + rest +
                                      (_t(" – pausiert") if x.pause.is_set() else ""))
@@ -610,7 +625,7 @@ class Fenster:
                 self.v.trennen(e)
             except Exception as ex:
                 if "benutzt" in str(ex):
-                    return str(ex)                              # Rückfrage im Hauptthread (Tk ist nicht threadfest)
+                    return _t(str(ex)) + self._wer_text(e.buchstabe)   # Rückfrage im Hauptthread (Tk ist nicht threadfest)
                 raise RuntimeError(festgehalten(ex)) from ex
 
         def zwingen():
@@ -620,11 +635,23 @@ class Fenster:
                 raise RuntimeError(festgehalten(ex)) from ex
 
         def done(frage):
-            if frage and messagebox.askyesno("Laufwerk wird benutzt", _t(frage) + "\n\n" + _t(
+            if frage and messagebox.askyesno("Laufwerk wird benutzt", frage + "\n\n" + _t(
                     "Trotzdem trennen? Ungespeicherte Änderungen in offenen Programmen auf diesem Laufwerk gehen dann verloren.")):
                 self.w.after(50, lambda: self._bg("Trennen …", zwingen))
 
         self._bg("Trennen …", work, done)
+
+    def _wer_text(self, buchstabe: str) -> str:
+        """Windows: „Das hält Y: gerade offen: …“ als Absatz für eine Frage, leer, wenn nichts gefunden wird."""
+        if not WIN or not buchstabe:
+            return ""
+        from tropfen.laufwerk import windows as W
+        try:
+            z = wer_zeilen(W.wer_benutzt(buchstabe[:1] + ":"), 6)
+        except Exception as ex:                       # nur eine Hilfe: nie das Trennen verhindern
+            self._log_bg(f"Wer benutzt {buchstabe[:1]}? – {ex}")
+            return ""
+        return "\n\n" + _t("Das hält {0} gerade offen:").replace("{0}", buchstabe[:1] + ":") + "\n" + "\n".join("• " + x for x in z) if z else ""
 
     def autostart(self):
         an = bool(self.v_auto.get())
@@ -1143,7 +1170,7 @@ class Fenster:
         self._bg(self._passwort_folgt("Ordnerschutz wird entfernt …"), work, lambda _r: self._liste(), danach=self._liste)
 
     def _umwandeln(self, disk: int, part: int, name: str, bund: dict, mit_wh: bool, lw: str, opts: dict,
-                   erzwingen: bool = False):
+                   erzwingen: bool = False, gruendlich: bool = True):
         """(3.9.7) Ohne Datenverlust umwandeln. Lässt sich das Laufwerk nicht sperren (offene Fenster/Programme), wird
            gezeigt, was es offen hält, und gefragt: Explorer-Fenster schließen, nochmal, oder wie chkdsk /X übernehmen."""
         v = self.v
@@ -1152,13 +1179,13 @@ class Fenster:
             from tropfen.laufwerk import windows as W
             try:
                 return ("ok", v.umwandeln(disk, part, name, bund, inventar=self.inv, fortschritt=self._schritt_bg,
-                                          mit_wh=mit_wh, erzwingen=erzwingen))
+                                          mit_wh=mit_wh, erzwingen=erzwingen, gruendlich=gruendlich))
             except W.LaufwerkBenutzt as ex:
                 ziel = lw or ex.pfad
                 try:
                     wer = W.wer_benutzt(ziel) if ziel else []
                 except Exception as ex2:
-                    self._log_bg(f"Wer benutzt {ziel}? – {ex2}")
+                    self._log_bg(f"Wer benutzt {ziel.rstrip(':')}? – {ex2}")
                     wer = []
                 return ("benutzt", (str(ex), wer, ziel))
 
@@ -1168,7 +1195,7 @@ class Fenster:
                 self._nach_anlegen(x[0], x[1], opts)
                 return
             meldung, wer, ziel = x
-            self._log_bg(f"{ziel}: wird benutzt – {len(wer)} Programm(e)/Fenster gefunden")
+            self._log_bg(f"{ziel.rstrip(':')}: wird benutzt – {len(wer)} Programm(e)/Fenster gefunden")
             wahl = benutzt_fragen(self.w, ziel or "?", meldung, wer)
             if wahl == "schliessen":
                 from tropfen.laufwerk import windows as W
@@ -1179,7 +1206,7 @@ class Fenster:
                     self._log_bg(f"Explorer-Fenster schließen: {ex}")
             if wahl in ("schliessen", "nochmal", "erzwingen"):
                 self.w.after(300, lambda: self._umwandeln(disk, part, name, bund, mit_wh, lw, opts,
-                                                          erzwingen=(wahl == "erzwingen")))
+                                                          erzwingen=(wahl == "erzwingen"), gruendlich=gruendlich))
             else:                                         # abgebrochen: das Laufwerk ist wieder genau wie vorher
                 self.w.after(300, lambda: self._bg("Laufwerk bleibt, wie es war …", lambda: v.umwandeln_absagen(disk, part, lw)))
 
@@ -1547,6 +1574,22 @@ def wh_aus_text(text: str) -> str:
     return K.wh2_aus_text(text)
 
 
+def wer_zeilen(wer: list, hoechstens: int = 14) -> list:
+    """Was ein Laufwerk offen hält (windows.wer_benutzt), eine Zeile je Programm oder Fenster."""
+    art = {"programm": _t("Programm"), "dienst": _t("Dienst"), "explorer": _t("Explorer-Fenster")}
+    out = []
+    for x in wer[:hoechstens]:
+        name = str(x.get("name", "")) + (f" (PID {x['pid']})" if x.get("pid") else "")
+        if x.get("art") == "offen":
+            out.append(_t("{0}: {1} offene Dateien oder Ordner, z. B. {2}").replace("{0}", name).replace("{1}", str(x.get("anzahl", 1)))
+                       .replace("{2}", str(x.get("pfad", ""))))
+        else:
+            out.append(f"{art.get(x.get('art'), x.get('art'))}: {name} – {x.get('pfad', '')}")
+    if len(wer) > hoechstens:
+        out.append(_t("… und {0} weitere").replace("{0}", str(len(wer) - hoechstens)))
+    return out
+
+
 def benutzt_fragen(parent, laufwerk: str, meldung: str, wer: list):
     """(3.9.7) Laufwerk lässt sich nicht sperren: zeigen, was es offen hält, und fragen. Rückgabe: "schliessen"
        (Explorer-Fenster dort schließen, nochmal versuchen), "erzwingen" (wie chkdsk /X) oder None."""
@@ -1559,15 +1602,13 @@ def benutzt_fragen(parent, laufwerk: str, meldung: str, wer: list):
     ttk.Label(f, text=_t(meldung), wraplength=600, justify="left").pack(anchor="w")
     if wer:
         ttk.Label(f, text=_t("Das hält {0} gerade offen:").replace("{0}", laufwerk), font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(8, 2))
-        art = {"programm": _t("Programm"), "dienst": _t("Dienst"), "explorer": _t("Explorer-Fenster")}
-        for x in wer[:14]:
-            ttk.Label(f, text=f"  • {art.get(x.get('art'), x.get('art'))}: {x.get('name', '')}"
-                              + (f" (PID {x['pid']})" if x.get("pid") else "") + f" – {x.get('pfad', '')}",
-                      wraplength=600, justify="left").pack(anchor="w")
+        for z in wer_zeilen(wer):
+            ttk.Label(f, text="  • " + z, wraplength=600, justify="left").pack(anchor="w")
     else:
         ttk.Label(f, wraplength=600, justify="left", text=_t(
-            "Tropfen findet kein Programm, das von dort läuft – meist sind es offene Dateien in einem Programm, der "
-            "Virenscanner oder die Windows-Suche.")).pack(anchor="w", pady=(8, 0))
+            "Tropfen findet kein Programm, das dort etwas offen hat. Dann ist es meist Windows selbst: eine virtuelle Maschine (WSL, "
+            "Docker, Hyper-V) mit Dateien oder einem freigegebenen Ordner auf diesem Laufwerk, der Virenscanner oder die "
+            "Windows-Suche.")).pack(anchor="w", pady=(8, 0))
     ttk.Label(f, wraplength=600, justify="left", foreground="#8a4b00", text=_t(
         "„Trotzdem übernehmen“ macht es wie chkdsk /X: Windows meldet das Laufwerk kurz ab, dann sperrt Tropfen es für sich. "
         "Programme, die dort gerade Dateien offen haben, verlieren dabei ungespeicherte Änderungen. Danach ist das "
@@ -1687,7 +1728,7 @@ class NeuDialog(tk.Toplevel):
         self.ziel = tk.StringVar()
         self.ziel_box = ttk.Combobox(f, textvariable=self.ziel, state="readonly", width=90)
         self.ziel_box.pack(anchor="w", padx=10, pady=2)
-        self.ziel_box.bind("<<ComboboxSelected>>", self._name_vorschlag)
+        self.ziel_box.bind("<<ComboboxSelected>>", lambda _e: (self._name_vorschlag(), self._dauer()))
         cf = ttk.Frame(f)
         cf.pack(anchor="w", padx=10, fill="x")
         self.c_pfad = tk.StringVar()
@@ -1728,6 +1769,9 @@ class NeuDialog(tk.Toplevel):
         self.o_frame = of
         self.hinweis = ttk.Label(f, text="", foreground="#8a4b00", wraplength=760, justify="left")
         self.hinweis.pack(anchor="w", padx=10, pady=(4, 0))
+        self.dauer = ttk.Label(f, text="", wraplength=760, justify="left")      # „Umwandeln“: wie viel belegt ist und wie lange es dauert
+        self.dauer.pack(anchor="w", padx=10)
+        self._schaetzung = {}                             # Ziel → Schätzung (dienst.dauer_schaetzen) oder None (misst gerade)
         ttk.Label(f, text="3. Name und Schlüsselbund – S1 → S2 → S3 (alle vier Teile werden gebraucht)",
                   font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
         g = ttk.Frame(f)
@@ -1869,7 +1913,7 @@ class NeuDialog(tk.Toplevel):
             self.c_frame.pack(anchor="w", padx=10, fill="x", before=self.hinweis)
             self.cb_gr.configure(text="Gründlich: Container ganz mit verschlüsselten Daten füllen (belegt sofort den Platz)")
             self.gruendlich.set(False)
-            self.cb_gr.state(["!disabled"])           # war beim Umwandeln gesperrt (dort wird ohnehin alles verschlüsselt)
+            self.cb_gr.state(["!disabled"])           # war bei „Ordner“ gesperrt
         else:
             self.c_frame.pack_forget()
             self.ziel_box.pack(anchor="w", padx=10, pady=2, before=self.hinweis)
@@ -1880,11 +1924,44 @@ class NeuDialog(tk.Toplevel):
             self._name_vorschlag()
             self.cb_gr.configure(text="Gründlich: auch den freien Platz verschlüsseln (alte Reste unlesbar, dauert länger)")
             self.gruendlich.set(True)
-            if art == "umwandeln":
-                self.cb_gr.state(["disabled"])
-            else:
-                self.cb_gr.state(["!disabled"])
+            self.cb_gr.state(["!disabled"])
         self._ziele_hinweis()
+        self._dauer()
+
+    def _dauer(self):
+        """Umwandeln: Wie lange dauert das? Kurz vom gewählten Laufwerk lesen (im Hintergrund) und beide Zeiten nennen."""
+        k = next((k for k in getattr(self, "kand", []) if k[0] == self.ziel.get()), None) if self.art.get() == "umwandeln" else None
+        self.dauer.configure(text="")
+        if k is None or not WIN:
+            return
+        lab, d, p = k
+        if lab not in self._schaetzung:
+            self._schaetzung[lab] = None
+
+            def messen():
+                try:
+                    self._schaetzung[lab] = self.app.v.dauer_schaetzen(d, p)
+                except Exception as ex:                   # ohne Schätzung geht es auch
+                    self._schaetzung[lab] = {}
+                    self.app._log_bg(f"Dauer schätzen: {ex}")
+            threading.Thread(target=messen, name="tropfen-dauer", daemon=True).start()
+
+        def zeigen():
+            if not self.winfo_exists() or self.art.get() != "umwandeln" or self.ziel.get() != lab:
+                return
+            x = self._schaetzung[lab]
+            if x is None:
+                self.dauer.configure(text=_t("Tempo des Laufwerks wird gemessen …"))
+                self.after(250, zeigen)
+            elif x:
+                self.dauer.configure(text=_t(
+                    "Belegt sind {0} von {1}. Das Verschlüsseln dauert ungefähr: {2} – mit „Gründlich“ (auch der freie Platz) {3}. "
+                    "Das Laufwerk bleibt dabei benutzbar, ist aber langsamer. Der PC darf aus sein: Danach geht es an derselben Stelle weiter.")
+                    .replace("{0}", groesse(x["belegt"])).replace("{1}", groesse(x["groesse"]))
+                    .replace("{2}", ungefaehr(x["schnell"])).replace("{3}", ungefaehr(x["gruendlich"])))
+            else:
+                self.dauer.configure(text="")
+        zeigen()
 
     def _ordner_waehlen(self):
         p = filedialog.askdirectory(parent=self, title=_t("Welcher Ordner soll verschlüsselt werden?"), mustexist=True)
@@ -2035,14 +2112,16 @@ class NeuDialog(tk.Toplevel):
             else:
                 was = f"{p['Letter']}:" if p.get("Letter") else _t("Partition {0} auf Datenträger {1}") \
                     .replace("{0}", str(p["Nr"])).replace("{1}", str(d["Number"]))
+                gr, x = bool(self.gruendlich.get()), self._schaetzung.get(_lab)
                 if not messagebox.askyesno("Ohne Datenverlust verschlüsseln", was + " " + _t(
                         "wird jetzt verschlüsselt. Bitte vorher Programme und Fenster auf diesem Laufwerk schließen. "
                         "Das Laufwerk ist danach sofort wieder da (über Tropfen), die Verschlüsselung läuft im "
-                        "Hintergrund.") + "\n\n" + _t("Weiter?"), parent=self):
+                        "Hintergrund.") + ("\n\n" + _t("Das dauert ungefähr: {0}.").replace("{0}", ungefaehr(x["gruendlich" if gr else "schnell"])) if x else "")
+                        + "\n\n" + _t("Weiter?"), parent=self):
                     return
                 lwb = f"{p['Letter']}:" if p.get("Letter") else ""
                 self.destroy()
-                app._umwandeln(d["Number"], p["Nr"], name, pw, mit_wh, lwb, dict(opts))
+                app._umwandeln(d["Number"], p["Nr"], name, pw, mit_wh, lwb, dict(opts), gruendlich=gr)
                 return
         self.destroy()
 
