@@ -42,6 +42,11 @@ def cfg_speichern(d: dict):
     os.replace(tmp, p)
 
 
+def _t(text: str) -> str:
+    """Nur ein Zeichen für tools/i18n_extract.py: Diesen Text zeigt das Fenster und übersetzt ihn dabei."""
+    return text
+
+
 class Eintrag:
     """Ein bekanntes Tropfen-Laufwerk (Container oder Partition)."""
 
@@ -68,6 +73,7 @@ class Eintrag:
         self.fehler_art = ""            # "fehlt" (Datei/Platte nicht da), "kopf" (Kopf kaputt), "lesen",
                                         # "rechte" (Linux: Partition, die das System erst nach dem Passwort freigibt)
         self.meldung = ""
+        self.warnung = ""                     # (3.9.7) einmal zeigen: unlesbare Stellen auf der Festplatte
         self.tempo = 0.0                      # Umwandlung: Byte je Sekunde und Sekunden bis zum Ende (0 = noch nicht bekannt)
         self.rest = 0.0
 
@@ -228,7 +234,7 @@ class Verwaltung:
                 try:                                   # kein Kopf, aber Klartext-Dateisystem am Anfang: schon entschlüsselt
                     fs = K.dateisystem(e.t.read(0, 4096))
                     if fs:
-                        e.fehler_art, e.fehler = "klartext", f"Kein Tropfen-Kopf, am Anfang steht unverschlüsselt {fs}"
+                        e.fehler_art, e.fehler = "klartext", _t(f"Kein Tropfen-Kopf, am Anfang steht unverschlüsselt {fs}")
                 except OSError:
                     pass
             e.schliessen()
@@ -408,6 +414,10 @@ class Verwaltung:
         if not e.lw.entsperren(geheimnis):
             return False
         e.info = e.lw.info()
+        stellen = sum(k for _a, k, _was in e.lw.kopf.get("stellen") or ()) * e.lw.bs
+        if stellen:
+            self.log(f"{e.name}: unlesbare Stellen auf der Festplatte: {stellen >> 10} KiB")
+        self._stellen_melden(e, 0, 0)
         if K.verfahren(e.lw.kopf) != "s1":
             self.log(f"{e.name}: älteres Verfahren, noch ohne das echte S1 – das Laufwerk geht ganz normal weiter. Für den "
                      "vollen Schutz: „Tropfen entfernen“ und neu verschlüsseln (Container: Daten in einen neuen kopieren).")
@@ -469,7 +479,10 @@ class Verwaltung:
                     else:
                         self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}, ohne Laufwerksbuchstaben ({dt:.1f} s)")
                     if e.buchstabe and e.buchstabe != e.lw.kopf.get("buchstabe") and not e.ordner:
-                        e.lw.kopf_setzen(buchstabe=e.buchstabe)
+                        try:
+                            e.lw.kopf_setzen(buchstabe=e.buchstabe)
+                        except OSError as ex:             # die Platte nimmt gerade nichts an: Lesen geht trotzdem
+                            self.log(f"Hinweis: {ex}")
             except Exception:
                 self._abbauen(e)
                 if ordner and self.anbinden:
@@ -724,8 +737,9 @@ class Verwaltung:
     def wandler_start(self, e: Eintrag):
         if e.thread and e.thread.is_alive():
             return
-        e.stop.clear()
-        e.thread = threading.Thread(target=self._wandler, args=(e,), name="tropfen-umwandlung", daemon=True)
+        e.stop = threading.Event()                    # jeder Faden hat seinen eigenen: Ein alter, der noch einen Schritt zu Ende bringt, hört danach auf
+        e.fehler = ""
+        e.thread = threading.Thread(target=self._wandler, args=(e, e.stop), name="tropfen-umwandlung", daemon=True)
         e.thread.start()
 
     def wandler_stop(self, e: Eintrag):
@@ -734,18 +748,37 @@ class Verwaltung:
             e.thread.join(120)
         e.thread = None
 
-    def _wandler(self, e: Eintrag):
+    def _stellen_melden(self, e: Eintrag, unlesbar: int, unbekannt: int) -> tuple:
+        """Neue unlesbare oder verlorene Stellen (Byte bis hierher bekannt) ins Protokoll, beim ersten Mal auch als Meldung."""
+        s = e.lw.stat
+        if s["unlesbar"] != unlesbar:
+            if not unlesbar:
+                e.warnung = _t("Die Festplatte hat Stellen, die sich nicht lesen lassen. Das war schon vorher so, Tropfen lässt sie, wie "
+                               "sie sind, und macht mit dem Rest weiter. Bitte wichtige Dateien bald woanders sichern. Welche Dateien es "
+                               "trifft, zeigt Windows: Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“.")
+            self.log(f"{e.name}: unlesbare Stellen auf der Festplatte: {s['unlesbar'] >> 10} KiB")
+        if s["unbekannt"] != unbekannt:
+            e.warnung = _t("Der Strom oder die Verbindung zur Festplatte war mitten im Umwandeln weg, und die Festplatte hat dabei etwas "
+                           "verloren, das sie schon als gespeichert gemeldet hatte. Tropfen hat gerettet, was sicher stimmt. Bei einem "
+                           "kleinen Rest ist es unklar: Dort kommt jetzt ein Lesefehler, nie etwas Falsches. Welche Dateien es trifft, zeigt "
+                           "Windows: Rechtsklick auf das Laufwerk → Eigenschaften → Tools → „Prüfen“.")
+            self.log(f"{e.name}: beim Stromausfall verloren, bleibt gesperrt: {s['unbekannt'] >> 10} KiB")
+        return s["unlesbar"], s["unbekannt"]
+
+    def _wandler(self, e: Eintrag, stop):
         lw = e.lw
+        gemeldet = lw.stat["unlesbar"], lw.stat["unbekannt"]
         try:
             messung = collections.deque()                     # (Zeit, umgewandelte Byte, erledigte Arbeit) der letzten zwei Minuten
-            while not e.stop.is_set():
+            while not stop.is_set():
                 if e.pause.is_set():
                     messung.clear()
-                    e.stop.wait(0.3)
+                    stop.wait(0.3)
                     continue
                 t0 = time.monotonic()
                 if not lw.schritt(untergrenze=lw.erster_schritt if e.quelle == "partition" else 0):
                     break
+                gemeldet = self._stellen_melden(e, *gemeldet)
                 jetzt = time.monotonic()
                 fertig, gesamt = lw.arbeit()
                 messung.append((jetzt, lw.stat["umgewandelt"], fertig))
@@ -755,16 +788,21 @@ class Verwaltung:
                 if dt > 3 and arbeit > 0:
                     e.tempo, e.rest = (lw.stat["umgewandelt"] - messung[0][1]) / dt, (gesamt - fertig) / arbeit * dt
                 if jetzt - lw.stat["letzte_io"] < 1:          # Windows arbeitet gerade darauf: Es bekommt die Hälfte der Zeit
-                    e.stop.wait(min(jetzt - t0, 1.0))
+                    stop.wait(min(jetzt - t0, 1.0))
             e.info = lw.info()
             z = lw.kopf.get("zustand")
-            if not e.stop.is_set() and (z == "klar" or (z == "entschluesseln" and lw.grenze <= lw.erster_schritt)):
+            if not stop.is_set() and (z == "klar" or (z == "entschluesseln" and lw.grenze <= lw.erster_schritt)):
                 e.meldung = "entschluesselt"
                 self.log(f"{e.name}: entschlüsselt – zum Abschluss wird nur noch der Anfang zurückgewandelt")
             elif lw.kopf.get("zustand") == "fertig":
                 self.log(f"{e.name}: vollständig verschlüsselt")
+        except OSError as ex:                             # Kabel, Strom, defekte Platte: Es geht nichts verloren, der Schritt steht im Journal
+            self.log(f"Umwandlung angehalten: {ex}")
+            e.fehler = _t("Umwandlung angehalten: Die Festplatte antwortet nicht richtig. Es ist nichts verloren. Bitte Kabel und Strom der "
+                          "Festplatte prüfen, dann „Umwandlung fortsetzen“ drücken. Kommt das öfter, geht die Festplatte vielleicht kaputt – "
+                          "dann bitte zuerst wichtige Dateien woanders sichern.")
         except Exception as ex:
-            e.fehler = f"Umwandlung angehalten: {ex}"
+            e.fehler = _t(f"Umwandlung angehalten: {ex}")
             self.log(e.fehler)
 
     # ------------------------------------------------------------------ Anlegen
@@ -1334,19 +1372,24 @@ class Verwaltung:
 
     # ------------------------------------------------------------------ Entfernen (Rückwandlung)
     def entfernen_starten(self, e: Eintrag):
-        """Tropfen von einer Partition entfernen: im Hintergrund entschlüsseln (Laufwerk bleibt nutzbar)."""
+        """Tropfen von einer Partition entfernen: im Hintergrund entschlüsseln (Laufwerk bleibt nutzbar). Wird es gerade erst verschlüsselt, geht
+           es von dort aus zurück."""
         if e.quelle != "partition":
             raise K.KopfFehler("Container sind Dateien – einfach die Daten herauskopieren und die Datei löschen.")
-        e.lw.entschluesseln_starten(self._belegt(e))
-        e.info = e.lw.info()
-        if e.eingebunden:
-            self.wandler_start(e)
+        self.wandler_stop(e)
+        try:
+            e.lw.entschluesseln_starten(self._belegt(e))
+            e.info = e.lw.info()
+            e.pause.clear()
+        finally:                                      # ging es nicht, läuft das Verschlüsseln eben weiter
+            if e.eingebunden and e.lw.wandelt:
+                self.wandler_start(e)
 
     def _belegt(self, e: Eintrag):
         """Belegungskarte eines eingebundenen Tropfen-Laufwerks (für „Tropfen entfernen“) oder None = alles umwandeln. Das Laufwerk ist
            dabei in Benutzung: Tropfen merkt sich ab jetzt jedes Schreiben, dann schreibt Windows alles weg und nennt die Belegung."""
         lw = e.lw
-        if not (self.anbinden and e.eingebunden and e.vpfad) or lw.kopf.get("zustand") != "fertig":
+        if not (self.anbinden and e.eingebunden and e.vpfad) or lw.kopf.get("zustand") not in ("fertig", "verschluesseln"):
             return None
         from tropfen.laufwerk import windows as W
         try:

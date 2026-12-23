@@ -165,6 +165,9 @@ PART B – HOW TO
    • Without losing data (like BitLocker): choose an NTFS drive. Tropfen shrinks the file system by 32 MiB (header and
      keys go there). The drive is back at once – same letter – and is encrypted in the background. You can pause;
      a power cut in the middle does no harm (journal): it continues where it stopped the next time you unlock.
+     Changed your mind? “Remove Tropfen” works in the middle of it too.
+   • Bad places on the disk do not stop it: Tropfen leaves them as they are, carries on with the rest and tells you. If the
+     disk takes nothing for a while (loose cable), the conversion stops and nothing is lost – then “Continue conversion”.
    • Tropfen shows beforehand how long it will take. Empty places are quick: “Thorough” overwrites them with random data –
      remains of deleted files are gone then. Without “Thorough” they stay as they are and only the used space is encrypted
      (like BitLocker's “used disk space only”). On a large, half-empty disk that saves many hours. If there are shadow
@@ -204,7 +207,8 @@ PART B – HOW TO
      header gets damaged – useless without the keyring; do not keep it on the drive itself), “Restore header backup…”
      “Remove from list” (only the line – the container file stays) and “Open log file” (laufwerke-protokoll.txt in
      the settings folder – helps when looking for errors, contains no keys).
-   • “Remove Tropfen”: decrypts again in the background; afterwards it is a normal NTFS drive.
+   • “Remove Tropfen”: decrypts again in the background; afterwards it is a normal NTFS drive. If the drive is still being
+     encrypted, Tropfen only undoes the finished part.
    • Right in Explorer (like BitLocker): right-click a drive → “Tropfen” → “Encrypt with Tropfen…”, “Lock Tropfen drive
      (disconnect)” or “Manage Tropfen drives…”; right-click a folder → “Tropfen” (Windows 11: first “Show more
      options”). Double-clicking a .tlw file unlocks the container. Windows asks once for admin rights; if the “Drives”
@@ -474,6 +478,12 @@ PART C – WHEN SOMETHING DOES NOT WORK
      folder”.
    • After a crash or restart the drive is missing: Tropfen → “Encrypt drives…” → unlock. An interrupted encryption
      continues where it stopped.
+   • “Conversion stopped: the hard disk does not answer properly”: check its cable and power, then “Continue conversion”. The
+     drive keeps working meanwhile, only a small piece (16 MiB) waits. If it happens often, the disk may be failing: first
+     save important files elsewhere.
+   • A message about places that cannot be read or were lost in a power cut: reading there gives an error, never something
+     wrong. Which files are affected: right-click the drive → Properties → Tools → “Check”. Get these files back from a
+     backup; once written again, the places are fine.
    • Windows asks “Format disk?”: click NO – that would be the encrypted partition. Tropfen marks its partitions so that
      Windows normally does not show them at all.
    • “Warning: header damaged”: Tropfen keeps two copies. If both are broken: “More → Restore header backup…” with the
@@ -593,8 +603,10 @@ PART E – WHAT IS NEW
    third-party driver. Details in chapter 6.
    Large drives: Tropfen asks Windows what is in use and need not save empty places first – a large, half-empty disk is
    encrypted in hours instead of days, and it says beforehand how long it takes. The drive encryption is many times faster
-   (in C, on several processor cores; same method). Tested with a 24 TB disk and hundreds of simulated power cuts. “The
+   (in C, on several processor cores; same method). Tested with a 24 TB disk and thousands of simulated power cuts. “The
    drive is in use” now also shows programs that only have a file open there.
+   The conversion now also copes with a disk that misbehaves: bad places, loose cables and lost writes do not stop it and
+   corrupt nothing. “Remove Tropfen” works in the middle of encrypting too.
    A new row at the top keeps “Encrypt drives…” and “Explorer / right-click…” always visible (the window is taller than
    the screen – scroll with the mouse wheel; the scroll bar is now easy to see in dark mode too). A− / A+ moved into this
    row. “Explorer / right-click…”: switch files and folders (“Encrypt with Tropfen”, .trpf) and drives (“Tropfen”, .tlw)

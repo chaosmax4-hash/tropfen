@@ -403,6 +403,11 @@ gültige Kopie (höchstes `seq`, echte HMAC) gilt.
 - Format 4 steht nur WÄHREND einer Umwandlung im Kopf (`zustand` = `verschluesseln` oder `entschluesseln`); `v_fertig` nennt
   das eigentliche Format, das danach wieder dort steht. Ältere Fassungen fassen so ein Laufwerk nicht an. Neu daran sind die
   Belegungskarte und das Journal mit fertigem Geheimtext (unten, „Umwandeln“).
+- Format 5 steht im Kopf, solange es unlesbare Stellen gibt, während und nach einer Umwandlung (`v_fertig` wie bei Format 4).
+  `stellen` = [[Sektor, Anzahl, Art], …], ganze 4-KiB-Blöcke, höchstens 1000 Einträge. Art 0: dort steht Klartext, 1: Geheimtext
+  (jeweils umgekehrt wie ringsum), 3: unbekannt (Lesen meldet immer einen Fehler). `nachtrag` = {wo: [[Sektor, Anzahl], …], mac}:
+  Diese Stellen werden gerade neu beschrieben, ihr neuer Inhalt liegt im kleinen Journal (256 KiB ab 3 MiB + 64 KiB der
+  Verwaltung). Ohne `stellen` steht wieder Format 3 (bzw. 4) da.
 - Format 3 (neu): Hauptschlüssel 3 × 64 Byte. Jeder Sektor: zuerst das echte S1 für Daten (§4.4: Wurzel = Schlüssel 1,
   Kontext `"Tropfen-LW/S1-Daten"`, Abschnitt = u64_be(Sektornummer)), dann XTS-AES-256 mit Schlüssel 2 (S2), dann mit
   Schlüssel 3 (S3), Tweak = Sektornummer (`chiffre = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"`). Schlüsselplätze:
@@ -446,7 +451,20 @@ gesperrten Griff schreiben, Partitionstyp `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b`
   Regel für jedes Schreiben in ein leeres Stück, das noch nicht dran war: erst Bit setzen, Seite schreiben, Puffer leeren – dann
   die Daten. Eine Seite mit falschem HMAC gilt als ganz belegt.
 - „Tropfen entfernen“: ab jetzt jedes Schreiben vermerken, Windows alles wegschreiben lassen, Belegung erfragen, beides
-  zusammennehmen; leere Stücke bleiben stehen (Geheimtext, also Zufall).
+  zusammennehmen; leere Stücke bleiben stehen (Geheimtext, also Zufall). Geht auch mitten im Verschlüsseln: Die Grenze bleibt,
+  nur die Richtung dreht sich um (Journal-Eintrag mit `modus = entschluesseln`, dann der Kopf).
+- Unlesbare Stellen: Lässt sich ein Stück nicht lesen, liest Tropfen es in Teilen zu 64 KiB und dort, wo es klemmt, zu 4 KiB. Was
+  unlesbar bleibt, wird ausgelassen (im Journal `offen.ohne`, danach im Kopf `stellen`); sind es mehr als 768 KiB in einem Stück,
+  hält die Umwandlung an. Ganz am Ende folgt für jede Stelle noch ein Versuch. Schreibt Windows auf eine solche Stelle, kommt der
+  neue Inhalt erst ins kleine Journal, dann der Vermerk `nachtrag` in den Kopf, dann an die Stelle; danach fällt der Eintrag weg.
+- Nimmt die Platte mitten in einem Schritt nichts mehr an, wartet dieses Stück: Zugriffe darauf melden einen Fehler, alles andere
+  geht weiter, und der nächste Schritt wiederholt ihn aus dem Journal.
+- Stimmt das Journal beim Wiederholen nicht (die Platte hatte es als gesichert gemeldet und bei einem Stromausfall doch verloren),
+  geht das Laufwerk trotzdem auf. Tropfen vergleicht jeden Sektor des Stücks mit dem Journal: gleich heißt schon Geheimtext, gleich
+  dem entschlüsselten Journal heißt noch Klartext – beides wird zu Ende gebracht. Blöcke, in denen etwas anderes steht, werden
+  nicht angefasst und gelten als unbekannt (Art 3), bis sie neu beschrieben sind.
+- Kopf schreiben: immer zuerst über die ältere der beiden Kopien, Puffer leeren, dann über die andere. Sind sie beim Entsperren
+  verschieden, schreibt Tropfen gleich beide neu. Ein unlesbarer oder falscher Journal-Platz zählt nicht, dann gilt der andere.
 
 **Tempo**: S1 → S2 → S3 je Sektor gibt es zweimal, in Python (`xts.Kaskade`, das Vorbild) und in C (`laufwerk/kern/lwkern.c`, nur
 64-Bit-Windows/-Linux; vier SHAKE-256 gleichzeitig mit AVX2, AES-NI). Bei jedem Start rechnen beide dieselben Zufallsdaten; bei einer

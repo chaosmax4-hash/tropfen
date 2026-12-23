@@ -492,6 +492,38 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
             ok = ok and f.read() == neu
         L.ok(ok, f"Tropfen entfernt: normales NTFS-Laufwerk {l3}: mit allen Daten")
         e = None
+        # noch einmal verschlüsseln und mittendrin umkehren („Tropfen entfernen“, während es noch läuft)
+        time.sleep(2)
+        from tropfen.laufwerk.volume import Laufwerk
+        schritt = Laufwerk.schritt
+        def langsam(lw, untergrenze=0):                 # sonst ist eine schnelle Platte fertig, bevor es umkehrt
+            time.sleep(1)
+            return schritt(lw, untergrenze)
+        Laufwerk.schritt = langsam
+        try:
+            e, _wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-H", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True)
+            e.pause.set()
+            time.sleep(3)
+        finally:
+            Laufwerk.schritt = schritt
+        halb, daten = e.lw.grenze, e.lw.lay["daten"]
+        root = e.buchstabe + ":\\"
+        with open(os.path.join(root, "halb.bin"), "wb") as f:
+            f.write(neu)
+        v.entfernen_starten(e)
+        L.ok(0 < halb < daten and e.lw.karte is not None and _pruefen(os.path.join(root, "daten"), soll), f"bei {halb * 100 // daten} % umgekehrt: alle Dateien lesbar")
+        t0 = time.time()
+        while time.time() - t0 < 900 and not e.fehler and e.meldung != "entschluesselt":
+            time.sleep(1)
+        e.meldung = ""
+        l3 = v.entfernen_abschliessen(e)
+        e = None
+        time.sleep(2)
+        root = (l3 or d["Letter"]) + ":\\"
+        with open(os.path.join(root, "halb.bin"), "rb") as f:
+            L.ok(f.read() == neu and _pruefen(os.path.join(root, "daten"), soll), f"… wieder ein normales Laufwerk {l3}: mit allen Daten ({time.time() - t0:.0f} s)")
+        r = subprocess.run(["chkdsk.exe", root[:2]], capture_output=True, timeout=600, stdin=subprocess.DEVNULL, creationflags=W.CREATE_NO_WINDOW)
+        L.ok(r.returncode == 0, f"… und chkdsk findet keinen Fehler (Ergebnis {r.returncode})")
         # Notfall-Weg: steht der Typ (wie nach einem gescheiterten Abschluss) noch auf „Tropfen“, zeigt Tropfen die
         # Partition als „schon entschlüsselt“ und macht sie auf Wunsch wieder sichtbar – ohne die Daten anzufassen
         try:

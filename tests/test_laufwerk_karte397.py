@@ -3,83 +3,13 @@
    nicht mit „flush“ gesichert war, kommt nur teilweise und in beliebiger Reihenfolge auf der Platte an (wie ein Schreibpuffer).
    Aufruf mit Zahl: so viele Stromausfälle (Standard 160)."""
 import os, random, struct, sys, threading, time
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, ROOT)
-from tropfen.core.keys import parse_extra
-from tropfen.laufwerk import kopf as K, traeger as T, volume as V
-KDF = {"a2": [1, 8, 1], "sc": [16, 8, 1]}
-BUND = {"s1_master": "Ox4#Pk9!Lm", "s2_master": "Qz7$Wr2@Vn", "s3_master": "Yt5%Hb8&Jc", "extra": parse_extra("Zusatz-Gf3?Kd6")}
-K.slot_pruefen = lambda s: ""                                 # winzige Schlüsselableitung: hier geht es um die Umwandlung, nicht um Passwörter
-KiB, MiB = 1 << 10, 1 << 20
-K.CHUNK, K.MIN_DATA = 64 * KiB, 1 * MiB                       # kleine Stücke: viele Übergänge in kurzer Zeit
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path[:0] = [ROOT, HERE]
+from laufwerk_sim import BUND, K, KDF, KiB, MiB, Platte, Soll, Strom, karte_wuerfeln
+from tropfen.laufwerk import volume as V
 fails = 0
 def ok(c, n):
     global fails
     print(("PASS " if c else "FAIL ") + n, flush=True); fails += not c
-
-class Strom(Exception): pass
-
-class Platte(T.Traeger):
-    """Platte mit flüchtigem Schreibpuffer. aus(): Strom weg – von allem seit dem letzten flush kommt je 4-KiB-Block an oder nicht."""
-    B = 4096
-    def __init__(self, size, bs, daten): self.size, self.bs, self.name = size, bs, "Test"; self.fest, self.puffer, self.bis, self.schreibt = bytearray(daten).ljust(size, b"\0"), {}, None, 0; self.lock = threading.Lock()
-    def _read(self, off, n):
-        with self.lock:
-            a, e = off // self.B, -(-(off + n) // self.B)
-            return b"".join(self.puffer.get(i) or bytes(self.fest[i * self.B:(i + 1) * self.B]) for i in range(a, e))[off - a * self.B:][:n]
-    def _write(self, off, data):
-        with self.lock:
-            if self.bis is not None:
-                self.bis -= 1
-                if self.bis < 0: raise Strom()
-            self.schreibt += len(data); mv, p = memoryview(data), 0
-            while p < len(data):
-                i, a = divmod(off + p, self.B); k = min(self.B - a, len(data) - p)
-                b = bytearray(self.puffer.get(i) or self.fest[i * self.B:(i + 1) * self.B]); b[a:a + k] = mv[p:p + k]; self.puffer[i] = bytes(b); p += k
-    def flush(self):
-        with self.lock:
-            if self.bis is not None and self.bis < 0: raise Strom()
-            for i, b in self.puffer.items(): self.fest[i * self.B:(i + 1) * self.B] = b
-            self.puffer = {}
-    def aus(self, rnd):
-        for i, b in self.puffer.items():
-            if rnd.random() < 0.5: self.fest[i * self.B:(i + 1) * self.B] = b
-        self.puffer, self.bis = {}, None
-
-def karte_wuerfeln(rnd, n, p=0):
-    """Mal fast leer, mal fast voll, in Läufen (wie ein echtes Dateisystem); Anfang und Ende sind immer belegt."""
-    p, k, wert = p or rnd.choice((0.03, 0.2, 0.5, 0.95)), bytearray(), 1
-    while len(k) < n: k += bytes([wert]) * rnd.randrange(1, 12); wert = 1 if rnd.random() < p else 0
-    k = k[:n]; k[0] = k[-1] = 1
-    return k
-
-class Soll:
-    """Was in jedem 4-KiB-Block der Laufwerksdaten stehen darf: None = egal (leer), sonst die Menge erlaubter Inhalte."""
-    def __init__(self, daten, karte, je): self.w = [({daten[i * 4096:(i + 1) * 4096]} if karte[i * 4096 // je] else None) for i in range(len(daten) // 4096)]; self.offen, self.lose = {}, {}
-    def schreiben(self, i, b): self.offen.setdefault(i, []).append(b)
-    def gesichert(self):
-        for i, l in self.offen.items(): self.w[i] = {l[-1]}
-        self.offen = {}
-    def abgestuerzt(self):
-        for i, l in self.offen.items():
-            if self.w[i] is None: self.lose[i] = set(l)     # nie gesichert, vorher leer: darf fehlen …
-            else: self.w[i] = self.w[i] | set(l)
-        self.offen = {}
-    def passt(self, lw):
-        d = lw.lesen(lw.lay["pad"], len(self.w) * 4096 // lw.bs)
-        for i, w in enumerate(self.w):
-            b = d[i * 4096:(i + 1) * 4096]
-            if i in self.offen: gut = b == self.offen[i][-1]
-            else: gut = w is None or b in w
-            if not gut: return False
-        return True
-    def lesen_festlegen(self, lw):
-        """Nach dem Absturz: Was jetzt dasteht, gilt ab hier – auch, was nie gesichert war, aber angekommen ist (Windows hat es dann
-           vielleicht schon wieder gelesen und verlässt sich darauf)."""
-        d = lw.lesen(lw.lay["pad"], len(self.w) * 4096 // lw.bs)
-        for i, w in enumerate(self.w):
-            b = d[i * 4096:(i + 1) * 4096]
-            if w is not None or b in self.lose.get(i, ()): self.w[i] = {b}
-        self.lose = {}
 
 # ---------------------------------------------------------------- Seiten der Karte
 n = 3 * K.KSTUECKE + 77; r = random.Random(1); k = bytearray(r.getrandbits(1) for _ in range(n)); s = os.urandom(32)
@@ -111,7 +41,7 @@ for bs in (512, 4096):
         ok(neu.kopf["v"] == 4 and neu.karte[wo] == 1 and soll.passt(neu), f"{bs}: Rückwandlung beginnt, das eben beschriebene leere Stück zählt mit")
         while neu.schritt(neu.erster_schritt): pass
         ok(neu.grenze == neu.erster_schritt and soll.passt(neu), f"{bs}: bis auf den Anfang zurückgewandelt"); neu.schritt()
-        soll.gesichert(); ok(neu.kopf["zustand"] == "klar" and soll.passt(neu) and all(w is None or bytes(t._read(i * 4096, 4096)) in w for i, w in enumerate(soll.w)) and t.schreibt < 3 * D, f"{bs}: wieder Klartext auf der Platte, leere Stücke nicht angefasst")
+        soll.gesichert(); ok(neu.kopf["zustand"] == "klar" and soll.passt(neu) and all(w is None or bytes(t._read(i * 4096, 4096)) in w for i, w in enumerate(soll.jetzt)) and t.schreibt < 3 * D, f"{bs}: wieder Klartext auf der Platte, leere Stücke nicht angefasst")
 
 # ---------------------------------------------------------------- Stromausfälle
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 160; gut, ausfaelle, t0 = 0, 0, time.time()

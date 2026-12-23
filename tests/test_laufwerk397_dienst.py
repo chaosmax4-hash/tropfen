@@ -296,6 +296,29 @@ for gr, schatten, quer in ((True, 0, 0), (False, 2, 0), (False, 0, 1)):
     STATE["lw"] = e5.lw; v5.entfernen_starten(e5); warten(e5, lambda: e5.meldung == "entschluesselt"); v5.entfernen_abschliessen(e5); ok(dateien_heil(), "… und zurück, alle Dateien da")
 STATE.update(schatten=0, mehr=-1, quer=0)
 
+# mitten im Verschlüsseln umgekehrt („Tropfen entfernen“), dabei fällt die Festplatte eine Weile aus und hat eine unlesbare Stelle
+STATE.update(calls=[], attr=0); meld.clear(); e5, _ = v5.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar(), gruendlich=True); e5.pause.set(); STATE["lw"] = lw5 = e5.lw
+def ruhig(): return warten(e5, lambda: lw5._busy is None and lw5.wandelt)
+echt = lw5.t.write
+def aus(*a): raise OSError(5, "Gerät antwortet nicht")
+ok(ruhig() and lw5.erster_schritt <= lw5.grenze < lw5.lay["daten"], f"angehalten bei {lw5.fortschritt() * 100:.0f} %"); lw5.t.write = aus; e5.pause.clear()
+for _ in range(200):
+    if e5.fehler and not e5.thread.is_alive(): break
+    time.sleep(0.05)
+ok("nichts verloren" in e5.fehler and lw5.wandelt and any("Gerät antwortet nicht" in m for m in meld), "Festplatte antwortet nicht: angehalten, verständlich gesagt")
+lw5.t.write = echt; lesen, stelle = lw5.t.read, (lw5.grenze + 64) * 512                   # Kabel wieder dran – aber eine Stelle bleibt unlesbar
+def loch(off, n):
+    if off < stelle + 4096 and off + n > stelle: raise OSError(23, "Datenfehler (CRC-Prüfung)")
+    return lesen(off, n)
+lw5.t.read = loch; ziel = lw5.grenze + lw5.stueck; v5.wandler_start(e5)
+while not e5.fehler and lw5.grenze < ziel: time.sleep(0.01)
+e5.pause.set(); ok(not e5.fehler and lw5.stat["unlesbar"] == 4096 and "nicht lesen lassen" in e5.warnung and any("4 KiB" in m for m in meld), "„Umwandlung fortsetzen“: geht weiter, die unlesbare Stelle wird gemeldet und ausgelassen")
+s5 = dict(lw5.stat); lw5.stat["unbekannt"] += 8192; v5._stellen_melden(e5, s5["unlesbar"], s5["unbekannt"]); lw5.stat["unbekannt"] = s5["unbekannt"]
+ok("schon als gespeichert gemeldet" in e5.warnung and any("bleibt gesperrt: 8 KiB" in m for m in meld), "Journal beim Stromausfall verloren: wird gemeldet"); e5.warnung = ""
+lw5.t.read = lesen; ruhig(); g = lw5.grenze; v5.entfernen_starten(e5)
+ok(g < lw5.lay["daten"] and lw5.kopf["zustand"] == "entschluesseln" and lw5.karte is not None and warten(e5, lambda: e5.meldung == "entschluesselt"), "mitten im Verschlüsseln „Tropfen entfernen“: geht von dort aus zurück"); v5.entfernen_abschliessen(e5)
+ok(dateien_heil() and STATE["typ"] == K.GPT_BASIC, "… wieder ein normales Laufwerk mit allen Dateien")
+
 # ---------------------------------------------------------------- Container über die Verwaltung
 STATE["calls"].clear()
 cp = os.path.join(TMP, "c.tlw")
@@ -310,6 +333,8 @@ ok(e3.lw.kopf["zustand"] == "fertig", "gründlich: Container ganz verschlüsselt
 with open(cp, "rb") as f:
     blob = f.read(32 * MiB)
 ok(blob.count(0) < len(blob) // 100, "Container-Datei sieht nach Zufall aus (keine Null-Bereiche)")
+v.trennen(e3, schluessel_behalten=True); e3.lw.kopf["buchstabe"] = "Q"; e3.lw.kopf_setzen = aus; v.einbinden(e3)
+ok(e3.eingebunden and e3.buchstabe, "der Kopf lässt sich gerade nicht schreiben (neuer Buchstabe): Das Laufwerk geht trotzdem auf"); del e3.lw.kopf_setzen
 n0 = STATE["calls"].count("gesperrt")
 ok(e3.vpfad.startswith("\\\\?\\Volume{"), "Einbinden merkt sich den Volume-Pfad der Tropfen-Platte")
 v.trennen(e3)
@@ -447,6 +472,14 @@ if root is not None:
        "neuer Wiederherstellungsschlüssel (512 Zeichen) wieder da")
     wh_gui = neu_wh[0] if neu_wh else wh_gui
     sd.destroy()
+    # Tropfen entfernen, aber an einer Stelle ging bei einem Stromausfall etwas verloren: vorher fragen
+    e5.lw.kopf["stellen"] = [[800, 16, 3]]; gefragt, weg = [], []
+    G.messagebox.askyesno, alt_ab, w.v.entfernen_abschliessen = lambda titel, text, **k: gefragt.append(text) or len(gefragt) > 1, w.v.entfernen_abschliessen, lambda e: weg.append(e) or "G"
+    w._abschliessen(e5); nein = not weg and not w.busy; w._abschliessen(e5)
+    ruhe = 0
+    while ruhe < 25: root.update(); time.sleep(0.02); ruhe = 0 if w.busy or not weg else ruhe + 1      # danach liest das Fenster die Liste neu ein
+    del e5.lw.kopf["stellen"]; G.messagebox.askyesno, w.v.entfernen_abschliessen = alt_jn, alt_ab
+    ok(nein and weg == [e5] and "Bei 8 KiB weiß niemand mehr" in gefragt[0], "verlorene Stellen: „Tropfen entfernen“ fragt vor dem letzten Schritt noch einmal")
     w.v.trennen(e5)
     root.update()
     # nur ein Laufwerke-Fenster gleichzeitig (ein zweites würde dieselben Laufwerke doppelt einbinden)
