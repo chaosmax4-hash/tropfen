@@ -6,7 +6,7 @@ import base64, hashlib, os, shutil, subprocess, sys, tempfile, time, types
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 TMP = tempfile.mkdtemp(prefix="lw397d-")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "cfg")
-from tropfen.laufwerk import kopf as K, traeger as T, windows as W, dienst as D
+from tropfen.laufwerk import kopf as K, ntfs as N, traeger as T, windows as W, dienst as D
 D.Verwaltung._linux_geht = staticmethod(lambda: False)      # hier geht es um Windows (Attrappe) und die Befehle; Linux: test_laufwerk_linux397.py
 fails = 0
 def ok(c, n):
@@ -68,8 +68,8 @@ class Fake:
     @staticmethod
     def verkleinern(disk, prt, size):
         STATE["calls"].append("verkleinern")
-        part_file_roundtrip(lambda p: subprocess.run(["ntfsresize", "-f", "-f", "-s", str(size), p], check=True,
-                                                     capture_output=True, input=b"y\n"))
+        part_file_roundtrip(lambda p: (subprocess.run(["ntfsresize", "-f", "-f", "-s", str(size), p], check=True, capture_output=True, input=b"y\n"),
+                                       subprocess.run(["ntfsfix", "-d", p], check=True, capture_output=True)))       # Windows markiert danach nichts als fehlerhaft
         STATE["size"] = size
     @staticmethod
     def partition_info(disk, prt): return {"stil": "GPT", "offset": POFF, "laenge": STATE["size"], "nr": prt, "typ": STATE["typ"]}
@@ -105,13 +105,32 @@ class Fake:
         def dasd(self): return True
         def close(self): pass
     @staticmethod
+    def schattenkopien(pfad): return STATE.get("schatten", 0)
+    @staticmethod
+    def fehlerhaft(pfad): return STATE.get("fehler", False)
+    @staticmethod
+    def belegung_eingehaengt(pfad, daten, stueck):
+        if "fake" in pfad:                                   # vor dem Umwandeln: Eben wurde noch etwas gelöscht – Windows nennt ein Stück mehr
+            with T.PosixTraeger(DISK, 512, base=POFF, size=STATE["size"], nur_lesen=True) as t: k = N.belegung(t, daten, stueck)[0]
+            k[STATE.get("mehr", -1)] = 1
+            if STATE.get("quer"): raise N.Unklar("Windows nennt die Belegung anders als erwartet")
+            return k
+        lw = STATE["lw"]                                     # das eingebundene Tropfen-Laufwerk, durch die Verschlüsselung hindurch
+        class Sicht(T.Traeger):
+            bs, size = 512, daten
+            def _read(self, off, n): return lw.lesen(lw.lay["pad"] + off // 512, n // 512)
+        return N.belegung(Sicht(), daten, stueck)[0]
+    @staticmethod
+    def tempo_messen(disk, ab, laenge): return 200e6, 0.012
+    @staticmethod
     def arbeitsordner_sichern(): pass
     @staticmethod
     def dateisystem_von(pfad): return "NTFS", "fest"
     @staticmethod
     def wer_benutzt(laufwerk):
         STATE["calls"].append("wer:" + laufwerk)
-        return [{"art": "explorer", "name": "Explorer", "pfad": laufwerk + "\\Fotos"},
+        return [{"art": "offen", "name": "steam.exe", "pid": 1234, "pfad": laufwerk + "\\Spiele\\a.pak", "anzahl": 17},
+                {"art": "explorer", "name": "Explorer", "pfad": laufwerk + "\\Fotos"},
                 {"art": "programm", "name": "notepad", "pid": 4711, "pfad": laufwerk + "\\notiz.txt"}]
     @staticmethod
     def explorer_schliessen(laufwerk):
@@ -160,7 +179,7 @@ try:
 except W.LaufwerkBenutzt as ex:
     ok(ex.pfad == "E:" and STATE["typ"] == K.GPT_BASIC and "buchstabe-weg" not in STATE["calls"] and dateien_heil(),
        "Laufwerk belegt: klare Meldung (LaufwerkBenutzt mit „E:“), Typ/Buchstabe/Daten unverändert")
-ok(Fake.wer_benutzt("E:")[0]["art"] == "explorer", "Attrappe: zeigt, wer das Laufwerk offen hält")
+ok(Fake.wer_benutzt("E:")[1]["art"] == "explorer", "Attrappe: zeigt, wer das Laufwerk offen hält")
 STATE["benutzt"] = 99                                     # bleibt belegt – nur „Trotzdem übernehmen“ (wie chkdsk /X) hilft
 eb, whb = vb.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar(), erzwingen=True)
 ok(eb.eingebunden and STATE.get("erzwungen") and eb.lw.format == 3 and K.wh2_lesen(whb) is not None,
@@ -212,7 +231,7 @@ ok(len(found) == 1 and found[0].quelle == "partition" and found[0].info["zustand
 e2 = found[0]
 ok(not v2.entsperren(e2, "falsch") and v2.einbinden(e2, wh) == "E", "mit Wiederherstellungsschlüssel eingebunden")
 alte_sicherung = e2.lw.kopf_sichern()                   # Stand „verschlüsselt“ – für die Prüfung weiter unten
-v2.entfernen_starten(e2)
+STATE["lw"] = e2.lw; v2.entfernen_starten(e2)
 for _ in range(600):
     if e2.meldung == "entschluesselt": break
     time.sleep(0.1)
@@ -242,6 +261,40 @@ except K.KopfFehler as ex:
 l_kl = v3.sichtbar_machen(e_kl)
 ok(STATE["typ"] == K.GPT_BASIC and STATE["attr"] == 0 and e_kl not in v3.eintraege,
    "„Wieder als normales Laufwerk zeigen“: Typ normal, Attribute weg – Daten unverändert")
+
+# ---------------------------------------------------------------- nur der belegte Platz („Gründlich“ aus), hin und zurück; Schattenkopien
+STATE.update(calls=[], letter="E", attr=0)
+def roh():
+    with open(DISK, "rb") as f: f.seek(POFF); return f.read(STATE["size"])
+def warten(e, gut):
+    for _ in range(900):
+        if gut() or e.fehler: break
+        time.sleep(0.05)
+    return gut() and not e.fehler
+with T.PosixTraeger(DISK, 512, base=POFF, size=PSIZE, nur_lesen=True) as t: LEER, MEHR = [i for i, b in enumerate(N.belegung(t, PSIZE - K.META, K.CHUNK)[0]) if not b][:2]
+with open(DISK, "r+b") as f:                                 # alte Reste gelöschter Dateien im freien Platz
+    for i in (LEER, MEHR): f.seek(POFF + i * K.CHUNK); f.write((b"alter Rest einer Datei. " * (K.CHUNK // 24 + 1))[:K.CHUNK])
+STATE["fehler"] = True
+try: v.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar()); ok(False, "fehlerhaftes Dateisystem umgewandelt")
+except W.WinFehler as ex: ok("chkdsk" in str(ex) and not STATE["calls"] and dateien_heil(), "Dateisystem hat Fehler: erst reparieren – nichts verändert")
+STATE["fehler"] = False
+STATE["mehr"] = MEHR; meld = []; v5 = D.Verwaltung(log=meld.append, kdf=KDF); v5.anbinden = True; davor = roh(); inv5 = Fake.inventar()
+x = v5.dauer_schaetzen(inv5["disks"][0], inv5["disks"][0]["Teile"][0])
+ok(x["belegt"] == 50 * MiB and x["groesse"] == PSIZE and 0.5 < x["schnell"] < x["gruendlich"] < 20, f"Dauer geschätzt: {x['schnell']:.1f} s, gründlich {x['gruendlich']:.1f} s")
+e5, wh5 = v5.umwandeln(0, 2, "DATEN", BUND, inventar=inv5, gruendlich=False)
+ok(any(m.startswith("Belegt: ") for m in meld) and warten(e5, lambda: e5.lw.kopf["zustand"] == "fertig"), "nur belegt: umgewandelt" + "".join(" – " + m for m in meld if m.startswith("Belegt")))
+j = roh(); stueck = lambda b, i: b[i * K.CHUNK:(i + 1) * K.CHUNK]
+ok(stueck(j, LEER) == stueck(davor, LEER) and stueck(j, MEHR) != stueck(davor, MEHR) and stueck(j, 0) != stueck(davor, 0) and e5.tempo >= 0, "das leere Stück wurde übersprungen, das nur laut Windows belegte nicht")
+STATE["lw"] = e5.lw; v5.entfernen_starten(e5)
+ok(e5.lw.kopf["v"] == 4 and e5.lw.karte is not None and warten(e5, lambda: e5.meldung == "entschluesselt"), "Tropfen entfernen: Belegung vom eingebundenen Laufwerk, im Betrieb entschlüsselt"); v5.entfernen_abschliessen(e5)
+j = roh(); ok(stueck(j, LEER) == stueck(davor, LEER) and dateien_heil() and STATE["typ"] == K.GPT_BASIC, "… wieder normales NTFS mit allen Dateien")
+for gr, schatten, quer in ((True, 0, 0), (False, 2, 0), (False, 0, 1)):
+    STATE.update(calls=[], attr=0, schatten=schatten, quer=quer); meld.clear(); davor = roh(); e5, _ = v5.umwandeln(0, 2, "DATEN", BUND, inventar=Fake.inventar(), gruendlich=gr, fortschritt=meld.append)
+    gut = warten(e5, lambda: e5.lw.kopf["zustand"] == "fertig"); j = roh()
+    ok(gut and stueck(j, LEER) != stueck(davor, LEER) and b"alter Rest" not in j, "gründlich: auch der alte Rest im freien Platz ist weg" if gr else "Schattenkopien da: alles wird umgewandelt, auch ohne „Gründlich“" if schatten else "Windows nennt keine Belegung: alles wird umgewandelt")
+    if schatten: ok(any("Schattenkopien" in m for m in meld) and stueck(j, LEER) == e5.lw.xts.encrypt(stueck(davor, LEER), LEER * K.CHUNK // 512), "… mit Hinweis, und der freie Platz behält seinen Inhalt (verschlüsselt)")
+    STATE["lw"] = e5.lw; v5.entfernen_starten(e5); warten(e5, lambda: e5.meldung == "entschluesselt"); v5.entfernen_abschliessen(e5); ok(dateien_heil(), "… und zurück, alle Dateien da")
+STATE.update(schatten=0, mehr=-1, quer=0)
 
 # ---------------------------------------------------------------- Container über die Verwaltung
 STATE["calls"].clear()
@@ -528,8 +581,8 @@ if root is not None:
     G.WIN = True
     STATE["calls"].clear()
     aufrufe_u, fertig_u, klicks = [], [], ["Explorer-Fenster schließen und nochmal", "Trotzdem übernehmen"]
-    def umw(disk, part, name, schutz, inventar=None, fortschritt=None, mit_wh=True, erzwingen=False):
-        aufrufe_u.append(erzwingen)
+    def umw(disk, part, name, schutz, inventar=None, fortschritt=None, mit_wh=True, erzwingen=False, gruendlich=True):
+        aufrufe_u.append((erzwingen, gruendlich))
         if not erzwingen:
             raise W.LaufwerkBenutzt("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster).", "")
         return e5, "WH"
@@ -545,12 +598,13 @@ if root is not None:
         if klicks:
             root.after(100, klicken)
     root.after(100, klicken)
-    w._umwandeln(0, 2, "DATEN", GUI_BUND, True, "E:", {"auto": False, "bl": False})
+    w._umwandeln(0, 2, "DATEN", GUI_BUND, True, "E:", {"auto": False, "bl": False}, gruendlich=False)
     for _ in range(600):
         root.update(); time.sleep(0.02)
         if fertig_u and not w.busy: break
-    ok(aufrufe_u == [False, False, True] and fertig_u == [("GuiBox", "WH", {"auto": False, "bl": False})]
+    ok(aufrufe_u == [(False, False), (False, False), (True, False)] and fertig_u == [("GuiBox", "WH", {"auto": False, "bl": False})]
        and "explorer-zu:E:" in STATE["calls"] and gezeigt and "notepad" in gezeigt[0] and "PID 4711" in gezeigt[0]
+       and "steam.exe (PID 1234): 17 offene Dateien oder Ordner, z. B. E:\\Spiele\\a.pak" in gezeigt[0]
        and "chkdsk /X" in gezeigt[0],
        "„wird benutzt“: zeigt Explorer-Fenster und Programme (mit PID), schließt Explorer-Fenster, dann „Trotzdem übernehmen“")
     w.v.umwandeln, w._nach_anlegen = alt_umw, alt_nach

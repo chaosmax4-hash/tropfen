@@ -6,7 +6,7 @@ import { modul, uebernehmen } from "./build-sprachen.mjs";
 const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
-const VERSION = "1.4.11";
+const VERSION = "1.4.12";
 uebernehmen(D);
 // Der Rechenkern liegt fertig im Repository: Andere clang-Fassungen ergeben andere Bytes, dann wäre kein Paket mehr nachprüfbar. Dass er
 // genau aus tcore.c kommt, prüft GitHub (repro.yml, clang 18.1.3); dass niemand das Übersetzen vergisst, die Prüfsumme daneben.

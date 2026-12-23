@@ -144,6 +144,8 @@ await new Promise(r => site.on("listening", r)); const SITE = `http://127.0.0.1:
 }
 const TE = fs.mkdtempSync(path.join(os.tmpdir(), "exterl")); fs.cpSync(EXT, TE, { recursive: true });
 { const m = JSON.parse(fs.readFileSync(TE + "/manifest.json", "utf8")); m.host_permissions.push("http://127.0.0.1/*"); fs.writeFileSync(TE + "/manifest.json", JSON.stringify(m)); }
+// … und dort liest die Erweiterung ihren Discord-Schalter erst nach einer Sekunde (wie manchmal auf einem langsamen Rechner)
+{ const p = TE + "/discord-bridge.js", s = fs.readFileSync(p, "utf8"), t = s.replace("(async () => {", "(async () => { await new Promise(r => setTimeout(r, 1000));"); ok(s !== t, "discord-bridge.js: Verzögerung eingebaut"); fs.writeFileSync(p, t); }
 const [bc, sw, extId] = await oeffnen(TE);
 for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await sleep(100);
 ok(JSON.stringify((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts()))[0]?.matches) === '["http://127.0.0.1/*"]', "erlaubte Website: genau dort angemeldet");
@@ -195,6 +197,11 @@ await lt.waitForSelector(".trpf-live", { timeout: 20000 }).catch(() => {});
 ok(await lt.getByRole("button", { name: "Live starten" }).count() === 1 && /ML-KEM-1024/.test(await lt.locator(".trpf-live .trpf-log").innerText().catch(() => "")), "Erweiterung: Live-Link im eigenen Tab (wie Plugin/App)");
 await pop.getByText("Hilfe", { exact: true }).click();
 ok(await pop.locator(".trpf-hl.h2").count() >= 40, "Erweiterung: Hilfe mit allen Kapiteln");
+// Discord-Schalter aus, aber erst spät gelesen: Bis dahin darf Tropfen auf discord.com nichts anfassen
+await sw.evaluate(() => chrome.storage.local.set({ "tropfen.seiten": { discord: false } }));
+await bc.route("https://discord.com/**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Discord<script>webpackChunkdiscord_app = [];</script></body></html>" }));
+const dc = await bc.newPage(); await dc.goto("https://discord.com/app"); await dc.waitForFunction(() => document.documentElement.dataset.tropfen === "aus", null, { timeout: 15000 }).catch(() => {}); await sleep(500);
+ok(await dc.evaluate(() => document.documentElement.dataset.tropfen === "aus" && !window.__tropfenWeb && webpackChunkdiscord_app.length === 0 && !document.getElementById("tropfen-engine")), "Discord-Schalter aus, spät gelesen: Discord bleibt trotzdem unberührt");
 ok(!perr.length, "keine Fehler (Erweiterung) " + perr.join(" | "));
 await bc.close();
 // (3.9.7) dieselbe Erweiterung auf Chinesisch und Japanisch: Beschreibung, Schloss auf der Seite und das Fenster selbst

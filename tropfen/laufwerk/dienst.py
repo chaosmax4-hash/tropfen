@@ -10,7 +10,7 @@ Schichten mit BitLocker:
     dann BitLocker. Beide Schlüssel nötig.
   • Tropfen UNTER BitLocker: auf dem eingebundenen Tropfen-Laufwerk BitLocker einschalten (Windows-Assistent).
   • Beides gleichzeitig geht auch."""
-import base64, json, os, shutil, sys, threading, time
+import base64, collections, json, os, shutil, sys, threading, time
 
 from tropfen.laufwerk import kopf as K, traeger as T, iscsi as I
 from tropfen.laufwerk.volume import Laufwerk
@@ -68,7 +68,8 @@ class Eintrag:
         self.fehler_art = ""            # "fehlt" (Datei/Platte nicht da), "kopf" (Kopf kaputt), "lesen",
                                         # "rechte" (Linux: Partition, die das System erst nach dem Passwort freigibt)
         self.meldung = ""
-        self.tempo = 0.0
+        self.tempo = 0.0                      # Umwandlung: Byte je Sekunde und Sekunden bis zum Ende (0 = noch nicht bekannt)
+        self.rest = 0.0
 
     @property
     def uuid(self) -> str:
@@ -736,18 +737,25 @@ class Verwaltung:
     def _wandler(self, e: Eintrag):
         lw = e.lw
         try:
-            t0, n0 = time.monotonic(), lw.grenze
+            messung = collections.deque()                     # (Zeit, umgewandelte Byte, erledigte Arbeit) der letzten zwei Minuten
             while not e.stop.is_set():
                 if e.pause.is_set():
-                    time.sleep(0.3)
+                    messung.clear()
+                    e.stop.wait(0.3)
                     continue
-                if time.monotonic() - lw.stat["letzte_io"] < 0.3:      # Windows arbeitet gerade: kurz Vortritt
-                    time.sleep(0.05)
+                t0 = time.monotonic()
                 if not lw.schritt(untergrenze=lw.erster_schritt if e.quelle == "partition" else 0):
                     break
-                dt = time.monotonic() - t0
-                if dt > 1:
-                    e.tempo = (lw.grenze - n0) * lw.bs / dt
+                jetzt = time.monotonic()
+                fertig, gesamt = lw.arbeit()
+                messung.append((jetzt, lw.stat["umgewandelt"], fertig))
+                while jetzt - messung[0][0] > 120:
+                    messung.popleft()
+                dt, arbeit = jetzt - messung[0][0], fertig - messung[0][2]
+                if dt > 3 and arbeit > 0:
+                    e.tempo, e.rest = (lw.stat["umgewandelt"] - messung[0][1]) / dt, (gesamt - fertig) / arbeit * dt
+                if jetzt - lw.stat["letzte_io"] < 1:          # Windows arbeitet gerade darauf: Es bekommt die Hälfte der Zeit
+                    e.stop.wait(min(jetzt - t0, 1.0))
             e.info = lw.info()
             z = lw.kopf.get("zustand")
             if not e.stop.is_set() and (z == "klar" or (z == "entschluesseln" and lw.grenze <= lw.erster_schritt)):
@@ -790,7 +798,7 @@ class Verwaltung:
             plaetze, fmt = self._schutz(schutz)
             e.lw, wh = Laufwerk.anlegen(t, name, plaetze, "verschluesseln" if gruendlich else "fertig",
                                         dict({"art": "container", "fs": fs}, **(extra or {})), kdf=self.kdf,
-                                        mit_wh=mit_wh, fmt=fmt)
+                                        mit_wh=mit_wh, fmt=fmt, karte=self._alles_leer(t) if gruendlich else None)
             e.info = e.lw.info()
         except Exception:
             try:
@@ -814,11 +822,16 @@ class Verwaltung:
             raise
         return e, wh
 
+    @staticmethod
+    def _alles_leer(t) -> bytes:
+        """Belegungskarte eines neuen Laufwerks: Nichts muss gerettet werden, „gründlich“ überschreibt alles mit Zufall."""
+        return bytes(-(-K.aufteilung(t.size, t.bs)["daten"] * t.bs // K.CHUNK))
+
     def _einrichten(self, disk: int, part: int, p: dict, dk: dict, name: str, schutz, zustand: str, extra: dict,
-                    sperre, groesse: int, bs: int, say, mit_wh: bool = True) -> tuple:
+                    sperre, groesse: int, bs: int, say, mit_wh: bool = True, karte=None, gruendlich: bool = True) -> tuple:
         """Tropfen-Kopf auf eine Partition schreiben – ALLES über den gesperrten Volume-Griff (Windows erlaubt das
            Schreiben nur dort, solange es die Partition kennt). Der Anfang wird noch unter der Sperre unlesbar gemacht:
-           beim Umwandeln verschlüsselt, bei „neu“ mit verschlüsselten Nullen überschrieben. Danach kann Windows die
+           beim Umwandeln verschlüsselt, bei „neu“ mit Zufall oder verschlüsselten Nullen überschrieben. Danach kann Windows die
            Partition nach dem Lösen der Sperre nicht mehr als NTFS einhängen. Gibt (Hauptschlüssel, Wiederherstellungs-
            schlüssel) zurück."""
         from tropfen.laufwerk import traeger as T
@@ -837,7 +850,8 @@ class Verwaltung:
             tv.write(probe, tv.read(probe, 4096))
             self.log(f"Einrichtung schreibt über: {tv.wege[tv.aktiv].name}")
             plaetze, fmt = self._schutz(schutz)
-            lw, wh = Laufwerk.anlegen(tv, name, plaetze, zustand, extra, kdf=self.kdf, mit_wh=mit_wh, fmt=fmt)
+            lw, wh = Laufwerk.anlegen(tv, name, plaetze, zustand, extra, kdf=self.kdf, mit_wh=mit_wh, fmt=fmt, karte=karte,
+                                      gruendlich=gruendlich)
             if zustand == "verschluesseln":
                 say("Anfang (mit dem Bootsektor) wird verschlüsselt …")
                 lw.schritt()
@@ -852,9 +866,10 @@ class Verwaltung:
 
     def _uebernehmen(self, disk: int, part: int, p: dict, dk: dict, name: str, schutz, zustand: str,
                      extra: dict, erzwingen: bool, say, pruefen=None, mit_wh: bool = True,
-                     muss_sperren: bool = False) -> tuple:
+                     muss_sperren: bool = False, gruendlich: bool = True) -> tuple:
         """Gemeinsamer Ablauf für „umwandeln“ und „neu“: sperren → Buchstabe weg → Kopf + Anfang über den Griff →
-           Sperre lösen → Typ „Tropfen“ + versteckt → über Tropfen einbinden."""
+           Sperre lösen → Typ „Tropfen“ + versteckt → über Tropfen einbinden.
+           pruefen(Träger): letzte Prüfung unter der Sperre, gibt die Belegungskarte zurück (None = alles umwandeln)."""
         from tropfen.laufwerk import traeger as T
         from tropfen.laufwerk import windows as W
         bs = dk.get("LBS") or 512
@@ -883,10 +898,9 @@ class Verwaltung:
                     W.buchstabe_entfernen(disk, part, p["Letter"])
                 except W.WinFehler as ex:
                     self.log(f"Hinweis: Buchstabe {p['Letter']}: nicht entfernt ({ex})")
-            if pruefen:
-                pruefen(T.GriffTraeger(sperre.h, bs, S))
+            karte = pruefen(T.GriffTraeger(sperre.h, bs, S)) if pruefen else None
             extra = dict(extra, orig_typ=alt["typ"], orig_stil=alt["stil"], orig_attr=alt.get("attr", 0))
-            master, wh = self._einrichten(disk, part, p, dk, name, schutz, zustand, extra, sperre, S, bs, say, mit_wh)
+            master, wh = self._einrichten(disk, part, p, dk, name, schutz, zustand, extra, sperre, S, bs, say, mit_wh, karte, gruendlich)
         except Exception:
             sperre.close()
             if master is None and p.get("Letter"):
@@ -935,17 +949,39 @@ class Verwaltung:
         if p is None or p.get("System"):
             raise W.WinFehler("Diese Partition geht nicht (System oder nicht gefunden).")
         e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln" if gruendlich else "fertig",
-                                  {"art": "partition", "fs": fs}, True, say, mit_wh=mit_wh)
+                                  {"art": "partition", "fs": fs}, True, say, self._alles_leer if gruendlich else None, mit_wh=mit_wh)
         say("Windows bindet das Laufwerk ein und formatiert es …")
         self.einbinden(e, wunsch=p.get("Letter", ""), formatieren=fs, label=name)
         return e, wh
 
+    def dauer_schaetzen(self, dk: dict, p: dict) -> dict:
+        """Ungefähr, wie lange das Umwandeln dauert: kurz vom Laufwerk lesen (nur lesen) und die Verschlüsselung messen. Rückgabe in Byte und
+           Sekunden: {belegt, groesse, schnell, gruendlich}."""
+        from tropfen.laufwerk import windows as W
+        from tropfen.laufwerk.xts import Kaskade
+        bs, groesse = dk.get("LBS") or 512, int(p["Size"])
+        lesen, sprung = W.tempo_messen(dk["Number"], p["Offset"], groesse)
+        probe, k = os.urandom(4 << 20), Kaskade(os.urandom(K.MASTER_LEN[K.FORMAT]), bs)
+        t0 = time.perf_counter()
+        for _ in range(3):
+            k.encrypt(probe, 0)
+        krypto = 3 * len(probe) / (time.perf_counter() - t0)
+        lesen *= 0.8                                  # innen ist eine Festplatte langsamer als außen, Schreiben langsamer als Lesen
+        frei = int(p.get("Frei") or 0)
+        voll = 3 * K.CHUNK / lesen + K.CHUNK / krypto + 6 * sprung      # lesen, ins Journal, an seine Stelle; dazwischen hin und her
+        leer = K.CHUNK / lesen + sprung
+        belegt = groesse - frei
+        return {"belegt": belegt, "groesse": groesse, "schnell": belegt / K.CHUNK * voll,
+                "gruendlich": belegt / K.CHUNK * voll + frei / K.CHUNK * leer}
+
     def umwandeln(self, disk: int, part: int, name: str, schutz, inventar: dict = None, fortschritt=None,
-                  mit_wh: bool = True, erzwingen: bool = False) -> tuple:
+                  mit_wh: bool = True, erzwingen: bool = False, gruendlich: bool = True) -> tuple:
         """Vorhandenes NTFS-Laufwerk OHNE Datenverlust verschlüsseln (wie BitLocker). Das Laufwerk ist danach sofort
            wieder benutzbar, die Verschlüsselung läuft im Hintergrund.
+           gruendlich: auch den freien Platz unlesbar machen (alte Reste gelöschter Dateien), sonst nur den belegten.
            erzwingen=True (nach Rückfrage): ist das Laufwerk noch benutzt, wird es wie bei „chkdsk /X“ kurz abgemeldet
            und DANN exklusiv gesperrt – ohne echte Sperre wird nie umgewandelt (muss_sperren)."""
+        from tropfen.laufwerk import ntfs as N
         from tropfen.laufwerk import traeger as T
         from tropfen.laufwerk import windows as W
         say = fortschritt or self.log
@@ -971,6 +1007,15 @@ class Verwaltung:
         S = int(p["Size"])
         if S < 2 * K.META + K.MIN_DATA:
             raise W.WinFehler("Zu klein (mindestens 80 MiB)")
+        try:
+            defekt = bool(p.get("VolPfad")) and W.fehlerhaft(p["VolPfad"])
+        except OSError as ex:
+            self.log(f"Hinweis: {ex}")
+            defekt = False
+        if defekt:
+            raise W.WinFehler("Das Dateisystem auf diesem Laufwerk hat Fehler. Bitte zuerst reparieren lassen: im Explorer Rechtsklick auf "
+                              "das Laufwerk → Eigenschaften → Tools → „Prüfen“ (oder als Administrator chkdsk mit /F). Danach nochmal "
+                              "verschlüsseln. Es wurde nichts verändert.")
         ziel = S - K.META
         # 1) Platz für die Verwaltung schaffen: Dateisystem um 32 MiB verkleinern, Partition wieder auf alte Größe
         with T.oeffnen(W.disk_pfad(disk), bs=bs, base=p["Offset"], size=S, nur_lesen=True) as tr:
@@ -993,15 +1038,46 @@ class Verwaltung:
                 raise W.WinFehler("Platz für die Verwaltung konnte nicht geschaffen werden (Partition unverändert lassen "
                                   "und Datenträgerverwaltung prüfen).")
 
+        # Was ist belegt? Leere Stücke müssen nicht gerettet werden (volume.py, Belegungskarte). Drei Quellen: Windows (jetzt, solange es das
+        # Laufwerk noch kennt), dann unter der Sperre von der Platte die Belegungstabelle und jede einzelne Datei (ntfs.py). Leer ist nur,
+        # was alle leer nennen. Fehlt eine oder passen sie nicht zusammen, wird einfach alles umgewandelt – das dauert nur länger.
+        daten, windows = K.aufteilung(S, bs)["daten"] * bs, None
+        try:
+            schatten = W.schattenkopien(p["VolPfad"])
+            if schatten:
+                say("Auf dem Laufwerk liegen Schattenkopien (ältere Fassungen von Dateien). Damit sie heil bleiben, wird auch der freie "
+                    "Platz umgewandelt – das dauert länger.")
+            else:
+                windows = W.belegung_eingehaengt(p["VolPfad"], daten, K.CHUNK)
+        except (N.Unklar, OSError, W.WinFehler) as ex:
+            self.log(f"Hinweis: Belegung laut Windows unklar ({ex})")
+
         def pruefen(tv):
             if W.ntfs_sektoren(tv) * bs > ziel:
                 raise W.WinFehler("NTFS reicht in den Verwaltungsbereich – abgebrochen, nichts verändert")
+            if windows is None:
+                return None
+            say("Tropfen liest, wo Dateien liegen …")
+            try:
+                platte, fehlten = N.belegung(tv, daten, K.CHUNK)
+            except N.Unklar as ex:
+                self.log(f"Hinweis: Belegung auf der Platte unklar ({ex}) – alles wird umgewandelt")
+                return None
+            karte = bytearray(a | b for a, b in zip(platte, windows))
+            anders = karte.count(1) - platte.count(1)         # seit eben gelöscht: wenige. Viele heißt, eine Quelle ist falsch gelesen
+            if anders > 64 + platte.count(1) // 20:
+                self.log(f"Hinweis: Windows und Platte nennen verschiedene Belegungen ({anders} Stücke) – alles wird umgewandelt")
+                return None
+            self.log(f"Belegt: {karte.count(1)} von {len(karte)} Stücken zu 16 MiB")
+            if fehlten:
+                self.log(f"Hinweis: {fehlten} Stücke mit Dateien standen nicht in der Belegungstabelle – bitte einmal chkdsk laufen lassen")
+            return karte
 
         # 2) sperren, Kopf + Anfang über den gesperrten Griff, dann Typ „Tropfen“ (versteckt) und über Tropfen einbinden
         try:
             e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln",
                                       {"art": "partition", "fs": "NTFS", "buchstabe": p.get("Letter", ""), "umgewandelt": True},
-                                      erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True)
+                                      erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True, gruendlich=gruendlich)
         except W.LaufwerkBenutzt:                     # das Fenster fragt nach und versucht es gleich noch einmal
             raise
         except Exception:
@@ -1261,10 +1337,26 @@ class Verwaltung:
         """Tropfen von einer Partition entfernen: im Hintergrund entschlüsseln (Laufwerk bleibt nutzbar)."""
         if e.quelle != "partition":
             raise K.KopfFehler("Container sind Dateien – einfach die Daten herauskopieren und die Datei löschen.")
-        e.lw.entschluesseln_starten()
+        e.lw.entschluesseln_starten(self._belegt(e))
         e.info = e.lw.info()
         if e.eingebunden:
             self.wandler_start(e)
+
+    def _belegt(self, e: Eintrag):
+        """Belegungskarte eines eingebundenen Tropfen-Laufwerks (für „Tropfen entfernen“) oder None = alles umwandeln. Das Laufwerk ist
+           dabei in Benutzung: Tropfen merkt sich ab jetzt jedes Schreiben, dann schreibt Windows alles weg und nennt die Belegung."""
+        lw = e.lw
+        if not (self.anbinden and e.eingebunden and e.vpfad) or lw.kopf.get("zustand") != "fertig":
+            return None
+        from tropfen.laufwerk import windows as W
+        try:
+            if lw.lesen(lw.lay["pad"], 1)[3:11] != b"NTFS    " or W.schattenkopien(e.vpfad):    # auch BitLocker darauf: alles
+                return None
+            lw.karte_aufnehmen()
+            return W.belegung_eingehaengt(e.vpfad, lw.lay["daten"] * lw.bs, K.CHUNK)
+        except Exception as ex:                       # dann eben alles – daran soll das Entfernen nicht scheitern
+            self.log(f"Hinweis: Belegung laut Windows unklar ({ex})")
+            return None
 
     def entfernen_abschliessen(self, e: Eintrag):
         """Nach vollständiger Entschlüsselung: trennen, Verwaltung löschen, alten Partitionstyp zurück, NTFS wieder

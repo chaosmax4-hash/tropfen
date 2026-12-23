@@ -442,14 +442,15 @@ def win_skript(d: dict, ort: str, neustart: Optional[list] = None, runden: int =
        ort: Ordner der Einstellungen, dort liegt BEREIT.
          msi       Windows Installer still aufrufen (er macht selbst alles rückgängig, wenn etwas schiefgeht)
          portable  Teil für Teil: alt -> „alt“, neu -> an seinen Platz. Nur Umbenennen auf demselben Laufwerk, das dauert
-                   Millisekunden. Klemmt ein Teil (z. B. Virenscanner), geht alles zurück und beginnt von vorn, höchstens fünfmal."""
+                   Millisekunden. Klemmt ein Teil (z. B. Virenscanner), geht alles zurück und beginnt von vorn, höchstens fünfmal.
+                   Den Ordner mit den alten Teilen löscht es ganz zum Schluss, wenn nötig in mehreren Anläufen."""
     q = lambda p: '"' + p.replace("%", "%%") + '"'                      # im Skript beginnt mit % ein Platzhalter
     j = lambda *t: q("\\".join([t[0].rstrip("\\"), *t[1:]]))              # „E:\\“ (USB-Stick) + Name
     prog, neu, alt = d["programm"], d["pfad"], d["ordner"].rstrip("\\") + "\\alt"
     exe = j(prog, "Tropfen.exe")
     if neustart is not None: runden = min(runden, 20)                   # beim Anmelden nicht lange aufhalten
     s32 = '"%SystemRoot%\\System32\\'                                    # immer die Werkzeuge von Windows, egal was im PATH vorn steht
-    z = ["@echo off", f'{s32}chcp.com" 65001 >nul', "set N=0", "set V=0",
+    z = ["@echo off", f'{s32}chcp.com" 65001 >nul', "set N=0", "set V=0", "set WEG=",
          ":warte", "set /a N+=1", f"if %N% gtr {runden} goto ende",
          f'{s32}ping.exe" -n 2 127.0.0.1 >nul',                         # eine Sekunde (timeout braucht eine Tastatur)
          f"if not exist {exe} goto ende",
@@ -464,13 +465,16 @@ def win_skript(d: dict, ort: str, neustart: Optional[list] = None, runden: int =
         for n in teile:
             z += [f"if exist {j(prog, n)} move /y {j(prog, n)} {q(alt)} >nul 2>nul || goto zurueck",
                   f"move /y {j(neu, n)} {j(prog, '')} >nul 2>nul || goto zurueck"]
-        z += [f"rd /s /q {q(d['ordner'])}", "goto ende", ":zurueck"]
+        z += ["set WEG=20", "goto ende", ":zurueck"]
         for n in reversed(teile):
             z += [f"if not exist {j(neu, n)} move /y {j(prog, n)} {q(neu)} >nul 2>nul",
                   f"if exist {j(alt, n)} move /y {j(alt, n)} {j(prog, '')} >nul 2>nul"]
         z += ["set /a V+=1", "if %V% geq 5 goto ende", f'{s32}ping.exe" -n 4 127.0.0.1 >nul', "goto tausch"]
     z += [":ende"]
     if neustart is not None: z += ["set TROPFEN_NACH_UPDATE=1", f'if exist {exe} start "" {exe} ' + " ".join(neustart)]
+    if d["art"] != "msi":
+        z += [":weg", "if not defined WEG goto schluss", f"rd /s /q {q(d['ordner'])} 2>nul", f"if not exist {q(d['ordner'])} goto schluss",
+              "set /a WEG-=1", "if %WEG% leq 0 goto schluss", f'{s32}ping.exe" -n 2 127.0.0.1 >nul', "goto weg", ":schluss"]
     z += ['(goto) 2>nul & rd /s /q "%~dp0"']                          # das Skript räumt sich selbst weg („(goto)“ beendet es, der Rest läuft noch)
     return "\r\n".join(z) + "\r\n"
 

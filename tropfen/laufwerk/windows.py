@@ -13,6 +13,7 @@ import base64, json, os, struct, subprocess, sys, time, uuid as _uuid
 
 from tropfen.laufwerk import kopf as K
 
+MiB = 1 << 20
 WIN = sys.platform.startswith("win")
 CREATE_NO_WINDOW = 0x08000000
 
@@ -212,6 +213,9 @@ FSCTL_UNLOCK_VOLUME = 0x0009001C
 FSCTL_DISMOUNT_VOLUME = 0x00090020
 FSCTL_EXTEND_VOLUME = 0x000900F0
 FSCTL_ALLOW_EXTENDED_DASD_IO = 0x00090083
+FSCTL_GET_NTFS_VOLUME_DATA = 0x00090064
+FSCTL_GET_VOLUME_BITMAP = 0x0009006F
+FSCTL_IS_VOLUME_DIRTY = 0x00090078
 
 
 def disk_pfad(nr: int) -> str:
@@ -229,11 +233,13 @@ class Gesperrt:
        alle fremden Griffe ungültig – und DANACH wird nochmal gesperrt (das gelingt dann fast immer). Ungespeicherte
        Änderungen in Programmen, die dort gerade Dateien offen haben, gehen dabei verloren.
        muss_sperren=True (Umwandeln OHNE Datenverlust): ohne echte exklusive Sperre nie weitermachen – sonst könnte
-       Windows das Laufwerk mitten in der Umwandlung wieder einhängen."""
+       Windows das Laufwerk mitten in der Umwandlung wieder einhängen. Und es soll wirklich alles auf der Platte stehen: Beim
+       Sperren schreibt Windows es weg – aber nur, wenn das Laufwerk da noch eingehängt war (siehe _uebernehmen)."""
 
     def __init__(self, pfad: str, erzwingen: bool = False, muss_sperren: bool = False):
         from tropfen.laufwerk import traeger as T
         self.T = T
+        self.muss_sperren = muss_sperren
         p = pfad.rstrip("\\")
         anzeige = p if len(p) == 2 and p[1] == ":" else pfad
         if len(p) == 2 and p[1] == ":":
@@ -263,15 +269,13 @@ class Gesperrt:
                                   "läuft). Bitte dieses Programm beenden und nochmal versuchen.", anzeige)
 
     def _uebernehmen(self, p: str):
-        """(3.9.7) Erzwungen abgemeldet: Fremde Griffe sind jetzt ungültig, also noch einmal sperren. Manche Windows-Fassungen
-           (Server 2025) zählen beim alten Griff die alten offenen Dateien weiter mit. Mit einem neuen Griff sind wir dagegen der
-           Erste auf dem frisch eingehängten Laufwerk – außer ein Programm ist schneller, dann beginnt es von vorn."""
+        """(3.9.7) Erzwungen abgemeldet: Fremde Griffe sind jetzt ungültig, also noch einmal sperren. Zuerst mit einem neuen Griff:
+           Windows hängt das Laufwerk dafür frisch ein (und holt aus seinem Protokoll nach, was durch das Abmelden fehlte), wir sind der
+           Erste darauf, und beim Sperren kommt alles auf die Platte. Ist ein Programm schneller, bleibt der Griff von eben: gleich nach
+           dem Abmelden sperrt er meist auch (manche Fassungen, z. B. Server 2025, zählen aber alte offene Dateien weiter mit)."""
         T = self.T
         self.erzwungen = True
-        for _ in range(20):
-            self._sperren(1)
-            if self.gesperrt:
-                return
+        for runde in range(20):
             T.k32.CloseHandle(self.h)
             self.h = None
             self.h = T.win_open(p, write=True)
@@ -279,6 +283,10 @@ class Gesperrt:
             T.ioctl(self.h, FSCTL_DISMOUNT_VOLUME)       # gesperrt: Windows vergisst, was es davon noch im Speicher hat
             if self.gesperrt:
                 return
+            self._sperren(1)
+            if self.gesperrt and (not self.muss_sperren or runde >= 9):
+                return
+            self.gesperrt = False                        # lieber noch einmal mit frisch eingehängtem Laufwerk (der Griff geht gleich zu)
 
     def _sperren(self, n: int):
         for _ in range(n):
@@ -443,6 +451,91 @@ def ntfs_sektoren(traeger) -> int:
     bps = struct.unpack_from("<H", b, 11)[0]
     total = struct.unpack_from("<Q", b, 0x28)[0]
     return (total + 1) * bps // traeger.bs
+
+
+def belegung(h, daten: int, stueck: int) -> bytearray:
+    """Belegte 16-MiB-Stücke eines NTFS laut Windows (Griff auf das eingehängte Laufwerk): 1 Byte je Stück, wie in ntfs.py. ntfs.Unklar,
+       wenn es kein NTFS ist oder Windows nicht antwortet – das tut es auch nicht mehr, sobald das Laufwerk gesperrt ist."""
+    import ctypes
+    from ctypes import wintypes as wt
+    from tropfen.laufwerk import ntfs as N
+    from tropfen.laufwerk import traeger as T
+    try:
+        v = T.ioctl(h, FSCTL_GET_NTFS_VOLUME_DATA, outlen=96)
+    except OSError as ex:
+        raise N.Unklar(f"kein NTFS ({ex})") from None
+    anzahl, cluster = struct.unpack_from("<q", v, 16)[0], struct.unpack_from("<I", v, 44)[0]
+    if anzahl * cluster > daten or not cluster:
+        raise N.Unklar("Dateisystem ragt über den Bereich hinaus")
+
+    def teile():
+        von, puffer, zurueck = 0, ctypes.create_string_buffer(16 + (4 << 20)), wt.DWORD(0)
+        while von < anzahl:
+            ab = ctypes.c_longlong(von)
+            gut = T.k32.DeviceIoControl(h, FSCTL_GET_VOLUME_BITMAP, ctypes.byref(ab), 8, puffer, len(puffer), ctypes.byref(zurueck), None)
+            if not gut and ctypes.get_last_error() != 234:                     # 234: es kommt noch mehr
+                raise N.Unklar(f"Windows nennt die Belegung nicht (Fehler {ctypes.get_last_error()})")
+            erster, rest = struct.unpack_from("<qq", puffer, 0)
+            n = zurueck.value - 16
+            if erster != von or rest != anzahl - von or n <= 0:
+                raise N.Unklar("Windows nennt die Belegung anders als erwartet")
+            b = puffer.raw[16:16 + min(n, -(-rest // 8))]
+            yield b
+            von += len(b) * 8
+    return N.stuecke_aus_bits(teile(), cluster, anzahl, daten, stueck)
+
+
+def belegung_eingehaengt(pfad: str, daten: int, stueck: int) -> bytearray:
+    """Dasselbe für ein Laufwerk, das gerade benutzt wird – vorher schreibt Windows alles weg, was es noch im Speicher hat."""
+    from tropfen.laufwerk import traeger as T
+    h = T.win_open(pfad.rstrip("\\"), write=True)
+    try:
+        T.k32.FlushFileBuffers(h)
+        return belegung(h, daten, stueck)
+    finally:
+        T.k32.CloseHandle(h)
+
+
+def fehlerhaft(pfad: str) -> bool:
+    """Hat Windows das Laufwerk als „chkdsk nötig“ markiert? (wie „fsutil dirty query“)"""
+    from tropfen.laufwerk import traeger as T
+    h = T.win_open(pfad.rstrip("\\"), write=False)
+    try:
+        return bool(T.ioctl(h, FSCTL_IS_VOLUME_DIRTY, outlen=4)[0] & 1)
+    finally:
+        T.k32.CloseHandle(h)
+
+
+def schattenkopien(pfad: str) -> int:
+    """Wie viele Schattenkopien (Wiederherstellungspunkte, Sicherungen) Windows von diesem Laufwerk hält. Ihre alten Dateiinhalte
+       liegen an Stellen, die das Dateisystem „leer“ nennt."""
+    out = ps("@(Get-CimInstance Win32_ShadowCopy -ErrorAction Stop | Where-Object { $_.VolumeName -eq $env:T_PFAD }).Count",
+             {"T_PFAD": pfad if pfad.endswith("\\") else pfad + "\\"}, timeout=60)
+    return int(out.strip().splitlines()[-1])
+
+
+def tempo_messen(disk: int, ab: int, laenge: int) -> tuple:
+    """Kurz vom Datenträger lesen (nur lesen): (Byte je Sekunde am Stück, Sekunden je Sprung an eine andere Stelle)."""
+    import random
+    from tropfen.laufwerk import traeger as T
+    t = T.oeffnen(disk_pfad(disk), base=ab, size=laenge, nur_lesen=True)
+    try:
+        def stelle(n):
+            return random.randrange(0, max(1, (t.size - n) // MiB)) * MiB if t.size > n else 0
+        block, ab, dauer, menge = 4 * MiB, stelle(64 * MiB), 0.0, 0
+        t.read(ab, 1 * MiB)                                                    # hinspringen zählt nicht mit
+        while menge < 60 * MiB and dauer < 1.5 and ab + MiB + menge + block <= t.size:
+            t0 = time.perf_counter()
+            t.read(ab + MiB + menge, block)
+            dauer, menge = dauer + time.perf_counter() - t0, menge + block
+        spruenge = []
+        for _ in range(8):
+            p, t0 = stelle(4096), time.perf_counter()
+            t.read(p, 4096)
+            spruenge.append(time.perf_counter() - t0)
+        return (menge / dauer if dauer and menge else 100e6), sorted(spruenge)[len(spruenge) // 2]
+    finally:
+        t.close()
 
 
 def verkleinern(disk: int, part: int, neue_groesse: int):
@@ -934,12 +1027,19 @@ Write-Output $n
 
 
 def wer_benutzt(laufwerk: str) -> list:
-    """[{art: programm|dienst|explorer, name, pid, pfad}] für ein Laufwerk wie „D:“ (beste Mühe, siehe oben)."""
+    """[{art: programm|dienst|explorer|offen, name, pid, pfad, anzahl (nur offen)}] für ein Laufwerk wie „D:“ (beste Mühe, siehe oben).
+       Zuerst, wer dort Dateien offen hat, dann, was von dort läuft oder dort ein Fenster zeigt."""
+    from tropfen.laufwerk import offen
     lw = (laufwerk or "").strip()[:2]
     if len(lw) != 2 or lw[1] != ":":
         return []
+    try:
+        dateien = offen.offene_dateien(lw)
+    except Exception:                                  # alte oder ungewöhnliche Windows-Fassung: der Rest hilft trotzdem
+        dateien = []
+    da = {x["pid"] for x in dateien}
     r = ps_json(_WER_BENUTZT, {"TROPFEN_LW": lw.upper()}, timeout=90)
-    return [x for x in (r or []) if isinstance(x, dict)]
+    return dateien + [x for x in (r or []) if isinstance(x, dict) and not (x.get("art") == "programm" and x.get("pid") in da)]
 
 
 def explorer_schliessen(laufwerk: str) -> int:

@@ -3,7 +3,7 @@ VERSION = "3.9.7"
 # (3.9.7) Stand dieser Fassung: Datum und Stunde (UTC, JJJJMMTThh). Werden Dateien mit GLEICHER Versionsnummer neu
 # veröffentlicht, ist ihr Stand höher – daran erkennt das Auto-Update sie (tropfen/data/update.py). Auf Android ist der
 # Stand zugleich der versionCode. Setzen (vor jedem Veröffentlichen): python3 tools/stand.py
-STAND = 2026122300
+STAND = 2026122303
 
 
 def stand_text(stand: int = STAND) -> str:

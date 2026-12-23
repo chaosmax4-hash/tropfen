@@ -29,3 +29,6 @@ apk/
 **/selbst-bauen/*.msi
 **/selbst-bauen/*-portable.zip
 **/selbst-bauen/SHA256SUMS-windows.txt
+# (3.9.7) schnelle Laufwerks-Verschlüsselung: gebaut aus lwkern.c (tools/kern_bauen.py), nie im Repository
+tropfen/laufwerk/kern/*.dll
+tropfen/laufwerk/kern/*.so.1

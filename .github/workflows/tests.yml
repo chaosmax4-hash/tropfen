@@ -21,8 +21,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick ntfs-3g gdisk qemu-utils qemu-block-extra libiscsi-bin
       - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow
+      # (3.9.7) hier laufen alle Prüfungen mit der schnellen Laufwerks-Verschlüsselung in C, unter „windows-python“ mit der in Python
+      - run: python tools/kern_bauen.py --muss
       - name: Alle schnellen Prüfungen
         run: xvfb-run -a python -u tests/run_all.py --schnell --jobs 2
   js:
@@ -46,7 +48,7 @@ jobs:
   # beim Selbsttest auf dem PC. Baut kein Release und keine APK.
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PYTHONUTF8: "1"                     # Ausgaben mit „→“/Umlauten nicht an cp1252 scheitern lassen
     steps:
@@ -104,8 +106,13 @@ jobs:
         run: python tests/test_update_windows397.py msi
       # (3.9.7) Laufwerke, Ordner wie BitLocker und das Umwandeln einmal wirklich durchspielen: echtes NTFS, echter
       # iSCSI-Initiator, nur Test-Container und Test-VHDs in einem eigenen Ordner
-      - name: Laufwerk-Selbsttest auf echtem Windows (nur Testdateien)
-        timeout-minutes: 15
+      - name: Schnelle Laufwerks-Verschlüsselung (C) bauen und gegen Python prüfen
+        run: |
+          python tools/kern_bauen.py --muss
+          if ($LASTEXITCODE) { exit 1 }
+          python tests/test_lwkern397.py
+      - name: Laufwerk-Selbsttest auf echtem Windows (nur Testdateien, auch eine 24-TB-Platte)
+        timeout-minutes: 25
         run: python -m tropfen laufwerk-selbsttest "$env:RUNNER_TEMP\lw"
   # (3.9.7) alle schnellen Python-Prüfungen auch auf Windows – dort benutzen die meisten Tropfen
   windows-python:

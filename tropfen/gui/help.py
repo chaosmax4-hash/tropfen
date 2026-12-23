@@ -290,10 +290,15 @@ TEIL B – SO GEHT'S
      liegen Kopf und Schlüssel). Das Laufwerk ist sofort wieder da – mit demselben Buchstaben – und wird im Hintergrund
      verschlüsselt. Pausieren geht. Stromausfall mittendrin schadet nicht (Journal): beim nächsten Entsperren geht es
      an derselben Stelle weiter.
-   • „Das Laufwerk wird benutzt“: Tropfen zeigt, was es offen hält (Programme, Dienste, Explorer-Fenster) und bietet an:
-     Explorer-Fenster schließen und nochmal, nochmal versuchen, oder „Trotzdem übernehmen“ – wie chkdsk /X: Windows
-     meldet das Laufwerk kurz ab, danach gehört es Tropfen. Ungespeicherte Änderungen in Programmen, die dort gerade
-     Dateien offen haben, gehen dabei verloren. Tropfen selbst hält das Laufwerk nie mehr fest.
+   • Wie lange das dauert, zeigt Tropfen vorher an. Leere Stellen gehen schnell: „Gründlich“ überschreibt sie mit Zufall –
+     Reste gelöschter Dateien sind dann weg. Ohne „Gründlich“ bleiben sie, wie sie sind, und nur der belegte Platz wird
+     verschlüsselt (wie bei BitLocker „nur verwendeten Speicherplatz“). Bei einer großen, halb leeren Platte spart das
+     viele Stunden. Gibt es Schattenkopien von dem Laufwerk, wandelt Tropfen immer alles um, damit sie heil bleiben.
+   • „Das Laufwerk wird benutzt“: Tropfen zeigt, was es offen hält (Programme mit offenen Dateien, Dienste,
+     Explorer-Fenster), und bietet an: Explorer-Fenster schließen und nochmal, nochmal versuchen, oder „Trotzdem
+     übernehmen“ – wie chkdsk /X: Windows meldet das Laufwerk kurz ab, danach gehört es Tropfen. Ungespeicherte
+     Änderungen in Programmen, die dort gerade Dateien offen haben, gehen dabei verloren. Tropfen selbst hält das
+     Laufwerk nie mehr fest.
    • Ordner wie BitLocker: Rechtsklick auf einen Ordner → „Tropfen“ → „Ordner verschlüsseln (bleibt an seinem
      Platz)…“ – oder im Fenster „Neu“ → „Ordner verschlüsseln“. Der Ordner bleibt, wo er ist: entsperrt ist er ganz
      normal benutzbar (alle Programme sehen D:\Privat\…), gesperrt ist er leer bis auf einen Hinweis und ein
@@ -1021,11 +1026,12 @@ TEIL D – SICHERHEIT UND TECHNIK
    • S2 ist moderne authentisierte Verschlüsselung. Die Stärke hängt vom Master S2 ab.
    • S3 ist für hohe Ansprüche. Die Stärke hängt von Master S3 und Zusatzschlüssel ab.
    • Dateien: Stufe 2 (S1 + S2) oder 3 (S1 + S2 + S3) wie Nachrichten (Kapitel 6).
-   • Laufwerke: XTS-AES-256 schützt die Daten auf einem ausgeschalteten oder gestohlenen PC bzw. einer gestohlenen
+   • Laufwerke: S1 → S2 → S3 schützt die Daten auf einem ausgeschalteten oder gestohlenen PC bzw. einer gestohlenen
      Platte – wie BitLocker. Solange ein Laufwerk eingebunden ist, sieht jedes Programm auf dem PC die Daten (wie bei
-     BitLocker auch). XTS bemerkt keine gezielten Änderungen an einzelnen Sektoren (wie BitLocker); Kopf und Journal
-     sind dagegen mit HMAC-SHA-256 gesichert. Die virtuelle Platte ist nur auf diesem PC erreichbar (127.0.0.1) und
-     nur mit einem zufälligen CHAP-Passwort, das bei jedem Einbinden neu ist.
+     BitLocker auch). Gezielte Änderungen an einzelnen Sektoren fallen nicht auf (wie bei BitLocker): Eine Platte hat
+     keinen Platz für eine Prüfsumme je Sektor. Kopf und Journal sind dagegen mit HMAC-SHA-256 gesichert. Die
+     virtuelle Platte ist nur auf diesem PC erreichbar (127.0.0.1) und nur mit einem zufälligen CHAP-Passwort, das bei
+     jedem Einbinden neu ist.
    • BFSK, OFDM, Sitzungen und Live-Funk sind nur Übertragungswege: wer mithört, bekommt den Geheimtext, mehr nicht.
      Sitzungs-, Steuer- und Berichtsrahmen (Paketnummern, „OK“, Kanaltest-Ergebnisse) sind UNVERSCHLÜSSELT – sie
      verraten, dass und wie viel gesendet wurde, nicht was. Die Sicherheit kommt allein aus S2/S3 – über Funk deshalb
@@ -1272,6 +1278,11 @@ TEIL E – WAS IST NEU
      GANZEN Schlüsselbund. Wiederherstellungsschlüssel mit 512 Zeichen aus allen Tropfen-Alphabeten – oder keiner.
      Vorhandene NTFS-Laufwerke ohne Datenverlust (im Hintergrund, Laufwerk bleibt benutzbar, Pause, sicher bei
      Stromausfall). Über, unter oder zusammen mit BitLocker, ohne fremden Treiber. Einzelheiten in Kapitel 6.
+   • Große Laufwerke: Tropfen fragt Windows, was belegt ist, und muss leere Stellen nicht erst retten – eine große, halb
+     leere Platte ist so in Stunden statt Tagen verschlüsselt. Vorher steht da, wie lange es dauert. Die Verschlüsselung
+     der Laufwerke rechnet jetzt ein Vielfaches schneller (in C, auf mehreren Prozessorkernen; gleiches Verfahren).
+     Geprüft mit einer 24-TB-Platte und Hunderten nachgemachten Stromausfällen.
+   • „Laufwerk wird benutzt“: Tropfen zeigt jetzt auch Programme, die dort nur eine Datei offen haben.
    • Neue Zeile ganz oben: „Laufwerke verschlüsseln…“ und „Explorer / Rechtsklick…“ sind immer sichtbar (das Fenster
      ist länger als der Bildschirm – der Rest kommt mit dem Mausrad; die Bildlaufleiste ist jetzt auch im Dunkel-Modus
      gut zu sehen). A− / A+ stehen jetzt in dieser Zeile.

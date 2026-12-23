@@ -14,8 +14,10 @@ Ablauf (alles im Ordner, Standard: Desktop\\Tropfen-Laufwerk-Selbsttest):
   4. Partition und ganzen Datenträger neu einrichten (Test-VHD, alles darauf wird gelöscht), wiederfinden, entsperren
   5. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
      Bereitstellungspunkt, sperren (Ordner leer bis auf Hinweis, Schreiben verboten), entsperren, Ordnerschutz entfernen
+  6. Eine 24-TB-Platte (Test-VHD, belegt nur, was wirklich geschrieben wird) ganz umwandeln und zurück, mit Dateien über 2 und
+     16 TiB hinweg – dort würden 32-Bit-Zahlen überlaufen
 Danach wird alles wieder entfernt (nur was der Test selbst angelegt hat). Protokoll: selbsttest-protokoll.txt"""
-import hashlib, os, platform, sys, time, traceback
+import hashlib, os, platform, struct, subprocess, sys, time, traceback
 
 from tropfen.laufwerk import windows as W
 from tropfen.laufwerk.dienst import IQN_PREFIX, Verwaltung, cfg_laden, cfg_speichern
@@ -351,9 +353,15 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
     """(3.9.7) „Das Laufwerk wird benutzt“: eine offene Datei und ein Explorer-Fenster auf dem Laufwerk.
        1) Umwandeln ohne Erzwingen → LaufwerkBenutzt, nichts kaputt; 2) Explorer-Fenster wird erkannt und geschlossen;
        3) „Trotzdem übernehmen“ (wie chkdsk /X) mit der noch offenen Datei → klappt. Rückgabe wie umwandeln."""
-    lw = d["Letter"] + ":"
-    offen = open(os.path.join(root, "daten", "test0.bin"), "rb")          # hält das Laufwerk fest wie ein Programm
+    lw, fest = d["Letter"] + ":", os.path.join(root, "daten", "test0.bin")
+    prog = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "$f = [IO.File]::OpenRead($env:T_D); 'da'; Start-Sleep 600"],
+                            env=dict(os.environ, T_D=fest), stdout=subprocess.PIPE, creationflags=W.CREATE_NO_WINDOW)     # ein Programm mit offener Datei
+    prog.stdout.readline()
     try:
+        t0 = time.time()
+        wer = [x for x in W.wer_benutzt(lw) if x.get("art") == "offen"]
+        L.ok(any(x["pid"] == prog.pid and x["pfad"].lower() == fest.lower() for x in wer),
+             f"gefunden, wer die Datei offen hat ({time.time() - t0:.1f} s): {[(x['name'], x['pid'], x['pfad'], x['anzahl']) for x in wer][:4]}")
         t0 = time.time()
         try:
             v.umwandeln(d["Disk"], d["Part"], "TTEST-U", BUND, inventar=inv, fortschritt=L.log)
@@ -385,27 +393,25 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
         t0 = time.time()
         e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-U", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True)
         L.ok(True, f"„Trotzdem übernehmen“ (wie chkdsk /X) trotz offener Datei: umgewandelt ({time.time() - t0:.1f} s)")
+        L.ok("karte" in e.lw.kopf or not e.lw.wandelt, "… und auch dann ist bekannt, was belegt ist (Windows, Belegungstabelle und Dateitabelle)")
         return e, wh
     finally:
-        try:
-            offen.close()                          # nach dem erzwungenen Abmelden ist der Griff ungültig – egal
-        except OSError:
-            pass
+        prog.kill()
+        prog.wait(30)
 
 
 _soll_cache = {}
 
 
-def _vhd(L: Lauf, pfad: str, mib: int, fs: str = "ntfs") -> dict:
+def _vhd(L: Lauf, pfad: str, mib: int, fs: str = "ntfs", einheit: int = 0) -> dict:
     import tempfile
     script = (f'create vdisk file="{pfad}" maximum={mib} type=expandable\n'
               f'select vdisk file="{pfad}"\nattach vdisk\nconvert gpt\ncreate partition primary\n'
-              f'format fs={fs} quick label=TTEST\nassign\n')
+              f'format fs={fs} quick label=TTEST{f" unit={einheit}" if einheit else ""}\nassign\n')
     fd, sp = tempfile.mkstemp(suffix=".txt")
     with os.fdopen(fd, "w", encoding="ascii") as f:
         f.write(script)
     try:
-        import subprocess
         r = subprocess.run(["diskpart.exe", "/s", sp], capture_output=True, timeout=300, creationflags=W.CREATE_NO_WINDOW)
         L.log("diskpart: " + r.stdout.decode("cp850", "replace").strip().replace("\r", "").replace("\n\n", "\n")[-500:])
     finally:
@@ -472,6 +478,7 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         l2 = v.einbinden(e, wh)
         L.ok(_pruefen(os.path.join(l2 + ":\\", "daten"), soll), f"mit dem Wiederherstellungsschlüssel geöffnet ({l2}:)")
         v.entfernen_starten(e)
+        L.ok(e.lw.karte is not None or not e.lw.wandelt, "Tropfen entfernen: Windows nennt im Betrieb, was belegt ist")
         t0 = time.time()
         while time.time() - t0 < 900 and not e.fehler and e.meldung != "entschluesselt":
             time.sleep(1)
@@ -515,6 +522,93 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         _vhd_weg(L, pfad)
 
 
+def _schieben(lw: str, datei: str, byte: int):
+    """Eine Datei auf dem Laufwerk an eine bestimmte Stelle schieben (FSCTL_MOVE_FILE – so arbeitet auch die Defragmentierung)."""
+    from tropfen.laufwerk import traeger as T
+    v, f = T.win_open("\\\\.\\" + lw), T.win_open(datei, write=False)
+    try:
+        cluster = struct.unpack_from("<I", T.ioctl(v, W.FSCTL_GET_NTFS_VOLUME_DATA, outlen=96), 44)[0]
+        n = -(-os.path.getsize(datei) // cluster)
+        T.ioctl(v, 0x00090074, struct.pack("<QqqII", f, 0, byte // cluster, n, 0))
+    finally:
+        T.k32.CloseHandle(f)
+        T.k32.CloseHandle(v)
+
+
+def test_gross(L: Lauf, v: Verwaltung):
+    """(3.9.7) So groß wie die größten Festplatten zu Hause – ganz umwandeln, nicht nur ein Stück: Leere Stücke werden übersprungen."""
+    from tropfen.laufwerk import traeger as T
+    pfad, tib = os.path.join(L.ordner, "selbsttest-gross.vhdx"), 1 << 40
+    e = None
+    try:
+        t0 = time.time()
+        d = _vhd(L, pfad, 24_000_277_250_048 >> 20, einheit=8192)            # 8 KiB je Cluster wie von Windows bei über 16 TB
+        lw = d["Letter"] + ":"
+        root = lw + "\\"
+        p = next(p for dk in W.inventar()["disks"] if dk["Number"] == d["Disk"] for p in dk["Teile"] if p["Nr"] == d["Part"])
+        L.ok(p["Size"] > 23 * 10 ** 12 and p["FS"] == "NTFS", f"24-TB-Platte angelegt ({p['Size'] / 1e12:.1f} TB, {time.time() - t0:.0f} s)")
+        soll = _dateien(os.path.join(root, "daten"), n=4, mib=40)
+        for name, wo in (("test1.bin", 2 * tib - (4 << 20)), ("test2.bin", 16 * tib - (4 << 20)), ("test3.bin", p["Size"] - (300 << 20))):
+            _schieben(lw, os.path.join(root, "daten", name), wo)
+        L.ok(_pruefen(os.path.join(root, "daten"), soll), "drei Dateien liegen jetzt über 2 TiB und 16 TiB hinweg und ganz am Ende")
+        try:
+            W.ps("Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = $env:T_V } | Out-Null", {"T_V": root}, timeout=180)
+            n1 = W.schattenkopien(p["VolPfad"])
+            W.ps("Get-CimInstance Win32_ShadowCopy | Where-Object { $_.VolumeName -eq $env:T_V } | Remove-CimInstance", {"T_V": p["VolPfad"]}, timeout=180)
+            L.ok(n1 == 1 and W.schattenkopien(p["VolPfad"]) == 0, "Schattenkopien eines Laufwerks werden gezählt")
+        except W.WinFehler as ex:
+            L.log(f"Schattenkopie nicht möglich ({ex}) – Prüfung übersprungen")
+        dk = next(dk for dk in W.inventar()["disks"] if dk["Number"] == d["Disk"])
+        x = v.dauer_schaetzen(dk, p)
+        L.log(f"Schätzung: belegt {x['belegt'] / 1e9:.1f} GB, {x['schnell']:.0f} s – gründlich {x['gruendlich'] / 3600:.0f} h")
+        t0 = time.time()
+        e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-G", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True, gruendlich=False)
+        karte = e.lw.karte
+        L.ok(e.buchstabe == d["Letter"] and e.lw.kopf["v"] == 4 and karte is not None and karte.count(1) < 1000 and all(karte[w >> 24] for w in (2 * tib - 1, 2 * tib, 16 * tib - 1, 16 * tib)),
+             f"umgewandelt und wieder da als {e.buchstabe}: ({time.time() - t0:.0f} s) – {karte.count(1) if karte else '?'} von {len(karte or b'')} Stücken belegt")
+        neu = os.urandom(30 << 20)
+        with open(root + "waehrend.bin", "wb") as f:
+            f.write(neu)
+        t0 = time.time()
+        L.ok(_warten(e, "fertig"), f"die ganze Platte ist verschlüsselt ({time.time() - t0:.0f} s, {e.lw.stat['umgewandelt'] / 1e9:.1f} GB umgewandelt)")
+        L.ok(_pruefen(os.path.join(root, "daten"), soll) and hashlib.sha256(open(root + "waehrend.bin", "rb").read()).digest() == hashlib.sha256(neu).digest(), "alle Dateien heil")
+        with T.oeffnen(W.disk_pfad(e.disk), bs=e.bs, base=e.offset, size=e.groesse, nur_lesen=True) as tr:
+            roh = tr.read(16 * tib, 1 << 20)
+        klar = e.lw.xts.decrypt(roh, 16 * tib // e.bs)
+        with open(os.path.join(root, "daten", "test2.bin"), "rb") as f:
+            f.seek(4 << 20)
+            L.ok(f.read(1 << 20) == klar != roh, "bei 16 TiB steht auf der Platte Geheimtext mit der richtigen Sektornummer")
+        _trennen(L, v, e)
+        l2 = v.einbinden(e, wh)
+        root = l2 + ":\\"
+        L.ok(_pruefen(os.path.join(root, "daten"), soll), f"mit dem Wiederherstellungsschlüssel wieder geöffnet ({l2}:)")
+        t0 = time.time()
+        v.entfernen_starten(e)
+        L.ok(e.lw.karte is not None and e.lw.karte.count(1) < 1000, "Tropfen entfernen: Windows nennt die Belegung im Betrieb")
+        with open(root + "zurueck.bin", "wb") as f:
+            f.write(neu)
+        while time.time() - t0 < 900 and not e.fehler and e.meldung != "entschluesselt":
+            time.sleep(1)
+        L.ok(e.meldung == "entschluesselt", f"… im Betrieb entschlüsselt ({time.time() - t0:.0f} s)")
+        e.meldung = ""
+        l3 = v.entfernen_abschliessen(e)
+        e = None
+        time.sleep(2)
+        root = (l3 or d["Letter"]) + ":\\"
+        L.ok(_pruefen(os.path.join(root, "daten"), soll) and all(open(root + n, "rb").read() == neu for n in ("waehrend.bin", "zurueck.bin")),
+             f"Tropfen entfernt: normales 24-TB-Laufwerk {l3}: mit allen Dateien")
+        r = subprocess.run(["chkdsk.exe", root[:2]], capture_output=True, timeout=600, stdin=subprocess.DEVNULL, creationflags=W.CREATE_NO_WINDOW)
+        L.ok(r.returncode == 0, f"chkdsk findet keinen Fehler (Ergebnis {r.returncode}) {'' if r.returncode == 0 else r.stdout.decode('cp850', 'replace')[-600:]}")
+    finally:
+        if e is not None:
+            try:
+                v.trennen(e, erzwingen=True)
+            except Exception as ex:
+                L.log(f"Aufräumen (trennen): {ex}")
+            e.schliessen()
+        _vhd_weg(L, pfad)
+
+
 def main(argv=None) -> int:
     argv = argv or []
     ordner = argv[0] if argv else os.path.join(os.path.expanduser("~"), "Desktop", "Tropfen-Laufwerk-Selbsttest")
@@ -528,7 +622,9 @@ def main(argv=None) -> int:
         return 1
     try:
         from tropfen.laufwerk import xts
-        L.log(f"numpy: {'ja' if xts.np is not None else 'nein (langsamer)'}")
+        from tropfen.laufwerk import kern
+        L.log(f"numpy: {'ja' if xts.np is not None else 'nein (langsamer)'}; schnelle Verschlüsselung: "
+              + (f"ja, {kern.FAEDEN} Fäden" if kern.bibliothek() is not None else f"nein ({kern.GRUND})"))
         inv = W.inventar()
         L.log(f"iSCSI-Dienst: {inv.get('iscsi')}, BitLocker: {inv.get('bitlocker')}, Datenträger: {len(inv['disks'])}")
         L.log("Aufräumen vorher: " + W.aufraeumen(nur_tote=True))
@@ -542,7 +638,7 @@ def main(argv=None) -> int:
     v = Verwaltung(log=L.log)
     for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln), ("Neu einrichten", test_neu),
                      ("Container auf FAT32", test_fat32),
-                     ("Ordner wie BitLocker", test_ordner)):
+                     ("Ordner wie BitLocker", test_ordner), ("Eine 24-TB-Platte", test_gross)):
         L.log(f"--- {name} ---")
         try:
             fn(L, v)
@@ -553,7 +649,6 @@ def main(argv=None) -> int:
     try:
         from tropfen.gui import laufwerke as G
         if G.einzig():
-            import subprocess
             wurzel = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             r = subprocess.run([sys.executable, "-c", "from tropfen.gui import laufwerke as G; print(G.einzig())"],
                                capture_output=True, text=True, timeout=120, cwd=wurzel,

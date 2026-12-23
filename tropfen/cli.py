@@ -567,6 +567,13 @@ def cmd_selbsttest(a):
             ok(False, f"OFDM: {e}")
     else:
         print("–      OFDM übersprungen (numpy fehlt)")
+    from tropfen.laufwerk import kern                              # (3.9.7) Laufwerke gibt es unter Windows und Linux
+    if kern.bibliothek() is not None:
+        ok(True, "Laufwerke: schnelle Verschlüsselung (S1 → S2 → S3 in C) rechnet wie Python")
+    elif getattr(sys, "frozen", False) and sys.maxsize > 1 << 32 and sys.platform in ("win32", "linux"):
+        ok(False, f"Laufwerke: schnelle Verschlüsselung fehlt ({kern.GRUND}) – es rechnet Python, langsamer")
+    else:
+        print(f"–      Laufwerke: es rechnet Python ({kern.GRUND})")
     print("Selbsttest: " + ("alles OK" if not fails else f"{fails} Fehler"))
     return 0 if not fails else 1
 
