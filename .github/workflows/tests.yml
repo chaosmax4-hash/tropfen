@@ -57,7 +57,7 @@ jobs:
       - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy
       - name: Schlüsselbunde schützen mit dem echten Windows-Konto (DPAPI)
         run: python tests/test_tresor397.py
-      - name: Update der portablen Fassung wirklich einspielen
+      - name: Update der portablen Fassung wirklich einspielen (auch während Tropfen noch läuft)
         run: python tests/test_update_windows397.py
       - name: PowerShell-Skripte mit dem Windows-PowerShell-Parser prüfen
         shell: powershell
@@ -99,6 +99,9 @@ jobs:
             throw "MSI ließ sich nicht bauen"
           }
           Write-Host ("MSI gebaut: {0} Bytes" -f (Get-Item probe.msi).Length)
+      # (3.9.7) installieren, aktualisieren (auch auf Dateien mit kleinerer Dateiversion, und während Tropfen noch läuft), entfernen
+      - name: Update mit dem Windows Installer wirklich einspielen
+        run: python tests/test_update_windows397.py msi
       # (3.9.7) Laufwerke, Ordner wie BitLocker und das Umwandeln einmal wirklich durchspielen: echtes NTFS, echter
       # iSCSI-Initiator, nur Test-Container und Test-VHDs in einem eigenen Ordner
       - name: Laufwerk-Selbsttest auf echtem Windows (nur Testdateien)
@@ -117,4 +120,4 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow
       - name: Alle schnellen Prüfungen unter Windows
-        run: python -u tests/run_all.py --schnell --jobs 2
+        run: python -u tests/run_all.py --schnell --jobs 4

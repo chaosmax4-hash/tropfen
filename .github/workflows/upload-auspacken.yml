@@ -1,0 +1,33 @@
+# Einmalig, nur auf dem Zweig „upload-397c“: verwandelt das hochgeladene Paket (_upload/paket.tar.xz) in die echten Dateien.
+# Grund: Auf der Upload-Seite von GitHub geht immer nur ein Ordner auf einmal, geändert sind aber mehrere. Geprüft wird zweimal: die Prüfsumme des Pakets und danach, dass genau der getestete Stand herauskommt (Baum-Prüfsumme).
+# Nach main kommt diese Datei nicht – sie wird vor dem Zusammenführen gelöscht.
+name: Upload auspacken
+on:
+  push:
+    branches: [upload-397c]
+    paths: ["_upload/**"]
+permissions:
+  contents: write
+jobs:
+  auspacken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prüfen, auspacken, vergleichen, speichern
+        run: |
+          set -euo pipefail
+          test -f _upload/paket.tar.xz || { echo "kein Paket da – nichts zu tun"; exit 0; }
+          echo "e77f4c1a28a7065bca43f7e5f7b79bdbf8514ae9de57990f67be196fc2768af3  _upload/paket.tar.xz" | sha256sum -c
+          cp _upload/paket.tar.xz "$RUNNER_TEMP/"
+          git rm -q -r _upload
+          tar -xJf "$RUNNER_TEMP/paket.tar.xz"
+          git add -A
+          cp .git/index "$RUNNER_TEMP/index"; export GIT_INDEX_FILE="$RUNNER_TEMP/index"          # vergleichen ohne diese Hilfsdatei
+          git rm -q --cached .github/workflows/upload-auspacken.yml
+          test "$(git write-tree)" = "2a1bf0c744f2430a9b68385409ba17f478d68aa6" || { echo "::error::Ergebnis ist nicht der getestete Stand"; exit 1; }
+          unset GIT_INDEX_FILE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Paket ausgepackt (geprüft: genau der getestete Stand)"
+          git push
