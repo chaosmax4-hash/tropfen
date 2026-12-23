@@ -179,6 +179,7 @@ def check(state: dict, force: bool = False, get=_get, k: Optional[str] = "auto")
     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", []) if "name" in a}
     want = asset_name(ver, k)
     sha, stand = angaben(assets, want, ver, state, get) if want in assets else (None, 0)
+    state["angebot"] = sha or ""                          # ein schon geladenes, dort ersetztes Paket wird nicht mehr eingespielt
     if gleich:
         if not sha or stand <= STAND: return None
         paket = state.get("paket") or ["", 0]
@@ -195,22 +196,59 @@ def eingespielt(state: dict, info: dict) -> None:
     state["paket"] = [info["sha256"], (alt[1] if alt[0] == info["sha256"] else 0) + 1]
 
 
+def zustand(c: dict) -> dict:
+    """Gemerktes aus den Einstellungen für check()/holen()."""
+    m = re.fullmatch(r"([0-9a-f]{64}) (\d{1,3})", str(c.get("update_paket") or ""))
+    return {"geprueft": c.get("update_geprueft", 0), "paket": [m.group(1), int(m.group(2))] if m else None,
+            "unterschrieben": c.get("update_unterschrieben") is True}
+
+
+def zustand_merken(c: dict, st: dict) -> None:
+    c["update_geprueft"] = st.get("geprueft", 0)
+    if st.get("paket"): c["update_paket"] = f"{st['paket'][0]} {min(st['paket'][1], 999)}"
+    if st.get("unterschrieben"): c["update_unterschrieben"] = True
+
+
+def holen(st: dict, k: Optional[str], gehabt: Optional[tuple] = None, sha: Optional[str] = None, laden: bool = True,
+          ordner: Optional[str] = None) -> tuple:
+    """Nachsehen und, wenn es etwas Neueres gibt, laden, prüfen, vorbereiten und aufschreiben. Ohne Oberfläche: das Hauptfenster und das
+       Fenster „Laufwerke“ benutzen es im Hintergrund. gehabt: (Nummer, Stand), was schon geladen ist, sha: seine Prüfsumme.
+       → (info oder None, Pfad oder None, wurde das schon Geladene verworfen?)"""
+    info, pfad, weg = check(st, force=True), None, False
+    if sha and st.get("angebot", sha) != sha:                 # im Release ersetzt oder zurückgezogen
+        verwerfen(); weg, gehabt = True, None
+    if info and gehabt == (info["version"], info.get("stand", 0)): return None, None, weg
+    if info and laden and can_auto() and info.get("asset") and info.get("sha256"):
+        pfad = download(info, folder=ordner)
+        if k == "android": apk_stand_merken(pfad, info)
+        pfad = prepare(pfad, k); eingespielt(st, info)
+        if pfad and k != "android": merken(info, pfad, k)     # gilt auch nach einem Neustart noch
+    return info, pfad, weg
+
+
 def aufraeumen(stunden: float = 24) -> int:
-    """(Grok C-21) Alte Update-Ordner „tropfen-update-*“ im Temp-Ordner entfernen (jede Prüfung legte einen neuen an).
-       Nur ältere als `stunden` – ein gerade geladenes, noch nicht eingespieltes Paket bleibt. Rückgabe: Anzahl."""
-    n, grenze, tmp = 0, time.time() - stunden * 3600, tempfile.gettempdir()
-    try:
-        namen = os.listdir(tmp)
-    except OSError:
-        return 0
-    for name in namen:
-        p = os.path.join(tmp, name)
+    """(Grok C-21) Alte Update-Ordner „tropfen-update-*“ entfernen: im Temp-Ordner und (portable Windows-Fassung) neben dem
+       Programm. Nur ältere als `stunden`; das aufgeschriebene, noch nicht eingespielte Update (merken) bleibt. Rückgabe: Anzahl."""
+    n, grenze = 0, time.time() - stunden * 3600
+    behalten = os.path.normcase((_lesen(BEREIT) or _lesen(LAEUFT) or {}).get("ordner", ""))
+    for wo in (tempfile.gettempdir(), program_dir()):
         try:
-            if name.startswith("tropfen-update-") and os.path.isdir(p) and not os.path.islink(p) and os.path.getmtime(p) < grenze:
-                shutil.rmtree(p, ignore_errors=True); n += 1
+            namen = os.listdir(wo)
         except OSError:
-            pass
+            continue
+        for name in namen:
+            p = os.path.join(wo, name)
+            try:
+                if _update_ordner(p) and os.path.normcase(p) != behalten and os.path.getmtime(p) < grenze:
+                    shutil.rmtree(p, ignore_errors=True); n += 1
+            except OSError:
+                pass
     return n
+
+
+def _update_ordner(p: str) -> bool:
+    """Von Tropfen angelegter Update-Ordner (nur solche werden je gelöscht)."""
+    return os.path.basename(p).startswith("tropfen-update-") and os.path.isdir(p) and not os.path.islink(p)
 
 
 def download(info: dict, get=None, folder: Optional[str] = None) -> str:
@@ -245,18 +283,6 @@ def can_auto() -> bool:
 
 
 # ------------------------------------------------------------------ Einspielen
-def _detached(args, **kw):
-    if sys.platform.startswith("win"):
-        kw["creationflags"] = 0x00000008 | 0x00000200            # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    return subprocess.Popen(args, close_fds=True, **kw)
-
-
-def install_on_exit(path: str) -> None:
-    """Windows-MSI: msiexec still (benutzerweit, ohne Neustart) starten, nachdem Tropfen beendet ist."""
-    if not sys.platform.startswith("win"): return
-    _detached(["msiexec", "/i", path, "/passive", "/norestart"])
-
-
 def _safe_extract(zf: zipfile.ZipFile, dest: str):
     root = os.path.realpath(dest)
     for m in zf.infolist():
@@ -277,45 +303,176 @@ def prepare(path: str, k: Optional[str]) -> Optional[str]:
         return None
     if k in ("portable", "quelle"):
         out = os.path.join(os.path.dirname(path), "neu")
-        with zipfile.ZipFile(path) as zf: _safe_extract(zf, out)
-        subs = [os.path.join(out, x) for x in os.listdir(out)]
-        src = subs[0] if len(subs) == 1 and os.path.isdir(subs[0]) else out          # Zip mit EINEM Hauptordner
-        marker = "Tropfen.exe" if k == "portable" else "Tropfen.pyw"
-        if not os.path.isfile(os.path.join(src, marker)): raise ValueError("Update: Paket hat nicht den erwarteten Inhalt.")
+        if k == "portable": out = os.path.join(_daneben(), "neu")
+        try:
+            with zipfile.ZipFile(path) as zf: _safe_extract(zf, out)
+            subs = [os.path.join(out, x) for x in os.listdir(out)]
+            src = subs[0] if len(subs) == 1 and os.path.isdir(subs[0]) else out      # Zip mit EINEM Hauptordner
+            marker = "Tropfen.exe" if k == "portable" else "Tropfen.pyw"
+            if not os.path.isfile(os.path.join(src, marker)): raise ValueError("Update: Paket hat nicht den erwarteten Inhalt.")
+        except BaseException:
+            if k == "portable": shutil.rmtree(os.path.dirname(out), ignore_errors=True)
+            raise
+        if k == "portable" and _update_ordner(os.path.dirname(path)): shutil.rmtree(os.path.dirname(path), ignore_errors=True)   # das Zip ist ausgepackt
         return src
     return path
 
 
-def apply_on_exit(prepared: str, k: Optional[str]) -> None:
-    """Beim Beenden einspielen. MSI: msiexec; portable: kleines Skript wartet, kopiert, startet nichts neu;
-       quelle: Dateien direkt ersetzen (Tropfen läuft gerade aus – alle Module sind geladen)."""
-    if not prepared: return
-    if k == "msi": install_on_exit(prepared); return
-    dest = program_dir()
-    if k == "quelle":
-        _tauschen(prepared, dest, ("tropfen", "tools", "docs", "Tropfen.pyw", "LIESMICH.txt", "pyproject.toml", "LICENSE"))
-        return
-    if k == "portable" and sys.platform.startswith("win"):
-        bat = os.path.join(os.path.dirname(prepared), "tropfen-update.cmd")
-        with open(bat, "w", encoding="utf-8", newline="") as f: f.write(portable_skript(prepared, dest, os.getpid()))
-        # eigene, unsichtbare Konsole: ohne Konsole (DETACHED) ginge für jeden Befehl kurz ein schwarzes Fenster auf
-        subprocess.Popen(["cmd", "/c", bat], close_fds=True, creationflags=0x08000000 | 0x00000200)
+def _daneben() -> str:
+    """Portable Fassung: Ordner für die neue Fassung DIREKT neben der alten (gleiches Laufwerk). Dorthin wird entpackt, solange
+       Tropfen noch läuft; beim Beenden wird nur noch umbenannt. Wer dabei den USB-Stick zieht oder den PC ausschaltet, hat
+       weiter die ganze alte Fassung – früher wurde beim Beenden sekundenlang darüber kopiert.
+       Nicht mit tempfile.mkdtemp: Python erlaubt solche Ordner unter Windows nur dem eigenen Konto, und beim Umbenennen nehmen die
+       Dateien diese Rechte mit. Auf einem Stick käme dann an einem anderen PC niemand mehr an sie heran."""
+    d = os.path.join(program_dir(), "tropfen-update-" + secrets.token_hex(4)); os.mkdir(d)
+    if sys.platform.startswith("win"):
+        import ctypes
+        ctypes.windll.kernel32.SetFileAttributesW(d, 2)           # versteckt
+    return d
 
 
-def portable_skript(prepared: str, dest: str, pid: int) -> str:
-    """Windows, portable Fassung: warten, bis Tropfen zu ist – auch das Laufwerke-Fenster, das dieselbe Tropfen.exe benutzt. Erst wenn
-       sich die Datei zum Schreiben öffnen lässt, wird kopiert, sonst entstünde eine Mischung aus alter und neuer Fassung. Bleibt
-       etwas länger als zwei Minuten offen, passiert nichts – beim nächsten Beenden kommt der nächste Versuch."""
-    q = lambda p: p.replace("%", "%%")                        # im Skript beginnt mit % ein Platzhalter
-    dest = dest.rstrip("\\")                                  # „D:\\“ (USB-Stick): ein \\ vor dem Anführungszeichen verschluckte es
-    ordner = dest + "\\." if dest.endswith(":") else dest
-    zeilen = ["@echo off", "chcp 65001 >nul", "set N=0",
-              ":warte", "set /a N+=1", "if %N% gtr 120 exit /b 1",
-              "ping -n 2 127.0.0.1 >nul",                     # eine Sekunde warten (timeout braucht eine Tastatur)
-              f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && goto warte',
-              f'if exist "{q(dest)}\\Tropfen.exe" 2>nul (>>"{q(dest)}\\Tropfen.exe" (call )) || goto warte',
-              f'robocopy "{q(prepared)}" "{q(ordner)}" /E /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >nul']
-    return "\r\n".join(zeilen) + "\r\n"
+# (3.9.7) Ein geladenes, geprüftes Update steht in einer kleinen Datei neben den Einstellungen, bis es eingespielt ist. So
+# muss es nach einem Neustart nicht noch einmal geladen werden, und das Fenster „Laufwerke“ (eigener Prozess, dieselben
+# Programmdateien) weiß auch davon. Das Windows-Skript benennt BEREIT in LAEUFT um, sobald es wirklich anfängt: Das kann nur
+# einem Skript gelingen, und der nächste Start sieht, ob ein Versuch danebenging.
+BEREIT, LAEUFT, VERSUCHE = "update-bereit.json", "update-laeuft.json", 3
+
+
+def _merkdatei(name: str) -> str:
+    from tropfen.data.config import config_path
+    return os.path.join(os.path.dirname(config_path()), name)
+
+
+def _lesen(name: str) -> Optional[dict]:
+    try:
+        with open(_merkdatei(name), encoding="utf-8") as f: d = json.loads(f.read(4096))
+        return d if isinstance(d, dict) and all(isinstance(d.get(x), str) for x in ("art", "pfad", "ordner", "programm", "version", "sha256")) \
+            and all(isinstance(d.get(x), int) for x in ("stand", "versuche")) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _schreiben(d: dict) -> None:
+    from tropfen.data.fileio import write_private_file
+    write_private_file(_merkdatei(BEREIT), json.dumps(d, ensure_ascii=False).encode("utf-8"))
+
+
+def merken(info: dict, pfad: str, k: str) -> dict:
+    """Vorbereitetes Update (Rückgabe von prepare) aufschreiben. Ein älteres, nie eingespieltes wird dabei entfernt."""
+    ordner = pfad
+    while not os.path.basename(ordner).startswith("tropfen-update-") and os.path.dirname(ordner) != ordner: ordner = os.path.dirname(ordner)
+    d = {"art": k, "pfad": pfad, "ordner": ordner, "programm": program_dir(), "version": info["version"],
+         "stand": int(info.get("stand") or 0), "sha256": info["sha256"], "versuche": 0}
+    verwerfen(ausser=ordner); _schreiben(d)
+    return d
+
+
+def verwerfen(ausser: str = "") -> None:
+    """Aufgeschriebenes Update vergessen und seine Dateien löschen."""
+    for name in (BEREIT, LAEUFT):
+        d = _lesen(name)
+        if d and d["ordner"] != ausser and _update_ordner(d["ordner"]): shutil.rmtree(d["ordner"], ignore_errors=True)
+        _weg(_merkdatei(name))
+
+
+def bereit() -> Optional[dict]:
+    """Das aufgeschriebene Update, wenn es zu diesem Programm gehört und noch nicht eingespielt ist (sonst None; Erledigtes
+       wird aufgeräumt). Nach drei misslungenen Versuchen wird es vergessen."""
+    laeuft = _lesen(LAEUFT); d = laeuft or _lesen(BEREIT)
+    if not d or os.path.normcase(d["programm"]) != os.path.normcase(program_dir()): return None     # z. B. MSI und portable Fassung auf einem PC
+    if (vtuple(d["version"]), d["stand"]) <= (vtuple(VERSION), STAND) or not os.path.exists(d["pfad"]):
+        verwerfen(); return None                              # angekommen (oder die Dateien sind weg)
+    if laeuft:
+        if wird_eingespielt(): return None
+        d["versuche"] += 1
+        if d["versuche"] >= VERSUCHE: verwerfen(); return None
+        _schreiben(d); _weg(_merkdatei(LAEUFT))
+    return d
+
+
+def wird_eingespielt() -> bool:
+    """Hat ein Skript in den letzten fünf Minuten angefangen? Dann nichts anfassen und nichts noch einmal laden."""
+    try:
+        return 0 <= time.time() - os.path.getmtime(_merkdatei(LAEUFT)) < 300
+    except OSError:
+        return False
+
+
+def beim_beenden(neustart: Optional[list] = None) -> bool:
+    """Aufgeschriebenes Update einspielen, sobald dieses Tropfen zu ist. Python-Fassung: gleich hier (alle Module sind geladen);
+       Windows-Programm: ein kleines Skript wartet, bis keine Tropfen.exe mehr läuft. neustart: danach wieder starten, mit diesen
+       Angaben. Rückgabe: etwas zu tun?"""
+    d = bereit()
+    if not d: return False
+    if d["art"] == "quelle":
+        os.replace(_merkdatei(BEREIT), _merkdatei(LAEUFT))
+        _tauschen(d["pfad"], d["programm"], ("tropfen", "tools", "docs", "Tropfen.pyw", "LIESMICH.txt", "pyproject.toml", "LICENSE"))
+        verwerfen(); return True
+    if d["art"] not in ("msi", "portable") or not sys.platform.startswith("win"): return False
+    if d["art"] == "msi" and _summe(d["pfad"]) != d["sha256"]: verwerfen(); return False       # liegt vielleicht seit Tagen im Temp-Ordner
+    bat = os.path.join(tempfile.mkdtemp(prefix="tropfen-update-"), "tropfen-update.cmd")
+    with open(bat, "w", encoding="utf-8", newline="") as f: f.write(win_skript(d, os.path.dirname(_merkdatei(BEREIT)), neustart))
+    # /s und doppelte Anführungszeichen: so bleibt auch ein Pfad mit & oder Klammern heil. Eigene, unsichtbare Konsole: ohne
+    # Konsole (DETACHED) ginge für jeden Befehl kurz ein schwarzes Fenster auf. Arbeitsordner: keiner, der ersetzt wird.
+    cmd = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
+    subprocess.Popen(f'"{cmd}" /d /s /c ""{bat}""', close_fds=True, cwd=tempfile.gettempdir(), creationflags=0x08000000 | 0x00000200)
+    return True
+
+
+def vor_dem_start(neustart: list) -> bool:
+    """Fenster „Laufwerke“ beim Anmelden (Windows): Es läuft meist bis zum Herunterfahren, „beim Beenden“ käme also nie. Darum wird
+       hier zuerst eingespielt; das Skript startet Tropfen danach wieder. True: dieses Tropfen soll sich gleich beenden."""
+    if os.environ.pop("TROPFEN_NACH_UPDATE", ""): return False          # kommt gerade vom Skript – nie im Kreis
+    return kind() in ("msi", "portable") and beim_beenden(neustart)
+
+
+def _summe(pfad: str) -> str:
+    h = hashlib.sha256()
+    try:
+        with open(pfad, "rb") as f:
+            for stueck in iter(lambda: f.read(1 << 20), b""): h.update(stueck)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
+def win_skript(d: dict, ort: str, neustart: Optional[list] = None, runden: int = 120) -> str:
+    """Windows-Skript: warten, bis sich Tropfen.exe zum Schreiben öffnen lässt – dann läuft keins mehr, auch kein Laufwerke-Fenster
+       (dieselbe Datei). Vorher wird nichts angefasst; bleibt etwas länger als zwei Minuten offen, versucht es das nächste Beenden.
+       ort: Ordner der Einstellungen, dort liegt BEREIT.
+         msi       Windows Installer still aufrufen (er macht selbst alles rückgängig, wenn etwas schiefgeht)
+         portable  Teil für Teil: alt -> „alt“, neu -> an seinen Platz. Nur Umbenennen auf demselben Laufwerk, das dauert
+                   Millisekunden. Klemmt ein Teil (z. B. Virenscanner), geht alles zurück und beginnt von vorn, höchstens fünfmal."""
+    q = lambda p: '"' + p.replace("%", "%%") + '"'                      # im Skript beginnt mit % ein Platzhalter
+    j = lambda *t: q("\\".join([t[0].rstrip("\\"), *t[1:]]))              # „E:\\“ (USB-Stick) + Name
+    prog, neu, alt = d["programm"], d["pfad"], d["ordner"].rstrip("\\") + "\\alt"
+    exe = j(prog, "Tropfen.exe")
+    if neustart is not None: runden = min(runden, 20)                   # beim Anmelden nicht lange aufhalten
+    s32 = '"%SystemRoot%\\System32\\'                                    # immer die Werkzeuge von Windows, egal was im PATH vorn steht
+    z = ["@echo off", f'{s32}chcp.com" 65001 >nul', "set N=0", "set V=0",
+         ":warte", "set /a N+=1", f"if %N% gtr {runden} goto ende",
+         f'{s32}ping.exe" -n 2 127.0.0.1 >nul',                         # eine Sekunde (timeout braucht eine Tastatur)
+         f"if not exist {exe} goto ende",
+         f"2>nul (>>{exe} (call )) || goto warte",
+         f"ren {j(ort, BEREIT)} {q(LAEUFT)} 2>nul || goto ende",        # gelingt nur einem Skript
+         f">>{j(ort, LAEUFT)} echo."]                                   # Uhrzeit der Datei = jetzt (siehe wird_eingespielt)
+    if d["art"] == "msi":
+        z += [f'start "" /wait {s32}msiexec.exe" /i {q(neu)} /passive /norestart']
+    else:
+        teile = sorted(os.listdir(neu), key=lambda n: (n == "Tropfen.exe", n))          # das Programm selbst zuletzt
+        z += [":tausch", f"md {q(alt)} 2>nul"]
+        for n in teile:
+            z += [f"if exist {j(prog, n)} move /y {j(prog, n)} {q(alt)} >nul 2>nul || goto zurueck",
+                  f"move /y {j(neu, n)} {j(prog, '')} >nul 2>nul || goto zurueck"]
+        z += [f"rd /s /q {q(d['ordner'])}", "goto ende", ":zurueck"]
+        for n in reversed(teile):
+            z += [f"if not exist {j(neu, n)} move /y {j(prog, n)} {q(neu)} >nul 2>nul",
+                  f"if exist {j(alt, n)} move /y {j(alt, n)} {j(prog, '')} >nul 2>nul"]
+        z += ["set /a V+=1", "if %V% geq 5 goto ende", f'{s32}ping.exe" -n 4 127.0.0.1 >nul', "goto tausch"]
+    z += [":ende"]
+    if neustart is not None: z += ["set TROPFEN_NACH_UPDATE=1", f'if exist {exe} start "" {exe} ' + " ".join(neustart)]
+    z += ['(goto) 2>nul & rd /s /q "%~dp0"']                          # das Skript räumt sich selbst weg („(goto)“ beendet es, der Rest läuft noch)
+    return "\r\n".join(z) + "\r\n"
 
 
 def _tauschen(neu_ordner: str, dest: str, namen) -> None:

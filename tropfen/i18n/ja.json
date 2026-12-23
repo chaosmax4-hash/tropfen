@@ -1455,6 +1455,7 @@
   "Tropfen {0} ist installiert – gilt ab dem nächsten Start.": "Tropfen {0} をインストールしました – 次回起動から有効です。",
   "Tropfen {0} ist geladen und geprüft – wird beim nächsten Start installiert.": "Tropfen {0} をダウンロードし検証しました – 次回起動時にインストールします。",
   "Tropfen {0} ist geladen und geprüft – wird beim Beenden still eingespielt.": "Tropfen {0} をダウンロードし検証しました – 終了時に自動でインストールします。",
+  "Tropfen {0} ist geladen und geprüft – wird eingespielt, sobald auch das Fenster „Laufwerke“ zu ist.": "Tropfen {0} をダウンロードし検証しました – 「ドライブ」ウィンドウも閉じるとインストールします。",
   "Tropfen wird aktualisiert …": "Tropfen を更新中 …",
   "VERBUNDEN": "接続済み",
   "abwechselnd": "交互",

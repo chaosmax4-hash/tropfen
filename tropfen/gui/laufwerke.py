@@ -99,6 +99,8 @@ class Fenster:
             self._log_bg(f"Tropfen {VERSION}: Fenster „Laufwerke“ gestartet")
         root.after(300, lambda: self.aktualisieren(auto_einbinden=auto))
         self._tick_id = root.after(1000, self._tick)
+        self._geholt = None              # (Nummer, Stand) des Updates, das dieses Fenster schon geladen hat
+        root.after(60000, self._updates)
 
     # ------------------------------------------------------------------ Aufbau
     def _bauen(self):
@@ -955,6 +957,37 @@ class Fenster:
         self._bg("Tropfen wird entfernt …", lambda: self.v.entfernen_abschliessen(e),
                  lambda l: self._log_bg(_t("Fertig: normales Laufwerk {0}").replace("{0}", f"{l}:" if l else "")),
                  danach=self.aktualisieren)
+
+    # ------------------------------------------------------------------ Updates
+    def _updates(self):
+        """(3.9.7) Wer nur seine Laufwerke benutzt, öffnet das Hauptfenster vielleicht nie. Darum sieht auch dieses Fenster nach
+           Updates: eine Minute nach dem Start, dann alle 6 Stunden – außer das Hauptfenster war in der Zeit schon dran."""
+        if self._zu:
+            return
+        self.w.after(6 * 3600 * 1000 + 60000, self._updates)
+        threading.Thread(target=self._updates_bg, daemon=True).start()
+
+    def _updates_bg(self):
+        try:
+            from tropfen.data import update
+            from tropfen.data.config import load_config, save_config
+            c = load_config()
+            if c.get("updates", "auto") != "auto" or not update.can_auto() or update.wird_eingespielt():
+                return
+            d = update.bereit()
+            if time.time() - c.get("update_geprueft", 0) >= update.INTERVAL:
+                st = update.zustand(c)
+                info = update.holen(st, update.kind(), (d["version"], d["stand"]) if d else self._geholt, d and d["sha256"])[0]
+                if info:
+                    self._geholt = (info["version"], info.get("stand", 0))
+                c = load_config()                            # das Hauptfenster kann inzwischen etwas gespeichert haben
+                update.zustand_merken(c, st)
+                save_config(c)
+                d = update.bereit()
+            if d:
+                self._log_bg(f"Tropfen {d['version']} ist geladen und geprüft – wird eingespielt, sobald auch das Fenster „Laufwerke“ zu ist.")
+        except Exception:                                    # kein Netz oder GitHub nicht erreichbar: beim nächsten Mal
+            pass
 
     # ------------------------------------------------------------------ Schließen
     def _schliessen(self):
@@ -2372,6 +2405,21 @@ def _fenster_nach_vorn() -> bool:
         return False
 
 
+def _update(neustart=None) -> bool:
+    """(3.9.7) Geladenes Update einspielen: beim Schließen dieses Fensters oder – beim Anmelden, es bleibt dann meist bis zum
+       Herunterfahren offen – noch vor dem Start. Nur das Windows-Programm; bei der Python-Fassung macht es das Hauptfenster."""
+    if not (WIN and getattr(sys, "frozen", False)):
+        return False
+    try:
+        from tropfen.data import update
+        from tropfen.data.config import load_config
+        if load_config().get("updates", "auto") != "auto":
+            return False
+        return update.vor_dem_start(neustart) if neustart else update.beim_beenden()
+    except Exception:                               # ein Update darf die Laufwerke nie aufhalten
+        return False
+
+
 def run(auto: bool = False):
     from tropfen.gui.app import setup_language
     setup_language()
@@ -2382,6 +2430,8 @@ def run(auto: bool = False):
             messagebox.showinfo("Laufwerke", "Das Fenster „Laufwerke verschlüsseln“ ist schon offen – unten in der "
                                 "Taskleiste (vielleicht verkleinert).")
             r.destroy()
+        return
+    if auto and _update(["laufwerke", "--auto"]):                    # startet danach von selbst wieder
         return
     root = tk.Tk()
     try:
@@ -2414,3 +2464,4 @@ def run(auto: bool = False):
     if auto:                                     # beim Anmelden: still im Hintergrund (Taskleiste)
         root.iconify()
     root.mainloop()
+    _update()

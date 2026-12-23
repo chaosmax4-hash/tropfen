@@ -673,12 +673,13 @@ alt_cfg = os.environ.pop("TROPFEN_CONFIG", None)
 prof = FIO.profil_ordner(); os.makedirs(prof, exist_ok=True); os.chmod(prof, 0o755)
 FIO._ORDNER_OK.clear()
 FIO.write_private_file(os.path.join(prof, "probe.json"), b"{}")
-ok(_stat.S_IMODE(os.stat(prof).st_mode) == 0o700 and _stat.S_IMODE(os.stat(os.path.join(prof, "probe.json")).st_mode) == 0o600,
+UNIX = os.name != "nt"                                       # die Rechte 700/600 gibt es unter Windows nicht (dort: Zugriffsliste, unten)
+ok(not UNIX or _stat.S_IMODE(os.stat(prof).st_mode) == 0o700 and _stat.S_IMODE(os.stat(os.path.join(prof, "probe.json")).st_mode) == 0o600,
    "C4: Linux/macOS: Tropfens Ordner wird 700 (Namen der Schlüsselbunde für andere unsichtbar), Dateien 600")
 fremd = os.path.join(TMP, "fremder-ordner"); os.makedirs(fremd); os.chmod(fremd, 0o755)
 os.environ["TROPFEN_CONFIG"] = os.path.join(fremd, "einst.json"); FIO._ORDNER_OK.clear()
 FIO.write_private_file(os.path.join(fremd, "einst.json"), b"{}")
-ok(_stat.S_IMODE(os.stat(fremd).st_mode) == 0o755 and _stat.S_IMODE(os.stat(os.path.join(fremd, "einst.json")).st_mode) == 0o600,
+ok(not UNIX or _stat.S_IMODE(os.stat(fremd).st_mode) == 0o755 and _stat.S_IMODE(os.stat(os.path.join(fremd, "einst.json")).st_mode) == 0o600,
    "C4: eigener Ort (TROPFEN_CONFIG): der gewählte Ordner bleibt unverändert, nur die Datei ist privat")
 os.environ.pop("TROPFEN_CONFIG")
 # Windows nachgestellt: welche Befehle, in welcher Reihenfolge, Datei dabei noch leer?

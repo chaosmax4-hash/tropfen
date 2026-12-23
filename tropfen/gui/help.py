@@ -1232,7 +1232,8 @@ S3 – Hochsicherheit
    derselbe Schlüssel wie bei der Android-App). Sobald dein Tropfen einmal eine gültige Unterschrift gesehen hat, spielt es
    nichts mehr von selbst ein, das nicht unterschrieben ist – dann steht unten nur ein Hinweis mit dem Link. So kommt es an:
     |  Windows-Installer (.msi)          beim Beenden still installiert
-    |  Windows portabel (.zip)           beim Beenden wird der Programmordner ersetzt
+    |  Windows portabel (.zip)           beim Beenden wird der Programmordner ersetzt (die neue Fassung liegt vorher
+    |                                    fertig daneben – es entsteht nie eine Mischung aus alt und neu)
     |  Linux AppImage                    Datei sofort ersetzt, gilt ab dem nächsten Start
     |  Python-Fassung (Tropfen.pyw)      beim Beenden werden Programmdateien ersetzt (eigene Dateien bleiben)
     |  Android                           beim nächsten Start installiert (das erste Mal fragt Android einmal nach)
@@ -1243,6 +1244,10 @@ S3 – Hochsicherheit
     |                                    %LOCALAPPDATA%\Tropfen\Browser-Erweiterung bzw. ~/.local/share/tropfen/…)
     |  Discord im Browser                kommt mit der Browser-Erweiterung
     |  macOS, Vencord                    Hinweis mit Download (diese lassen sich nicht selbst ersetzen)
+   Offene Laufwerke werden für ein Update nie getrennt: Solange das Fenster „Laufwerke“ offen ist (es benutzt dasselbe
+   Programm), wartet das Update. Öffnet Tropfen deine Laufwerke beim Anmelden von selbst, wird ein geladenes Update beim
+   nächsten Anmelden zuerst eingespielt, danach gehen die Laufwerke auf. Auch das Fenster „Laufwerke“ sieht alle 6 Stunden
+   nach – für alle, die das Hauptfenster nie öffnen.
    Ausschalten: in der Einstellungsdatei „updates“: „aus“ (nur Hinweis: „hinweis“); im Discord-Plugin unter
    Einstellungen. Git-Arbeitskopien (Ordner mit .git) werden nie überschrieben.
 

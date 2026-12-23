@@ -571,6 +571,9 @@ PART D – SECURITY AND TECHNOLOGY
    next to Tropfen.pyw; otherwise %LOCALAPPDATA%\Tropfen\Browser-Erweiterung or ~/.local/share/tropfen/…) which the app
    replaces with the newest version – Chrome/Edge picks it up at the next start; Discord in the browser comes with it.
    macOS and Vencord show a note with a download link.
+   An update never disconnects open drives: while the “Drives” window is open (it uses the same program), the update waits.
+   If Tropfen opens your drives at sign-in, a downloaded update is installed first at the next sign-in, then the drives open.
+   The “Drives” window looks for updates every 6 hours too, for everybody who never opens the main window.
    Turn it off: “updates”: “aus” in the settings file (plugin: settings). Git working copies are never overwritten.
    Default values (public – replace them!): master S1 A1B2C3D4 · master S2 DULLUNGEN · master S3 DACHADUS · additional
    key ÖLLERS55. Up to stage: 3. Live bar: devices “Standard”, speed “Auto”, error protection 1/2.

@@ -86,6 +86,8 @@ NEU IN 3.9.7
     dazu ein Wiederherstellungsschlüssel).
   • Unterschriebene Updates: Der Autor unterschreibt die Pakete auf seinem eigenen PC. Hat dein Tropfen einmal eine
     gültige Unterschrift gesehen, spielt es nichts mehr von selbst ein, das nicht unterschrieben ist (Hilfe, Kapitel 29).
+  • Updates unter Windows sicherer: Sie warten, bis auch das Fenster „Laufwerke“ zu ist – offene Laufwerke werden nie
+    getrennt. Die portable Fassung wird im Ganzen getauscht, nie halb; der Installer lässt keine Datei mehr weg.
   • Laufwerke vom 22.12. (Format 2, in zwei Fassungen) werden sicher erkannt und gehen richtig auf; neue haben Format 3.
   • Rechtsklick und Doppelklick auch auf Linux (Dolphin, Nemo, Thunar, Dateien, Caja) und macOS (Finder).
   • Browser-Erweiterung nur noch auf Websites, die du erlaubst, mit Warnung vor lesbarem Text in Website-Feldern.

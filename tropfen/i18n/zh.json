@@ -1455,6 +1455,7 @@
   "Tropfen {0} ist installiert – gilt ab dem nächsten Start.": "Tropfen {0} 已安装 – 下次启动时生效。",
   "Tropfen {0} ist geladen und geprüft – wird beim nächsten Start installiert.": "Tropfen {0} 已下载并验证 – 下次启动时安装。",
   "Tropfen {0} ist geladen und geprüft – wird beim Beenden still eingespielt.": "Tropfen {0} 已下载并验证 – 退出时静默安装。",
+  "Tropfen {0} ist geladen und geprüft – wird eingespielt, sobald auch das Fenster „Laufwerke“ zu ist.": "Tropfen {0} 已下载并验证 – “驱动器”窗口也关闭后就会安装。",
   "Tropfen wird aktualisiert …": "正在更新 Tropfen …",
   "VERBUNDEN": "已连接",
   "abwechselnd": "轮流",

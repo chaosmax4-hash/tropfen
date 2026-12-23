@@ -1455,6 +1455,7 @@
   "Tropfen {0} ist installiert – gilt ab dem nächsten Start.": "Tropfen {0} is installed – active from the next start.",
   "Tropfen {0} ist geladen und geprüft – wird beim nächsten Start installiert.": "Tropfen {0} is downloaded and verified – it will be installed at the next start.",
   "Tropfen {0} ist geladen und geprüft – wird beim Beenden still eingespielt.": "Tropfen {0} is downloaded and verified – it will be installed silently when you quit.",
+  "Tropfen {0} ist geladen und geprüft – wird eingespielt, sobald auch das Fenster „Laufwerke“ zu ist.": "Tropfen {0} is downloaded and verified – it will be installed as soon as the “Drives” window is closed too.",
   "Tropfen wird aktualisiert …": "Updating Tropfen …",
   "VERBUNDEN": "CONNECTED",
   "abwechselnd": "alternating",
