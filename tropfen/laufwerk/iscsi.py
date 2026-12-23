@@ -53,6 +53,7 @@ class SenseFehler(Exception):
 ILLEGAL = 0x05
 INVALID_OPCODE = SenseFehler(ILLEGAL, 0x20)
 INVALID_FIELD = SenseFehler(ILLEGAL, 0x24)
+HALBER_SEKTOR = SenseFehler(ILLEGAL, 0x0E, 0x03)       # „INVALID FIELD IN COMMAND INFORMATION UNIT“
 
 
 def sense_bytes(e: SenseFehler) -> bytes:
@@ -459,11 +460,17 @@ class _Verbindung:
         self._send(r, data[:self.params["MaxRecvDataSegmentLength"]], status=True)
 
     def _text(self, bhs, data):
+        """Frage nach den Zielen (SendTargets). Eine Anfrage ohne gültige Frage danach wird abgelehnt – so macht es auch das Ziel im
+           Linux-Kern (LIO), und so verlangt es die libiscsi-Prüfsuite."""
         kd = dict(_keys(data))
+        st = kd.pop("SendTargets", None)
+        if st is None or bhs[1] & 0x40 or not (st in ("All", "") or st[:4] in ("iqn.", "eui.", "naa.")):
+            self._reject(bhs, 0x04)
+            return
         out = []
-        st = kd.get("SendTargets")
         if st == "All" or st == self.z.iqn or (st == "" and not self.discovery):
             out = [("TargetName", self.z.iqn), ("TargetAddress", f"{self.z.host}:{self.z.port},1")]
+        out += [(k, "NotUnderstood") for k in kd]
         r = bytearray(48)
         r[0], r[1] = 0x24, 0x80
         r[16:20] = bhs[16:20]
@@ -525,6 +532,9 @@ class _Verbindung:
             except SenseFehler as e:
                 # Daten, die noch kommen könnten, werden nicht angefordert (InitialR2T=Yes) – sofort Fehler melden
                 self._status(t, 0x02, e)
+                return
+            if t.edtl < need and t.edtl % z.p.bs:       # weniger Daten angekündigt, als der Befehl braucht, und kein ganzer
+                self._status(t, 0x02, HALBER_SEKTOR, resid_over=need - t.edtl)     # Sektor: nichts schreiben und das auch sagen
                 return
             need = min(need, t.edtl)                    # weniger angekündigt als im CDB: nur so viel schreiben
             t.buf = bytearray(need)
