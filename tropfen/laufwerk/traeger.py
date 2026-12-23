@@ -127,6 +127,10 @@ if WIN:
     k32.DeviceIoControl.restype = wt.BOOL
     k32.GetFileSizeEx.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_longlong)]
     k32.GetFileSizeEx.restype = wt.BOOL
+    k32.SetFilePointerEx.argtypes = [wt.HANDLE, ctypes.c_longlong, ctypes.POINTER(ctypes.c_longlong), wt.DWORD]
+    k32.SetFilePointerEx.restype = wt.BOOL
+    k32.SetEndOfFile.argtypes = [wt.HANDLE]
+    k32.SetEndOfFile.restype = wt.BOOL
     INVALID = wt.HANDLE(-1).value
 
     GENERIC_READ, GENERIC_WRITE = 0x80000000, 0x40000000
@@ -317,12 +321,17 @@ def container_anlegen(path: str, size: int) -> None:
         try:
             try:
                 ioctl(h, FSCTL_SET_SPARSE)
-            except OSError:
+            except OSError:                                  # exFAT, FAT32: kennt das nicht
                 pass
-        finally:
+            # Das Ende über den Griff setzen: truncate() von Python schriebe unter Windows die ganze Datei voll Nullen – das
+            # dauerte bei großen Containern lange und belegte doch den ganzen Platz
+            if not k32.SetFilePointerEx(h, size, None, 0) or not k32.SetEndOfFile(h):
+                raise _err(f"Anlegen von {path}")
+        except OSError:
             k32.CloseHandle(h)
-        with open(path, "r+b") as f:
-            f.truncate(size)
+            os.remove(path)
+            raise
+        k32.CloseHandle(h)
     else:
         with open(path, "xb", opener=lambda p, art: os.open(p, art, 0o600)) as f:      # nur für diesen Benutzer
             try:

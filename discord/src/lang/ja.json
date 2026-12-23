@@ -2566,6 +2566,9 @@
   "Größe von {0}": "{0} のサイズ",
   "Das neue Laufwerk ging bei der Probe nicht wieder auf – es wurde nichts verschlüsselt und nichts gelöscht.": "新しいドライブは試し開きで再び開けませんでした – 何も暗号化されず、何も削除されていません。",
   "Laufwerk zu {0} nicht gefunden ({1})": "{0} のドライブが見つかりません（{1}）",
-  "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows は {0} のドライブへの書き込みを完了できませんでした（{1}）"
+  "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows は {0} のドライブへの書き込みを完了できませんでした（{1}）",
+  "Laufwerk bleibt, wie es war …": "ドライブは元のままです …",
+  "Anlegen von {0}": "{0} の作成",
+  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "比較中に内部エラーが発生しました – 何も削除されていません。"
  }
 }

@@ -2566,6 +2566,9 @@
   "Größe von {0}": "Size of {0}",
   "Das neue Laufwerk ging bei der Probe nicht wieder auf – es wurde nichts verschlüsselt und nichts gelöscht.": "The new drive did not open again in the trial – nothing was encrypted and nothing was deleted.",
   "Laufwerk zu {0} nicht gefunden ({1})": "Drive for {0} not found ({1})",
-  "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows could not flush the drive of {0} ({1})"
+  "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows could not flush the drive of {0} ({1})",
+  "Laufwerk bleibt, wie es war …": "The drive stays as it was …",
+  "Anlegen von {0}": "Creating {0}",
+  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "Internal error while comparing – nothing was deleted."
  }
 }

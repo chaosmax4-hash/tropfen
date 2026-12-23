@@ -758,13 +758,21 @@ def shell_aktualisieren(pfad: str):
         pass
 
 
-def robocopy(quelle: str, ziel: str, say=print):
+def robocopy(quelle: str, ziel: str, say=print, ohne=()):
     """Ordnerinhalt kopieren wie Windows selbst: lange Pfade, Attribute, Zeiten, Datenströme; Links werden nicht
-       verfolgt (/XJ). Exit 0–7 = gut, ab 8 = Fehler (robocopy-Doku)."""
+       verfolgt (/XJ). ohne: Ordner, die nicht mitkommen (ganze Pfade). Exit 0–7 = gut, ab 8 = Fehler (robocopy-Doku)."""
     exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "Robocopy.exe")
+    try:
+        vorher = os.stat(ziel).st_file_attributes
+    except (OSError, AttributeError):
+        vorher = 0
     r = subprocess.run([exe, quelle, ziel, "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:2", "/W:1", "/MT:8", "/NP",
-                        "/NDL", "/NJH", "/BYTES"], capture_output=True, timeout=7 * 24 * 3600,
+                        "/NDL", "/NJH", "/BYTES"] + (["/XD", *ohne] if ohne else []), capture_output=True, timeout=7 * 24 * 3600,
                        creationflags=CREATE_NO_WINDOW)
+    try:                                                    # Die Wurzel eines Laufwerks ist „versteckt“ und „System“: Das würde
+        attribute(ziel, loeschen=0x6 & ~vorher)             # robocopy auf den Zielordner übertragen – er wäre unsichtbar
+    except OSError as ex:
+        say(f"Hinweis: {ex}")
     text = r.stdout.decode("cp850", "replace").replace("\r", "")
     if r.returncode >= 8:
         fehl = [z.strip() for z in text.splitlines() if "FEHLER" in z.upper() or "ERROR" in z.upper()][:20]

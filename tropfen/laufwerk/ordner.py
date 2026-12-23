@@ -261,13 +261,14 @@ def pruefen(ordner: str, bekannte=()) -> dict:
 
 
 def _rel(wurzel: str, p: str) -> str:
-    """Pfad relativ zum Ordner (auch mit „\\\\?\\“ davor)."""
+    """Pfad relativ zum Ordner (auch mit „\\\\?\\“ davor und bei einem ganzen Laufwerk „T:\\“)."""
     w, p = normal(wurzel), str(p)
     for x in (_lang(w), w):
-        if p.startswith(x + os.sep):
-            return p[len(x) + 1:]
+        davor = x if x.endswith(os.sep) else x + os.sep      # „T:\\“ endet schon mit dem Schrägstrich
         if p == x:
             return ""
+        if p.startswith(davor):
+            return p[len(davor):]
     return p
 
 
@@ -278,12 +279,26 @@ def vorschlag_groesse(info: dict) -> int:
     return (g + (1 << 20) - 1) // (1 << 20) * (1 << 20)
 
 
+def system_ordner(wurzel: str) -> set:
+    """Ordner, die Windows selbst auf jedem Laufwerk anlegt (Verwaltung – gesperrt auch für Administratoren – und Papierkorb).
+       Sie gehören nicht zum Inhalt. Nur ganz oben auf einem Laufwerk; in einem normalen Ordner ist nichts davon besonders."""
+    try:
+        if not os.path.ismount(wurzel):
+            return set()
+        return {n for n in os.listdir(_lang(wurzel)) if n.lower() in ("system volume information", "$recycle.bin")}
+    except OSError:
+        return set()
+
+
 def bestand(wurzel: str) -> tuple:
     """({rel_datei: (größe, mtime_ns)}, {rel_ordner}) – ohne Tropfens eigene Hinweis-Dateien. Links (nur Linux) zählen als
        Dateien, auch wenn sie auf einen Ordner zeigen."""
     w = normal(wurzel)
     dateien, ordner = {}, set()
+    system = system_ordner(w)
     for d, dirs, files in os.walk(_lang(w), followlinks=False):
+        if system and not _rel(w, d):
+            dirs[:] = [x for x in dirs if x not in system]
         for name in dirs:
             p = os.path.join(d, name)
             if os.path.islink(p):
@@ -318,11 +333,13 @@ def kopieren(quelle: str, ziel: str, say=print):
     q, z = normal(quelle), normal(ziel)
     if WIN:
         from tropfen.laufwerk import windows as W
-        W.robocopy(q, z, say)
+        W.robocopy(q, z, say, ohne=[os.path.join(q, x) for x in sorted(system_ordner(q))])
         return
-    paare, doppelt = [], {}
+    paare, doppelt, system = [], {}, system_ordner(q)
     for d, dirs, files in os.walk(q, followlinks=False):
         r = _rel(q, d)
+        if system and not r:
+            dirs[:] = [x for x in dirs if x not in system]
         zd = os.path.join(z, r) if r else z
         os.makedirs(zd, exist_ok=True)
         os.chmod(zd, 0o700)                                  # erst beschreibbar, die echten Rechte kommen am Ende
@@ -352,6 +369,8 @@ def kopieren(quelle: str, ziel: str, say=print):
 def vergleichen(quelle: str, ziel: str, dateien: dict, ordner=(), say=None) -> list:
     """Jede Datei aus dem Bestand: gibt es sie im Ziel, gleich groß, gleicher SHA-256? Rückgabe: [(rel, Grund)]."""
     q, z = normal(quelle), normal(ziel)
+    if any(os.path.isabs(r) for r in (*dateien, *ordner)):       # sonst würde jede Datei mit sich selbst verglichen
+        raise OrdnerFehler("Interner Fehler beim Vergleichen – es wurde nichts gelöscht.")
     falsch, n, gesamt = [], 0, max(1, sum(g for g, _m in dateien.values()))
     fertig = 0
     for r in sorted(ordner):

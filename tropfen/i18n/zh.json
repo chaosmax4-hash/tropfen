@@ -2566,6 +2566,9 @@
   "Größe von {0}": "{0} 的大小",
   "Das neue Laufwerk ging bei der Probe nicht wieder auf – es wurde nichts verschlüsselt und nichts gelöscht.": "新驱动器在试开时未能重新打开——没有加密任何内容，也没有删除任何内容。",
   "Laufwerk zu {0} nicht gefunden ({1})": "找不到 {0} 对应的驱动器（{1}）",
-  "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows 无法把 {0} 所在的驱动器写入完成（{1}）"
+  "Windows konnte das Laufwerk zu {0} nicht fest speichern ({1})": "Windows 无法把 {0} 所在的驱动器写入完成（{1}）",
+  "Laufwerk bleibt, wie es war …": "驱动器保持原样 …",
+  "Anlegen von {0}": "创建 {0}",
+  "Interner Fehler beim Vergleichen – es wurde nichts gelöscht.": "比较时发生内部错误——没有删除任何内容。"
  }
 }

@@ -158,8 +158,10 @@ ok(ex is not None and not os.path.ismount(opfer) and not reste(), "… auch das 
 if ICH:
     v5.entsperren(e5, BUND); pl = X.Platte(e5.lw, "x", "/usr/local/share").start(); ex = wirft(lambda: pl.einhaengen(im_ordner=True), X.LinuxFehler); pl.ende(); e5.lw.sperren()
     ok(ex is not None and not os.path.ismount("/usr/local/share") and not reste(), "… und nichts über einen Ordner, der einem anderen Benutzer gehört")
-os.remove(o); os.makedirs(o); v5.einbinden(e5, BUND); v5.ordner_zurueck(e5)
-ok(bild(o) == vorher and not os.path.ismount(o) and not os.path.exists(O.container_fuer(o)) and not reste(), "Ordnerschutz entfernt: alles wie vorher, Container gelöscht")
+os.remove(o); os.makedirs(o); v5.einbinden(e5, BUND)
+os.makedirs(o + "/System Volume Information"); open(o + "/System Volume Information/WPSettings.dat", "w").write("x"); os.chmod(o + "/System Volume Information", 0); os.makedirs(o + "/$RECYCLE.BIN/S-1")   # legt Windows auf jedem Laufwerk an
+v5.ordner_zurueck(e5)
+ok(bild(o) == vorher and not os.path.ismount(o) and not os.path.exists(O.container_fuer(o)) and not reste(), "Ordnerschutz entfernt: alles wie vorher (ohne die Systemordner des Laufwerks), Container gelöscht")
 # Der Vergleich muss wirklich aus dem Container lesen: Kippt dort nach dem Kopieren etwas, darf kein Original verschwinden
 h = os.path.join(TMP, "Heikel"); os.makedirs(h); open(h + "/wichtig.bin", "wb").write(daten[:MiB]); echt_k = A.Arbeiter.kopieren
 def gekippt(self, q, z, say=print):

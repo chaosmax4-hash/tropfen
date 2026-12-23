@@ -1147,6 +1147,8 @@ class Fenster:
             if wahl in ("schliessen", "nochmal", "erzwingen"):
                 self.w.after(300, lambda: self._umwandeln(disk, part, name, bund, mit_wh, lw, opts,
                                                           erzwingen=(wahl == "erzwingen")))
+            else:                                         # abgebrochen: das Laufwerk ist wieder genau wie vorher
+                self.w.after(300, lambda: self._bg("Laufwerk bleibt, wie es war …", lambda: v.umwandeln_absagen(disk, part, lw)))
 
         self._bg("Laufwerk wird ohne Datenverlust verschlüsselt …", work, done)
 

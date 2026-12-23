@@ -971,15 +971,15 @@ class Verwaltung:
         S = int(p["Size"])
         if S < 2 * K.META + K.MIN_DATA:
             raise W.WinFehler("Zu klein (mindestens 80 MiB)")
-        if int(p.get("Frei") or 0) < K.META + (64 << 20):
-            raise W.WinFehler("Zu wenig freier Platz (mindestens 96 MiB frei nötig)")
         ziel = S - K.META
         # 1) Platz für die Verwaltung schaffen: Dateisystem um 32 MiB verkleinern, Partition wieder auf alte Größe
         with T.oeffnen(W.disk_pfad(disk), bs=bs, base=p["Offset"], size=S, nur_lesen=True) as tr:
             belegt = W.ntfs_sektoren(tr) * bs
         if belegt == 0:
             raise W.WinFehler("Kein NTFS am Anfang der Partition gefunden")
-        if belegt > ziel:
+        if belegt > ziel:                             # sonst war es beim letzten Versuch („wird benutzt“) schon so weit
+            if int(p.get("Frei") or 0) < K.META + (64 << 20):
+                raise W.WinFehler("Zu wenig freier Platz (mindestens 96 MiB frei nötig)")
             say("Dateisystem wird um 32 MiB verkleinert …")
             W.verkleinern(disk, part, ziel)
             kurz = W.partition_info(disk, part)["laenge"]
@@ -998,12 +998,30 @@ class Verwaltung:
                 raise W.WinFehler("NTFS reicht in den Verwaltungsbereich – abgebrochen, nichts verändert")
 
         # 2) sperren, Kopf + Anfang über den gesperrten Griff, dann Typ „Tropfen“ (versteckt) und über Tropfen einbinden
-        e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln",
-                                  {"art": "partition", "fs": "NTFS", "buchstabe": p.get("Letter", ""), "umgewandelt": True},
-                                  erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True)
+        try:
+            e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln",
+                                      {"art": "partition", "fs": "NTFS", "buchstabe": p.get("Letter", ""), "umgewandelt": True},
+                                      erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True)
+        except W.LaufwerkBenutzt:                     # das Fenster fragt nach und versucht es gleich noch einmal
+            raise
+        except Exception:
+            self.umwandeln_absagen(disk, part, p.get("Letter", ""))
+            raise
         say("Laufwerk wird über Tropfen wieder eingebunden …")
         self.einbinden(e, wunsch=p.get("Letter", ""))
         return e, wh
+
+    def umwandeln_absagen(self, disk: int, part: int, letter: str):
+        """Doch nicht umgewandelt: Das Dateisystem bekommt die 32 MiB zurück, die schon für Tropfen frei gemacht waren."""
+        from tropfen.laufwerk import windows as W
+        try:
+            i = W.partition_info(disk, part)
+            with T.oeffnen(W.disk_pfad(disk), base=i["offset"], size=i["laenge"], nur_lesen=True) as tr:
+                belegt = W.ntfs_sektoren(tr) * tr.bs              # 0: kein NTFS mehr am Anfang – dann ist es schon umgewandelt
+            if letter and 0 < belegt <= i["laenge"] - K.META:
+                W.dateisystem_erweitern(letter)
+        except Exception as ex:
+            self.log(f"Hinweis: {ex}")
 
     # ------------------------------------------------------------------ (3.9.7) Ordner wie BitLocker
     def ordner_wurzel(self, e: Eintrag) -> str:

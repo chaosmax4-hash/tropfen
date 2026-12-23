@@ -115,6 +115,7 @@ def test_container(L: Lauf, v: Verwaltung):
         root = e.buchstabe + ":\\"
         soll = _dateien(os.path.join(root, "daten"))
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Dateien auf dem Container-Laufwerk geschrieben und gelesen")
+        test_vergleich(L, root, soll)
         t0 = time.time()
         big = os.urandom(64 << 20)
         with open(os.path.join(root, "gross.bin"), "wb") as f:
@@ -148,6 +149,31 @@ def test_container(L: Lauf, v: Verwaltung):
                 os.remove(pfad)
         except OSError as ex:
             L.log(f"Aufräumen: Container-Datei bleibt liegen: {ex}")
+
+
+def test_vergleich(L: Lauf, root: str, soll: dict):
+    """(3.9.7) Ordnerschutz entfernen: Bestand und Vergleich mit einem ganzen Laufwerk als Quelle. Davon hängt ab, ob der Container
+       gelöscht wird – der Vergleich muss eine andere Datei wirklich finden."""
+    from tropfen.laufwerk import ordner as O
+    ziel = os.path.join(L.ordner, "vergleich")
+    try:
+        dateien, ordner = O.bestand(root)
+        L.ok(set(dateien) == {"daten\\" + n for n in soll} and ordner == {"daten"},
+             f"Bestand eines Laufwerks: nur die eigenen Dateien, ohne Laufwerk davor ({sorted(dateien)[:2]}, {sorted(ordner)})")
+        O.kopieren(root, ziel, L.log)
+        L.ok(O.vergleichen(root, ziel, dateien, ordner) == [] and not os.stat(ziel).st_file_attributes & 0x6,
+             "vom Laufwerk in einen Ordner kopiert: alles gleich, der Ordner ist sichtbar")
+        with open(os.path.join(ziel, "daten", "test1.bin"), "r+b") as f:
+            f.seek(1000)
+            f.write(b"anders")
+        L.ok([r for r, _g in O.vergleichen(root, ziel, dateien, ordner)] == ["daten\\test1.bin"], "eine veränderte Datei fällt beim Vergleichen auf")
+        O.sichern(ziel)
+    except Exception as ex:
+        L.ok(False, f"Kopieren und Vergleichen: {ex}")
+        L.log(traceback.format_exc())
+    finally:
+        import shutil
+        shutil.rmtree(ziel, ignore_errors=True)
 
 
 def test_bitlocker_darauf(L: Lauf, v: Verwaltung, e, soll: dict):
@@ -240,6 +266,8 @@ def test_ordner(L: Lauf, v: Verwaltung):
         L.ok(not os.path.ismount(o) and _pruefen(os.path.join(o, "unter"), soll) and os.path.exists(os.path.join(o, "neu.txt"))
              and not os.path.exists(O.container_fuer(o)),
              "Ordnerschutz entfernt: normaler Ordner mit allen Dateien, Container gelöscht")
+        L.ok(not os.stat(o).st_file_attributes & 0x6 and sorted(os.listdir(o)) == sorted(["unter", "ä ö ü 中文.txt", "neu.txt"]),
+             f"… sichtbar und ohne die Systemordner des Laufwerks ({sorted(os.listdir(o))})")
         e = None
     except Exception as ex:
         L.ok(False, f"Ordner wie BitLocker: {ex} {getattr(ex, 'liste', '')}")
