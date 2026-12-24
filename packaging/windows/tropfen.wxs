@@ -11,8 +11,9 @@
          ist als die der installierten (z. B. python313.dll, wenn die alte Fassung auf einem PC mit neuerem Python gebaut wurde):
          die alte wird gelöscht, die neue nicht eingespielt – Tropfen startete dann nicht mehr. -->
     <Property Id="REINSTALLMODE" Value="amus" />
-    <Icon Id="TropfenIcon" SourceFile="$(var.Dist)\Tropfen.exe" />
-    <Property Id="ARPPRODUCTICON" Value="TropfenIcon" />
+    <!-- nur das Symbol, nicht das ganze Programm noch einmal (macht das MSI 7 MB kleiner) -->
+    <Icon Id="Tropfen.ico" SourceFile="$(sys.SOURCEFILEDIR)tropfen.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Tropfen.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/chaosmax4-hash/tropfen" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">

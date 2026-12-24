@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SHA256SUMS.txt für alle Dateien eines Releases schreiben – mit dem Stand jeder Datei. Läuft auf dem eigenen PC (ALLES_BAUEN.bat,
+"""SHA256SUMS.txt für alle Dateien eines Releases schreiben – mit dem Stand jeder Datei. Letzter Schritt vor dem Unterschreiben (ALLES_BAUEN.bat,
 packaging/pakete.py summen); gezählt werden nur Dateien, deren Name mit „Tropfen“ anfängt – so heißen alle Pakete.
 
    python3 tools/release_pruefsummen.py <ordner mit allen Release-Dateien>

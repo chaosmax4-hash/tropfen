@@ -29,10 +29,10 @@ MainActivity.java ── Chaquopy ──► tropfen_android/main.py ─► tkweb
 | `android/app/src/main/python/serial/` | pyserial-Ersatz nur für RTS/DTR über `UsbPtt.java`. |
 | `android/app/src/main/assets/web/` | Darsteller: `tk.js` (pack als Flex-„Kavitäten“, grid mit Umbruch bei schmaler Breite, Text, Canvas→SVG, Treeview, Dialoge, Dateiauswahl), `tk.css`. |
 | `android/app/src/main/java/de/tropfen/app/` | `MainActivity`, `FileShareProvider` (nur lesend, für Öffnen/Teilen), `LiveService` (Vordergrund-Dienst Mikrofon/Wiedergabe), `UsbPtt` (CP210x, FTDI, CH34x, PL2303, CDC-ACM). |
-| `android/ci/` | `emulator.sh` (Emulator-Abbild suchen 37→36, starten), `app-test.sh` (installieren, Selbsttest, Bildschirmfotos). |
+| `android/ci/` | `app-test.sh`: fertige APK im laufenden Emulator installieren, Selbsttest, Bildschirmfotos (Ablauf `fertig.yml`). |
 | `android/devtools/` | `run_dev.py` (Oberfläche im Browser), `ui.py` + `test_ui.py` (Playwright-Ende-zu-Ende in 412×915), `test_android_py.py` (Android-Schicht mit nachgebautem `java`-Modul). |
 | `tests/test_android37.py` | ML-KEM-Ersatz gegen OpenSSL, tkweb-Grundlagen, ganze Oberfläche auf tkweb. |
-| `android/selbst-bauen/` | baut die APKs auf dem eigenen PC (GitHub baut nichts); alles auf einmal: `packaging/selbst-bauen/`. |
+| `android/selbst-bauen/` | baut die APKs auf einem Windows-PC (GitHub baut nichts); alles auf einmal: `packaging/selbst-bauen/`. |
 
 Kern-Änderungen für Android (am PC wirkungsgleich): `core/mlkem_py.py` (ML-KEM-768 in Python, da Chaquopy nur
 cryptography 42 hat; gegen OpenSSL kreuzgeprüft), Rückfall in `core/linkkeys.py`; `resources.available_memory` kennt

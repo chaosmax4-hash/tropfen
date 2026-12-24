@@ -29,6 +29,10 @@ for i, cc in enumerate(B.uebersetzer()):                # jeder Übersetzer, der
     x = subprocess.run([sys.executable, "-c", "from tropfen.laufwerk import kern as C; d = C.bibliothek(); print(d.kann if d else C.GRUND)"], cwd=ROOT, capture_output=True, text=True,
                        env={**os.environ, "TROPFEN_LWKERN": l}) if not g else None
     ok(not g and x.stdout.strip() == str(kann) and os.listdir(os.path.dirname(l)) == [os.path.basename(LIB)], f"gebaut mit {' '.join(os.path.basename(z) for z in cc)}: rechnet wie Python, sonst keine Dateien {g or x.stdout.strip()}")
+if not B.WIN and B.uebersetzer(True):                   # zig auf einem Linux: dieselbe Bibliothek für die Windows-Pakete (packaging/pakete.py windows)
+    sys.path.insert(0, os.path.join(ROOT, "packaging")); import pakete as P
+    l = os.path.join(TMP, "lwkern.dll"); g = B.bauen(l, windows=True); m, dll = P.pe_lesen(open(l, "rb").read()) if not g else (0, [])
+    ok(m == 0x8664 and not [x for x in dll if x.removesuffix(".dll") not in P.WIN_SYSTEM and not x.startswith("api-ms-win-crt-")], f"lwkern.dll für Windows auf Linux gebaut, braucht nur Windows selbst {g or dll}")
 
 # ---------------------------------------------------------------- gleich wie Python
 r = random.Random(397); n = 0

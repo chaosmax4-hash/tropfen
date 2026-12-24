@@ -24,4 +24,11 @@ Der Rechenkern `wasm/tcore.wasm` liegt fertig im Repository, weil jede Fassung v
 
 ## Alle Pakete
 
-Sie entstehen auf dem eigenen PC des Autors, nie bei GitHub: [`packaging/selbst-bauen`](../packaging/selbst-bauen/LIESMICH.txt).
+Sie entstehen nie bei GitHub. Zwei Wege, beide mit denselben Werkzeugen in festen Fassungen:
+
+* auf einem Windows-PC: [`packaging/selbst-bauen`](../packaging/selbst-bauen/LIESMICH.txt)
+* auf einem Linux mit 64 Bit, auch für Windows (mit Wine) und macOS: `python3 packaging/pakete.py alles <Ordner>`, die Linux-Pakete auf
+  Ubuntu 22.04, damit sie auch auf älteren Systemen starten
+
+Unterschrieben wird immer auf dem PC des Autors, nur dort liegt der Schlüssel. Sobald ein Release gespeichert ist, probiert GitHub die fertigen
+Dateien aus: Windows, Linux und macOS auf echten Rechnern, Android im Emulator (`tools/fertig_pruefen.py`, Ablauf **Fertige Pakete**).

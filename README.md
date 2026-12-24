@@ -62,7 +62,7 @@ Everything is under **[Releases](../../releases/latest)**.
 |---|---|---|
 | **Windows** 10/11 | `Tropfen-…-windows-x64.msi` or `…-windows-x64-portable.zip` | Double-click. If SmartScreen asks: “More info” → “Run anyway”. For 32-bit Windows: `…-windows-x86…` |
 | **macOS** 11 or newer | `Tropfen-…-macos-arm64.zip` (Apple Silicon), `…-macos-x64.zip` (Intel, from 10.15) | Double-click the zip, move Tropfen to “Applications” and open it. The first time macOS refuses: System Settings → Privacy & Security → “Open Anyway” |
-| **Linux** | `Tropfen-…-linux-x64.AppImage` or `.tar.gz` | Make the file executable and start it |
+| **Linux** | `Tropfen-…-linux-x64.AppImage` or `.tar.gz` | Make the file executable and start it (Ubuntu 22.04, Debian 12, Fedora 36 or newer) |
 | **Android** 7 or newer | `Tropfen-…-android.apk` (very old phones: `…-android-32bit.apk`) | Tap it on the phone and allow the installation |
 | **BetterDiscord** | `TropfenDiscord_….zip` | Double-click `BD_INSTALLIEREN.bat` (Mac, Linux: `BD_INSTALLIEREN.sh`) |
 | **Vencord** | `TropfenDiscord_….zip` | Double-click `VENCORD_INSTALLIEREN.bat` (Mac, Linux: `VENCORD_INSTALLIEREN.sh`) |
@@ -191,8 +191,8 @@ cd discord && npm install && npm test  # plugin, web app, extension: build and r
 `tropfen/` core and app · `android/` phone app (Chaquopy + tkweb) · `discord/` plugin, web app and extension (sources) ·
 `web/`, `browser-extension/` finished versions · `tests/`, `discord/test/` tests · `packaging/` packages · `docs/` documentation.
 
-GitHub only runs the tests. All packages are built on the author's own PC with
-[`packaging/selbst-bauen`](packaging/selbst-bauen) and uploaded as finished files.
+GitHub never builds a package. It runs the tests and tries out the finished files on Windows, Linux, macOS and Android. The packages are made
+elsewhere with [`packaging/`](packaging/selbst-bauen) and signed on the author's PC, the only place that has the key.
 
 ## Legal notes
 
