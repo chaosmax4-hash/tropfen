@@ -6,7 +6,7 @@
    kommen über das Fenster (host._poll -> chat.event). Die Schlüssel der Verbindung werden einmal je Schlüsselbund im
    Hintergrund abgeleitet (derive_link_keys)."""
 from tropfen.i18n import anzeige, t as _t, zitat
-import datetime, os, re, threading, time
+import datetime, os, re, sys, threading, time
 
 from tropfen import deps, resources
 from tropfen.deps import SOUNDDEVICE_HINT

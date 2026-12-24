@@ -243,7 +243,7 @@ export async function startApp(root, opts = {}) {
   function draw() {
     root.replaceChildren(kopf,
       h("nav", {}, tabs.map(([k, t]) => h("button", { class: tab === k ? "on" : "", "aria-current": tab === k ? "page" : null, onclick: () => zeige(k) }, t))),
-      gesperrt() && !spaeter && !["bunde", "sync"].includes(tab) ? schutzKarte(() => { spaeter = true; draw(); }) : "", ...[(SEITE.get(tab) || SEITEN.text)()].flat(), h("div", { class: "fuss" }, status, abbrKnopf));
+      gesperrt() && !spaeter && !["bunde", "sync"].includes(tab) ? schutzKarte(() => { spaeter = true; draw(); }) : "", ...[seite()].flat(), h("div", { class: "fuss" }, status, abbrKnopf));
     // Fenster über einer Website: „Schließen“ gleich oben neben dem Namen, nicht erst am Ende
     if (opts.schliessen) { zuKnopf?.remove(); (document.querySelector("header") || root).append(zuKnopf = h("button", { class: "zu", onclick: opts.schliessen }, "Schließen")); }
   }
@@ -541,7 +541,8 @@ export async function startApp(root, opts = {}) {
 
     hilfe() { return h("section", {}, hilfeView(h, T.lang || "de")); },
   };
-  const SEITE = new Map(Object.entries(SEITEN));          // nachschlagen nur unter eigenen Namen (die Adresse in der Browserzeile kann alles Mögliche sein)
+  // nachschlagen nur unter eigenen Namen: die Adresse in der Browserzeile kann alles Mögliche enthalten
+  const SEITE = new Map(Object.entries(SEITEN)), seite = () => { const f = SEITE.get(tab); return typeof f === "function" ? f() : SEITEN.text(); };
 
   /** Schlüsselbund von Hand anlegen oder ändern */
   function bearbeiten(k) {
