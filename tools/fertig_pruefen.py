@@ -1,11 +1,12 @@
 """(3.9.7) Probiert die fertigen Pakete dort aus, wo es läuft: Windows, Linux oder Mac. Gebaut wird nichts.
 
-    python tools/fertig_pruefen.py [--ordner O] [--bilder B]        ohne --ordner: aus dem Release dieser Version laden
-    python tools/fertig_pruefen.py --apk android|android-32bit Ziel nur holen und prüfen; ausprobiert wird sie danach im Emulator (android/ci/app-test.sh)
+    python tools/fertig_pruefen.py [--ordner O | --release TAG] [--bilder B]    ohne Angabe: aus dem Release dieser Version laden
+    python tools/fertig_pruefen.py --apk android|android-32bit Ziel              nur holen und prüfen; ausprobiert wird sie danach im Emulator (android/ci/app-test.sh)
 
 Prüfsumme und Unterschrift stimmen, das Programm startet, sein Selbsttest ist gut, sein Fenster bleibt offen (mit Foto). Windows dazu: MSI über eine
 ältere Version einspielen, Ordner mit dem portablen Zip vergleichen, wieder entfernen. Mac dazu: Das Siegel der App stimmt vorher und nachher.
-Läuft bei GitHub auf echten Rechnern, sobald das Release gespeichert wird (.github/workflows/fertig.yml). Fehlt eine Datei im Release noch, ist das nur ein Hinweis."""
+Läuft bei GitHub auf echten Rechnern, sobald ein Release gespeichert wird (.github/workflows/fertig.yml). Fehlt eine Datei im Release noch, ist das nur ein Hinweis.
+Neue Pakete kommen zuerst in ein Vorab-Release (Tag v3.9.7-probe): Das spielt kein Auto-Update ein. Erst wenn hier alles gut ist, wird es das richtige."""
 import argparse, glob, hashlib, io, os, platform, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zipfile, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]
@@ -28,10 +29,10 @@ def hinweis(was: str):
     print(("::warning::" if os.environ.get("GITHUB_ACTIONS") else "Hinweis: ") + was, flush=True)
 
 
-def laden(name: str, version: str):
+def laden(name: str, tag: str):
     """Datei aus dem Release → Bytes, None wenn sie dort (noch) nicht liegt."""
     try:
-        with urllib.request.urlopen(f"{RELEASE}v{version}/{name}", timeout=300) as r: return r.read()
+        with urllib.request.urlopen(f"{RELEASE}{tag}/{name}", timeout=300) as r: return r.read()
     except urllib.error.HTTPError as e:
         if e.code == 404: return None
         raise
@@ -39,15 +40,15 @@ def laden(name: str, version: str):
 
 class Pakete:
     """Die Dateien aus einem Ordner oder aus dem Release, jede mit geprüfter Prüfsumme und Unterschrift."""
-    def __init__(self, ordner):
-        self.ordner = ordner
+    def __init__(self, ordner, tag=""):
+        self.ordner, self.tag = ordner, tag or "v" + VERSION
         self.summen = lesen((self.roh("SHA256SUMS.txt") or b"").decode("utf-8")); u = self.roh(unterschrift.NAME); self.signiert = {}
         if u is None: hinweis(f"{unterschrift.NAME} fehlt noch"); return
         try: self.signiert = unterschrift.lesen(u, VERSION)
         except unterschrift.UnterschriftFalsch as e: ok(False, f"{unterschrift.NAME}: {e}")
 
-    def roh(self, name: str, version: str = VERSION):
-        if not self.ordner: return laden(name, version)
+    def roh(self, name: str, tag: str = ""):
+        if not self.ordner: return laden(name, tag or self.tag)
         p = os.path.join(self.ordner, name)
         return open(p, "rb").read() if os.path.exists(p) else None
 
@@ -98,7 +99,7 @@ def windows(q: Pakete, t: str, bilder):
         if not m: continue
         if os.path.exists(exe): hinweis("MSI nicht ausprobiert: Auf diesem PC ist Tropfen schon installiert"); continue
         neu, alt = os.path.join(t, f"neu-{art}.msi"), os.path.join(t, f"alt-{art}.msi"); open(neu, "wb").write(m)
-        b = q.roh(f"Tropfen-{AELTER}-windows-{art}.msi", AELTER)
+        b = q.roh(f"Tropfen-{AELTER}-windows-{art}.msi", "v" + AELTER)
         if b: open(alt, "wb").write(b); ok(lauf("msiexec", "/i", alt, "/qn")[0] == 0 and os.path.exists(exe), f"ältere Fassung {AELTER} eingespielt")
         ok(lauf("msiexec", "/i", neu, "/qn")[0] == 0 and os.path.exists(exe), "MSI darüber eingespielt")
         ist = {os.path.relpath(p, ort).replace(os.sep, "/"): zlib.crc32(open(p, "rb").read()) for p in glob.glob(os.path.join(glob.escape(ort), "**"), recursive=True) if os.path.isfile(p)}
@@ -149,8 +150,8 @@ def apk(q: Pakete, art: str, ziel: str):
 
 def main() -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("--ordner"); a.add_argument("--bilder"); a.add_argument("--apk", nargs=2, metavar=("ART", "ZIEL")); o = a.parse_args()
-    q = Pakete(o.ordner); t = tempfile.mkdtemp()
+    a.add_argument("--ordner"); a.add_argument("--release", default=""); a.add_argument("--bilder"); a.add_argument("--apk", nargs=2, metavar=("ART", "ZIEL")); o = a.parse_args()
+    q = Pakete(o.ordner, o.release); t = tempfile.mkdtemp()
     try:
         if o.apk: apk(q, *o.apk)
         else: (windows if WIN else mac if MAC else linux)(q, t, o.bilder)
