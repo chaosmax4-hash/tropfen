@@ -158,9 +158,12 @@ transposition and mask:
 | one-time QR v2 | k1 (§8) | `"Tropfen/qr2"` | nonce |
 
 ## 5. File container `.trpf`
-Like messages, files ALWAYS go through S1 and S2 first and only then S3: stage 2 = S1 + S2, stage 3 = S1 + S2 + S3.
-Version 3 (Tropfen 3.9.7 from 22 Dec 2026) uses the real S1 for data (§4.4). Version 2 (S1 only as a keystream) and
-version 1 (3.4–3.9.6, no S1 layer) MUST still be read and MUST NOT be written.
+Every file goes through all three layers, always in this order: S1 → S2 → S3. Writers MUST write version 3 with stage 3; there is no
+choice for files (since 23 Dec 2026), and a missing master key is an error, never a reason to use fewer layers. Version 3 (Tropfen
+3.9.7 from 22 Dec 2026) uses the real S1 for data (§4.4). Stage 2 (S1 + S2 only), version 2 (S1 only as a keystream) and version 1
+(3.4–3.9.6, no S1 layer) MUST still be read and MUST NOT be written.
+Files encrypted in one go (each file of a folder) MAY share `salt3`: the slow derivation then runs once, and every file still has its
+own keys, because the sub-keys also depend on its random `n3`.
 ```
 head = "TRPF" ‖ version(0x03) ‖ stage(2|3) ‖ flags(bit0 = zlib per block) ‖ 0x00 ‖ u32_be(chunk = 1 MiB) ‖ n2(24)
        ‖ n1(24)                                   (version 1: no n1)
@@ -191,6 +194,30 @@ Block 0 is the metadata, JSON (UTF-8) padded with spaces to a multiple of 64 byt
 `{"name", "size", "mtime", "typ", "komprimiert"}` plus optional `"ordner": true, "dateien": n` (3.9). Blocks 1… carry
 the file in 1 MiB pieces; the `last` bit marks the final block (block 0 when the file is empty). Decoders MUST verify
 every tag, the final `last` flag, the total size, the stage-3 HMAC and that nothing follows the end.
+
+**Checking and rescuing (3.9.7):** because every block has its own tag and number, a reader can tell exactly which blocks are damaged
+(`tropfen/core/filecheck.py` = `discord/src/filecheck.js`, same findings on the same bytes). Rescuing writes the intact blocks at their
+old place into a new file and fills the gaps with zeros. Nothing after a block with the `last` bit belongs to the file.
+
+**Error protection (version 4, 3.9.7 from 23 Dec 2026):** an optional outer shell around a finished version 3 file. It adds data from which
+broken places can be *restored*; it knows no key, and the encryption inside is unchanged. The file is a sequence of sections. Each carries
+`L ≤ 64·30·4092` bytes of the inner file; all sections except the last are full.
+```
+section = hdr ‖ shards ‖ hdr
+hdr     = "TRPF" ‖ 0x04 ‖ rate(1…5) ‖ (0x01 if last section else 0x00) ‖ 0x00 ‖ u64_be(section number) ‖ u32_be(L) ‖ 8 zero bytes
+          ‖ u32_be(CRC-32 of the 28 bytes before)
+D       = max(1, ⌈L / (30·4092)⌉)       n = ⌈L / (30·D)⌉
+rows    = the L bytes, zero-padded to 30·D·n, are rows 0…29 of D·n bytes; rows 30…29+m are parity
+          m = 6 (rate 1, "5/6"), 10 (2, "3/4"), 15 (3, "2/3"), 30 (4, "1/2"), 60 (5, "1/3")
+parity  = row[30+j][x] = Σ_{i<30} C[j][i] · row[i][x]  in GF(2^8), polynomial 0x11D, C[j][i] = 1 / ((30 + j) XOR i)      (Cauchy matrix)
+shards  = for r = 0…29+m, for s = 0…D−1:  t = row[r][s·n : (s+1)·n];  t ‖ u32_be(CRC-32(u64_be(section number) ‖ u32_be(r·D + s) ‖ t))
+```
+Any 30 of the 30 + m shards of a column `s` give the whole column back. The CRC only finds broken shards (and shards from another place);
+it is no protection against an attacker – that is the job of the tags inside. A reader finds the rate in the first header, the last one, or
+the headers of the second section; if both headers of the last section are broken, `D` and `n` follow from the file size. Missing bytes at
+the end count as broken shards. Columns that cannot be restored are passed on as zeros, so that "rescue" still works. Writers of the reference
+implementation use rate 1 for files and folders, and no shell inside images (§9), sound (§10) and chat attachments. Reference:
+`tropfen/core/fehlerschutz.py` = `discord/src/fehlerschutz.js`; vectors: `tests/vectors/fehlerschutz.json`.
 
 **Folders (3.9):** the payload is a POSIX/PAX tar stream (UTF-8 names) of the folder; metadata `name` ends in `.tar` and
 `ordner` is `true`. Readers that do not support folders simply produce the `.tar` file.
@@ -240,7 +267,14 @@ written as a tombstone – and is kept as `….beschaedigt-DATE-…` when the me
 `1 ≤ t ≤ 6`, `8192 ≤ m ≤ 524288`, `1 ≤ p ≤ 4`, `t·m ≤ 786432` – anything else is refused without computing. A NEW vault
 is only created with a password of at least 50 bits (estimated like the strength meter; e.g. 5 random words).
 Storage: a cloud-synced folder (plus conflict copies `tropfen-sync*.trps`), a secret GitHub gist (file `tropfen-sync.trps`),
-a file in a private repository, or an HTTP server (`GET`/`PUT` with `ETag`/`If-Match`, see `tools/sync_server.py`).
+a file in a private repository, or an HTTP server (`GET`/`PUT` with `ETag`/`If-Match`, see `tools/sync_server.py`; without a token it
+only listens on 127.0.0.1).
+
+**Pairing a device (3.9.7):** a one-time QR (§8) whose content is not a keyring but
+`{"format":"tropfen-koppeln","v":1,"ziele":{"art":"gist"|"repo"|"server"|"ordner", …},"pw":sync password,"auto":bool}`
+(`tropfen/data/koppeln.py` = `discord/src/koppeln.js`). `ziele` holds only the fields of its kind: `gist` token, gist_id · `repo` token,
+repo · `server` url, token · `ordner` nothing (the path differs on every device, the new device asks for it). It carries the sync password and
+the access token, so QR and code must never travel together.
 
 ## 7b. Saved keyrings on the device ("Schützen…", 3.9.7)
 Optional. App (PC, Android): files next to `einstellungen.json`; plugin, web app and extension: entries of their storage.
@@ -312,10 +346,13 @@ Updaters (app, plugin, extension folder) take SHA-256 and `Stand` only from this
 signature never installs unsigned files by itself again; until then `SHA256SUMS.txt` alone is accepted. If a file on GitHub is
 newer than the signed list, the updater waits. APKs are not listed: Android itself refuses an update signed with another key.
 
-Before signing, the tool requires GitHub's build provenance (Sigstore) for every file: certificate chain to the pinned Sigstore
-root, signing time inside the certificate's lifetime, this repository, workflow `pc-pakete.yml` or `release.yml` on `main` or the
-release tag, GitHub-hosted runner, file name, SHA-256, and exactly the commit that is in the local `src.zip`. The Rekor inclusion
-proof is not checked. Test cases: `tests/vectors/unterschrift397.json`.
+All packages are built on the author's own PC; GitHub only stores the finished files. Before signing, the tool reads nothing from the
+network: it recomputes the SHA-256 of every local package, compares it with `SHA256SUMS.txt`, requires a `Stand` line for each that is not
+newer than the source, and takes the commit from the local `src.zip` (written by `git archive`).
+Test cases: `tests/vectors/unterschrift397.json`.
+
+macOS (3.9.7): the app replaces itself with `Tropfen-<version>-macos-{arm64,x64}.zip`. Links and executable bits are kept; a link that
+leads outside the package, directly or by way of another link, makes the updater refuse the whole package.
 
 ## 8. One-time QR (keyring transfer, 3.9)
 A static QR code (byte mode, error correction M; `tropfen/data/qr.py` = `discord/src/qr.js`, identical matrices) whose text is
@@ -325,8 +362,8 @@ body = {"v":2,"id":hex(12 random bytes),"exp":unix seconds,"s":b64u(salt16),"n":
 K    = Argon2id(code, salt, t=3, m=65536 KiB, p=1, 32)
 k2   = HKDF(K, salt, "Tropfen/qr2/S2", 32)      k1 = HKDF(K, salt, "Tropfen/qr2/S1", 32)
 ct   = XC(k2, nonce, aad = "Tropfen/qr2|" ‖ id ‖ "|" ‖ exp)(S1-Daten(k1, "Tropfen/qr2").encrypt(zlib(canon(keyring)), nonce))
-code = 8 characters of ABCDEFGHJKLMNPQRSTUVWXYZ23456789 (always present since 3.9.7: without a code the keyring stood
-       readable in the QR). Input: NFKC, upper case, spaces/"-"/"_"/"." removed; any other character than A–Z and 0–9
+code = 12 characters of ABCDEFGHJKLMNPQRSTUVWXYZ23456789 = 60 bits, shown as XXXX-XXXX-XXXX (always present since 3.9.7: without a
+       code the keyring stood readable in the QR; 8 characters until 23 Dec 2026). Input: NFKC, upper case, spaces/"-"/"_"/"." removed; any other character than A–Z and 0–9
        is an error (it was silently dropped before, so different codes gave the same key).
 ```
 `#qr1=` names the link part; the format is in `v`. Version 1 (keyring in clear, or with code but without S1) MUST be
@@ -369,116 +406,106 @@ in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_com
   = predictor int16 LE + step index + 0, then 4-bit codes low nibble first), with a `fact` chunk holding the sample count;
   at most 60 s. Receivers play it on arrival (`tropfen/audio/voice.py` = `discord/src/voice.js`, bit-exact).
 
-## Tropfen-Laufwerke und -Ordner (3.9.7)
+## 11. Tropfen drives and folders (3.9.7)
 
-Windows: Laufwerke, Ordner und Container. Linux: Ordner, Container und das Öffnen von Laufwerken, die unter Windows
-verschlüsselt wurden. Quelltext: `tropfen/laufwerk/`.
+Windows: drives, folders and containers. Linux: folders, containers and opening drives that were encrypted under Windows. Source:
+`tropfen/laufwerk/`. New drives are always written with S1 → S2 → S3 (format 3); there is no other way to create one.
 
-**Träger** (Partition, ganzer Datenträger oder Container-Datei `.tlw`), S Byte:
-`[ Datenbereich, ab Sektor 0 ][ Verwaltung 32 MiB ]`. Verwaltung: Kopf A (64 KiB) · virtueller GPT-Anfang (1 MiB,
-verschlüsselt) · GPT-Ende (1 MiB, verschlüsselt) · Journal-Kopf (2 × 4 KiB) · Journal-Daten · … · Kopf B (letzte 64 KiB).
-Windows bekommt über iSCSI (nur 127.0.0.1, CHAP-Passwort je Einbinden neu) eine virtuelle Platte
-`[GPT 1 MiB][Datenbereich][GPT 1 MiB]` mit einer Partition über dem Datenbereich.
+**Carrier** (partition, whole disk or container file `.tlw`), S bytes: `[ data area, from sector 0 ][ administration 32 MiB ]`.
+Administration: header A (64 KiB) · start of the virtual GPT (1 MiB, encrypted) · end of the GPT (1 MiB, encrypted) · journal header
+(2 × 4 KiB) · journal data · … · header B (last 64 KiB). Windows gets a virtual disk `[GPT 1 MiB][data area][GPT 1 MiB]` over iSCSI
+(127.0.0.1 only, new CHAP password for every mount) with one partition over the data area.
 
-Linux (`linux.py`): Tropfen beantwortet selbst das FUSE-Protokoll (7.31) auf `/dev/fuse` und zeigt genau eine Datei
-`platte.img` = Datenbereich entschlüsselt (Modus 0600, `default_permissions`). Ein Shell-Skript mit Systemrechten (`pkexec`;
-stdin = `/dev/fuse`, stdout = Socket-Paar in beide Richtungen) hängt FUSE unter `/run/tropfen.XXXXXX/p` ein (nur root kann den
-Pfad ändern, `allow_other`, nosuid, nodev, noexec), legt ein Loop-Gerät an (`--direct-io`, Sektorgröße wie im Kopf) und hängt
-das Dateisystem ein (nosuid, nodev): unter `/media/<Benutzer>/<Name>` bzw. `/run/media/…` oder im Ordner. Beim Ordner: `cd`
-dorthin, `pwd -P` und Besitzer prüfen, dann über `.` einhängen (`mount -c`), damit kein Tausch gegen einen Link hilft. Es nimmt
-nur feste Wörter an (`geraet`, `laufwerk FS`, `ordner FS`, `aushaengen`, `loesen`, `ende`), sichert alle 10 s (`sync -f`) und räumt
-beim Ende der Verbindung auf (`umount -f` kappt FUSE zuerst). Kopieren und Vergleichen auf dem Laufwerk macht ein eigener Prozess
-(`arbeit.py`), damit der FUSE-Prozess nie auf sich selbst wartet. TRIM wird nicht durchgereicht. Partitionen vom Typ
-„Tropfen“ (GPT-Kennung bzw. MBR 0x7F, `lsblk`): Das Skript liest den Typ selbst vom Datenträger (`blkid -p`), überlässt das Gerät
-dem Benutzer (`chown`), und sobald Tropfen es geöffnet hat (`offen`), gehört es wieder dem System. Ohne pkexec: iSCSI-Ziel und
-`iscsiadm`-Befehle.
+Linux (`linux.py`): Tropfen itself speaks the FUSE protocol (7.31) on `/dev/fuse` and shows exactly one file `platte.img` = the decrypted
+data area (mode 0600, `default_permissions`). A shell script with system rights (`pkexec`; stdin = `/dev/fuse`, stdout = socket pair in both
+directions) mounts FUSE under `/run/tropfen.XXXXXX/p` (only root can change the path; `allow_other`, nosuid, nodev, noexec), creates a loop
+device (`--direct-io`, sector size as in the header) and mounts the file system (nosuid, nodev): under `/media/<user>/<name>` or
+`/run/media/…`, or inside the folder. For a folder it does `cd`, checks `pwd -P` and the owner and then mounts over `.` (`mount -c`), so that
+swapping the folder for a link does not help. It only accepts fixed words (`geraet`, `laufwerk FS`, `ordner FS`, `aushaengen`, `loesen`,
+`ende`), flushes every 10 s (`sync -f`) and cleans up when the connection ends (`umount -f` cuts FUSE first). Copying and comparing on the
+drive is done by a separate process (`arbeit.py`), so the FUSE process never waits for itself. TRIM is not passed on. Partitions of type
+“Tropfen” (GPT type or MBR 0x7F, `lsblk`): the script reads the type from the disk itself (`blkid -p`), hands the device to the user (`chown`),
+and as soon as Tropfen has opened it (`offen`) it belongs to the system again. Without pkexec: iSCSI target and `iscsiadm` commands.
 
-**Kopf** (je Kopie): `MAGIC "TROPFEN-LAUFWERK"` (16) · `<HHI` Format, 0, Länge · SHA-256 der JSON-Bytes (32) · Nullen
-bis 64 · kanonisches JSON. Das JSON enthält `v` (Format), `uuid`, `name`, `bs`, `sektoren`, `daten`, `chiffre`, `zustand`
-(`fertig`/`verschluesseln`/`entschluesseln`/`klar`), `seq`, `slots`, GPT-GUIDs, Zusatzangaben (`art`, `ordner`,
-`ordner_zustand` …) und `mac` = HMAC-SHA-256(HKDF(Hauptschlüssel, "Tropfen-LW/kopf-mac"), JSON ohne mac). Die neuere
-gültige Kopie (höchstes `seq`, echte HMAC) gilt.
+**Header** (each copy): `MAGIC "TROPFEN-LAUFWERK"` (16) · `<HHI` format, 0, length · SHA-256 of the JSON bytes (32) · zeros up to 64 ·
+canonical JSON. The JSON holds `v` (format), `uuid`, `name`, `bs`, `sektoren` (sectors), `daten` (data sectors), `chiffre` (cipher), `zustand`
+(state: `fertig` done / `verschluesseln` encrypting / `entschluesseln` decrypting / `klar` plain), `seq`, `slots`, GPT GUIDs, extra fields
+(`art`, `ordner`, `ordner_zustand` …) and `mac` = HMAC-SHA-256(HKDF(master key, "Tropfen-LW/kopf-mac"), JSON without mac). The newest valid
+copy counts (highest `seq`, genuine HMAC).
 
-**Formate**
-- Format 4 steht nur WÄHREND einer Umwandlung im Kopf (`zustand` = `verschluesseln` oder `entschluesseln`); `v_fertig` nennt
-  das eigentliche Format, das danach wieder dort steht. Ältere Fassungen fassen so ein Laufwerk nicht an. Neu daran sind die
-  Belegungskarte und das Journal mit fertigem Geheimtext (unten, „Umwandeln“).
-- Format 5 steht im Kopf, solange es unlesbare Stellen gibt, während und nach einer Umwandlung (`v_fertig` wie bei Format 4).
-  `stellen` = [[Sektor, Anzahl, Art], …], ganze 4-KiB-Blöcke, höchstens 1000 Einträge. Art 0: dort steht Klartext, 1: Geheimtext
-  (jeweils umgekehrt wie ringsum), 3: unbekannt (Lesen meldet immer einen Fehler). `nachtrag` = {wo: [[Sektor, Anzahl], …], mac}:
-  Diese Stellen werden gerade neu beschrieben, ihr neuer Inhalt liegt im kleinen Journal (256 KiB ab 3 MiB + 64 KiB der
-  Verwaltung). Ohne `stellen` steht wieder Format 3 (bzw. 4) da.
-- Format 3 (neu): Hauptschlüssel 3 × 64 Byte. Jeder Sektor: zuerst das echte S1 für Daten (§4.4: Wurzel = Schlüssel 1,
-  Kontext `"Tropfen-LW/S1-Daten"`, Abschnitt = u64_be(Sektornummer)), dann XTS-AES-256 mit Schlüssel 2 (S2), dann mit
-  Schlüssel 3 (S3), Tweak = Sektornummer (`chiffre = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"`). Schlüsselplätze:
-  `bund`, `wiederherstellung2`, `auto`, `datei` – kein `passwort`, kein 48-Ziffern-Schlüssel.
-- Format 2 (nur am 22.12.2026, wird weiter geöffnet): wie Format 3, aber in zwei Fassungen unter derselben Nummer. Mit
-  `chiffre = "S1>S2>S3 aes-256-xts"` ist die erste Schicht ebenfalls XTS-AES-256 (Schlüssel 1), mit der Angabe von oben
-  ist es Format 3. Maßgeblich ist immer das mit `mac` geprüfte Feld `chiffre`; passt es nicht zur Nummer oder ist es
-  unbekannt, bleibt das Laufwerk zu. Prüfwerte beider Fassungen: `tests/vectors/laufwerk_alt.json`.
-- Format 1 (alt, wird weiter geöffnet): Hauptschlüssel 64 Byte, eine XTS-Schicht; Plätze `passwort`, `wiederherstellung`
-  (48 Ziffern = 16 Byte), `auto`, `datei`.
+**Formats**
+- Format 4 stands in the header only DURING a conversion (`zustand` = `verschluesseln` or `entschluesseln`); `v_fertig` names the real format,
+  which returns afterwards. Older versions do not touch such a drive. New in it: the allocation map and the journal with finished ciphertext
+  (see “Converting” below).
+- Format 5 stands in the header as long as there are unreadable places, during and after a conversion (`v_fertig` as in format 4).
+  `stellen` = [[sector, count, kind], …], whole 4 KiB blocks, at most 1000 entries. Kind 0: plaintext is there, 1: ciphertext (each the opposite
+  of its surroundings), 3: unknown (reading always reports an error). `nachtrag` = {wo: [[sector, count], …], mac}: these places are being
+  rewritten right now, their new content is in the small journal (256 KiB from 3 MiB + 64 KiB of the administration). Without `stellen`
+  the header says format 3 (or 4) again.
+- Format 3 (current): master key 3 × 64 bytes. Every sector: first the real S1 for data (§4.4: root = key 1, context
+  `"Tropfen-LW/S1-Daten"`, section = u64_be(sector number)), then XTS-AES-256 with key 2 (S2), then with key 3 (S3), tweak = sector number
+  (`chiffre = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"`). Key slots: `bund`, `wiederherstellung2`, `auto`, `datei` – no `passwort`, no
+  48-digit key.
+- Format 2 (22 Dec 2026 only, still opened): like format 3, but in two variants under the same number. With
+  `chiffre = "S1>S2>S3 aes-256-xts"` the first layer is XTS-AES-256 too (key 1); with the value above it is format 3. What counts is always the
+  field `chiffre`, which is covered by `mac`; if it does not fit the number or is unknown, the drive stays closed. Test values for both
+  variants: `tests/vectors/laufwerk_alt.json`.
+- Format 1 (old, still opened): master key 64 bytes, one XTS layer; slots `passwort`, `wiederherstellung` (48 digits = 16 bytes), `auto`,
+  `datei`.
 
-**Schlüsselplatz** = `{id, art, name, zeit, salz (32 B), nonce (12 B), ct, kdf?}`; `ct` = AES-256-GCM(KEK, nonce,
-Hauptschlüssel, AAD = "Tropfen-LW|" ‖ uuid ‖ "|" ‖ id ‖ "|" ‖ art).
-- `bund`: Teile t1 = NFKC(Master S1), t2 = NFKC(Master S2), t3 = s3_secret(Master S3, Zusatzschlüssel). Für jede Stufe i:
-  s_i = HKDF(salz, "", "Tropfen-LW/bund/salz/S<i>")[:16]; k_i = Argon2id → scrypt (wie Nachrichten; S1/S2: Argon2id
-  t=2, 125 MiB, p=4; S3: t=4, 320 MiB, p=4; scrypt N=2^17, r=8, p=1) mit Bezeichnung "Tropfen-LW/bund/S<i>".
-  KEK = HKDF(k1 ‖ k2 ‖ k3, salz, "Tropfen-LW/bund/kek"). Ein KEK aus allen drei: getrennt verpackte Schichten ließen sich
-  einzeln raten.
-- `wiederherstellung2`: 512 Zeichen aus dem festen Alphabet `WH2_ALPHABET` (639 Zeichen: GEN_ALPHABET, QWERTZ32,
-  Buchstaben- und Ziffern-Alphabete von S1, Legacy-Pool S5 – in dieser Reihenfolge, doppelte nur einmal; neue Zeichen nur
-  hinten anhängen). Einlesen: NFC (nie NFKC), Leerraum entfernen. KEK = HKDF(SHA-512(UTF-8), salz,
-  "Tropfen-LW/wiederherstellung2").
-- `auto`/`datei`: KEK = HKDF(Geheimnis ≥ 16 B, salz, "Tropfen-LW/<art>").
+**Key slot** = `{id, art, name, zeit, salz (32 B), nonce (12 B), ct, kdf?}`; `ct` = AES-256-GCM(KEK, nonce, master key,
+AAD = "Tropfen-LW|" ‖ uuid ‖ "|" ‖ id ‖ "|" ‖ art).
+- `bund` (keyring): parts t1 = NFKC(Master S1), t2 = NFKC(Master S2), t3 = s3_secret(Master S3, additional key). For every stage i:
+  s_i = HKDF(salz, "", "Tropfen-LW/bund/salz/S<i>")[:16]; k_i = Argon2id → scrypt (as for messages; S1/S2: Argon2id t=2, 125 MiB, p=4;
+  S3: t=4, 320 MiB, p=4; scrypt N=2^17, r=8, p=1) with the label "Tropfen-LW/bund/S<i>". KEK = HKDF(k1 ‖ k2 ‖ k3, salz, "Tropfen-LW/bund/kek").
+  One KEK out of all three: layers wrapped separately could be guessed one by one.
+- `wiederherstellung2` (recovery key): 512 characters of the fixed alphabet `WH2_ALPHABET` (639 characters: GEN_ALPHABET, QWERTZ32, the letter
+  and digit alphabets of S1, the legacy pool S5 – in this order, duplicates only once; new characters may only be appended). Reading: NFC (never
+  NFKC), remove white space. KEK = HKDF(SHA-512(UTF-8), salz, "Tropfen-LW/wiederherstellung2").
+- `auto`/`datei`: KEK = HKDF(secret ≥ 16 B, salz, "Tropfen-LW/<art>").
 
-**Umwandeln ohne Datenverlust**: NTFS um 32 MiB verkleinern (Platz für die Verwaltung), Partition exklusiv sperren
-(`FSCTL_LOCK_VOLUME`; geht es nicht: Meldung „wird benutzt“ mit den Programmen/Explorer-Fenstern; auf Wunsch wie
-`chkdsk /X`: `FSCTL_DISMOUNT_VOLUME`, dann erneut sperren – ohne echte Sperre nie weiter), Kopf + Anfang über den
-gesperrten Griff schreiben, Partitionstyp `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b` + versteckt, dann im Hintergrund in
-16-MiB-Stücken verschlüsseln (Stromausfall: geht an derselben Stelle weiter).
-- Ein belegtes Stück: lesen, verschlüsseln, zur Gegenprobe wieder entschlüsseln und vergleichen, Geheimtext ins Journal (ab 4 MiB der Verwaltung), Puffer leeren, Journal-Kopf
-  `offen = {start, anzahl, art: "geheim", mac}` (mac = HMAC über SHA-256 des Geheimtexts), Puffer leeren, Geheimtext an seine Stelle,
-  Puffer leeren, Journal-Kopf mit neuer Grenze, Puffer leeren. Ein offener Schritt wird beim Entsperren aus dem Journal wiederholt.
-  Beim Entschlüsseln (von hinten nach vorn) ebenso; im Journal steht dann der alte Geheimtext.
-- Belegungskarte (`karte = {id, gruendlich}` im Kopf, Seiten zu 4 KiB ab 20 MiB der Verwaltung: id 8 B · Nummer u32 · 0 u32 · 4048 B
-  Bits · HMAC-SHA-256 über "karte|" ‖ Rest): Bit i = 1 heißt, Stück i ist belegt. Leere Stücke werden bei „gründlich“ mit Zufall
-  überschrieben, sonst übersprungen (keine Rettung nötig). Drei Quellen, leer ist nur, was alle leer nennen: Windows
-  (`FSCTL_GET_VOLUME_BITMAP`, kurz vor dem Sperren – danach antwortet es nicht mehr), dann unter exklusiver Sperre von der Platte
-  `$Bitmap` und alle Läufe aller Einträge der `$MFT`. Anfang und Ende sind immer belegt. Ohne Karte wird alles umgewandelt, wenn
-  etwas nicht passt: Protokoll (`$LogFile`) nicht abgeschlossen, Dateisystem als fehlerhaft markiert, ein Eintrag kaputt, Windows
-  und Platte weit auseinander, oder es gibt Schattenkopien (deren alte Inhalte liegen in „leeren“ Clustern).
-  Regel für jedes Schreiben in ein leeres Stück, das noch nicht dran war: erst Bit setzen, Seite schreiben, Puffer leeren – dann
-  die Daten. Eine Seite mit falschem HMAC gilt als ganz belegt.
-- „Tropfen entfernen“: ab jetzt jedes Schreiben vermerken, Windows alles wegschreiben lassen, Belegung erfragen, beides
-  zusammennehmen; leere Stücke bleiben stehen (Geheimtext, also Zufall). Geht auch mitten im Verschlüsseln: Die Grenze bleibt,
-  nur die Richtung dreht sich um (Journal-Eintrag mit `modus = entschluesseln`, dann der Kopf).
-- Unlesbare Stellen: Lässt sich ein Stück nicht lesen, liest Tropfen es in Teilen zu 64 KiB und dort, wo es klemmt, zu 4 KiB. Was
-  unlesbar bleibt, wird ausgelassen (im Journal `offen.ohne`, danach im Kopf `stellen`); sind es mehr als 768 KiB in einem Stück,
-  hält die Umwandlung an. Ganz am Ende folgt für jede Stelle noch ein Versuch. Schreibt Windows auf eine solche Stelle, kommt der
-  neue Inhalt erst ins kleine Journal, dann der Vermerk `nachtrag` in den Kopf, dann an die Stelle; danach fällt der Eintrag weg.
-- Nimmt die Platte mitten in einem Schritt nichts mehr an, wartet dieses Stück: Zugriffe darauf melden einen Fehler, alles andere
-  geht weiter, und der nächste Schritt wiederholt ihn aus dem Journal.
-- Stimmt das Journal beim Wiederholen nicht (die Platte hatte es als gesichert gemeldet und bei einem Stromausfall doch verloren),
-  geht das Laufwerk trotzdem auf. Tropfen vergleicht jeden Sektor des Stücks mit dem Journal: gleich heißt schon Geheimtext, gleich
-  dem entschlüsselten Journal heißt noch Klartext – beides wird zu Ende gebracht. Blöcke, in denen etwas anderes steht, werden
-  nicht angefasst und gelten als unbekannt (Art 3), bis sie neu beschrieben sind.
-- Kopf schreiben: immer zuerst über die ältere der beiden Kopien, Puffer leeren, dann über die andere. Sind sie beim Entsperren
-  verschieden, schreibt Tropfen gleich beide neu. Ein unlesbarer oder falscher Journal-Platz zählt nicht, dann gilt der andere.
+**Converting without losing data**: shrink NTFS by 32 MiB (room for the administration), lock the partition exclusively (`FSCTL_LOCK_VOLUME`; if that
+fails: message “in use” with the programs and Explorer windows; on request like `chkdsk /X`: `FSCTL_DISMOUNT_VOLUME`, then lock again – never
+continue without a real lock), write header + beginning through the locked handle, partition type `045826eb-5fc4-44b8-b2ca-223fc7fb4a7b` +
+hidden, then encrypt in the background in pieces of 16 MiB (after a power cut it continues at the same place).
+- An allocated piece: read, encrypt, decrypt again as a check and compare, ciphertext into the journal (from 4 MiB of the administration), flush,
+  journal header `offen = {start, anzahl, art: "geheim", mac}` (mac = HMAC over the SHA-256 of the ciphertext), flush, ciphertext to its place,
+  flush, journal header with the new boundary, flush. An open step is repeated from the journal when unlocking. Decrypting (from the end to the
+  beginning) works the same way; the journal then holds the old ciphertext.
+- Allocation map (`karte = {id, gruendlich}` in the header, pages of 4 KiB from 20 MiB of the administration: id 8 B · number u32 · 0 u32 · 4048 B
+  bits · HMAC-SHA-256 over "karte|" ‖ rest): bit i = 1 means piece i is in use. Empty pieces are overwritten with random data (“thorough”) or
+  skipped (nothing to save there). Three sources, empty is only what all of them call empty: Windows (`FSCTL_GET_VOLUME_BITMAP`, shortly before
+  locking – afterwards it no longer answers), then under the exclusive lock from the disk `$Bitmap` and all runs of all `$MFT` entries. Beginning
+  and end always count as used. Everything is converted without a map if something does not fit: log (`$LogFile`) not closed, file system marked
+  as faulty, a broken entry, Windows and the disk far apart, or shadow copies exist (their old contents lie in “empty” clusters).
+  Rule for every write into an empty piece that has not been reached yet: first set the bit, write the page, flush – then the data. A page with
+  a wrong HMAC counts as completely in use.
+- “Remove Tropfen”: from now on note every write, let Windows flush everything, ask for the allocation, combine both; empty pieces stay as they
+  are (ciphertext, i.e. random data). Also works in the middle of encrypting: the boundary stays, only the direction turns round (journal entry
+  with `modus = entschluesseln`, then the header).
+- Unreadable places: if a piece cannot be read, Tropfen reads it in parts of 64 KiB and, where it gets stuck, 4 KiB. What stays unreadable is left out
+  (in the journal `offen.ohne`, later in the header `stellen`); with more than 768 KiB in one piece the conversion stops. At the very end every
+  place gets one more try. If Windows writes to such a place, the new content first goes into the small journal, then the note `nachtrag` into
+  the header, then to its place; afterwards the entry disappears.
+- If the disk stops accepting data in the middle of a step, this piece waits: access to it reports an error, everything else continues, and the
+  next step repeats it from the journal.
+- If the journal is wrong when repeating (the disk had reported it as written and lost it in a power cut after all), the drive still opens. Tropfen
+  compares every sector of the piece with the journal: equal means already ciphertext, equal to the decrypted journal means still plaintext – both
+  are finished. Blocks holding anything else are not touched and count as unknown (kind 3) until they are written again.
+- Writing the header: always over the older of the two copies first, flush, then over the other. If they differ when unlocking, Tropfen writes both
+  again at once. An unreadable or wrong journal slot does not count, then the other one is used.
 
-**Tempo**: S1 → S2 → S3 je Sektor gibt es zweimal, in Python (`xts.Kaskade`, das Vorbild) und in C (`laufwerk/kern/lwkern.c`, nur
-64-Bit-Windows/-Linux; vier SHAKE-256 gleichzeitig mit AVX2, AES-NI). Bei jedem Start rechnen beide dieselben Zufallsdaten; bei einer
-Abweichung oder ohne die Bibliothek rechnet Python. Große Anfragen laufen auf mehreren Fäden.
+**Speed**: S1 → S2 → S3 per sector exists twice, in Python (`xts.Kaskade`, the reference) and in C (`laufwerk/kern/lwkern.c`, 64-bit Windows and
+Linux only; four SHAKE-256 at once with AVX2, AES-NI). At every start both compute the same random data; if they differ or the library is missing,
+Python does the work. Large requests run on several threads.
 
-**Ordner wie BitLocker** (Windows; Linux ebenso mit ext4, einem Einhängepunkt im Ordner, Modus 0500 statt ACE und Links, Rechten
-und Zeiten erhalten): neben dem Ordner `Name.tropfen.tlw` (unter Windows versteckt, Format 3, Kopf `art = "ordner"`,
-`ordner = Pfad` beim Anlegen). Der Ordner zu einem Container ist immer der daneben ohne die Endung `.tropfen.tlw`, nicht der
-gespeicherte Pfad – Umziehen und andere Laufwerksbuchstaben schaden nicht; heißt die Datei anders, ist sie ein normales Laufwerk.
-Entsperrt: Volume der Tropfen-Platte als NTFS-Bereitstellungspunkt IM Ordner (`Add-PartitionAccessPath`, kein Buchstabe).
-Gesperrt: Bereitstellung aufgehoben, im Ordner nur `GESPERRT - mit Tropfen entsperren.txt` und `desktop.ini` (beide mit Marke
-`[Tropfen-Ordner]` – nur eigene Dateien werden je gelöscht), Ordner-ACE „Jeder: verweigern WD, AD, DC“. Umwandeln: Bestand (Größe,
-mtime) → kopieren (robocopy) → Platte ab- und wieder anmelden, damit wirklich aus dem Container gelesen wird → JEDE Datei
-SHA-256-Vergleich → `ordner_zustand = kopiert` → nur unveränderte Originale löschen → `fertig` → im Ordner bereitstellen.
-Ordnerschutz entfernen: zurückkopieren, vergleichen, Datenträger leeren (`FlushFileBuffers` auf das Volume bzw. `syncfs`), erst
-dann den Container löschen. Abgelehnt: kein NTFS, Netzlaufwerke, Links/Junctions im Ordner, „nur online“-Dateien,
-Cloud-Sync-Ordner, Windows-/Programm-/Tropfen-Ordner.
+**Folders like BitLocker** (Windows; Linux the same with ext4, a mount point inside the folder, mode 0500 instead of the ACE, links, permissions and
+times are kept): next to the folder there is `Name.tropfen.tlw` (hidden on Windows, format 3, header `art = "ordner"`, `ordner = path` when it was
+created). The folder of a container is always the one next to it without the ending `.tropfen.tlw`, not the stored path – moving it or other drive
+letters do no harm; if the file has another name, it is an ordinary drive. Unlocked: the volume of the Tropfen disk as an NTFS mount point INSIDE the
+folder (`Add-PartitionAccessPath`, no letter). Locked: mount point removed, in the folder only `GESPERRT - mit Tropfen entsperren.txt` and
+`desktop.ini` (both with the mark `[Tropfen-Ordner]` – only own files are ever deleted), folder ACE “Everyone: deny WD, AD, DC”. Converting:
+inventory (size, mtime) → copy (robocopy) → take the disk offline and online again, so that reading really comes from the container → SHA-256
+comparison of EVERY file → `ordner_zustand = kopiert` → delete only unchanged originals → `fertig` → mount inside the folder. Removing the
+protection: copy back, compare, flush the disk (`FlushFileBuffers` on the volume or `syncfs`), only then delete the container. Refused: no NTFS,
+network drives, links/junctions in the folder, “online only” files, cloud sync folders, Windows, program and Tropfen folders.

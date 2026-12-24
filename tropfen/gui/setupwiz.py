@@ -5,11 +5,14 @@ import tkinter as tk
 from tkinter import ttk
 
 from tropfen.audio import looptest
+from tropfen.gui import bausteine as B
 from tropfen.i18n import t as _t
 
-STEPS = ("1. „Senden an“: wohin Tropfen sendet – für Discord/Spiele das virtuelle Kabel „CABLE Input“, für Funk die Soundkarte "
-         "am Funkgerät.\n2. „Prüfen über“: wo das Gesendete wieder ankommt – beim Kabel „CABLE Output“, bei einer Soundkarte deren "
-         "Eingang (Kabel Line-Out → Line-In) oder ein zweites Gerät.\n3. „Schleifentest“: Tropfen spielt 2 Sekunden Prüftöne und hört mit.")
+STEPS = ("Damit prüfst du, ob der Ton wirklich ankommt – ohne die Gegenstelle:",
+         "1.  „Senden an“: wohin Tropfen sendet. Für Discord und Spiele das virtuelle Kabel „CABLE Input“, für Funk die Soundkarte am Funkgerät.",
+         "2.  „Prüfen über“: wo das Gesendete wieder ankommt. Beim Kabel ist das „CABLE Output“, bei einer Soundkarte ihr Eingang (Kabel von "
+         "Line-Out nach Line-In).",
+         "3.  „Test starten“: Tropfen spielt 2 Sekunden Prüftöne und hört mit.")
 
 
 def _guess(names, *words):
@@ -19,29 +22,24 @@ def _guess(names, *words):
     return ""
 
 
-class SetupWizard(tk.Toplevel):
+class SetupWizard(B.Fenster):
     def __init__(self, app, bar):
-        super().__init__(app)
+        super().__init__(app, "Live-Funk einrichten und testen", 600)
         self.app, self.bar = app, bar
-        self.title("Einrichtungshilfe Live-Link")
-        f = ttk.Frame(self, padding=10); f.pack(fill="both", expand=True)
-        ttk.Label(f, text=STEPS, wraplength=560, justify="left").pack(anchor="w")
+        f = self.innen
+        for zeile in STEPS: B.text(f, zeile).pack(fill="x", pady=(0, 4))
         devs = list(getattr(bar, "devices", []) or [])
         self.ins = [n for _i, n, ci, _co, _s in devs if ci > 0]
         self.outs = [n for _i, n, _ci, co, _s in devs if co > 0]
-        g = ttk.Frame(f); g.pack(fill="x", pady=8)
-        ttk.Label(g, text="Senden an:").grid(row=0, column=0, sticky="w")
         self.out = tk.StringVar(value=_guess(self.outs, "cable input", "blackhole", "tropfen") or bar.out_name.get())
-        ttk.Combobox(g, textvariable=self.out, values=self.outs, state="readonly", width=44).grid(row=0, column=1, padx=4, pady=2)
-        ttk.Label(g, text="Prüfen über:").grid(row=1, column=0, sticky="w")
         self.inp = tk.StringVar(value=_guess(self.ins, "cable output", "blackhole", "tropfen") or bar.in_name.get())
-        ttk.Combobox(g, textvariable=self.inp, values=self.ins, state="readonly", width=44).grid(row=1, column=1, padx=4, pady=2)
-        row = ttk.Frame(f); row.pack(fill="x")
-        self.btn = ttk.Button(row, text="Schleifentest", command=self.run); self.btn.pack(side="left")
-        ttk.Button(row, text="Übernehmen", command=self.take).pack(side="left", padx=6)
-        ttk.Button(row, text="Schließen", command=self.destroy).pack(side="right")
-        self.res = tk.StringVar(value="" if devs else _t("Keine Geräte gefunden – „Geräte neu einlesen“ oder sounddevice installieren."))
-        ttk.Label(f, textvariable=self.res, wraplength=560, justify="left").pack(anchor="w", pady=(8, 0))
+        for name, var, werte in (("Senden an:", self.out, self.outs), ("Prüfen über:", self.inp, self.ins)):
+            z = B.Fluss(f); z.pack(fill="x", pady=3)
+            z.dazu(ttk.Label(z, text=name, width=14), mit=True)
+            z.dazu(ttk.Combobox(z, textvariable=var, values=werte, state="readonly", width=44), links=0, dehnen=True)
+        self.res = tk.StringVar(value="" if devs else _t("Keine Ton-Geräte gefunden. Im Hauptfenster „Geräte neu suchen“ drücken."))
+        B.text(f, textvariable=self.res).pack(fill="x", pady=(8, 0))
+        self.btn = B.knopfzeile(f, ("Test starten", self.run, "haupt"), ("Übernehmen", self.take), ("Schließen", self.destroy, "rechts"))["Test starten"]
 
     def _index(self, name, inp):
         for i, n, ci, co, _s in getattr(self.bar, "devices", []):
@@ -73,9 +71,10 @@ class SetupWizard(tk.Toplevel):
         try: self.btn.configure(state="normal")
         except tk.TclError: return
         if "fehler" in r:
-            self.res.set(_t("Schleifentest nicht möglich: {0}").replace("{0}", r["fehler"])); return
+            self.res.set(_t("Test nicht möglich: {0}").replace("{0}", r["fehler"])); return
         self.last = r
-        self.res.set("\n".join([looptest.summary(r)] + ["• " + _t(x) for x in r["tipps"]]))
+        self.res.set("\n".join([looptest.summary(r)] + ["•  " + _t(x) for x in r["tipps"]]))
+        B.anpassen(self)
 
     def take(self):
         if self.out.get(): self.bar.out_name.set(self.out.get())

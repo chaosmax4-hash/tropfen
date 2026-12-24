@@ -42,14 +42,14 @@ await page.evaluate(() => plug.t._openPanel(null, null, { name: "sync" }));
 await page.selectOption(".trpf-panel select, .trpf-bg select", "server").catch(async () => page.selectOption("select", "server"));
 const inputs = page.locator(".trpf-bg input");
 await page.locator('.trpf-bg input[placeholder^="http://"]').fill(URL_);
-await page.locator('.trpf-bg input[placeholder^="GitHub-Token"]').fill("tok");
+await page.locator('.trpf-bg input[placeholder="Token"]').fill("tok");
 await page.locator('.trpf-bg input[placeholder^="auf allen"]').fill(PW);
 const boxes = page.locator('.trpf-bg input[type=checkbox]');
 await boxes.nth(0).check(); await boxes.nth(1).check();
-await page.click("text=⟳ Jetzt abgleichen");
-await page.waitForFunction(() => /✓|Achtung/.test(document.querySelector(".trpf-bg").innerText), null, { timeout: 60000 });
+await page.getByRole("button", { name: "Jetzt abgleichen" }).click();
+await page.waitForFunction(() => /Abgeglichen:|Achtung/.test(document.querySelector(".trpf-bg").innerText), null, { timeout: 60000 });
 const txt = await page.locator(".trpf-bg").innerText();
-ok(/✓ 2 neu/.test(txt), "Plugin: „Jetzt abgleichen“ holt 2 Schlüsselbunde – " + (txt.match(/(✓|Achtung)[^\n]*/) || [""])[0]);
+ok(/Abgeglichen: 2 neu/.test(txt), "Plugin: „Jetzt abgleichen“ holt 2 Schlüsselbunde – " + (txt.match(/(Abgeglichen|Achtung)[^\n]*/) || [""])[0]);
 await page.waitForFunction(() => plug.t._keyrings.length && plug.t._keyrings.every(k => k.fpv === 3), null, { timeout: 60000 });   // (E4) im Hintergrund
 const kp = await page.evaluate(() => plug.t._keyrings.map(k => [k.name, k.fingerabdruck]));
 ok(JSON.stringify(kp) === JSON.stringify(listPC), "Plugin hat dieselben Namen + Fingerabdrücke wie die App");

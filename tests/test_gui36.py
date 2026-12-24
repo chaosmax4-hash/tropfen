@@ -91,8 +91,8 @@ names = [b.kw["text"] for b in app._buttons]
 check("Erweiterte Ansicht" not in (app.kw.get("title") or "") and not hasattr(N.App, "show_simple")
       and not hasattr(N.App, "choose_view") and not hasattr(N.App, "start_view"), f"eine Ansicht, keine Startauswahl – Titel: „{app.kw.get('title')}“")
 check("Live-Funk…" not in names and "Direktverbindung…" not in names and app.quick.connect_btn is not None
-      and all(k in names for k in ("Encodieren", "Decodieren", "Laden… (Text/WAV)", "Kanaltest-WAV erzeugen…",
-                                   "Datei verschlüsseln…", "Datei per Funk (OFDM-WAV)…", "Nachschub-WAV…")),
+      and all(k in names for k in ("Verschlüsseln", "Entschlüsseln", "Laden…", "Kanaltest-WAV erzeugen…",
+                                   "Datei verschlüsseln…", "Als Ton-Datei für Funk…", "Nachschub-WAV…")),
       "Hauptfenster: Live-Leiste statt Knopf „Live-Funk…“, alles andere wie bisher")
 check(app.open_link == app.open_live, "alter Aufruf open_link öffnet dasselbe Fenster")
 
@@ -111,8 +111,8 @@ app.open_live(); lw = app._live
 check(lw.guard.get() == "2.5" and lw.duplex.get() and lw.kex.get()
       and lw.chat.recv_dir == P("empf_x"), "… und kommen beim nächsten Öffnen wieder")
 n = len(messagebox.LOG); lw.start()
-check(len(messagebox.LOG) > n and "sounddevice" in messagebox.LOG[-1][2] and lw.runner is None,
-      "ohne sounddevice: klare Meldung statt Absturz")
+check(len(messagebox.LOG) > n and any(x in messagebox.LOG[-1][2] for x in ("sounddevice", "libportaudio2")) and lw.runner is None,
+      "ohne sounddevice/PortAudio: klare Meldung statt Absturz")
 fake = types.ModuleType("sounddevice")
 
 
@@ -133,7 +133,7 @@ lw.ptt_mode.set(N.PTT.MODES["vox"])
 lw.max_tx.set("5"); n = len(messagebox.LOG); lw.start()
 check(len(messagebox.LOG) > n and "15" in messagebox.LOG[-1][2] and lw.runner is None, "„längste Sendung“ 5 s: Meldung")
 lw.max_tx.set("0"); lw.guard.set("abc"); n = len(messagebox.LOG); lw.start()
-check(len(messagebox.LOG) > n and "Wartezeit" in messagebox.LOG[-1][2] and lw.runner is None, "ungültige Wartezeit: Meldung")
+check(len(messagebox.LOG) > n and "Pause vor dem Senden" in messagebox.LOG[-1][2] and lw.runner is None, "ungültige Pause vor dem Senden: Meldung")
 lw.guard.set("1")
 n = len(messagebox.LOG); lw.chat.msg.set("hallo"); lw.chat.send_text()
 check(len(messagebox.LOG) > n and "verbinden" in messagebox.LOG[-1][2].lower(), "Chat ohne Verbindung: Hinweis")
@@ -152,21 +152,21 @@ for i in range(0, len(x), FS // 10):
 check(not any(k == "nachricht" for k, _d in evs), "Live-Funk ignoriert Rahmen einer Direktverbindung")
 with open(P("link_aufnahme.wav"), "wb") as f: f.write(N.to_wav_bytes(np.concatenate([sig, np.zeros(FS // 2)]), FS))
 filedialog.NEXT["opens"] = [P("link_aufnahme.wav")]; n = len(messagebox.LOG)
-buttons(app)["Laden… (Text/WAV)"].invoke(); idle(app, 60)
-check(len(messagebox.LOG) > n and "Direktverbindung" in messagebox.LOG[-1][2] and "Live-Funk" in messagebox.LOG[-1][2],
+buttons(app)["Laden…"].invoke(); idle(app, 60)
+check(len(messagebox.LOG) > n and "Direktverbindung" in messagebox.LOG[-1][2] and "nur live lesen" in messagebox.LOG[-1][2],
       f"Laden einer Direktverbindungs-Aufnahme: verständliche Meldung („{messagebox.LOG[-1][2][:80]}…“)")
 filedialog.NEXT["opens"] = None
 
 # ---------------------------------------------------------------- 3. zwei Programme (erweiterte Ansicht) verbinden sich
 air = Air(FS)
-filedialog.NEXT["save"] = P("bund.json"); buttons(app)["Alles neu erzeugen…"].invoke(); idle(app, 30); fp_fertig(app)
+buttons(app)["Alle neu würfeln…"].invoke(); idle(app, 30); filedialog.NEXT["save"] = P("bund.json"); buttons(app)["In Datei speichern…"].invoke(); idle(app, 30); fp_fertig(app)
 fp_bund = app.fingerprint.get()
 
 
 def station(name, bund=P("bund.json")):
     a = new_app(name)
     if bund:
-        filedialog.NEXT["open"] = bund; buttons(a)["Schlüsselbund laden…"].invoke(); idle(a, 30); fp_fertig(a)
+        filedialog.NEXT["open"] = bund; buttons(a)["Aus Datei laden…"].invoke(); idle(a, 30); fp_fertig(a)
     a.sr.set(str(FS)); a.ofdm_lead.set("0.5")
     a.open_live()
     w = a._live
@@ -198,12 +198,12 @@ check(ok and A_.chat.send_btn.kw.get("state") == "normal" and A_.chat.disconnect
 A_.chat.msg.set("Hallo B, hörst du mich?"); A_.chat.send_text()
 B_.chat.msg.set("Laut und deutlich!"); B_.chat.send_text()
 ok = S.pump(lambda: any("Gegenstelle: Hallo B" in l for l in B_.chat.lines) and any("Gegenstelle: Laut und deutlich" in l for l in A_.chat.lines)
-            and sum("✓ angekommen" in l for l in A_.chat.lines + B_.chat.lines) >= 2, 240)
+            and sum("angekommen" in l for l in A_.chat.lines + B_.chat.lines) >= 2, 240)
 check(ok, f"Chat in beide Richtungen, beide zugestellt ({air.t / FS:.0f} s Funkzeit)")
 bild = P("bild.png")
 with open(bild, "wb") as f: f.write(b"\x89PNG\r\n\x1a\n" + rng.bytes(6000 if QUICK else 24000))
 B_.chat.send_file(bild)
-ok = S.pump(lambda: A_.chat.received and any("✓ angekommen: Datei" in l for l in B_.chat.lines), 400)
+ok = S.pump(lambda: A_.chat.received and any("angekommen: Datei" in l for l in B_.chat.lines), 400)
 got = A_.chat.received[0] if A_.chat.received else ""
 check(ok and os.path.basename(got) == "bild.png" and os.path.dirname(got) == P("empfang_A")
       and open(got, "rb").read() == open(bild, "rb").read(),
@@ -278,9 +278,9 @@ for k, cr in ((4, "1/2 (Standard)"), (8, "2/3"), (13, "5/6")):
     check((cur["pid"], cur["b"], cur["ri"]) == (p_, b_, N.CR_NAMEN.index(cr.split()[0])) and a1.audio_mode.get() == "ofdm"
           and a1.tempo.get().startswith(f"Stufe {k}:"), f"Tempo {a1.tempo.get()} / Fehlerschutz {cr}")
     a1.input.delete("1.0", "end"); a1.input.insert("1.0", "Grüße 😀"); a1.outFormat.set("wav")
-    filedialog.NEXT["save"] = P(f"ton_{k}.wav"); buttons(a1)["Encodieren"].invoke(); idle(a1)
-    filedialog.NEXT["opens"] = [P(f"ton_{k}.wav")]; buttons(a1)["Laden… (Text/WAV)"].invoke(); idle(a1)
-    a1.output.delete("1.0", "end"); a1.outFormat.set("text"); buttons(a1)["Decodieren"].invoke(); idle(a1)
+    filedialog.NEXT["save"] = P(f"ton_{k}.wav"); buttons(a1)["Verschlüsseln"].invoke(); idle(a1)
+    filedialog.NEXT["opens"] = [P(f"ton_{k}.wav")]; buttons(a1)["Laden…"].invoke(); idle(a1)
+    a1.output.delete("1.0", "end"); a1.outFormat.set("text"); buttons(a1)["Entschlüsseln"].invoke(); idle(a1)
     check(out(a1) == "Grüße 😀", f"… WAV encodieren, laden, decodieren (Stufe {k}, {cr})")
     filedialog.NEXT["opens"] = None
 check("29,7 kbit/s" in a1.tempo.get(), f"höchste Stufe mit 5/6: knapp 30 kbit/s („{a1.tempo.get()}“)")
@@ -327,13 +327,13 @@ check(xa.fingerprint.get() == xb.fingerprint.get() and len(messagebox.LOG) == nm
 check(any(v.startswith("Tausch ") for v in xa.kontakt_box.kw.get("values") or []) and xa.kontakt.get().startswith("Tausch "),
       "(3.8.6) getauschter Schlüsselbund steht automatisch unter „Gespeicherte Schlüsselbunde“")
 ok = S.pump(lambda: QA.lw.chat.state == "verbunden" and QB.lw.chat.state == "verbunden", 240)
-check(ok and QA.send_btn.kw.get("state") == "normal" and "verbunden" in QA.state_txt.get(), "verbunden, Senden frei")
+check(ok and QA.send_btn.kw.get("state") == "normal" and "Verbunden" in QA.state_txt.get(), "verbunden, Senden frei")
 xa.input.delete("1.0", "end"); xa.input.insert("1.0", "Hallo aus dem Hauptfenster!")
 QA.send_btn.invoke()                                                       # Klick 3
 ok = S.pump(lambda: "Gegenstelle: Hallo aus dem Hauptfenster!" in out(xb), 240)
 check(ok, "„Senden“ (3. Klick): Text aus dem Eingabefeld kommt bei der Gegenstelle in der AUSGABE an")
 n = len(messagebox.LOG); xb.input.delete("1.0", "end"); QB.send_btn.invoke()
-check(len(messagebox.LOG) > n and "Eingabefeld" in messagebox.LOG[-1][2], "leeres Eingabefeld: Hinweis")
+check(len(messagebox.LOG) > n and "Text schreiben" in messagebox.LOG[-1][2], "leeres Eingabefeld: Hinweis")
 xb.input.insert("1.0", "Antwort von B"); QB.send_btn.invoke()
 ok = S.pump(lambda: "Gegenstelle: Antwort von B" in out(xa), 240)
 check(ok, "Antwort zurück, ebenfalls in der Ausgabe")

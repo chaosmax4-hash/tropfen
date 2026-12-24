@@ -47,7 +47,7 @@ def _upper1(c: str) -> str:
 def lex_encode(text: str) -> str:
     bad = sorted({ch for ch in text if ch in RESERVED_CHARS})
     if bad:
-        raise ValueError(f"Der Text enthält reservierte Tropfen-Symbole, die beim Decodieren nicht von "
+        raise ValueError(f"Der Text enthält reservierte Tropfen-Symbole, die beim Entschlüsseln nicht von "
                          f"verschlüsselten Zeichen unterscheidbar wären: {' '.join(bad)}")
     out = []
     for ch in _geprueft(text):

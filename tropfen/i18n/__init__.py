@@ -6,8 +6,8 @@ Format (gleich in App, Discord-Plugin, Web-App und Browser-Erweiterung):
 Platzhalter {0}, {1} … stehen für eingesetzte Werte. Eigene Dateien: <Einstellungsordner>/sprachen/<code>.json
 (Windows %APPDATA%\\Tropfen\\sprachen). Vorlage: python tools/i18n_extract.py vorlage.
 
-Übersetzt wird beim Anzeigen: t(text) sucht 1) den ganzen Text, 2) ein Muster mit Platzhaltern, 3) einen bekannten
-Anfang („Senden: …“). install_tk() hängt das an Tk/ttk-Widgets, Menüs, Fenstertitel, Meldungsfenster, Auswahllisten,
+Übersetzt wird beim Anzeigen: t(text) sucht 1) den ganzen Text, 2) ein Muster mit Platzhaltern, 3) lauter bekannte Teile
+(„Titel: Meldung“, zwei Sätze), 4) einen bekannten Anfang („Senden: …“). install_tk() hängt das an Tk/ttk-Widgets, Menüs, Fenstertitel, Meldungsfenster, Auswahllisten,
 Tabellenköpfe und Diagramm-Beschriftungen – der Programmcode bleibt deutsch.
 
 (Runde 42) Meldungen aus Teilen („A“ + optionaler Zusatz) findet die Sprachdatei nicht als Ganzes – solche Stellen
@@ -208,21 +208,78 @@ def N_(s):
 
 
 def _sub(g):
-    return t(g) if " " in g else g                     # Meldungen mitübersetzen, Namen/Dateien nicht
+    """Wert eines Platzhalters: Meldungen (mit Leerzeichen) mitübersetzen, Namen/Dateien nicht – nur ihre Anführungszeichen"""
+    if " " in g: return t(g)
+    return zitat(g[1:-1]) if len(g) > 2 and g[0] == "„" and g[-1] == "“" and "„" not in g[1:] else g
 
 
 MERKEN_MAX = 1000                                      # längere Texte (keine Oberflächentexte) nicht merken: 20 000 Einträge
                                                        # mit je 20 kB wären sonst 400 MB; der längste Schlüssel hat 671 Zeichen
 
 
-def _mit_vorlage(liste, s, core, vor, nach):
-    """Übersetzung mit der ersten passenden Vorlage (genaueste zuerst; je Vorlage erst mit, dann ohne Leerraum außen) – oder None"""
+def _mit_vorlage(liste, s, core, vor, nach, streng=False):
+    """Übersetzung mit der ersten passenden Vorlage (genaueste zuerst; je Vorlage erst mit, dann ohne Leerraum außen) – oder None.
+       streng: nur, wenn kein Platzhalter einen ganzen weiteren Satz verschluckt („Geladen: {0}.“ und dahinter noch eine Warnung)."""
     for vorlage in liste:
         g = vorlage.passt(s); a, b = "", ""
         if g is None and core != s: g = vorlage.passt(core); a, b = vor, nach
-        if g is not None:
+        if g is not None and not (streng and any(_SATZ.search(w) for w in g.values())):
             return a + re.sub(r"\{(\d+)\}", lambda x: _sub(g.get(x.group(1)) or ""), vorlage.wert) + b
     return None
+
+
+# ---------- Meldungen aus mehreren Teilen ----------
+# (3.9.7) „Verschlüsseln: OFDM: Abtastrate …“, „Passt zum Schlüsselbund „Carla“ – er ist jetzt ausgewählt. Datei entschlüsselt …“:
+# Titel und Meldung oder zwei Sätze, die das Programm aneinanderhängt. Als Ganzes stehen sie in keiner Sprachdatei – vorher blieb
+# dann alles oder die Hälfte deutsch. Jetzt wird an „. “, „: “ und „ – “ geteilt und immer das längste bekannte Stück genommen.
+_TRENN = re.compile(r"([.!?…:])([ \n]+)|( [–—·] )")
+_SATZ = re.compile(r"[.!?…] +[A-ZÄÖÜ„]")
+_BREIT = "：。！？"                                      # nach diesen Zeichen (Chinesisch, Japanisch) steht kein Leerzeichen
+
+
+def _stuecke(s):
+    """[(Teil, Trenner dahinter), …] – „.“, „:“ gehören zum Teil, „ – “ ist der Trenner"""
+    out, a = [], 0
+    for m in _TRENN.finditer(s):
+        if m.end() >= len(s): break
+        e = m.end(1) if m.group(1) else m.start()
+        out.append((s[a:e], s[e:m.end()])); a = m.end()
+    return out + [(s[a:], "")]
+
+
+def _kern(s):
+    """Übersetzung eines Stücks, wenn es wirklich in der Sprachdatei steht – sonst None"""
+    r = _TAB.get(s)
+    if r is None and s + " " in _TAB: r = _TAB[s + " "].rstrip(" ")
+    if r is None: r = _mit_vorlage(_PAT, s, s, "", "", True)
+    if r is None and len(s) > 1 and s.endswith(":"):
+        r = _kern(s[:-1])
+        if r is not None: r += ":"
+    return r
+
+
+def _aus_teilen(s, alle):
+    """Meldung stückweise übersetzen. alle: jedes Stück muss bekannt sein (oder ein einzelnes Wort, eine Zahl, ein Name);
+       sonst bleibt Unbekanntes stehen. Das erste Stück muss immer bekannt sein (fremder Inhalt bleibt unangetastet)."""
+    if len(s) > 2000: return None
+    st = _stuecke(s)
+    if not 2 <= len(st) <= 16: return None
+    aus, i = "", 0
+    while i < len(st):
+        r = None
+        for j in range(len(st), i, -1):
+            if i == 0 and j == len(st): continue            # als Ganzes schon versucht
+            teil = "".join(x + y for x, y in st[i:j - 1]) + st[j - 1][0]
+            r = _kern(teil)
+            if i == 0 and r == teil and " " not in teil: r = None      # „Anna:“ heißt überall so – vielleicht nur ein Name
+            if r is not None: break
+        if r is None:
+            r, j = st[i][0], i + 1
+            if i == 0 or alle and " " in r and re.search(r"[A-Za-zÄÖÜäöüß]{2}", r): return None
+        trenner = st[j - 1][1]
+        aus += r + ("" if trenner == " " and r[-1:] in _BREIT else trenner)
+        i = j
+    return aus
 
 
 def t(s):
@@ -235,6 +292,8 @@ def t(s):
         core = s.strip(); i = s.index(core)                  # Leerraum außen (z. B. Zeilenende) bleibt, wie er ist
         vor, nach = s[:i], s[i + len(core):]
         if core != s and core in _TAB: r = vor + _TAB[core] + nach
+    if r is None: r = _mit_vorlage(_PAT, s, core, vor, nach, True)
+    if r is None: r = _aus_teilen(s, True)                 # mehrere bekannte Sätze hintereinander, „Titel: Meldung“
     if r is None: r = _mit_vorlage(_PAT, s, core, vor, nach)
     if r is None:
         for k, v in _PREF:                                 # bekannter Anfang („Achtung: “, „Fehler: “) – der Rest wie ein Wert
@@ -244,6 +303,7 @@ def t(s):
         if len(parts) <= 40:
             tr = [t(p) for p in parts]
             if tr != parts: r = "\n".join(tr)
+    if r is None: r = _aus_teilen(s, False)                # wenigstens das, was bekannt ist
     if r is None:
         for k, v in _WORT:                                 # bloßes Wort als Anfang („Stufe “ + Zahl) – erst nach den Zeilen, sonst
             if s.startswith(k): r = v + _sub(s[len(k):]); break         # würde aus einer mehrzeiligen Meldung ein Gemisch
@@ -327,15 +387,15 @@ def _combo_spiegel(cb, var, werte):
 
     def werte_setzen(liste):
         zu.clear(); zurueck.clear()
-        anzeige = []
+        gezeigt = []
         for w in liste or ():
             s = w if isinstance(w, str) else str(w)
-            a = t(s) if isinstance(w, str) else s
+            a = anzeige(w) if isinstance(w, str) else s         # Text(…): eigene Anzeige-Fassung (Namen bleiben, wie sie sind)
             if a in zurueck and zurueck[a] != s:            # zwei Werte gleich übersetzt: lieber das Original zeigen
                 a = s
             zu[s], zurueck[a] = a, s
-            anzeige.append(a)
-        return anzeige
+            gezeigt.append(a)
+        return gezeigt
 
     def von_var(*_a):
         v = var.get()
@@ -347,8 +407,7 @@ def _combo_spiegel(cb, var, werte):
         var.set(zurueck.get(a, a))
 
     orig_conf = cb.configure
-    anzeige = werte_setzen(list(werte) if werte is not None else [])
-    orig_conf(textvariable=spiegel, values=anzeige)
+    orig_conf(textvariable=spiegel, values=werte_setzen(list(werte) if werte is not None else []))
     von_var()
     var.trace_add("write", von_var)
     cb.bind("<<ComboboxSelected>>", gewaehlt, add="+")
@@ -460,3 +519,30 @@ def install_tk(tk=None, ttk=None, messagebox=None, filedialog=None, simpledialog
             w._tropfen_i18n = True
             setattr(mod, fn, w)
     return True
+
+
+# Unter Linux zeichnet Tk seine Fragen („Yes“, „No“) und das Fenster zum Wählen einer Datei selbst. Dessen Texte hängen an der Sprache des
+# Systems, auf Japanisch gibt es sie gar nicht. Hier: der englische Text in Tk und unser deutscher; der Rest kommt aus den Sprachdateien.
+TK_TEXTE = {
+    "&OK": "&OK", "&Yes": "&Ja", "&No": "&Nein", "&Cancel": "&Abbrechen", "&Retry": "&Wiederholen", "&Open": "Ö&ffnen", "&Save": "&Speichern",
+    "Open": "Öffnen", "Save As": "Speichern unter", "Choose Directory": "Ordner wählen",
+    "&Directory:": "&Ordner:", "File &name:": "Datei&name:", "File &names:": "Datei&namen:", "Files of &type:": "Art der &Dateien:", "&Selection:": "Aus&wahl:",
+    "Show &Hidden Directories": "&Versteckte Ordner zeigen", "Show &Hidden Files and Directories": "&Versteckte Dateien und Ordner zeigen",
+    "File \"%1$s\" does not exist.": "Die Datei „%1$s“ gibt es nicht.", "Directory \"%1$s\" does not exist.": "Den Ordner „%1$s“ gibt es nicht.",
+    "Invalid file name \"%1$s\".": "„%1$s“ geht nicht als Dateiname.",
+    "Cannot change to the directory \"%1$s\".\nPermission denied.": "Der Ordner „%1$s“ lässt sich nicht öffnen: Dafür fehlt das Recht.",
+    "File \"%1$s\" already exists.\nDo you want to overwrite it?": "Die Datei „%1$s“ gibt es schon.\nSoll sie überschrieben werden?",
+}
+
+
+def tk_dialoge(root):
+    """Tks eigene Fenster in der gewählten Sprache (nach tk.Tk(), nach set_language). Unter Windows und auf dem Mac nimmt Tk die des Systems."""
+    try:
+        root.tk.eval("package require msgcat")
+        root.tk.call("::msgcat::mclocale", LANG)
+        for englisch, deutsch in TK_TEXTE.items():
+            ziel = englisch if LANG == "en" else t(deutsch)
+            for quelle in {englisch, englisch.replace(" does not", "  does not")}:            # (Tk 8.6 schreibt an einer Stelle zwei Leerzeichen)
+                root.tk.call("namespace", "eval", "::tk", ("::msgcat::mcset", LANG, quelle, ziel))
+    except Exception:
+        pass                                                                                    # dann bleiben sie englisch

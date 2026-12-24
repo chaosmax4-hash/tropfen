@@ -60,7 +60,7 @@ def reste(d):
     return sorted(x for x in os.listdir(d) if x.endswith(".tmp"))
 
 
-M1, M2 = "Grok-A1 S1 Kx7#", "Grok-A1 S2 Qw9$"
+M1, M2, M3 = "Grok-A1 S1 Kx7#", "Grok-A1 S2 Qw9$", "Grok-A1 S3 Zz5%"
 
 # ---------------------------------------------------------------- A1: Datei ändert sich während des Verschlüsselns
 d = os.path.join(TMP, "a1"); os.makedirs(d)
@@ -79,7 +79,7 @@ def fall(name, aendern):
         return alt_progress(frac, text)
     resources.progress = prog
     try:
-        e = fehler(lambda: FC.encrypt_file(src, dst, 2, M2, master1=M1, compress=False))
+        e = fehler(lambda: FC.encrypt_file(src, dst, M1, M2, M3, compress=False))
     finally:
         resources.progress = alt_progress
     return e, dst
@@ -100,9 +100,9 @@ for name, aendern in (("waechst.bin", wachsen), ("schrumpft.bin", schrumpfen)):
        f" ({e})")
 src = os.path.join(d, "normal.bin"); data = os.urandom(300 << 10)
 with open(src, "wb") as f: f.write(data)
-FC.encrypt_file(src, src + ".trpf", 2, M2, master1=M1)
+FC.encrypt_file(src, src + ".trpf", M1, M2, M3)
 os.makedirs(os.path.join(d, "aus"))
-r = FC.decrypt_file(src + ".trpf", os.path.join(d, "aus"), M2, master1=M1)
+r = FC.decrypt_file(src + ".trpf", os.path.join(d, "aus"), M2, M3, master1=M1)
 ok(open(r["path"], "rb").read() == data, "A1: unveränderte Datei geht weiter hin und zurück")
 resources.FILE_CHUNK = alt_chunk
 
@@ -121,7 +121,7 @@ ok(same_file(a, os.path.join(d, "verknuepfung.docx")) and same_file(a, os.path.j
    "A2: dieselbe Datei über Verknüpfung, harten Link und relativen Pfad erkannt; gleiche Inhalte ≠ gleiche Datei")
 import subprocess
 r = subprocess.run([sys.executable, "-m", "tropfen.cli", "datei-verschluesseln", os.path.join(d, "hart.docx"), "--ziel", a,
-                    "--stufe", "2", "--master1", M1, "--master2", M2, "--master3", "Grok-A2 S3"], capture_output=True, text=True,
+                    "--stufe", "3", "--master1", M1, "--master2", M2, "--master3", "Grok-A2 S3"], capture_output=True, text=True,
                    cwd=os.path.join(HERE, ".."), env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)))
 ok(r.returncode != 0 and "dieselbe Datei" in (r.stdout + r.stderr) and open(a, "rb").read() == b"original",
    "A2: Kommandozeile lehnt Ziel = Quelle (harter Link) ab, Original unverändert")
@@ -130,19 +130,19 @@ ok(r.returncode != 0 and "dieselbe Datei" in (r.stdout + r.stderr) and open(a, "
 d = os.path.join(TMP, "a3"); os.makedirs(d)
 src = os.path.join(d, "geheim.txt"); open(src, "wb").write(b"KLARTEXT " * 1000)
 ziel_ordner = os.path.join(d, "ziel.trpf"); os.makedirs(ziel_ordner); open(os.path.join(ziel_ordner, "x"), "w").write("x")
-e = fehler(lambda: FC.encrypt_file(src, ziel_ordner, 2, M2, master1=M1))
+e = fehler(lambda: FC.encrypt_file(src, ziel_ordner, M1, M2, M3))
 ok(e is not None and not reste(d), f"A3: Verschlüsseln auf einen vorhandenen Ordner -> Fehler, keine Temp-Datei ({type(e).__name__})")
-FC.encrypt_file(src, src + ".trpf", 2, M2, master1=M1)
+FC.encrypt_file(src, src + ".trpf", M1, M2, M3)
 aus = os.path.join(d, "aus"); os.makedirs(os.path.join(aus, "geheim.txt"))
 open(os.path.join(aus, "geheim.txt", "y"), "w").write("y")
-e = fehler(lambda: FC.decrypt_file(src + ".trpf", aus, M2, master1=M1, dst=os.path.join(aus, "geheim.txt")))
+e = fehler(lambda: FC.decrypt_file(src + ".trpf", aus, M2, M3, master1=M1, dst=os.path.join(aus, "geheim.txt")))
 ok(e is not None and not reste(aus) and os.listdir(os.path.join(aus, "geheim.txt")) == ["y"],
    f"A3: Entschlüsseln auf einen belegten Platz -> Fehler, KEINE Klartext-Temp-Datei bleibt ({type(e).__name__})")
 quelle = os.path.join(d, "Ordner"); os.makedirs(os.path.join(quelle, "unter"))
 open(os.path.join(quelle, "unter", "a.txt"), "w").write("geheimer Inhalt")
-encrypt_folder(quelle, os.path.join(d, "Ordner.trpf"), 2, M2, master1=M1)
+encrypt_folder(quelle, os.path.join(d, "Ordner.trpf"), M1, M2, M3)
 voll = os.path.join(d, "voll"); os.makedirs(voll); open(os.path.join(voll, "z"), "w").write("z")
-e = fehler(lambda: FC.decrypt_file(os.path.join(d, "Ordner.trpf"), d, M2, master1=M1, dst=voll))
+e = fehler(lambda: FC.decrypt_file(os.path.join(d, "Ordner.trpf"), d, M2, M3, master1=M1, dst=voll))
 ok(isinstance(e, FolderError) and "nichts gespeichert" in str(e) and not reste(d) and os.listdir(voll) == ["z"],
    f"A3: Ordner entpacken auf einen belegten Ordner -> klare Meldung, entpackter Klartext wieder entfernt ({e})")
 
@@ -407,9 +407,9 @@ else:
     for rel, inhalt in (("File.txt", b"erste"), ("file.txt", b"zweite"), ("a:b/x.txt", b"im Doppelpunkt-Ordner"),
                         ("Daten/NUL", b"kein Geraet"), ("Daten/ende.", b"Punkt am Ende")):
         open(os.path.join(quelle, rel), "wb").write(inhalt)
-    FO.encrypt_folder(quelle, os.path.join(d, "Projekt.trpf"), 2, M2, master1=M1)
+    FO.encrypt_folder(quelle, os.path.join(d, "Projekt.trpf"), M1, M2, M3)
     aus = os.path.join(d, "aus"); os.makedirs(aus)
-    r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus, M2, master1=M1)
+    r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus, M2, M3, master1=M1)
     inh = {os.path.relpath(os.path.join(dp, f), r["path"]): open(os.path.join(dp, f), "rb").read()
            for dp, _, fs in os.walk(r["path"]) for f in fs}
     ok(inh == {"File.txt": b"erste", "file.txt": b"zweite", "a:b/x.txt": b"im Doppelpunkt-Ordner", "Daten/NUL": b"kein Geraet",
@@ -427,7 +427,7 @@ else:
     FO.os.path.lexists, FO._WIN = lex_ohne_gross_klein, True
     try:
         aus2 = os.path.join(d, "aus2"); os.makedirs(aus2)
-        r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus2, M2, master1=M1)
+        r = FC.decrypt_file(os.path.join(d, "Projekt.trpf"), aus2, M2, M3, master1=M1)
     finally:
         FO.os.path.lexists, FO._WIN = alt_lex, alt_win
     inh = {os.path.relpath(os.path.join(dp, f), r["path"]): open(os.path.join(dp, f), "rb").read()
@@ -446,8 +446,8 @@ ok(t == "01000001" and "als Text verschlüsselt" in note and resolve_plaintext("
 d = os.path.join(TMP, "b6"); os.makedirs(os.path.join(d, "aus"))
 for name in ("x" * 240 + ".pdf", "文" * 80 + ".pdf"):
     src = os.path.join(d, name); open(src, "wb").write(b"%PDF-1.4 test")
-    FC.encrypt_file(src, os.path.join(d, "lang.trpf"), 2, M2, master1=M1)
-    r = FC.decrypt_file(os.path.join(d, "lang.trpf"), os.path.join(d, "aus"), M2, master1=M1)
+    FC.encrypt_file(src, os.path.join(d, "lang.trpf"), M1, M2, M3)
+    r = FC.decrypt_file(os.path.join(d, "lang.trpf"), os.path.join(d, "aus"), M2, M3, master1=M1)
     neu = os.path.basename(r["path"])
     ok(neu.endswith(".pdf") and len(neu.encode()) <= 200 and open(r["path"], "rb").read() == b"%PDF-1.4 test",
        f"B6: langer Name ({len(name.encode())} Bytes) -> {len(neu.encode())} Bytes, Endung .pdf bleibt")
@@ -461,8 +461,8 @@ class _Quelle:
         b = self.data[self.pos:self.pos + n]; self.pos += len(b); return b
 
 
-FC.encrypt_file(None, os.path.join(d, "zeit.trpf"), 2, M2, master1=M1, source=_Quelle(b"Zeitreise"))
-e = fehler(lambda: FC.decrypt_file(os.path.join(d, "zeit.trpf"), os.path.join(d, "aus"), M2, master1=M1))
+FC.encrypt_file(None, os.path.join(d, "zeit.trpf"), M1, M2, M3, source=_Quelle(b"Zeitreise"))
+e = fehler(lambda: FC.decrypt_file(os.path.join(d, "zeit.trpf"), os.path.join(d, "aus"), M2, M3, master1=M1))
 ok(e is None and open(os.path.join(d, "aus", "zeit.bin"), "rb").read() == b"Zeitreise",
    f"B6: Zeitstempel 2^70 -> Datei gespeichert, kein OverflowError ({e})")
 
@@ -819,11 +819,11 @@ os.open = lambda f, *a, **k: (offen.append(f), alt_osopen(f, *a, **k))[1]
 _tf.mkdtemp = lambda *a, **k: (offen.append("mkdtemp"), alt_mk(*a, **k))[1]
 try:
     geheim = b"streng geheim, nie auf die Platte " * 40000
-    enc = FC.encrypt_bytes(geheim, "/weg/zum/Brief.txt", 2, M2, master1=M1, mtime=1_700_000_000)
+    enc = FC.encrypt_bytes(geheim, "/weg/zum/Brief.txt", M1, M2, M3, mtime=1_700_000_000)
 finally:
     builtins.open, os.open, _tf.mkdtemp = alt_open, alt_osopen, alt_mk
 q = os.path.join(TMP, "speicher.trpf"); open(q, "wb").write(enc); dd = os.path.join(TMP, "speicher-aus"); os.makedirs(dd)
-info = FC.decrypt_file(q, dd, M2, master1=M1)
+info = FC.decrypt_file(q, dd, M2, M3, master1=M1)
 offen = [x for x in offen if not str(x).startswith("/proc/")]              # (freier Arbeitsspeicher, vor Argon2id gelesen)
 ok(not offen and len(enc) < len(geheim) // 10 and open(info["path"], "rb").read() == geheim and os.path.basename(info["path"]) == "Brief.txt"
    and int(os.path.getmtime(info["path"])) == 1_700_000_000,

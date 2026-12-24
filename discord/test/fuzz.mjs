@@ -19,7 +19,7 @@ function mutate(b) {
 }
 const KR = { s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS", s3_zusatzschluessel: "ÖLLERS55" };
 const data = T.randomBytes(200000);
-const good = { 2: await T.encryptFile(data, "x.bin", 2, KR), 3: await T.encryptFile(data, "x.bin", 3, KR) };
+const good = { 2: await T.encryptFile(data, "x.bin", KR, { alt: 2 }), 3: await T.encryptFile(data, "x.bin", KR) };
 const blob = S.seal({ items: {} }, "pw", { t: 1, m: 8192, p: 1 });
 const code = await T.encodeText("Fuzz-Text mit Ümlauten", KR, 2);
 const bund = T.bundleToJson({ ...KR, name: "F" });

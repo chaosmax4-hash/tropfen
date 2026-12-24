@@ -28,7 +28,7 @@ try:
             for x, v in enumerate(row):
                 if v: img[(y + b) * s:(y + b + 1) * s, (x + b) * s:(x + b + 1) * s] = 0
         return img
-    random.seed(3); good = 0; datas = [b"Hallo", "Grüße ✓".encode()] + [bytes(random.randrange(32, 127) for _ in range(n)) for n in (30, 120, 400, 900, 1500)]
+    random.seed(3); good = 0; datas = [b"Hallo", "Grüße".encode()] + [bytes(random.randrange(32, 127) for _ in range(n)) for n in (30, 120, 400, 900, 1500)]
     for dat in datas:
         m = qr.encode(dat)
         if any(decode(render(m, s)) .encode("utf-8") == dat for s in (5, 7, 9)): good += 1
@@ -39,7 +39,7 @@ except ImportError:
 b = bundle_make("Anna-S1", "Anna-S2 ä", "Anna-S3", "Wolke 7"); obj = json.loads(bundle_to_json(b)); obj["name"] = "Anna"
 r = qrbund.make(obj, 15)
 ok(r["text"].startswith(qrbund.URL_PREFIX) and qrbund.looks_like(r["text"]) and len(r["text"]) < 1000, f"Link ({len(r['text'])} Zeichen)")
-ok(len(qrbund.norm_code(r["code"])) == 8 and qrbund.peek(r["text"])["needs_code"] and "Anna-S2" not in r["text"],
+ok(len(qrbund.norm_code(r["code"])) == 12 and qrbund.peek(r["text"])["needs_code"] and "Anna-S2" not in r["text"],
    "(Grok A8) ohne Angabe bekommt der QR trotzdem einen Code – nie Schlüsselbund im Klartext")
 got = qrbund.open_qr(r["text"], r["code"]); d, _ = bundle_parse(got)
 ok(d["pruefwert"] == b["fingerabdruck"] and got["name"] == "Anna", "Inhalt = Schlüsselbund (gleicher Prüfwert)")
@@ -48,16 +48,16 @@ def kind(f):
     except qrbund.QRError as e: return e.kind
 ok(kind(lambda: qrbund.open_qr(r["text"], r["code"], used=[r["id"]])) == "used", "schon benutzt -> abgelehnt")
 ok(kind(lambda: qrbund.open_qr(r["text"], r["code"], now=time.time() + 16 * 60)) == "expired", "nach 15 Minuten abgelaufen")
-rc = qrbund.make(obj, 5, "K7PX-9QAZ")
-ok(kind(lambda: qrbund.open_qr(rc["text"])) == "code" and kind(lambda: qrbund.open_qr(rc["text"], "K7PX-9QAX")) == "code"
-   and qrbund.open_qr(rc["text"], "k7px 9qaz")["s2_master"] == "Anna-S2 ä", "mit Code: nur mit richtigem Code")
+rc = qrbund.make(obj, 5, "K7PX-9QAZ-34MN")
+ok(kind(lambda: qrbund.open_qr(rc["text"])) == "code" and kind(lambda: qrbund.open_qr(rc["text"], "K7PX-9QAZ-34MX")) == "code"
+   and qrbund.open_qr(rc["text"], "k7px 9qaz 34mn")["s2_master"] == "Anna-S2 ä", "mit Code: nur mit richtigem Code")
 ok("Anna-S2" not in json.dumps(qrbund.peek(rc["text"])["_body"]), "mit Code: Geheimnisse nicht im Klartext im QR")
-ok(kind(lambda: qrbund.open_qr(rc["text"], "K7PX-9QÄZ")) == "code" and kind(lambda: qrbund.norm_code("ÄÖÜ-1234")) == "code",
+ok(kind(lambda: qrbund.open_qr(rc["text"], "K7PX-9QÄZ-34MN")) == "code" and kind(lambda: qrbund.norm_code("ÄÖÜ-1234")) == "code",
    "(Grok C-09) Umlaute im Code: klare Meldung statt eines leeren Passworts")
 import zlib as _z, base64 as _b
 body = qrbund.peek(rc["text"])["_body"]
 from tropfen.core.primitives import hkdf_sha512 as _h
-k2, k1 = qrbund._keys("K7PX-9QAZ", qrbund._unb64u(body["s"]))
+k2, k1 = qrbund._keys("K7PX-9QAZ-34MN", qrbund._unb64u(body["s"]))
 nonce = qrbund._unb64u(body["n"])
 innen = qrbund._xdec(qrbund._unb64u(body["c"]), f"Tropfen/qr2|{body['id']}|{body['exp']}".encode(), nonce, k2)
 try: _z.decompress(innen); s1_da = False

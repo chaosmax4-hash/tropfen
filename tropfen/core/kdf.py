@@ -33,7 +33,7 @@ def _kdf_chain(secret: bytes, salt: bytes, label: bytes, a2_params, sc_params) -
     big = a2_params[1] >= KDF_S3_A2[1]
     mem = (a2_params[1] << 10) + 128 * r * n
     with resources.kdf_slot("chain_s3" if big else "chain_root", "kdf:" + name,
-                            f"Schlüsselableitung {name}: Argon2id {a2_params[1] >> 10} MiB + scrypt {128 * r * n >> 20} MiB",
+                            f"Schlüssel berechnen ({name})" if name in ("S1", "S2", "S3") else "Schlüssel berechnen",
                             mem):
         a = _argon2id(_lp(label, secret), salt, a2_params, 64)
         s = _scrypt(_lp(label, a, secret), salt, n, r, p, 64)

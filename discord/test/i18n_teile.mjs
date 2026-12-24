@@ -100,7 +100,7 @@ if (!acorn || !walk) {
         if (nm === "push") for (const a of n.arguments) if (a.type === "ArrayExpression")    // events.push(["fehler", {error: …}])
           for (const el of a.elements) if (el && el.type === "ObjectExpression")
             for (const p of el.properties) if (p.key && ["error", "text"].includes(p.key.name ?? p.key.value) && p.value.type !== "Identifier") targets.push(p.value);
-        if (nm === "h") {
+        if (nm === "h" && n.arguments[0] && n.arguments[0].value !== "style") {      // (Aussehen ist kein Text)
           targets.push(...n.arguments.slice(2));
           const pr = n.arguments[1];
           if (pr && pr.type === "ObjectExpression")

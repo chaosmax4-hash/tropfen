@@ -79,7 +79,7 @@ export class Engine {
   /** ohne Antwort (Audio für den Live-Link) */
   post(op, args, transfer) { if (this.worker) this.worker.postMessage({ op, args }, transfer || []); }
   /** direkt, nicht hinter anderen Aufträgen eingereiht (Live-Befehle) */
-  direct(op, ...args) { if (!this.worker) return Promise.reject(new Error("Live-Link braucht den eigenen Rechen-Thread (Web Worker) – in dieser Discord-Version nicht verfügbar.")); return this._post(op, args); }
+  direct(op, ...args) { if (!this.worker) return Promise.reject(new Error("Live-Funk braucht einen eigenen Rechen-Thread (Web Worker) – den gibt es hier nicht.")); return this._post(op, args); }
   stop() {
     try { this.worker && this.worker.terminate(); } catch {}
     for (const w of this.wait.values()) w.rej(new Error("beendet"));

@@ -10,6 +10,7 @@ import math, os, tempfile
 
 from tropfen import resources
 from tropfen.deps import _need_numpy, np
+from tropfen.i18n import N_
 from tropfen.audio.channeltest import (ctrl_signal, ofdm_recommend, ofdm_test_rx, ofdm_test_tx, parse_ctrl,
                                        report_from)
 from tropfen.audio.ofdm import (OFDM_MAX_PAYLOAD, PTYPE_BUNDLE, PTYPE_CTRL, PTYPE_FOUNTAIN, PTYPE_LINK, PTYPE_RAW,
@@ -19,6 +20,7 @@ from tropfen.audio.session import (ITYPE_BUNDLE, ITYPE_FILE, ITYPE_NAMES, ITYPE_
 from tropfen.audio.wavio import read_wav_np, to_wav_bytes
 from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file
 from tropfen.data.filetypes import detect_file, human_size
+from tropfen.errors import klartext
 
 PTYPE_OF_ITYPE = {ITYPE_RAW: PTYPE_RAW, ITYPE_TEXT: PTYPE_TEXT, ITYPE_BUNDLE: PTYPE_BUNDLE}
 ITYPE_OF_PTYPE = {v: k for k, v in PTYPE_OF_ITYPE.items()}
@@ -53,7 +55,7 @@ def message_signals(payload: bytes, itype: int, sr: int, o: dict, check: bool = 
     _need_numpy()
     o = radio_opts(o)
     if itype != ITYPE_FILE and not needs_session(len(payload), o):      # Dateien immer als Sitzung (Inhaltstyp)
-        resources.stage("ofdm-tx", "OFDM: Rahmen erzeugen", 0.3 + len(payload) / 40000)
+        resources.stage("ofdm-tx", "Ton erzeugen (OFDM)", 0.3 + len(payload) / 40000)
         x = ofdm_tx(payload, PTYPE_OF_ITYPE[itype], o["pid"], o["b"], o["ri"], fs_out=sr, lead_s=o["lead_s"],
                     level_db=o["level_db"], spitze=o["spitze"])
         sigs, sess = [x], None
@@ -61,7 +63,7 @@ def message_signals(payload: bytes, itype: int, sr: int, o: dict, check: bool = 
         sess = OutSession(payload, itype, o["pid"], o["b"], o["ri"], o["frame_s"], o["spitze"])
         sigs = sess.signals(sess.first_batch(o["extra_pct"]), sr, o["lead_s"], o["level_db"], o["max_wav_s"])
     if check:
-        resources.stage("selftest", "Selbsttest: alles wieder empfangen", 0.3 + 0.25 * len(sigs))
+        resources.stage("selftest", "Zur Probe alles wieder empfangen", 0.3 + 0.25 * len(sigs))
         _selftest(sigs, sr, payload, itype, sess)
     secs = [len(s) / sr for s in sigs]
     info = dict(o, seconds=sum(secs), parts=len(sigs), part_seconds=secs, bytes=len(payload),
@@ -102,8 +104,8 @@ def wav_names(path: str, n: int) -> list:
 
 
 # ---------- Dateien ----------
-def file_radio_payload(src: str, stage: int, master2: str, master3: str, extra, master1: str = None) -> tuple:
-    """Datei für den Funk: als .trpf-Container verschlüsseln (Stufe 2/3) und die Bytes liefern."""
+def file_radio_payload(src: str, master1: str, master2: str, master3: str, extra) -> tuple:
+    """Datei für den Funk: als .trpf-Container verschlüsseln (S1 → S2 → S3) und die Bytes liefern."""
     size = os.path.getsize(src)
     if size > resources.MAX_SESSION_BYTES:
         raise ValueError(f"Datei zu groß für den Funk ({human_size(size)}, Grenze {human_size(resources.MAX_SESSION_BYTES)}) – "
@@ -112,7 +114,7 @@ def file_radio_payload(src: str, stage: int, master2: str, master3: str, extra, 
     d = tempfile.mkdtemp(prefix="tropfen_")
     q = os.path.join(d, "funk" + FILE_EXT)
     try:
-        info = encrypt_file(src, q, stage, master2, master3, extra, file_type=kind, master1=master1)
+        info = encrypt_file(src, q, master1, master2, master3, extra, file_type=kind)
         with open(q, "rb") as f: data = f.read()
     finally:
         try: os.remove(q)
@@ -164,13 +166,12 @@ def load_recordings(paths, collector: SessionCollector, decoder: str = "sp") -> 
             if pt == PTYPE_LINK:                     # Direktverbindung: verschlüsselt mit Sitzungsschlüsseln, nur live lesbar
                 if not link_seen:
                     link_seen = True
-                    out["errors"].append(f"{name}: Rahmen einer Direktverbindung – nur live lesbar (Live-Funk: "
-                                         "„Live verbinden“ im Hauptfenster)")
+                    out["errors"].append(N_(f"{name}: Das ist eine Direktverbindung – sie lässt sich nur live lesen, nicht als Aufnahme."))
             elif pt == PTYPE_FOUNTAIN:
                 try:
                     done, st = collector.add(fr["payload"])
                 except ValueError as e:
-                    out["errors"].append(f"{name}: {e}"); continue
+                    out["errors"].append(f"{name}: {klartext(e)}"); continue
                 touched[st["sid"]] = st
                 st["last_frame"] = {k: v for k, v in fr.items() if k != "payload"}
             elif pt == PTYPE_TEST:
@@ -179,7 +180,7 @@ def load_recordings(paths, collector: SessionCollector, decoder: str = "sp") -> 
                 try:
                     obj = parse_ctrl(fr["payload"])
                 except ValueError as e:
-                    out["errors"].append(f"{name}: {e}"); continue
+                    out["errors"].append(f"{name}: {klartext(e)}"); continue
                 if obj["typ"] == "bericht": out["reports"].append((name, obj))
             else:
                 out["messages"].append(fr)
@@ -187,7 +188,7 @@ def load_recordings(paths, collector: SessionCollector, decoder: str = "sp") -> 
             try:
                 out["tests"].append((name, ofdm_test_rx(x, sr)))
             except ValueError as e:
-                out["errors"].append(f"{name}: {e}")
+                out["errors"].append(f"{name}: {klartext(e)}")
     for st in touched.values():
         if st["dec"].result is not None:
             if not st.get("geliefert"):

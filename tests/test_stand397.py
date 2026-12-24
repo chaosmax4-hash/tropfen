@@ -113,8 +113,8 @@ ok(update.apk_pending(o) == q and os.listdir(o) == [os.path.basename(q)], "höhe
 # ---------------------------------------------------------------- Werkzeug, Abläufe, Gradle
 z = datetime.datetime(2026, 12, 23, 7, tzinfo=datetime.timezone.utc)
 ok(ST.naechster(2026122213, z) == 2026122307 and ST.naechster(2026122307, z) == 2026122308 and ST.naechster(2026122309, z) == 2026122310, "tools/stand.py: jetzt, aber nie kleiner oder gleich")
-wf = {n: open(os.path.join(ROOT, ".github", "workflows", n), encoding="utf-8").read() for n in ("release.yml", "pc-pakete.yml", "android.yml")}
-ok(all("tools/release_pruefsummen.py alle" in w and "sha256sum *" not in w for w in wf.values()), "alle drei Abläufe schreiben die Liste mit demselben Werkzeug")
+q = open(os.path.join(ROOT, "packaging", "pakete.py"), encoding="utf-8").read()
+ok("from release_pruefsummen import lesen, schreiben" in q, "die Pakete auf dem PC bekommen ihre Liste vom selben Werkzeug")
 g = open(os.path.join(ROOT, "android", "app", "build.gradle.kts"), encoding="utf-8").read()
 ok("tropfenStand - 1 else tropfenStand" in g and "versionName = tropfenVersion" in g and re.search(r"(?m)^STAND = (\d{10})\s*$", open(os.path.join(ROOT, "tropfen", "version.py"), encoding="utf-8").read()),
    "Android: versionCode und versionName kommen aus tropfen/version.py")

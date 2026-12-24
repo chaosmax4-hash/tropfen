@@ -97,9 +97,8 @@ LABELS = {"gut": "Gut", "mittel": "Mittel", "schlecht": "Schlecht"}
 def summary(r: dict) -> str:
     """Kurzfassung (übersetzt, falls eine andere Sprache gewählt ist)."""
     from tropfen.i18n import t
-    if r["stufe"] == "nichts": return t("✗ Schleifentest: nichts empfangen.")
-    icon = {"gut": "✓", "mittel": "◐", "schlecht": "✗"}[r["stufe"]]
-    return t(f"{icon} Schleifentest: {t(LABELS[r['stufe']])} – Pegel {r['pegel_db']:.0f} dBFS, Störabstand {r['snr_db']:.0f} dB, "
+    if r["stufe"] == "nichts": return t("Test: nichts empfangen.")
+    return t(f"Test: {t(LABELS[r['stufe']])} – Pegel {r['pegel_db']:.0f} dBFS, Störabstand {r['snr_db']:.0f} dB, "
              f"Verzögerung {r['verzoegerung_ms']} ms.")
 
 

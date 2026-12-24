@@ -1,10 +1,14 @@
-<p><b>Tropfen</b> verschlüsselt Texte und Dateien in drei Stufen – komplett auf dem Gerät, ohne Konto und ohne Server.</p>
+<p><b>Tropfen</b> verschlüsselt Nachrichten, Dateien und Ordner – ganz auf dem Gerät, ohne Konto und ohne Server.</p>
 <ul>
-<li><b>S1</b> Tarnung, <b>S2</b> XChaCha20-Poly1305, <b>S3</b> Hochsicherheit (Argon2id + scrypt, SHAKE256 → XChaCha20-Poly1305 → AES-256, HMAC-SHA-512)</li>
-<li>Dateien jeder Größe und ganze Ordner als <i>.trpf</i></li>
-<li>Gespeicherte Schlüsselbunde, Einmal-QR zum Übertragen, verschlüsselter Geräte-Sync (Ordner, GitHub-Gist/-Repository, eigener Server)</li>
-<li>Funk/Ton: BFSK und OFDM-Modem als WAV oder live, Direktverbindung mit Schlüsseltausch (X25519 + ML-KEM-768)</li>
-<li>„Teilen → Tropfen“ aus jeder App, Entschlüsseln aus der Zwischenablage</li>
-<li>Gleiche Formate wie Tropfen für Windows/macOS/Linux, das Discord-Plugin und Tropfen Web</li>
+<li>Text eintippen, verschlüsseln, kopieren und mit jeder App verschicken. Lesen kann ihn nur, wer denselben Schlüsselbund hat</li>
+<li>Dateien jeder Größe und ganze Ordner; auch Name, Größe und Datum sind verschlüsselt</li>
+<li>Verschlüsselte Dateien prüfen und aus beschädigten retten, was noch heil ist</li>
+<li>Dateien unsichtbar in einem Foto verstecken</li>
+<li>Schlüsselbunde per Einmal-QR weitergeben und mit verschlüsseltem Geräte-Sync überall gleich halten</li>
+<li>Live-Funk: zwei Geräte verbinden sich über Ton – Chat, Dateien und Sprachnachrichten über Funkgerät, Kabel oder Lautsprecher</li>
+<li>„Teilen → Tropfen“ aus jeder App</li>
+<li>Deutsch, Englisch, Chinesisch und Japanisch, mit eingebauter Hilfe</li>
+<li>Passt zu Tropfen für Windows, macOS und Linux, zum Discord-Plugin, zur Web-App und zur Browser-Erweiterung</li>
 </ul>
-<p>Hinweis: Im Amateurfunk sind verschlüsselte Aussendungen verboten. Die Verschlüsselung ist gegen Testvektoren geprüft, aber nicht unabhängig auditiert. MIT-Lizenz.</p>
+<p>Verfahren: Tropfens eigenes Alphabet als Tarnung, dann XChaCha20-Poly1305, dann SHAKE256, XChaCha20-Poly1305 und AES-256. Schlüssel aus Argon2id und scrypt. Schlüsseltausch beim Live-Verbinden mit X25519 und ML-KEM-1024.</p>
+<p>Hinweis: Im Amateurfunk ist Verschlüsseln verboten. Die Verschlüsselung ist gegen amtliche Testwerte geprüft, aber nicht von unabhängigen Fachleuten. MIT-Lizenz.</p>

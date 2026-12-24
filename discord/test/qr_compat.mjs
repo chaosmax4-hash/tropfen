@@ -17,19 +17,19 @@ const body = text => JSON.parse(T.fromUtf8(pako.inflate(unb64u(text.split(QB.MAR
 // JS erzeugt -> App öffnet
 const q1 = QB.make(JSON.parse(T.bundleToJson(KR)), 15);
 ok(q1.text.startsWith('https://chaosmax4-hash.github.io/tropfen/#qr1=') && q1.text.length < 1200, `JS-QR: Link, ${q1.text.length} Zeichen`);
-ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(q1.code) && body(q1.text).v === 2 && !('b' in body(q1.text)), 'JS-QR hat IMMER einen Code (v2, Schlüsselbund nie lesbar im QR): ' + q1.code);
+ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(q1.code) && body(q1.text).v === 2 && !('b' in body(q1.text)), 'JS-QR hat IMMER einen Code (v2, Schlüsselbund nie lesbar im QR): ' + q1.code);
 const [r1] = py([{ op: 'open', text: q1.text, code: q1.code }]);
 ok(r1[0] === fp && r1[1] === 'Anna', 'App liest JS-QR: gleicher Fingerabdruck + Name');
-const q2 = QB.make(JSON.parse(T.bundleToJson(KR)), 15, 'ABCD-EFGH');
-const [r2] = py([{ op: 'open', text: q2.text, code: 'abcd efgh' }]);
+const q2 = QB.make(JSON.parse(T.bundleToJson(KR)), 15, 'ABCD-EFGH-2345');
+const [r2] = py([{ op: 'open', text: q2.text, code: 'abcd efgh 2345' }]);
 ok(r2[0] === fp, 'App liest JS-QR mit Code (Groß/klein, Leerzeichen egal)');
-const bad = pyRaw([{ op: 'open', text: q2.text, code: 'ABCD-EFGX' }, { op: 'open', text: q2.text }, { op: 'open', text: q1.text, code: q1.code, used: [q1.id] }, { op: 'open', text: q2.text, code: 'ÄBCD-EFGH' }]);
+const bad = pyRaw([{ op: 'open', text: q2.text, code: 'ABCD-EFGH-234X' }, { op: 'open', text: q2.text }, { op: 'open', text: q1.text, code: q1.code, used: [q1.id] }, { op: 'open', text: q2.text, code: 'ÄBCD-EFGH-2345' }]);
 ok(bad.map(x => x.kind).join() === 'code,code,used,code', 'App: falscher/fehlender Code, Umlaut-Code (C-09) und „schon benutzt“ erkannt ' + bad.map(x => x.kind));
-ok(kind(() => QB.open(q2.text, 'ÄBCD-EFGH')) === 'code' && kind(() => QB.open(q2.text, 'ABCD-EFGH€')) === 'code', 'Plugin: Code mit Zeichen außer A–Z/0–9 ist ein Fehler (fällt nicht mehr still weg)');
+ok(kind(() => QB.open(q2.text, 'ÄBCD-EFGH-2345')) === 'code' && kind(() => QB.open(q2.text, 'ABCD-EFGH-2345€')) === 'code', 'Plugin: Code mit Zeichen außer A–Z/0–9 ist ein Fehler (fällt nicht mehr still weg)');
 // echtes S1 unter S2: nur S2 abnehmen gibt NICHT den Klartext, erst S1 dazu
 {
   const b = body(q2.text), salt = unb64u(b.s), nonce = unb64u(b.n);
-  const K = T.argon2id(T.utf8('ABCDEFGH'), salt, 3, 64 * 1024, 1, 32);
+  const K = T.argon2id(T.utf8('ABCDEFGH2345'), salt, 3, 64 * 1024, 1, 32);
   const k2 = T.hkdf512(K, salt, T.utf8('Tropfen/qr2/S2'), 32), k1 = T.hkdf512(K, salt, T.utf8('Tropfen/qr2/S1'), 32);
   const unterS2 = T.xcDec(unb64u(b.c), T.utf8(`Tropfen/qr2|${b.id}|${b.exp}`), nonce, k2);
   let roh = null; try { roh = pako.inflate(unterS2); } catch { roh = null; }
@@ -44,11 +44,11 @@ ok(kind(() => QB.open(q2.text, 'ÄBCD-EFGH')) === 'code' && kind(() => QB.open(q
   ok(/älteren Tropfen-Version/.test(m) && !pa.ok && /älteren Tropfen-Version/.test(pa.err), 'alter QR (v1) wird in Plugin und App abgelehnt: ' + m);
 }
 // App erzeugt -> JS öffnet
-const [[t3, fp3, c3], [t4, , c4]] = py([{ op: 'make', m: ['P1', 'P2 ö', 'P3', 'hex:' + '0b'.repeat(64)], name: 'Pia' }, { op: 'make', m: ['P1', 'P2 ö', 'P3', ''], name: 'Pia', code: 'QQQQ-2222' }]);
-ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(c3) && c4 === 'QQQQ-2222', 'App-QR hat immer einen Code: ' + c3);
+const [[t3, fp3, c3], [t4, , c4]] = py([{ op: 'make', m: ['P1', 'P2 ö', 'P3', 'hex:' + '0b'.repeat(64)], name: 'Pia' }, { op: 'make', m: ['P1', 'P2 ö', 'P3', ''], name: 'Pia', code: 'QQQQ-2222-QQQQ' }]);
+ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(c3) && c4 === 'QQQQ-2222-QQQQ', 'App-QR hat immer einen Code: ' + c3);
 const o3 = QB.open(t3, c3), k3 = T.bundleParse(JSON.stringify(o3.bund), o3.bund.name);
 ok(T.fingerprint(k3) === fp3 && k3.name === 'Pia', 'Plugin liest App-QR (gleicher Fingerabdruck)');
-ok(kind(() => QB.open(t4)) === 'code' && kind(() => QB.open(t4, 'QQQQ2223')) === 'code' && QB.open(t4, 'qqqq-2222').bund.s1_master === 'P1', 'Plugin: App-QR nur mit richtigem Code');
+ok(kind(() => QB.open(t4)) === 'code' && kind(() => QB.open(t4, 'QQQQ2222QQQR')) === 'code' && QB.open(t4, 'qqqq-2222-qqqq').bund.s1_master === 'P1', 'Plugin: App-QR nur mit richtigem Code');
 ok(kind(() => QB.open(t3, c3, [], Date.now() / 1000 + 16 * 60)) === 'expired', 'nach 15 Minuten abgelaufen');
 ok(kind(() => QB.open(t3.slice(0, -10), c3)) === 'qr', 'abgeschnittener QR wird abgelehnt');
 // QR-Matrix identisch

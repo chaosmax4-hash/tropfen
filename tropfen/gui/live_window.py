@@ -17,9 +17,11 @@ from tropfen.audio.channeltest import TEST_PLAN, ofdm_test_tx, report_rec, repor
 from tropfen.audio.live import LIVE_FS, PTT, LiveRunner, LiveSender, list_devices
 from tropfen.audio.session import ITYPE_FILE, ITYPE_NAMES
 from tropfen.data.filetypes import human_size
+from tropfen.gui import bausteine as B, theme
 from tropfen.gui.linkchat import (LEGAL, MIN_TX_S, LinkChat, default_recv_dir, derive_link_keys, kex_note,
                                   graceful_close, link_available)
 from tropfen.textutil import _de
+from tropfen.errors import klartext
 
 # Steuerrahmen der Gegenstelle (Protokoll-Wörter bleiben im Rahmen deutsch) – Anzeige im Protokoll
 STEUER_NAMEN = {"ok": "vollständig angekommen (Bestätigung)", "nachschub": "Nachschub angefordert", "ruf": "Ruf (Probe)",
@@ -37,29 +39,12 @@ _LINK_BUSY = ("ruft", "antwortet", "verbindet", "verbunden")
 
 def check_live_settings(st: dict):
     """Gemeinsame Prüfungen vor dem Start."""
-    if "guard_s" not in st: raise ValueError("„Wartezeit vor dem Senden“ muss zwischen 0,2 und 10 Sekunden liegen.")
+    if "guard_s" not in st: raise ValueError("„Pause vor dem Senden“ muss zwischen 0,2 und 10 Sekunden liegen.")
     if "live_max_tx_s" not in st or 0 < st["live_max_tx_s"] < MIN_TX_S:
-        raise ValueError(f"„längste Sendung“ muss 0 (frei) oder mindestens {MIN_TX_S:.0f} Sekunden sein – der "
-                         "Verbindungsaufbau der Direktverbindung dauert bis zu 11 Sekunden am Stück.")
+        raise ValueError(f"„Längste Sendung am Stück“ muss 0 (frei) oder mindestens {MIN_TX_S:.0f} Sekunden sein – der "
+                         "Verbindungsaufbau dauert bis zu 11 Sekunden am Stück.")
     for k, name in (("ptt_pre_s", "Vorlauf der Taste"), ("ptt_post_s", "Nachlauf der Taste")):
         if k not in st: raise ValueError(f"„{name}“ muss zwischen 0 und 5 Sekunden liegen.")
-
-
-def scroll_area(top, app):
-    """Scrollbarer Inhalt für ein Fenster (Mausrad: siehe App._on_wheel)."""
-    canvas = tk.Canvas(top, highlightthickness=0)
-    vsb = ttk.Scrollbar(top, orient="vertical", command=canvas.yview)
-    canvas.configure(yscrollcommand=vsb.set)
-    vsb.pack(side="right", fill="y"); canvas.pack(side="left", fill="both", expand=True)
-    body = ttk.Frame(canvas)
-    wid = canvas.create_window((0, 0), window=body, anchor="nw")
-    body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-    canvas.bind("<Configure>", lambda e: canvas.itemconfigure(wid, width=e.width))
-    try:
-        app._scrollers[str(top)] = canvas
-    except Exception:
-        pass
-    return body, canvas
 
 
 class LiveWindow:
@@ -72,112 +57,108 @@ class LiveWindow:
         self.starting = False; self._polling = False; self._last_status = 0.0; self._warned_keys = False
         self._applying = False; self._closing = False; self._close_cbs = []
         self.test_meas = {}; self.test_last = None
-        t = self.win = tk.Toplevel(app); t.title("Live-Funk – direkt über die Soundkarte · mit Direktverbindung")
-        t.geometry("1080x900")
+        t = self.win = B.Fenster(app, "Live-Funk – Chat, Dateien und Sprache über die Soundkarte", 1000, 880, rollen=True, mindest=(520, 420),
+                                spaeter=True)              # bleibt unsichtbar (Live-Leiste im Hauptfenster), bis raise_() es zeigt
+        self._gezeigt = False
         t.protocol("WM_DELETE_WINDOW", self._on_x)
-        body, self.canvas = scroll_area(t, app)
-        pad = dict(padx=6, pady=3)
+        body, self.canvas = t.innen, t.leinwand
+        q = getattr(app, "quick", None)
 
-        g = ttk.LabelFrame(body, text="Geräte: Eingang (hören) und Ausgang (senden) – Soundkarte, Funk-Interface oder virtuelles Kabel")
-        g.pack(fill="x", padx=8, pady=4)
+        # ---- An/aus, Pegel, Zustand
+        z = B.Fluss(body); z.pack(fill="x")
+        self.start_btn = z.dazu(ttk.Button(z, text="Empfang starten", command=self.start, style="Haupt.TButton"))
+        self.stop_btn = z.dazu(ttk.Button(z, text="Stopp", command=self.stop, state="disabled"))
+        self.level = tk.DoubleVar(value=0.0)
+        z.dazu(ttk.Progressbar(z, variable=self.level, maximum=60.0, length=180), links=16, mit=True)
+        self.level_txt = tk.StringVar(value="Pegel: –")
+        z.dazu(ttk.Label(z, textvariable=self.level_txt, width=22))
+        self.state_txt = tk.StringVar(value="aus")
+        z.dazu(ttk.Label(z, textvariable=self.state_txt, font=theme.schrift("fett")))
+
+        # ---- Direktverbindung (Chat)
+        self.stufen = tk.StringVar(value=c.get("link_stufen", "frei"))
+        self.duplex = tk.BooleanVar(value=c.get("link_duplex", False))
+        self.kex = tk.BooleanVar(value=c.get("link_kex", False))
+        self.chat = LinkChat(self, body, self.stufen, self.duplex, self.kex, c.get("link_dir") or default_recv_dir(), options=True)
+        self.chat.frame.pack(fill="x", pady=(12, 12))
+
+        # ---- Rundruf: an alle, die zuhören
+        s = B.karte(body, "An alle senden – ohne feste Verbindung")
+        # Eingabefeld direkt hier (gleicher Text wie das Eingabefeld des Hauptfensters – beide bleiben gleich)
+        self.msg = tk.StringVar(value="")
+        _z, self.msg_entry = B.feldzeile(s, "Nachricht:", self.msg, 60, 12)
+        self.msg_entry.bind("<Return>", lambda e: (self.send_message(True), "break")[1])
+        self._msg_pull()
+        sr = B.Fluss(s); sr.pack(fill="x", pady=(6, 0))
+        self.send_btns = [sr.dazu(ttk.Button(sr, text=txt, command=cmd)) for txt, cmd in (
+            ("Senden (Tempo selbst messen)", lambda: self.send_message(True)), ("Senden (eingestelltes Tempo)", lambda: self.send_message(False)),
+            ("Datei senden…", self.send_file), ("Qualitätstest", self._test_button), ("Senden abbrechen", self.cancel_send))]
+        self.auto_reply = tk.BooleanVar(value=c.get("auto_reply", True))
+        ttk.Checkbutton(s, text="Von selbst antworten: Empfang bestätigen und fehlende Teile nachfordern", variable=self.auto_reply,
+                        command=self._push_options).pack(anchor="w", pady=(6, 0))
+        # (3.8.5) Bit-Optionen wie im Hauptfenster (dieselben Schalter): gelten für Rundrufe ohne Verbindung und für
+        # Binär-Ein-/Ausgabe – beide Seiten gleich einstellen
+        if hasattr(app, "bitInvert"):
+            bo = B.Fluss(s); bo.pack(fill="x")
+            bo.dazu(ttk.Checkbutton(bo, text="Invertieren (0 und 1 tauschen)", variable=app.bitInvert))
+            bo.dazu(ttk.Checkbutton(bo, text="Rückwärts (Bits umkehren)", variable=app.bitReverse), links=16)
+        B.hinweis(s, "Verschlüsselt wird mit dem Schlüsselbund und der Schutz-Stufe aus dem Hauptfenster; „Invertieren“ und „Rückwärts“ müssen "
+                     "bei beiden gleich sein.", pady=(6, 0))
+
+        # ---- Geräte und Feinheiten
+        g = B.karte(body, "Geräte")
         self.devices = []
         self.dev_err = tk.StringVar(value="")
-        q = getattr(app, "quick", None)
         if q is not None:                       # (3.8.5) dieselben Geräte (und Variablen) wie die Live-Leiste
             self.in_dev, self.out_dev = q.in_name, q.out_name
         else:
             self.in_dev = tk.StringVar(value=c.get("live_in", "")); self.out_dev = tk.StringVar(value=c.get("live_out", ""))
         self.fs = tk.StringVar(value=str(int(c.get("live_fs", 48000))))
-        ttk.Label(g, text="Eingang (hören von):").grid(row=0, column=0, sticky="e", **pad)
-        self.in_box = ttk.Combobox(g, textvariable=self.in_dev, width=46, state="readonly"); self.in_box.grid(row=0, column=1, **pad)
-        ttk.Label(g, text="Ausgang (senden an):").grid(row=1, column=0, sticky="e", **pad)
-        self.out_box = ttk.Combobox(g, textvariable=self.out_dev, width=46, state="readonly"); self.out_box.grid(row=1, column=1, **pad)
-        ttk.Label(g, text="Abtastrate:").grid(row=0, column=2, sticky="e", **pad)
-        ttk.Combobox(g, textvariable=self.fs, values=[str(f) for f in LIVE_FS], width=8).grid(row=0, column=3, **pad)
-        ttk.Button(g, text="Geräte neu einlesen", command=lambda: self.refresh_devices(rescan=True))\
-            .grid(row=1, column=2, columnspan=2, **pad)
-        ttk.Label(g, textvariable=self.dev_err, foreground="#a00000").grid(row=2, column=0, columnspan=4, sticky="w", **pad)
+        self.guard = tk.StringVar(value=f"{c.get('guard_s', 0.6):g}")
+        self.max_tx = tk.StringVar(value=f"{c.get('live_max_tx_s', 0):g}")
+        z = B.Fluss(g); z.pack(fill="x", pady=(0, 6))
+        namen = [z.dazu(ttk.Label(z, text="Hören von:"), mit=True)]
+        self.in_box = z.dazu(ttk.Combobox(z, textvariable=self.in_dev, width=38, state="readonly"))
+        z = B.Fluss(g); z.pack(fill="x")
+        namen.append(z.dazu(ttk.Label(z, text="Senden an:"), mit=True)); B.gleich_breit(namen)
+        self.out_box = z.dazu(ttk.Combobox(z, textvariable=self.out_dev, width=38, state="readonly"))
+        z.dazu(ttk.Button(z, text="Geräte neu suchen", command=lambda: self.refresh_devices(rescan=True), style="Klein.TButton"))
         self.dev_info = tk.StringVar(value="")
-        ttk.Label(g, textvariable=self.dev_info, foreground="#555555").grid(row=3, column=0, columnspan=4, sticky="w", **pad)
-
+        B.meldung(g, self.dev_err, "err"); B.meldung(g, self.dev_info, "mut")
+        z = B.Fluss(g); z.pack(fill="x", pady=(4, 0))
+        z.dazu(ttk.Label(z, text="Abtastrate (Hz):"), mit=True)
+        z.dazu(ttk.Combobox(z, textvariable=self.fs, values=[str(f) for f in LIVE_FS], width=9))
+        z.dazu(ttk.Label(z, text="Pause vor dem Senden (s):"), links=14, mit=True)
+        z.dazu(ttk.Entry(z, textvariable=self.guard, width=6))
+        z.dazu(ttk.Label(z, text="Längste Sendung am Stück (s, 0 = frei):"), links=14, mit=True)
+        z.dazu(ttk.Entry(z, textvariable=self.max_tx, width=6))
         # (3.8.5) keine Sendetaste mehr in der Oberfläche: am PC/Handy/Spiel wird nichts geschaltet; ein Funkgerät mit
         # VOX öffnet sich durch den Vorlauf-Ton. (Kommandozeile/Einstellungsdatei können PTT weiterhin setzen.)
         self.ptt_mode = tk.StringVar(value=_PTT_LABELS["vox"])
         self.ptt_port = tk.StringVar(value=""); self.ptt_invert = tk.BooleanVar(value=False)
         self.ptt_pre = tk.StringVar(value=f"{c.get('ptt_pre_s', 0.15):g}"); self.ptt_post = tk.StringVar(value=f"{c.get('ptt_post_s', 0.15):g}")
 
-        o = ttk.LabelFrame(body, text="Betrieb"); o.pack(fill="x", padx=8, pady=4)
-        self.auto_reply = tk.BooleanVar(value=c.get("auto_reply", True))
-        self.guard = tk.StringVar(value=f"{c.get('guard_s', 0.6):g}")
-        self.max_tx = tk.StringVar(value=f"{c.get('live_max_tx_s', 0):g}")
-        ttk.Checkbutton(o, text="automatisch antworten (Bericht auf Probe, OK bzw. Nachschub auf Sitzungen)",
-                        variable=self.auto_reply, command=self._push_options).grid(row=0, column=0, columnspan=3, sticky="w", **pad)
-        ttk.Label(o, text="Wartezeit vor dem Senden (s):").grid(row=0, column=3, sticky="e", **pad)
-        ttk.Entry(o, textvariable=self.guard, width=6).grid(row=0, column=4, sticky="w", **pad)
-        ttk.Label(o, text="längste Sendung (s, 0 = frei):").grid(row=0, column=5, sticky="e", **pad)
-        ttk.Entry(o, textvariable=self.max_tx, width=6).grid(row=0, column=6, sticky="w", **pad)
-        self.start_btn = ttk.Button(o, text="Empfang starten", command=self.start); self.start_btn.grid(row=1, column=0, **pad)
-        self.stop_btn = ttk.Button(o, text="Stopp", command=self.stop, state="disabled"); self.stop_btn.grid(row=1, column=1, **pad)
-        self.level = tk.DoubleVar(value=0.0)
-        ttk.Progressbar(o, variable=self.level, maximum=60.0, length=220).grid(row=1, column=2, **pad)
-        self.level_txt = tk.StringVar(value="Pegel: –")
-        ttk.Label(o, textvariable=self.level_txt, width=20).grid(row=1, column=3, sticky="w", **pad)
-        self.state_txt = tk.StringVar(value="aus")
-        ttk.Label(o, textvariable=self.state_txt).grid(row=1, column=4, columnspan=3, sticky="w", **pad)
-        # (3.8.5) Bit-Optionen wie im Hauptfenster (dieselben Schalter): gelten für Rundrufe ohne Verbindung und für
-        # Binär-Ein-/Ausgabe – beide Seiten gleich einstellen
-        if hasattr(app, "bitInvert"):
-            bo = ttk.Frame(o); bo.grid(row=2, column=0, columnspan=7, sticky="w", **pad)
-            ttk.Checkbutton(bo, text="Invertieren (0 und 1 tauschen)", variable=app.bitInvert).pack(side="left", padx=(0, 10))
-            ttk.Checkbutton(bo, text="Rückwärts (Bits umkehren)", variable=app.bitReverse).pack(side="left")
-            ttk.Label(bo, text="– für Live-Funk ohne Verbindung (Rundruf) und Binär; beide Seiten gleich einstellen",
-                      foreground="#555555").pack(side="left", padx=8)
-
-        s = ttk.LabelFrame(body, text="Senden (Schlüssel und „Bis Stufe“ wie im Hauptfenster)")
-        s.pack(fill="x", padx=8, pady=4)
-        # Eingabefeld direkt hier (gleicher Text wie das Eingabefeld des Hauptfensters – beide bleiben gleich)
-        mr = ttk.Frame(s); mr.pack(fill="x", padx=6, pady=(4, 0))
-        ttk.Label(mr, text="Nachricht:").pack(side="left")
-        self.msg = tk.StringVar(value="")
-        self.msg_entry = ttk.Entry(mr, textvariable=self.msg)
-        self.msg_entry.pack(side="left", fill="x", expand=True, padx=6)
-        self.msg_entry.bind("<Return>", lambda e: (self.send_message(True), "break")[1])
-        self._msg_pull()
-        sr = ttk.Frame(s); sr.pack(fill="x")
-        self.send_btns = []
-        for txt, cmd in (("Nachricht senden (Auto-Rate)", lambda: self.send_message(True)),
-                         ("Nachricht senden (eingestellt)", lambda: self.send_message(False)),
-                         ("Datei senden (Auto-Rate)…", self.send_file), ("Qualitätstest (automatisch)", self._test_button),
-                         ("Senden abbrechen", self.cancel_send)):
-            b = ttk.Button(sr, text=txt, command=cmd); b.pack(side="left", padx=6, pady=4); self.send_btns.append(b)
-
-        lf = ttk.Frame(body); lf.pack(fill="x", padx=8, pady=4)
-        sb = ttk.Scrollbar(lf, orient="vertical")
-        self.log_w = tk.Text(lf, height=10, wrap="word", font=("Consolas", 9), yscrollcommand=sb.set)
-        sb.configure(command=self.log_w.yview); sb.pack(side="right", fill="y"); self.log_w.pack(fill="both", expand=True)
-        self.log_w.tag_configure("err", foreground="#a00000"); self.log_w.tag_configure("ok", foreground="#1d6b2a")
+        # ---- Protokoll
+        lf = B.karte(body, "Protokoll")
+        self.log_w = B.mit_leiste(tk.Text(lf, height=8, wrap="word", font=theme.schrift("mono")))
+        self.log_w.tag_configure("err", foreground=theme.farbe("err")); self.log_w.tag_configure("ok", foreground=theme.farbe("ok"))
         self.lines = []
-
-        self.stufen = tk.StringVar(value=c.get("link_stufen", "frei"))
-        self.duplex = tk.BooleanVar(value=c.get("link_duplex", False))
-        self.kex = tk.BooleanVar(value=c.get("link_kex", False))
-        self.chat = LinkChat(self, body, self.stufen, self.duplex, self.kex, c.get("link_dir") or default_recv_dir(),
-                             options=True)
-        self.chat.frame.pack(fill="both", expand=True, padx=8, pady=4)
-        ttk.Label(body, text=LEGAL, foreground="#555555", wraplength=1000, justify="left").pack(anchor="w", padx=10, pady=(0, 6))
+        B.hinweis(body, LEGAL)
         self.refresh_devices()
         why = link_available()
-        self.log(_t("Live-Funk: Geräte wählen, „Empfang starten“. Empfangene Nachrichten landen entschlüsselt in der Ausgabe "
-                    "des Hauptfensters. Direktverbindung (unten): eine Seite „Empfang starten“, die andere „Verbinden“ – Chat und "
-                    "Dateien in beide Richtungen. Verschlüsselte Funkübertragungen sind im Amateurfunk verboten – Hilfe, "
-                    "Kapitel 23.") + (f"  Achtung: {_t(why)}" if why else "") + (f"  ({_t(kex_note())})" if kex_note() else ""))
+        self.log(_t("So geht es: Eine Seite drückt „Empfang starten“, die andere „Verbinden“ – dann könnt ihr schreiben, Dateien schicken und "
+                    "sprechen. Nachrichten ohne feste Verbindung stehen entschlüsselt im Hauptfenster unter „Ergebnis“.")
+                 + (" " + _t(kex_note()) if kex_note() else ""))
+        if why: self.log(_t("Achtung:") + " " + _t(why), "err")
 
     # ---- Hilfen ----
     def alive(self) -> bool:
         return self.win is not None
 
     def raise_(self):
-        try: self.win.deiconify(); self.win.lift()
+        try:
+            if not self._gezeigt: self._gezeigt = True; B.zeigen(self.win, *self.win._masse)
+            self.win.deiconify(); self.win.lift()
         except Exception: pass
         try:
             if self.app.input.get("1.0", "end-1c").strip(): self._msg_pull()
@@ -249,7 +230,7 @@ class LiveWindow:
         try:
             self.devices = list_devices(rescan=rescan and self.runner is None and not self.starting); self.dev_err.set("")
         except Exception as e:                  # sounddevice fehlt, PortAudio fehlt oder meldet einen Fehler
-            self.devices = []; self.dev_err.set(str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}")
+            self.devices = []; self.dev_err.set(klartext(e) if isinstance(e, (RuntimeError, OSError)) else f"{type(e).__name__}: {e}")
         ins = [f"{i}: {n}" for i, n, ci, co, _sr in self.devices if ci > 0]
         outs = [f"{i}: {n}" for i, n, ci, co, _sr in self.devices if co > 0]
         self.in_box.configure(values=["(Standard)"] + ins); self.out_box.configure(values=["(Standard)"] + outs)
@@ -294,7 +275,7 @@ class LiveWindow:
 
     def _fail_start(self, e):
         self.starting = False
-        msg = str(e) if isinstance(e, (ValueError, RuntimeError, OSError)) else f"{type(e).__name__}: {e}"
+        msg = klartext(e) if isinstance(e, (ValueError, RuntimeError, OSError)) else f"{type(e).__name__}: {e}"
         self.log(f"Start fehlgeschlagen: {msg}", "err"); messagebox.showerror("Live-Funk", msg, parent=self.dialog_parent())
         if self.win is not None:
             self.start_btn.configure(state="normal"); self.stop_btn.configure(state="disabled"); self.state_txt.set("aus")
@@ -452,7 +433,10 @@ class LiveWindow:
                                "ersetzt (er liegt außerdem als automatischer Schlüsselbund gespeichert).", parent=self.dialog_parent()):
             self._applying = True
             try:
-                a.master1.set(m1); a.master2.set(m2); a.master3.set(m3); a.extra3.set(x)
+                if hasattr(a, "_schluessel_setzen"):
+                    a._schluessel_setzen(m1, m2, m3, x)
+                    a._bund_pw = a.pruefwert(); a.kontakte_refresh(select=a._config.get("bund_name", ""))
+                else: a.master1.set(m1); a.master2.set(m2); a.master3.set(m3); a.extra3.set(x)
             finally:
                 self._applying = False
             self._warned_keys = False
@@ -494,8 +478,8 @@ class LiveWindow:
         elif kind == "sitzung_teil":
             self.log("← " + d)
         elif kind == "sitzung":
-            self.log(f"← vollständig: {ITYPE_NAMES.get(d['itype'], '?')} ({human_size(len(d['payload']))}, "
-                     f"{d['pakete']} Pakete, nötig {d['K']})", "ok")
+            pakete = _t("1 Paket") if d["pakete"] == 1 else _t(f"{d['pakete']} Pakete")
+            self.log(_t(f"← vollständig empfangen: {_t(ITYPE_NAMES.get(d['itype'], '?'))} ({human_size(len(d['payload']))}, {pakete})"), "ok")
             fr = {k: v for k, v in (d.get("info") or {}).items() if k != "payload"}
             pl = d["payload"] if d["itype"] == ITYPE_FILE else self._twist(d["payload"])
             a._handle_session(dict(itype=d["itype"], payload=pl, have=d["pakete"], K=d["K"], frame=fr))
@@ -516,7 +500,7 @@ class LiveWindow:
         return b
 
     def _auto_decode(self):
-        """(3.8) Live-Funk-Nachricht gleich entschlüsseln (Ergebnis in der Ausgabe) – „Decodieren“ von Hand entfällt."""
+        """(3.8) Live-Funk-Nachricht gleich entschlüsseln (Ergebnis in der Ausgabe) – „Entschlüsseln“ von Hand entfällt."""
         a = self.app
         if not a._busy_flag and a.input.get("1.0", "end-1c").strip():
             try: a.on_decode()
@@ -587,7 +571,7 @@ class LiveWindow:
                 try:
                     if hasattr(a, "input") and a.input.get("1.0", "end-1c").strip() == text: a.input.delete("1.0", "end")
                 except Exception: pass
-                self.log("Gesendet über die Direktverbindung (verschlüsselt, mit Quittung) – siehe Chat unten.", "ok")
+                self.log("Gesendet über die Direktverbindung (verschlüsselt, mit Bestätigung).", "ok")
             return ok
         if not self._need_runner(): return False
         self._msg_push()
@@ -602,8 +586,8 @@ class LiveWindow:
             if self.runner is None: return
             payload, itype = message_payload(res["code"], p["until"])
             payload = self._twist(payload)
-            self.log(_t(f"Nachricht verschlüsselt (Stufe {p['until']}, {len(payload)} Byte) – sende ")
-                     + (_t("mit Auto-Rate (erst Probe) …") if probe else _t("mit der eingestellten Einstellung …")))
+            self.log(_t(f"Nachricht verschlüsselt (Stufe {p['until']}, {len(payload)} Byte).") + " "
+                     + _t("Zuerst misst Tropfen das Tempo …" if probe else "Sie geht mit dem eingestellten Tempo raus …"))
             self._start_sender(payload, itype, probe, mode)
         a._run_bg("Verschlüssele für Live-Funk …", lambda: encode_job(p), done,
                   plan=text_plan(p["until"], len(p["raw"]), True))
@@ -611,13 +595,12 @@ class LiveWindow:
 
     def send_file(self, path: str = None):
         if self.chat.connected():                             # (3.9.5) verbunden: über die Direktverbindung
-            if self.chat.send_file(path): self.log("Datei geht über die Direktverbindung – Fortschritt im Chat unten.", "ok")
+            if self.chat.send_file(path): self.log("Die Datei geht über die Direktverbindung – der Fortschritt steht im Chat.", "ok")
             return
         if not self._need_runner(): return
         a = self.app
         src = path or filedialog.askopenfilename(title="Datei für den Live-Funk", initialdir=a._dir(), parent=self.dialog_parent())
         if not src: return
-        stage = a._file_stage()
         try:
             m1, m2, m3, extra = a._file_keys()
         except ValueError as e:
@@ -627,9 +610,9 @@ class LiveWindow:
             if err is not None: a._fail("Live-Funk (Datei)", err); return
             if self.runner is None: return
             data, info = res
-            self.log(f"Datei {info['name']} verschlüsselt ({human_size(len(data))}) – sende mit Auto-Rate …")
+            self.log(_t(f"Datei {info['name']} verschlüsselt ({human_size(len(data))}).") + " " + _t("Zuerst misst Tropfen das Tempo …"))
             self._start_sender(data, ITYPE_FILE, True)
-        a._run_bg("Verschlüssele Datei für Live-Funk …", lambda: file_radio_payload(src, stage, m2, m3, extra, master1=m1), done)
+        a._run_bg("Verschlüssele Datei für Live-Funk …", lambda: file_radio_payload(src, m1, m2, m3, extra), done)
 
     def send_test(self):
         """(3.8) Qualitätstest ohne Verbindung: Kanaltest mit Ruf – die Gegenstelle (Live an, „automatisch antworten“)
@@ -661,7 +644,7 @@ class LiveWindow:
                               "spitze": r["spitze"]})
         a.audio_mode.set("ofdm")
         from tropfen.audio.link import mode_text
-        msg = (f"✓ Qualitätstest: die Gegenstelle empfiehlt {mode_text({'pid': key[0], 'b': key[1], 'ri': key[2]})} "
+        msg = (f"Qualitätstest: die Gegenstelle empfiehlt {mode_text({'pid': key[0], 'b': key[1], 'ri': key[2]})} "
                f"(Reserve {_de(r['reserve'])} dB) – übernommen für Live-Funk ohne Verbindung und Ton-Dateien.")
         self.log(msg, "ok"); a._set_status(msg, "ok")
         return msg

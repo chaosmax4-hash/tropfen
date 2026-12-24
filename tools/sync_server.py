@@ -3,6 +3,7 @@
 
    python tools/sync_server.py --ordner ./sync-daten --token GEHEIM --port 8765
    In Tropfen: Sync-Ort „Eigener Server“, Adresse http://RECHNER:8765/meinname , Token GEHEIM.
+   Ohne --token hört der Server nur auf diesem Rechner (127.0.0.1) – sonst könnte jeder im Netz die Tresore überschreiben.
 
    GET  /<name>  -> 200 + Tresor (ETag) | 404
    PUT  /<name>  -> 204 (If-Match / If-None-Match: * gegen gleichzeitiges Überschreiben, sonst 412)
@@ -18,6 +19,7 @@ LOCK = threading.Lock()
 def make_handler(folder: str, token: str):
     class H(BaseHTTPRequestHandler):
         server_version = "TropfenSync/1"
+        timeout = 30                                            # wer Daten ankündigt und nicht schickt, hält keine Verbindung ewig offen
 
         def _ok(self):
             if not token: return True
@@ -62,9 +64,12 @@ def make_handler(folder: str, token: str):
             p = self._path()
             if not self._ok(): return self._send(401)
             if not p: return self._send(400)
-            n = int(self.headers.get("Content-Length") or 0)
-            if n <= 0 or n > MAX: return self._send(413)
+            laenge = self.headers.get("Content-Length") or ""
+            if not (laenge.isascii() and laenge.isdigit()): self.close_connection = True; return self._send(411 if not laenge else 400)
+            n = int(laenge)
+            if not 0 < n <= MAX: self.close_connection = True; return self._send(413)
             data = self.rfile.read(n)
+            if len(data) != n: self.close_connection = True; return self._send(400)        # Verbindung brach mitten im Senden ab
             with LOCK:
                 cur = None
                 try:
@@ -89,13 +94,16 @@ def main():
     ap = argparse.ArgumentParser(description="Tropfen-Sync-Server (speichert nur verschlüsselte Tresore)")
     ap.add_argument("--ordner", default="sync-daten")
     ap.add_argument("--token", default=os.environ.get("TROPFEN_SYNC_TOKEN", ""), help="Zugangs-Token (dringend empfohlen)")
-    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--host", default="", help="auf dieser Adresse hören (Standard: mit --token alle Netzwerke, ohne nur dieser Rechner)")
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args()
     os.makedirs(a.ordner, exist_ok=True)
-    if not a.token: print("Achtung: Ohne --token kann jeder im Netz die (verschlüsselten) Tresore lesen und überschreiben.")
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(os.path.abspath(a.ordner), a.token))
-    print(f"Tropfen-Sync-Server läuft auf http://{a.host}:{a.port}/<name>  – Ordner {os.path.abspath(a.ordner)}")
+    host = a.host or ("0.0.0.0" if a.token else "127.0.0.1")
+    if not a.token:
+        print("Ohne --token ist der Server nur auf diesem Rechner erreichbar." if host == "127.0.0.1" else
+              "Achtung: Ohne --token kann jeder im Netz die (verschlüsselten) Tresore lesen und überschreiben.")
+    srv = ThreadingHTTPServer((host, a.port), make_handler(os.path.abspath(a.ordner), a.token))
+    print(f"Tropfen-Sync-Server läuft auf http://{host}:{a.port}/<name>  – Ordner {os.path.abspath(a.ordner)}")
     srv.serve_forever()
 
 

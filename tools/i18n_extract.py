@@ -24,9 +24,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Alle Fenster der App von selbst – ein neues Fenster kann so nicht vergessen werden (die Hilfe hat je Sprache eine eigene
 # Fassung; posixshell.py schreibt Dateien für Dateimanager, übersetzt wird dort nur, was in t(…) steht)
 PY_UI = sorted("tropfen/gui/" + f for f in os.listdir(os.path.join(ROOT, "tropfen", "gui"))
-               if f.endswith(".py") and f not in ("__init__.py", "help.py", "help_en.py", "posixshell.py")) + [
+               if f.endswith(".py") and f not in ("__init__.py", "posixshell.py") and not f.startswith("help")) + [
          "tropfen/audio/link.py", "tropfen/audio/live.py", "tropfen/audio/looptest.py", "tropfen/deps.py",
-         "android/app/src/main/python/tropfen_android/main.py"]
+         "android/app/src/main/python/tkweb/core.py", "android/app/src/main/python/tkweb/dialogs.py",
+         "android/app/src/main/python/tropfen_android/main.py", "android/app/src/main/python/tropfen_android/platform.py"]
 # Meldungen, die die Oberfläche zeigt (Schritt über dem Balken, Protokoll im Fenster): Texte in say(…) und log(…),
 # und Hilfsfunktionen außerhalb der Oberfläche, die Anzeige-Texte bauen und dabei jeden Teil mit _t(…) übersetzen
 PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t", "_t"), "tropfen/laufwerk/windows.py": ("_m",),
@@ -36,10 +37,10 @@ PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t", "_t"), "tropfen/lau
            "tropfen/gui/posixshell.py": ("t",),
            # Protokoll des Laufwerke-Fensters: Meldungen des iSCSI-Ziels und des Trägers
            "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",), "tropfen/laufwerk/linux.py": ("log",)}
-PY_ERR = ["tropfen/gui/posixshell.py", "tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
+PY_ERR = ["android/app/src/main/python/sounddevice.py", "android/app/src/main/python/serial/__init__.py", "tropfen/gui/posixshell.py", "tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/src/engine.js", "discord/src/webdiscord.js", "discord/src/selfupdate.js", "discord/src/unterschrift.js", "discord/src/worker.js", "discord/src/muster.js", "discord/src/qr.js",
-      "discord/src/tresor.js", "discord/src/tresorui.js",
+      "discord/src/tresor.js", "discord/src/tresorui.js", "discord/src/sicherheit.js", "discord/src/filecheck.js", "discord/src/fehlerschutz.js", "discord/src/koppeln.js", "discord/src/wuerfeln.js",
       "discord/src/funk/linkkeys.js", "discord/src/funk/session.js", "discord/src/funk/channeltest.js",
       "discord/ext-src/discord-bridge.js", "discord/ext-src/discord-main.js", "discord/ext-src/engine-frame.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
@@ -59,15 +60,18 @@ TECHNIK = re.compile(
     r"^(Software|Directory|Drive|Local|HKEY_\w+)\\|\\shell\\|^@start |--[a-z]+(-[a-z]+)* ?\"?%|^--[a-z]"     # Registrierung, Befehle
     r"|^trpf-|^(text|image|audio|video|application)/|^text-align|^[a-z-]+:[\w# ]+;|\[(class|role|type|data-)[*^$~|]?=|^(input|form|div)\["   # CSS/HTML
     r"|^Tropfen[\d.]*/|\|\{\d\}\||^\*\.\w+|^[\w{}.-]+\.(part|wav|pyw|cmd|txt|json|png)$|\(\\d\+\)"                       # Kennungen, Dateien, Muster
-    r"|^TROPFEN(-UI)?: |^\[Tropfen\] |^T?(Label|Button|Entry|Frame|Combobox|Checkbutton|Labelframe|Notebook|Scrollbar)\.")
-TECHNIK_WORTE = frozenset("""Toplevel|Treeview|Listbox|Canvas|Tk|Frame|Vertical.TScrollbar|Horizontal.TScrollbar|TLabelframe.Label
+    r"|^TROPFEN(-UI)?: |^\[Tropfen\] |^T?(Label|Button|Entry|Frame|Combobox|Checkbutton|Labelframe|Notebook|Scrollbar)\."
+    r"|^\w+\.(T[A-Z][a-z]+|flaeche|unten|label|padding|Heading)$|^\*Text\.pad|^\((prefers|pointer)-?[\w-]*: ?\w+\)$|^var\(--|^xft\.dpi:$")   # Aussehen
+TECHNIK_WORTE = frozenset("""Toplevel|Item|Cell|Treeview|Treeview.Item|Treeview.Cell|Listbox|Canvas|Tk|Frame|Vertical.TScrollbar|Horizontal.TScrollbar|TLabelframe.Label
 Segoe UI|Segoe UI Emoji|Consolas|Icon|Microsoft|Windows|Python|Explorer|Downloads|Tropfen.Datei|Tropfen.Laufwerk
 User-Agent|Bearer |not found|Escape|Enter|#text|vincent burel|cable input|cable output|/im|ÖLLERS55
 Running|Stopped|Disabled|Missing|System|Number|Letter|Nr|Reserved|Recovery|Label|Size|Bus|Teile
 nicht abgemeldet|alte Tropfen-Sitzungen: 0,|kein lesbares BFSK|Achtung|background:|Unbekannter Laufwerks-Auftrag: |bund:|datei:|Sprachnachricht-
 Tropfen-Direktschluessel|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fingerabdruck|Tropfen-Schutz|Tropfen-Tresor
 .txt,text/plain|msg bad|note|msg|row note
-Anna: |Bert: """.replace("\n", "|").split("|"))                                 # (Namen vor Chat-Nachrichten: nie übersetzen)
+Vertical|Horizontal|Checkbutton|Radiobutton|Menu|Misc|Tropfen.App|lucida console|color:|row trpf-row| / Language|Exception in Tkinter callback
+Knopf|Haupt|Still|Reiter|Haken|Punkt|Pfeil|Karte|Feld-|Pfeil-d|GESPERRT - mit Tropfen entsperren.txt|Documents
+Anna: |Bert: """.replace("\n", "|").split("|") + ["Exception in Tkinter callback\n"])                                 # (Namen vor Chat-Nachrichten: nie übersetzen)
 
 
 def ui_text(s: str, loose: bool = False) -> bool:
@@ -116,6 +120,34 @@ def _py_strings(path, only_raise=False, calls=(), nur_aufrufe=False):
                 yield "".join(parts) if i else "".join(parts).replace("{{", "{").replace("}}", "}")
             elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
                 yield n.value
+
+
+def _py_fortschritt(path):
+    """Texte neben dem Fortschrittsbalken: stage(kennung, text), progress(anteil, text), kdf_slot(art, kennung, text),
+       tick(text) und die Pläne [(kennung, sekunden, text), …]."""
+    def text(n):
+        if isinstance(n, ast.IfExp): yield from text(n.body); yield from text(n.orelse)
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str): yield n.value
+        elif isinstance(n, ast.JoinedStr):
+            i, o = 0, ""
+            for v in n.values:
+                if isinstance(v, ast.Constant): o += str(v.value)
+                else: o += "{%d}" % i; i += 1
+            yield o
+    stelle = {"stage": 1, "progress": 1, "kdf_slot": 2, "tick": 0}
+    for n in ast.walk(ast.parse(open(path, encoding="utf-8").read())):
+        if isinstance(n, ast.Call) and _aufruf(n.func) in stelle and len(n.args) > stelle[_aufruf(n.func)]:
+            yield from text(n.args[stelle[_aufruf(n.func)]])
+        elif isinstance(n, ast.Tuple) and len(n.elts) == 3 and re.match(r"(file|kdf|s1|bfsk|ofdm)\b", next(text(n.elts[0]), "")):
+            yield from text(n.elts[2])
+
+
+def _py_konstanten(path):
+    """Meldungen, die als Konstante oben in der Datei stehen (S1_MISMATCH_MSG = "Prüfung S1 fehlgeschlagen: …")."""
+    for n in ast.parse(open(path, encoding="utf-8").read()).body:
+        if isinstance(n, ast.Assign) and all(isinstance(z, ast.Name) and re.fullmatch(r"[A-Z][A-Z0-9_]+", z.id) for z in n.targets):
+            for c in ast.walk(n.value):
+                if isinstance(c, ast.Constant) and isinstance(c.value, str) and " " in c.value.strip(): yield c.value
 
 
 # ---------- JavaScript ----------
@@ -211,9 +243,15 @@ def collect(root=ROOT):
                 rel = os.path.relpath(f, root).replace(os.sep, "/")
                 for s in _py_strings(f, only_raise=not f.endswith("errors.py")): add(s)
                 for s in _py_strings(f, only_raise=True, calls=("N_",), nur_aufrufe=True): add(s, True)   # vorgemerkte Hinweise
+                for s in _py_fortschritt(f): add(s, True)
+                for s in _py_konstanten(f): add(s)
                 if rel in PY_MELD:                          # Anzeige-Texte (Hilfsfunktionen auch kurze: „1 Paket“)
                     for s in _py_strings(f, only_raise=True, calls=PY_MELD[rel], nur_aufrufe=True):
                         add(s, rel not in ("tropfen/laufwerk/dienst.py", "tropfen/laufwerk/windows.py"))
+    for n in ast.parse(open(os.path.join(root, "tropfen/i18n/__init__.py"), encoding="utf-8").read()).body:   # Texte für die eigenen Fenster von Tk
+        if isinstance(n, ast.Assign) and _aufruf(n.targets[0]) == "TK_TEXTE":
+            for en, de in ast.literal_eval(n.value).items():
+                if en != de and de not in seen: seen.add(de); keys.append(de)
     unbekannt = [f"{d}/{x}" for d in JS_ORDNER if os.path.isdir(os.path.join(root, d)) for x in sorted(os.listdir(os.path.join(root, d)))
                  if x.endswith((".js", ".html")) and f"{d}/{x}" not in JS_OHNE and f"{d}/{x}" not in JS]
     if unbekannt: raise SystemExit(f"i18n_extract: neue Dateien in JS oder JS_OHNE eintragen: {unbekannt}")

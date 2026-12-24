@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
-const WEB_VERSION = "1.0.12";
+const WEB_VERSION = "1.0.13";
 uebernehmen(D);
 const PLUGIN_VERSION = (fs.readFileSync(`${D}/build.mjs`, "utf8").match(/const VERSION = "([\d.]+)"/) || [])[1] || "0";
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");

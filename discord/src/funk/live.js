@@ -4,6 +4,8 @@ import { randomBytes, hex } from "../core.js";
 import { OFDMError, PTYPE_CTRL, PTYPE_FOUNTAIN, PTYPE_LINK, PTYPE_TEST, ofdmFrameSeconds, ofdmRx, ofdmScan } from "./ofdm.js";
 import { TEST_PLAN, testPayload, ctrlSignal, ofdmRecommend, ofdmTestRx, ofdmTestTx, parseCtrl, reportFrom, reportRec } from "./channeltest.js";
 import { ITYPE_NAMES, OutSession, SessionCollector } from "./session.js";
+import { modeText } from "./presets.js";
+const komma = x => x.toFixed(1).replace(".", ",");               // (Dezimalzeichen je Sprache setzt die Anzeige)
 
 export const PROBE_TIDS = [0, 2, 3, 6];
 export const ROBUST_MODE = [0, 2, 0];
@@ -166,7 +168,7 @@ export class LiveEngine {
       const rep = Object.keys(p.meas).length ? reportFrom(meas, ofdmRecommend(meas)) : { typ: "bericht", v: 1, empf: null, zeilen: [], margin: 2.0, fluct: 0.0 };
       rep.sid = p.sid;
       const r = reportRec(rep);
-      this.log("Bericht gesendet: " + (r ? `P${r.pid}, ${r.b} Bit/Symbol, Rate-Index ${r.ri} (${r.kbps.toFixed(1)} kbit/s)` : "keine Einstellung sicher"));
+      this.log(r ? `Tempo-Messung beantwortet: ${modeText(r)} empfohlen.` : "Tempo-Messung beantwortet: keine Einstellung ist sicher.");
       this._sendCtrl(rep, "Antwort: Bericht zur Probe");
     }
     for (const [sid, inc] of this.incoming) {
@@ -193,19 +195,19 @@ export class LiveSender {
   }
   get finished() { return ["fertig", "fehler", "abgebrochen"].includes(this.state); }
   _wait(s) { this.tWait = this.eng.now() + s + this.timeoutS + Math.random() * 1.5; }
-  start() { if (this.probe) this._sendProbe(); else this._beginData(this.mode, "eingestellte Einstellung"); }
+  start() { if (this.probe) this._sendProbe(); else this._beginData(this.mode, "eingestelltes Tempo"); }
   cancel() { if (!this.finished) { this.state = "abgebrochen"; this.eng.log("Live-Senden abgebrochen."); } }
   _sendProbe() {
     const e = this.eng; this.probes++;
     const sig = ofdmTestTx(e.fs, e.leadS, { typ: "ruf", sid: this.sid, probe: PROBE_TIDS }, PROBE_TIDS, e.levelDb);
-    e.send(sig, "Auto-Rate: Ruf + Probe"); this.state = "probe"; this._wait(sig.length / e.fs);
-    e.log("Auto-Rate: Probe gesendet, warte auf den Bericht der Gegenstelle …");
+    e.send(sig, "Tempo-Messung"); this.state = "probe"; this._wait(sig.length / e.fs);
+    e.log("Tempo-Messung gesendet, warte auf die Antwort der Gegenstelle …");
   }
   _beginData(mode, why) {
     const e = this.eng, [pid, b, ri] = mode, spitze = mode[3] || "leistung";
     this.sess = new OutSession(this.payload, this.itype, pid, b, ri, this.frameS, spitze);
     this.state = "daten";
-    e.log(`Sende ${ITYPE_NAMES[this.itype] || "Daten"} (${this.payload.length} Byte, ${this.sess.K} Pakete) mit P${pid}, ${b} Bit/Symbol, Rate-Index ${ri} (${why}).`);
+    e.log(`Sende ${ITYPE_NAMES[this.itype] || "Daten"} (${this.payload.length} Byte, ${this.sess.K === 1 ? "1 Paket" : `${this.sess.K} Pakete`}): ${modeText({ pid, b, ri })} – ${why}.`);
     this._sendData(this.sess.firstBatch(this.extraPct), "Daten");
   }
   _announce(n, dauer) { const e = this.eng; return ctrlSignal({ typ: "daten", sid: hex(this.sess.sid), n, dauer: Math.round(dauer * 100) / 100, K: this.sess.K }, e.fs, e.leadS, e.levelDb); }
@@ -224,11 +226,11 @@ export class LiveSender {
     const e = this.eng;
     if (this.state === "probe" && obj.typ === "bericht" && obj.sid === this.sid) {
       const rec = reportRec(obj); this.state = "start";
-      if (!rec) { e.log("Auto-Rate: keine Einstellung sicher – versuche die robusteste (P0, QPSK 1/2)."); this._later(() => this._beginData(ROBUST_MODE, "robusteste Einstellung"), tEnd); }
+      if (!rec) { e.log("Tempo-Messung: Die Gegenstelle meldet, dass keine Einstellung sicher ist – ich nehme die robusteste."); this._later(() => this._beginData(ROBUST_MODE, "robusteste Einstellung"), tEnd); }
       else {
-        e.log(`Auto-Rate: Bericht erhalten – ${rec.kbps.toFixed(1)} kbit/s mit ${rec.reserve.toFixed(1)} dB Reserve möglich.`);
+        e.log(`Tempo-Messung: ${komma(rec.kbps)} kbit/s möglich, mit ${komma(rec.reserve)} dB Reserve.`);
         const mode = [rec.pid, rec.b, rec.ri, rec.spitze];
-        this._later(() => this._beginData(mode, `Empfehlung der Gegenstelle, ${rec.kbps.toFixed(1)} kbit/s`), tEnd);
+        this._later(() => this._beginData(mode, "von der Gegenstelle empfohlen"), tEnd);
       }
     } else if ((this.state === "daten" || this.state === "sammeln") && this.sess && obj.sid === hex(this.sess.sid)) {
       if (obj.typ === "ok") {                     // (50) einer→viele: nach der ersten Bestätigung weitere Empfänger sammeln
@@ -259,11 +261,11 @@ export class LiveSender {
     }
     if (this.state === "probe") {
       if (this.probes >= 2) {
-        if (this.mode) { this.eng.log("Auto-Rate: kein Bericht – sende mit der eingestellten Einstellung."); this._beginData(this.mode, "eingestellte Einstellung, kein Bericht"); }
-        else { this.state = "fehler"; this.eng.log("Auto-Rate: keine Antwort der Gegenstelle – abgebrochen."); }
+        if (this.mode) { this.eng.log("Tempo-Messung: keine Antwort – ich sende mit dem eingestellten Tempo."); this._beginData(this.mode, "eingestelltes Tempo"); }
+        else { this.state = "fehler"; this.eng.log("Tempo-Messung: keine Antwort der Gegenstelle – abgebrochen."); }
         return;
       }
-      this.eng.log("Auto-Rate: keine Antwort – die Probe wird wiederholt."); this._sendProbe();
+      this.eng.log("Tempo-Messung: keine Antwort – ich messe noch einmal."); this._sendProbe();
     } else if (this.state === "daten") { this.eng.log("Keine Bestätigung erhalten."); this._more(null); }
   }
 }

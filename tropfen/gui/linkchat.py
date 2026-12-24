@@ -6,7 +6,7 @@
    kommen über das Fenster (host._poll -> chat.event). Die Schlüssel der Verbindung werden einmal je Schlüsselbund im
    Hintergrund abgeleitet (derive_link_keys)."""
 from tropfen.i18n import anzeige, t as _t, zitat
-import datetime, os, re, subprocess, sys, threading, time
+import datetime, os, re, sys, threading, time
 
 from tropfen import deps, resources
 from tropfen.deps import SOUNDDEVICE_HINT
@@ -20,7 +20,9 @@ from tropfen.data.bundle import bundle_fingerprint, bundle_pruefwert
 from tropfen.data import tresor
 from tropfen.data.fileio import write_private_file
 from tropfen.data.filetypes import detect_file, human_size, typ_text
+from tropfen.gui import bausteine as B, theme
 from tropfen.textutil import _de
+from tropfen.errors import klartext
 
 try:
     import tkinter as tk
@@ -28,12 +30,10 @@ try:
 except ImportError:                     # nur mit GUI benutzt
     tk = ttk = filedialog = messagebox = None
 
-LEGAL = ("Rechtlicher Hinweis: Im Amateurfunk sind verschlüsselte Aussendungen verboten; auf PMR446, Freenet und CB "
-         "sind Datenaussendungen je nach Land eingeschränkt (Hilfe, Kapitel 23).")
+LEGAL = ("Rechtlich: Im Amateurfunk ist Verschlüsseln verboten. Auf PMR446, Freenet und CB hängt es vom Land ab, ob Datenfunk erlaubt ist.")
 STATE_TEXT = {"aus": "aus", "startet": "startet …", "frei": "Empfang läuft – bereit, nicht verbunden",
               "getrennt": "Empfang läuft – nicht verbunden", "ruft": "ruft die Gegenstelle …",
               "antwortet": "Verbindungsaufbau …", "verbindet": "Verbindungsaufbau …", "verbunden": "VERBUNDEN"}
-COLORS = {"ok": "#1d6b2a", "warn": "#b35900", "err": "#a00000", "": ""}
 MIN_TX_S = 15.0                         # kürzeste erlaubte „längste Sendung“ (Verbindungsaufbau mit Tausch ≈ 11 s am Stück)
 STUFEN_LABELS = {k: STUFEN_NAMEN[k] for k in ("frei", "walkie", "fm", "am", "chat")}
 TEMPO_AUTO = "Auto (misst selbst)"
@@ -89,24 +89,20 @@ def _relabel(app):
 
 
 def tempo_row(parent, app, test_cmd=None):
-    """Zeile „Tempo senden [Stufe] Fehlerschutz [1/2] · empfangen [Stufe] Fehlerschutz [1/2] [Qualitätstest]“."""
+    """Eine Zeile je Richtung: „Tempo senden [Stufe] Fehlerschutz [1/2]“ und „Tempo empfangen [Stufe] Fehlerschutz [1/2] [Qualitätstest]“."""
     tempo_vars(app)
-    r = ttk.Frame(parent)
-    btn = None
+    f, namen = ttk.Frame(parent), []
     for i, (txt, tvar, crvar) in enumerate((("Tempo senden:", app.live_tx_lbl, app.live_tx_cr),
                                             ("Tempo empfangen:", app.live_rx_lbl, app.live_rx_cr))):
-        line = ttk.Frame(r); line.pack(fill="x", pady=1)
-        ttk.Label(line, text=txt, width=17).pack(side="left", padx=(0, 4))
-        cb = ttk.Combobox(line, textvariable=tvar, values=tempo_choices(cr_index(crvar.get())), state="readonly", width=34)
-        cb.pack(side="left")
+        r = B.Fluss(f); r.pack(fill="x", pady=(6 if i else 0, 0))
+        namen.append(r.dazu(ttk.Label(r, text=txt), mit=True))
+        cb = r.dazu(ttk.Combobox(r, textvariable=tvar, values=tempo_choices(cr_index(crvar.get())), state="readonly", width=24))
         app._tempo_boxes.append((cb, tvar, crvar))
-        ttk.Label(line, text="Fehlerschutz:").pack(side="left", padx=(10, 4))
-        ttk.Combobox(line, textvariable=crvar, values=list(CR_CHOICES), state="readonly", width=14).pack(side="left")
-        if i == 0:
-            ttk.Label(line, text="(Auto = misst selbst, je Richtung)", foreground="#555555").pack(side="left", padx=8)
-        if i == 1 and test_cmd is not None:
-            btn = ttk.Button(line, text="Qualitätstest", command=test_cmd); btn.pack(side="left", padx=10)
-    return r, btn
+        r.dazu(ttk.Label(r, text="Fehlerschutz:"), links=12, mit=True)
+        r.dazu(ttk.Combobox(r, textvariable=crvar, values=list(CR_CHOICES), state="readonly", width=16))
+    B.gleich_breit(namen)
+    btn = r.dazu(ttk.Button(r, text="Qualitätstest", command=test_cmd, style="Klein.TButton")) if test_cmd is not None else None
+    return f, btn
 
 
 def default_recv_dir() -> str:
@@ -275,63 +271,57 @@ class LinkChat:
         self.sas = None; self.sas_bund = None
         self.bye_state = ""                    # beim Schließen: "warten" auf die Trenn-Sendung, dann "fertig"
         self._recv_dir = recv_dir
-        v = self.frame = ttk.LabelFrame(parent, text="Direktverbindung – Programm zu Programm: Chat und Dateien in "
-                                                      "beide Richtungen (verschlüsselt)")
-        r = ttk.Frame(v); r.pack(fill="x", padx=6, pady=(4, 2))
-        self.connect_btn = ttk.Button(r, text="Verbinden", command=self.connect); self.connect_btn.pack(side="left", padx=(0, 6))
-        self.disconnect_btn = ttk.Button(r, text="Trennen", command=self.disconnect, state="disabled")
-        self.disconnect_btn.pack(side="left", padx=6)
+        v = self.frame = ttk.LabelFrame(parent, text="Direktverbindung – Chat, Dateien und Sprache mit einer Gegenstelle")
+        r = B.Fluss(v); r.pack(fill="x")
+        self.connect_btn = r.dazu(ttk.Button(r, text="Verbinden", command=self.connect, style="Haupt.TButton"))
+        self.disconnect_btn = r.dazu(ttk.Button(r, text="Trennen", command=self.disconnect, state="disabled"))
+        self.state_txt = tk.StringVar(value=STATE_TEXT["aus"])
+        self.state_lbl = r.dazu(ttk.Label(r, textvariable=self.state_txt, font=theme.schrift("fett")), links=14)
         if options:
-            ttk.Checkbutton(r, text="Vollduplex: gleichzeitig senden und hören (getrennte Wege, z. B. Kabel; gilt sofort)",
-                            variable=duplex).pack(side="left", padx=10)
-            ttk.Checkbutton(r, text="Schlüssel beim Verbinden tauschen", variable=kex).pack(side="left", padx=4)
+            r = B.Fluss(v); r.pack(fill="x", pady=(4, 0))
+            r.dazu(ttk.Checkbutton(r, text="Schlüssel beim Verbinden tauschen (nötig, wenn ihr noch keinen gemeinsamen habt)", variable=kex))
+            r.dazu(ttk.Checkbutton(r, text="Gleichzeitig senden und hören (nur mit getrennten Wegen, z. B. Kabel)", variable=duplex), links=14)
             if getattr(self.app, "_config", None) is not None and tk is not None:
                 row, self.test_btn = tempo_row(v, self.app, self._test_any)
-                row.pack(fill="x", padx=6, pady=(0, 2))
+                row.pack(fill="x", pady=(6, 0))
         for var in (stufen, duplex, kex): var.trace_add("write", lambda *a: self._push_options())
-        self.state_txt = tk.StringVar(value=STATE_TEXT["aus"])
-        self.state_lbl = ttk.Label(v, textvariable=self.state_txt, font=("Segoe UI", 10, "bold"))
-        self.state_lbl.pack(anchor="w", padx=6)
         self.tempo_txt = tk.StringVar(value="")
-        ttk.Label(v, textvariable=self.tempo_txt, wraplength=920, justify="left").pack(anchor="w", padx=6)
-        sf = ttk.Frame(v); sf.pack(fill="x", padx=6, pady=2)
+        B.meldung(v, self.tempo_txt, "mut")
+        sf = self.sas_zeile = B.Fluss(v); sf.pack(fill="x")
         self.sas_txt = tk.StringVar(value="")
-        self.sas_lbl = ttk.Label(sf, textvariable=self.sas_txt, font=("Segoe UI", 12, "bold"))
-        self.sas_lbl.pack(side="left")
-        self.sas_ok_btn = ttk.Button(sf, text="Stimmt – Schlüssel merken", command=self.sas_ok, state="disabled")
-        self.sas_bad_btn = ttk.Button(sf, text="Stimmt nicht – trennen", command=self.sas_bad, state="disabled")
+        self.sas_lbl = sf.dazu(ttk.Label(sf, textvariable=self.sas_txt, font=theme.schrift("gross"))); sf.weg(self.sas_lbl)
+        self.sas_ok_btn = sf.dazu(ttk.Button(sf, text="Stimmt – Schlüssel merken", command=self.sas_ok, state="disabled", style="Haupt.TButton"))
+        self.sas_bad_btn = sf.dazu(ttk.Button(sf, text="Stimmt nicht – trennen", command=self.sas_bad, state="disabled"))
+        for w in (self.sas_ok_btn, self.sas_bad_btn): sf.weg(w)
+        self.sas_txt.trace_add("write", lambda *a: (sf.zeigen if self.sas_txt.get() else sf.weg)(self.sas_lbl))
         self.tx_txt = tk.StringVar(value="")
-        ttk.Label(v, textvariable=self.tx_txt).pack(anchor="w", padx=6)
-        lf = ttk.Frame(v); lf.pack(fill="both", expand=True, padx=6, pady=4)
-        sb = ttk.Scrollbar(lf, orient="vertical")
-        self.log_w = tk.Text(lf, height=log_height, wrap="word", font=("Consolas", 9), yscrollcommand=sb.set)
-        sb.configure(command=self.log_w.yview); sb.pack(side="right", fill="y"); self.log_w.pack(fill="both", expand=True)
-        for tag, col in (("me", "#1f4fa0"), ("peer", "#1d6b2a"), ("err", "#a00000"), ("ok", "#1d6b2a"), ("sys", "#555555")):
-            self.log_w.tag_configure(tag, foreground=col)
-        r = ttk.Frame(v); r.pack(fill="x", padx=6, pady=2)
+        B.meldung(v, self.tx_txt, "mut")
+        lf = ttk.Frame(v); lf.pack(fill="both", expand=True, pady=(4, 6))
+        self.log_w = B.mit_leiste(tk.Text(lf, height=log_height, wrap="word", font=theme.schrift("text")))
+        for tag, rolle in (("me", "blau"), ("peer", "ok"), ("err", "err"), ("ok", "ok"), ("sys", "mut")):
+            self.log_w.tag_configure(tag, foreground=theme.farbe(rolle))
+        r = B.Fluss(v); r.pack(fill="x")
         self.msg = tk.StringVar(value="")
-        self.entry = ttk.Entry(r, textvariable=self.msg)
-        self.entry.pack(side="left", fill="x", expand=True)
+        self.entry = r.dazu(ttk.Entry(r, textvariable=self.msg, width=30), dehnen=True)
         self.entry.bind("<Return>", lambda e: self.send_text())
-        self.send_btn = ttk.Button(r, text="Senden", command=self.send_text, state="disabled"); self.send_btn.pack(side="left", padx=6)
-        self.file_btn = ttk.Button(r, text="Datei senden…", command=self.send_file, state="disabled"); self.file_btn.pack(side="left")
-        self.cancel_btn = ttk.Button(r, text="Übertragung abbrechen", command=self.cancel_send, state="disabled")
-        self.cancel_btn.pack(side="left", padx=6)
+        self.send_btn = r.dazu(ttk.Button(r, text="Senden", command=self.send_text, state="disabled", style="Haupt.TButton"))
+        self.file_btn = r.dazu(ttk.Button(r, text="Datei senden…", command=self.send_file, state="disabled"))
         self.voice = VoiceKey(r, self.app, self.send_voice, self.log)       # (3.9.1) Sprechtaste
-        self.voice.btn.pack(side="left", padx=(0, 6))
-        r = ttk.Frame(v); r.pack(fill="x", padx=6, pady=2)
+        r.dazu(self.voice.btn)
+        r = B.Fluss(v); r.pack(fill="x", pady=(6, 0))
         self.xfer = tk.DoubleVar(value=0.0)
-        ttk.Progressbar(r, variable=self.xfer, maximum=1.0, length=220).pack(side="left")
+        r.dazu(ttk.Progressbar(r, variable=self.xfer, maximum=1.0, length=200))
         self.xfer_txt = tk.StringVar(value="")
-        ttk.Label(r, textvariable=self.xfer_txt).pack(side="left", padx=8)
+        r.dazu(ttk.Label(r, textvariable=self.xfer_txt))
+        self.cancel_btn = r.dazu(ttk.Button(r, text="Übertragung abbrechen", command=self.cancel_send, state="disabled", style="Klein.TButton"))
         self.verbose = tk.BooleanVar(value=False)
-        ttk.Checkbutton(r, text="technische Details im Verlauf", variable=self.verbose).pack(side="right")
-        r = ttk.Frame(v); r.pack(fill="x", padx=6, pady=(2, 6))
-        ttk.Label(r, text="Empfangene Dateien:").pack(side="left")
+        r.dazu(ttk.Checkbutton(r, text="technische Einzelheiten zeigen", variable=self.verbose), rechts=True)
+        r = B.Fluss(v); r.pack(fill="x", pady=(6, 0))
+        r.dazu(ttk.Label(r, text="Empfangene Dateien liegen in:"), mit=True)
         self.dir_txt = tk.StringVar(value=self._recv_dir)
-        ttk.Label(r, textvariable=self.dir_txt).pack(side="left", padx=6)
-        ttk.Button(r, text="Ordner wählen…", command=self.choose_dir).pack(side="left", padx=6)
-        ttk.Button(r, text="Öffnen", command=self.open_dir).pack(side="left")
+        r.dazu(ttk.Label(r, textvariable=self.dir_txt, foreground=theme.farbe("mut")))
+        r.dazu(ttk.Button(r, text="Ordner wählen…", command=self.choose_dir, style="Klein.TButton"))
+        r.dazu(ttk.Button(r, text="Öffnen", command=self.open_dir, style="Klein.TButton"))
         self.buttons = {"Verbinden": self.connect_btn, "Trennen": self.disconnect_btn, "Senden": self.send_btn,
                         "Datei senden…": self.file_btn, "Übertragung abbrechen": self.cancel_btn}
 
@@ -410,7 +400,7 @@ class LinkChat:
     def set_state(self, st: str):
         self.state = st
         self.state_txt.set(STATE_TEXT.get(st, st))
-        self.state_lbl.configure(foreground=COLORS["ok" if st == "verbunden" else "warn" if st in ("ruft", "antwortet", "verbindet", "startet") else ""])
+        self.state_lbl.configure(foreground=theme.farbe("ok" if st == "verbunden" else "warn" if st in ("ruft", "antwortet", "verbindet", "startet") else ""))
         busy = st in ("ruft", "antwortet", "verbindet", "verbunden")
         self.connect_btn.configure(state="disabled" if busy or st == "startet" else "normal")
         self.disconnect_btn.configure(state="normal" if busy else "disabled")
@@ -426,8 +416,7 @@ class LinkChat:
     def _sas_buttons(self, show: bool):
         for b in (self.sas_ok_btn, self.sas_bad_btn):
             b.configure(state="normal" if show else "disabled")
-            if show: b.pack(side="left", padx=(8, 0))
-            else: b.pack_forget()
+            (self.sas_zeile.zeigen if show else self.sas_zeile.weg)(b)
 
     def _sas_reset(self):
         if self.sas is None and not self.sas_txt.get(): return
@@ -443,13 +432,10 @@ class LinkChat:
     def open_dir(self):
         d = self.recv_dir
         try:
-            os.makedirs(d, exist_ok=True)
-            if sys.platform.startswith("win"): os.startfile(d)
-            elif hasattr(filedialog, "browse"): filedialog.browse(d, parent=self._par())   # Android: Dateiansicht
-            elif sys.platform == "darwin": subprocess.Popen(["open", d])
-            else: subprocess.Popen(["xdg-open", d])
-        except Exception as e:
-            self._info("Empfangene Dateien", f"{d}\n\n(Ordner ließ sich nicht öffnen: {e})")
+            os.makedirs(d, exist_ok=True); auf = B.oeffnen(d, self._par())
+        except OSError:
+            auf = False
+        if not auf: self._info("Empfangene Dateien", _t("Der Ordner ließ sich nicht öffnen.") + "\n\n" + d)
 
     # ---------------------------------------------------------------- Verbinden / Senden
     def connect(self):
@@ -477,14 +463,14 @@ class LinkChat:
                                            "und denselben Schlüsselbund oder den erlaubten Schlüsseltausch).")
             return False
         self.msg.set("")
-        label = f"„{text[:40]}{'…' if len(text) > 40 else ''}“"
+        label = zitat(text[:40] + ("…" if len(text) > 40 else ""))
 
         def go(eng):
             try:
                 tid = eng.send_text(text)
                 eng.events.append(("link_eingereiht", {"tid": tid, "label": label, "art": "text"}))
             except ValueError as e:
-                eng.events.append(("fehler", {"error": str(e)}))
+                eng.events.append(("fehler", {"error": klartext(e)}))
         self.host.runner.call(go)
         self.log(text, "me", who="Ich")
         return True
@@ -503,8 +489,8 @@ class LinkChat:
                 raise ValueError(f"zu groß ({human_size(size)}, Grenze {resources.MAX_LINK_BYTES >> 30} GiB)")
             kind = detect_file(src)
         except (OSError, ValueError) as e:
-            messagebox.showerror("Direktverbindung", f"Datei „{name}“: {e}", parent=self._par())
-            self.log(f"Datei „{name}“: {e}", "err"); return False
+            messagebox.showerror("Direktverbindung", f"Datei „{name}“: {klartext(e)}", parent=self._par())
+            self.log(f"Datei „{name}“: {klartext(e)}", "err"); return False
         kb = self.kbps or 2.0
         secs = size * 8 / (kb * 1000) / 0.7                        # ≈ 70 % Nutzanteil (Quittungen, Proben)
         if secs > 600 and not self._ask("Datei senden", f"„{name}“ ({human_size(size)}) braucht beim jetzigen Tempo "
@@ -512,14 +498,14 @@ class LinkChat:
                                                         + ("\n\nTipp: so große Dateien besser mit „Verschlüsseln“ als "
                                                            ".trpf-Datei auf anderem Weg weitergeben." if secs > 86400 else "")):
             return False
-        label = f"Datei „{name}“"
+        label = _t(f"Datei „{name}“")
 
         def go(eng):
             try:
                 tid = eng.send_file(name, path=src, typ=kind["desc"], compress=kind["compressible"])
                 eng.events.append(("link_eingereiht", {"tid": tid, "label": label, "art": "datei"}))
             except (ValueError, OSError) as e:
-                eng.events.append(("fehler", {"error": f"Datei „{name}“: {e}"}))
+                eng.events.append(("fehler", {"error": f"Datei „{name}“: {klartext(e)}"}))
         self.host.runner.call(go)
         self.log(_t(f"sende {label} ({human_size(size)}, {typ_text(kind['desc'])}) – geschätzt {dur_text(secs)} …"), "me", who="Ich")
         return True
@@ -564,7 +550,7 @@ class LinkChat:
             from tropfen.gui.tresordlg import OeffnenDialog
             OeffnenDialog(self.app, getattr(self.app, "_auto_dir", None), self.sas_ok); return
         except (OSError, ValueError) as e:
-            messagebox.showerror("Schlüssel merken", str(e), parent=self._par()); return
+            messagebox.showerror("Schlüssel merken", klartext(e), parent=self._par()); return
         kname = None
         if hasattr(self.app, "kontakte_refresh"):          # (3.8.6) auch unter den gespeicherten Schlüsselbunden
             try:
@@ -573,11 +559,10 @@ class LinkChat:
                 kontakte.save(kname, m1, m2, m3, x, herkunft, folder=self.app._kontakt_dir())
                 self.app._config["bund_name"] = kname
             except (OSError, ValueError) as e:
-                self.log(f"Achtung: Gespeicherte Schlüsselbunde: {e}", "err"); kname = None
-        self.sas_txt.set("✓ Schlüsselbund gemerkt – nächstes Mal ohne Code")
+                self.log(f"Achtung: Gespeicherte Schlüsselbunde: {klartext(e)}", "err"); kname = None
+        self.sas_txt.set("Schlüsselbund gemerkt – nächstes Mal ohne Code")
         self._sas_buttons(False)
-        self.log(f"Vergleichscode bestätigt – der getauschte Schlüsselbund ist gespeichert ({path}). Er gilt ab jetzt für "
-                 "„Schlüssel: Automatisch“ und die nächste Verbindung.", "ok")
+        self.log(f"Vergleichscode bestätigt – der getauschte Schlüsselbund ist gespeichert ({path}) und gilt ab der nächsten Verbindung.", "ok")
         self.sas_bund = None
         box = {}
 
@@ -590,15 +575,14 @@ class LinkChat:
             if th.is_alive():
                 self.app.after(80, wait); return
             fp = box.get("fp", "?")
-            if "fp" in box: self.sas_txt.set(f"✓ Schlüsselbund gemerkt (Fingerabdruck {fp}) – nächstes Mal ohne Code")
+            if "fp" in box: self.sas_txt.set(f"Schlüsselbund gemerkt (Fingerabdruck {fp}) – nächstes Mal ohne Code")
             try:
                 self.host.on_bundle_exchanged(m1, m2, m3, x, fp)
             except Exception as e:
-                self.log(f"Achtung: {e}", "err")
+                self.log(f"Achtung: {klartext(e)}", "err")
         self.app.after(80, wait)
         if kname:
-            self.log(f"Unter „Gespeicherte Schlüsselbunde“ als „{kname}“ abgelegt (umbenennen: einsetzen und unter neuem "
-                     "Namen speichern).", "ok")
+            self.log(f"Er steht jetzt als „{kname}“ bei den gespeicherten Schlüsselbunden. Anderer Name: auswählen und „Speichern als…“.", "ok")
             try: self.app.kontakte_refresh(select=kname)
             except Exception: pass
 
@@ -620,7 +604,7 @@ class LinkChat:
             self.log(d["text"], "err" if bad or "Achtung" in d["text"] else ("ok" if st == "verbunden" else "sys"))
         elif kind == "link_sas":
             self.sas, self.sas_bund = d["code"], tuple(d["bund"])
-            self.sas_txt.set(f"Vergleichscode: {d['code']}   – bei beiden gleich? Vorlesen und vergleichen!")
+            self.sas_txt.set(f"Vergleichscode {d['code']} – steht bei beiden dasselbe? Vorlesen und vergleichen!")
             self._sas_buttons(True)
             verfahren = (f"X25519 + ML-KEM-{d.get('kem', 768)}, auch gegen Quantenrechner" if d.get('pq')
                          else "X25519 – ohne Post-Quanten-Schutz")       # (3.9.7) eigene Zeile: läuft so auch mit Python 3.11 (32-Bit-Android)
@@ -636,8 +620,8 @@ class LinkChat:
             if d.get("art") == "datei":
                 self.out_tids.append(d["tid"]); self.cancel_btn.configure(state="normal")
         elif kind == "link_gesendet":
-            label = self.pending.pop(d["tid"], None) or (f"Datei „{d.get('name')}“" if d.get("art") == "datei" else _t("Nachricht"))
-            self.log(f"✓ angekommen: {label}", "ok")
+            label = self.pending.pop(d["tid"], None) or (_t(f"Datei „{d.get('name')}“") if d.get("art") == "datei" else _t("Nachricht"))
+            self.log(_t("angekommen: {0}").replace("{0}", label), "ok")
             self._out_done(d["tid"])
             if d.get("art") == "datei": self.xfer.set(1.0); self.xfer_txt.set(f"gesendet: {label}")
         elif kind == "link_abgebrochen":
@@ -734,7 +718,7 @@ class LinkChat:
                 path = free_name(os.path.join(self.recv_dir, safe_name(name)))
                 write_private_file(path, d["data"])
             except OSError as e:
-                self.log(f"Achtung: Datei „{name}“ empfangen, aber nicht gespeichert: {e}", "err"); return
+                self.log(f"Achtung: Datei „{name}“ empfangen, aber nicht gespeichert: {klartext(e)}", "err"); return
         self.received.append(path)
         groesse = human_size(int(d.get("groesse") or 0))
         if d.get("typ"):           # Typ kommt von der Gegenstelle (immer deutsch) – hier in der eigenen Sprache zeigen

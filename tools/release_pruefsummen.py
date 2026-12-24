@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""SHA256SUMS.txt für alle Dateien eines Releases schreiben – mit dem Stand jeder Datei (benutzt von den GitHub-Abläufen
-release.yml, pc-pakete.yml und android.yml).
+"""SHA256SUMS.txt für alle Dateien eines Releases schreiben – mit dem Stand jeder Datei. Läuft auf dem eigenen PC (ALLES_BAUEN.bat,
+packaging/pakete.py summen); gezählt werden nur Dateien, deren Name mit „Tropfen“ anfängt – so heißen alle Pakete.
 
    python3 tools/release_pruefsummen.py <ordner mit allen Release-Dateien>
 
@@ -10,12 +10,11 @@ Aufbau (Kommentarzeilen mit „#“ überspringt sha256sum -c; ältere Tropfen-V
    <sha256>  Tropfen-3.9.7-windows-x64.msi
 Der Stand gehört zur einzelnen Datei: Hat sich eine Datei nicht geändert (gleiche Prüfsumme wie in der bisherigen
 SHA256SUMS.txt im Ordner), behält sie ihren alten Stand. Neue Dateien bekommen den Stand des Quelltexts (tropfen/version.py),
-APKs ihren eigenen (versionCode), denn sie entstehen auf dem PC und können älter sein als der Quelltext auf GitHub."""
+APKs ihren eigenen (versionCode), denn sie können älter sein als der Quelltext."""
 import hashlib, os, re, struct, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tropfen.version import STAND, VERSION
-SUMS = "SHA256SUMS.txt"
-UNTERSCHRIFT = "UNTERSCHRIFT.txt"                         # (3.9.7) kommt vom PC des Autors und nennt die Prüfsummen selbst
+SUMS = "SHA256SUMS.txt"                                   # dazu gehört UNTERSCHRIFT.txt (android/selbst-bauen/Unterschreiben.java)
 STAND_RX = re.compile(r"^# Stand (\d{10}) [ *](.+?)\s*$")
 VERSION_CODE = 0x0101021B                                 # Android: android:versionCode
 
@@ -75,7 +74,7 @@ def schreiben(ordner: str, stand: int = STAND) -> str:
     kopf, zeilen = [f"# Tropfen {VERSION}"], []
     for n in sorted(os.listdir(ordner)):
         p = os.path.join(ordner, n)
-        if not os.path.isfile(p) or n.startswith((SUMS, UNTERSCHRIFT)): continue
+        if not os.path.isfile(p) or not n.startswith("Tropfen") or n.endswith((".neu", ".teil", ".part")): continue
         h = sha256(p); a = alt.get(n)
         s = a[1] if a and a[0] == h and a[1] else apk_stand(p) if n.endswith(".apk") else stand if not a or a[0] != h else 0
         if s: kopf.append(f"# Stand {s}  {n}")

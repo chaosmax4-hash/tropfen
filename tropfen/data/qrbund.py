@@ -1,7 +1,8 @@
 """Einmal-QR mit Schlüsselbund (Punkt 34): ein ruhender (nicht animierter) QR-Code, der einen Schlüsselbund enthält,
 nur kurz gültig ist (Standard 15 Minuten) und auf jedem Gerät nur EINMAL angenommen wird. IMMER mit einem Code
-geschützt (8 Zeichen, wird mündlich weitergegeben) – ein abfotografierter QR allein nützt nichts. (3.9.7, Groks
-Prüfung A8: ohne Code stand der ganze Schlüsselbund lesbar im QR – das gibt es nicht mehr.)
+geschützt (12 Zeichen, wird mündlich weitergegeben) – ein abfotografierter QR allein nützt nichts. (3.9.7, Groks
+Prüfung A8: ohne Code stand der ganze Schlüsselbund lesbar im QR – das gibt es nicht mehr. P-1: 12 statt 8 Zeichen, also
+2^60 Möglichkeiten – ein Foto des QR bleibt ja länger als die angezeigte Zeit, und beim Koppeln steckt das Sync-Passwort darin.)
 
 Inhalt (gleich in App, Plugin, Web): Link  https://chaosmax4-hash.github.io/tropfen/#qr1=<B64URL>
   B64URL = base64url(zlib(canon({"v":2,"id":hex24,"exp":Unix-Sekunden,"s":B64(salt16),"n":B64(nonce24),"c":B64(ct)})))
@@ -19,6 +20,7 @@ from tropfen.core.s1daten import S1Daten
 URL_PREFIX = "https://chaosmax4-hash.github.io/tropfen/#qr1="
 MARK = "#qr1="
 CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"            # ohne 0/O/1/I – gut vorzulesen
+CODE_LEN = 12
 KDF = (3, 64 * 1024, 1)
 MAX_MIN = 24 * 60
 USED_FILE = "qr-benutzt.json"
@@ -42,8 +44,8 @@ def _unb64u(s: str) -> bytes:
 
 
 def new_code() -> str:
-    c = "".join(secrets.choice(CODE_ALPHA) for _ in range(8))
-    return c[:4] + "-" + c[4:]
+    c = "".join(secrets.choice(CODE_ALPHA) for _ in range(CODE_LEN))
+    return "-".join(c[i:i + 4] for i in range(0, CODE_LEN, 4))
 
 
 def norm_code(code: str) -> str:
@@ -59,7 +61,7 @@ def norm_code(code: str) -> str:
 def _keys(code: str, salt: bytes):
     """(k2 für S2, k1 für S1) aus dem Code."""
     c = norm_code(code)
-    if len(c) < 6: raise QRError("Bitte den Code zum QR eingeben (8 Zeichen).", "code")
+    if len(c) != CODE_LEN: raise QRError("Der Code zum QR hat 12 Zeichen – bitte ganz eingeben.", "code")
     k = _argon2id_raw(c.encode("ascii"), salt, *KDF, 32)
     return hkdf_sha512(k, salt, b"Tropfen/qr2/S2", 32), hkdf_sha512(k, salt, b"Tropfen/qr2/S1", 32)
 

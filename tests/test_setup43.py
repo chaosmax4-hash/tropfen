@@ -36,8 +36,8 @@ L.run_sounddevice = lambda o, i, fs=48000: (seen.append((o, i)), L.analyze(chan(
 w.run()
 for _ in range(100):
     app.update(); time.sleep(0.02)
-    if "Schleifentest" in w.res.get(): break
-ok(seen == [(3, 1)] and "✓" in w.res.get(), "Schleifentest mit den richtigen Geräten: " + w.res.get().split("\n")[0])
+    if "Test:" in w.res.get(): break
+ok(seen == [(3, 1)] and "Test: Gut" in w.res.get(), "Schleifentest mit den richtigen Geräten: " + w.res.get().split("\n")[0])
 w.take(); app.update()
 ok(bar.out_name.get().startswith("CABLE Input"), "„Übernehmen“ setzt „Senden an“ in der Live-Leiste")
 app.destroy()

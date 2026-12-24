@@ -2,9 +2,13 @@
    Discord-Plugin teilen einen verschlüsselten Tresor. Logik: tropfen/data/sync.py."""
 import threading
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
-from tropfen.data import sync
+from tropfen.data import koppeln, sync, tresor
+from tropfen.data.fileio import write_private_file
+from tropfen.gui import bausteine as B
+from tropfen.i18n import t as _t
+from tropfen.errors import klartext
 
 ARTEN = [("ordner", "Ordner (OneDrive, Dropbox, Google Drive, USB …)"), ("gist", "Privater GitHub-Gist"),
          ("repo", "Privates GitHub-Repository"), ("server", "Eigener Sync-Server")]
@@ -15,28 +19,25 @@ class SyncDialog:
         self.app, self.folder = app, folder
         self.dev = sync.load_device(folder)
         z = self.dev["ziele"]
-        t = self.win = tk.Toplevel(app); t.title("Geräte-Sync – Schlüsselbunde auf allen Geräten gleich")
-        t.geometry("760x560")
-        f = ttk.Frame(t, padding=10); f.pack(fill="both", expand=True)
-        ttk.Label(f, wraplength=720, justify="left", text=(
-            "Alle deine Geräte (PC, Handy, Discord-Plugin) teilen einen verschlüsselten Tresor mit deinen gespeicherten "
-            "Schlüsselbunden. Wo er liegt, wählst du hier – dort sieht man nur verschlüsselte Daten. Auf jedem Gerät "
-            "dasselbe Sync-Passwort eingeben. Änderungen und Löschungen wandern mit.")).pack(fill="x", pady=(0, 8))
-
-        r = ttk.Frame(f); r.pack(fill="x", pady=3)
-        ttk.Label(r, text="Ablageort:", width=16).pack(side="left")
+        t, f = B.fenster(app, "Geräte-Sync – auf allen Geräten dieselben Schlüsselbunde", 680); self.win = t
+        B.text(f, "Deine Geräte (PC, Handy, Discord-Plugin, Browser) teilen sich einen verschlüsselten Tresor mit allen gespeicherten "
+                  "Schlüsselbunden. Du bestimmst, wo er liegt; dort sieht man nur verschlüsselte Daten. Gib auf jedem Gerät dasselbe "
+                  "Sync-Passwort ein – Änderungen und Löschungen wandern dann mit.").pack(fill="x", pady=(0, 10))
+        r = B.Fluss(f); r.pack(fill="x", pady=3)
+        r.dazu(ttk.Label(r, text="Ablageort:", width=16), mit=True)
         self.art = tk.StringVar(value=dict(ARTEN).get(z.get("art", "ordner"), ARTEN[0][1]))
-        cb = ttk.Combobox(r, textvariable=self.art, state="readonly", values=[a[1] for a in ARTEN], width=52)
-        cb.pack(side="left"); cb.bind("<<ComboboxSelected>>", lambda e: self._show())
+        cb = r.dazu(ttk.Combobox(r, textvariable=self.art, state="readonly", values=[a[1] for a in ARTEN], width=46), links=0)
+        cb.bind("<<ComboboxSelected>>", lambda e: self._show())
 
         self.v = {k: tk.StringVar(value=str(z.get(k, ""))) for k in ("ordner", "token", "gist_id", "repo", "url", "pfad")}
         self.rows = {}
         self.box = ttk.Frame(f); self.box.pack(fill="x")
+
         def row(key, label, var, browse=False, secret=False):
-            fr = ttk.Frame(self.box)
-            ttk.Label(fr, text=label, width=16).pack(side="left")
-            ttk.Entry(fr, textvariable=var, width=56, show="•" if secret else "").pack(side="left", fill="x", expand=True)
-            if browse: ttk.Button(fr, text="Wählen…", command=self._pick_dir).pack(side="left", padx=4)
+            fr = B.Fluss(self.box)
+            fr.dazu(ttk.Label(fr, text=label, width=16), mit=True)
+            fr.dazu(ttk.Entry(fr, textvariable=var, width=30, show="•" if secret else ""), links=0, dehnen=True)
+            if browse: fr.dazu(ttk.Button(fr, text="Wählen…", command=self._pick_dir))
             self.rows.setdefault(key, []).append(fr)
         row("ordner", "Ordner:", self.v["ordner"], browse=True)
         for k in ("gist", "repo"): row(k, "GitHub-Token:", self.v["token"], secret=True)
@@ -44,32 +45,22 @@ class SyncDialog:
         row("repo", "Repository:", self.v["repo"])
         row("server", "Server-Adresse:", self.v["url"])
         row("server", "Token:", self.v["token"], secret=True)
-        self.hint = tk.StringVar(); self.hint_lbl = ttk.Label(f, textvariable=self.hint, foreground="#555555", wraplength=720,
-                                                              justify="left")
-        self.hint_lbl.pack(fill="x", pady=(2, 8))
+        self.hint = tk.StringVar(); self.hint_lbl = B.hinweis(f, textvariable=self.hint, pady=(2, 8))
 
-        r = ttk.Frame(f); r.pack(fill="x", pady=3)
-        ttk.Label(r, text="Sync-Passwort:", width=16).pack(side="left")
         self.pw = tk.StringVar(value=self.dev.get("pw", ""))
-        ttk.Entry(r, textvariable=self.pw, width=40, show="•").pack(side="left")
+        r, _e = B.feldzeile(f, "Sync-Passwort:", self.pw, 30, 16, geheim=True, dehnen=False)
         self.keep = tk.BooleanVar(value=bool(self.dev.get("pw")))
-        ttk.Checkbutton(r, text="auf diesem Gerät merken", variable=self.keep).pack(side="left", padx=8)
+        r.dazu(ttk.Checkbutton(r, text="auf diesem Gerät merken", variable=self.keep), links=14)
+        if tresor.zustand(folder) != "offen":
+            B.hinweis(f, "Ein gemerktes Sync-Passwort liegt nur dann verschlüsselt auf diesem Gerät, wenn auf der Seite „Schlüssel“ der Schutz "
+                         "(„Schützen…“) eingeschaltet ist.", pady=(2, 8))
         self.auto = tk.BooleanVar(value=bool(self.dev.get("auto")))
-        ttk.Checkbutton(f, text="Beim Start und nach jeder Änderung automatisch abgleichen", variable=self.auto).pack(anchor="w")
-
-        b = ttk.Frame(f); b.pack(fill="x", pady=10)
-        ttk.Button(b, text="⟳ Jetzt abgleichen", command=self.run).pack(side="left")
-        ttk.Button(b, text="Tresor exportieren…", command=self.export).pack(side="left", padx=6)
-        ttk.Button(b, text="Tresor importieren…", command=self.import_).pack(side="left")
-        ttk.Button(b, text="Schließen", command=self.close).pack(side="right")
+        ttk.Checkbutton(f, text="Beim Start und nach jeder Änderung von selbst abgleichen", variable=self.auto).pack(anchor="w", pady=(4, 0))
         self.status = tk.StringVar(value=self._last())
-        ttk.Label(f, textvariable=self.status, wraplength=720, justify="left").pack(fill="x")
-        ttk.Label(f, foreground="#777777", wraplength=720, justify="left", text=(
-            "Hinweis: Wie die Schlüsselbunde selbst ist ein gemerktes Sync-Passwort auf diesem Gerät nur verschlüsselt, wenn "
-            "„Schützen…“ im Hauptfenster eingeschaltet ist. "
-            "GitHub-Token: github.com → Settings → Developer settings → Personal access tokens (Gist: Recht „gist“; "
-            "Repository: feingranular, nur dieses Repo, „Contents: read & write“). Eigener Server: tools/sync_server.py.")
-                  ).pack(fill="x", pady=(10, 0))
+        B.text(f, textvariable=self.status, art="fett").pack(fill="x", pady=(10, 0))
+        B.knopfzeile(f, ("Jetzt abgleichen", self.run, "haupt"), ("Weiteres Gerät koppeln (QR)…", self.koppeln), ("Schließen", self.close, "rechts"), pady=(8, 0))
+        B.hinweis(f, "Ohne Ablageort geht es auch: den Tresor als Datei speichern, von Hand hinüberbringen und dort laden.", pady=(12, 4))
+        B.knopfzeile(f, ("Tresor in Datei speichern…", self.export), ("Tresor aus Datei laden…", self.import_), pady=(0, 0))
         self._show()
         t.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -82,13 +73,15 @@ class SyncDialog:
         for key, frs in self.rows.items():
             for fr in frs: fr.pack_forget()
         for fr in self.rows.get(k, []): fr.pack(fill="x", pady=3)
+        if self.win.winfo_ismapped(): B.anpassen(self.win)
         self.hint.set({
-            "ordner": "Einen Ordner wählen, den dein Cloud-Programm auf allen Geräten abgleicht (z. B. OneDrive\\Tropfen). "
-                      "Tropfen legt dort „tropfen-sync.trps“ an und liest auch Konfliktkopien des Cloud-Dienstes.",
-            "gist": "Gist-ID leer lassen: beim ersten Abgleich wird ein privater Gist angelegt – die ID dann auf den anderen "
-                    "Geräten eintragen.",
-            "repo": "Als „besitzer/name“, z. B. chaosmax4-hash/tropfen-sync (privates Repository).",
-            "server": "z. B. http://192.168.1.10:8765/anna – Server starten mit: python tools/sync_server.py --token GEHEIM"}[k])
+            "ordner": "Nimm einen Ordner, den dein Cloud-Programm auf allen Geräten abgleicht (z. B. OneDrive\\Tropfen) – oder einen "
+                      "USB-Stick. Tropfen legt dort die Datei „tropfen-sync.trps“ an.",
+            "gist": "Lass die Gist-ID beim ersten Gerät leer: Tropfen legt einen privaten Gist an. Trage seine ID dann auf den anderen "
+                    "Geräten ein. Den Token gibt es auf github.com unter Settings → Developer settings → Personal access tokens (Recht „gist“).",
+            "repo": "Als „besitzer/name“, zum Beispiel „anna/tropfen-sync“. Den Token gibt es auf github.com unter Settings → Developer "
+                    "settings → Personal access tokens (feingranular, nur dieses Repository, „Contents: read & write“).",
+            "server": "Zum Beispiel http://192.168.1.10:8765/anna. Den Server startest du mit: python tools/sync_server.py --token GEHEIM"}[k])
 
     def _last(self):
         s = self.dev.get("letzter", "")
@@ -107,25 +100,37 @@ class SyncDialog:
             z[key] = self.v[key].get().strip()
         return z
 
-    def _remember(self, gist_id=None):
+    def _merken(self, gist_id: str = "", pw: str = ""):
+        """Nach einem gelungenen Abgleich: Ort, Passwort und „von selbst“ gehören zusammen und werden nur gemeinsam gemerkt. (3.9.7) Vorher
+           merkte sich das Fenster jedes eingetippte Passwort, auch das einmalige für „Tresor in Datei speichern…“ und ein vertipptes –
+           der Abgleich von selbst ging danach nicht mehr."""
+        import datetime
         self.dev = sync.load_device(self.folder)
         z = self._config()
         if gist_id: z["gist_id"] = gist_id; self.v["gist_id"].set(gist_id)
-        self.dev["ziele"] = z
-        if self.keep.get() and self.pw.get(): self.dev["pw"] = self.pw.get()
+        self.dev.update(ziele=z, auto=bool(self.auto.get()), letzter=datetime.datetime.now().strftime("%d.%m.%Y %H:%M"))
+        if self.keep.get(): self.dev["pw"] = pw
         else: self.dev.pop("pw", None)
+        sync.save_device(self.dev, self.folder)
+
+    def _wahl_merken(self):
+        """Ohne Abgleich nur, was für sich steht: die Haken – und bei der ersten Einrichtung den Ort, damit man ihn nicht zweimal eintippt."""
+        self.dev = sync.load_device(self.folder)
+        if not self.dev.get("letzter"): self.dev["ziele"] = self._config()
+        if not self.keep.get(): self.dev.pop("pw", None)
         self.dev["auto"] = bool(self.auto.get())
         sync.save_device(self.dev, self.folder)
 
-    def _done(self, stats, err):
+    def _nichts(self, grund):
+        """Abgebrochen oder gar nicht begonnen – vorher blieb „Gleiche ab …“ stehen."""
+        self.status.set("Abgebrochen." if grund == "abgebrochen" else "Tropfen arbeitet noch an etwas anderem. Versuche es danach noch einmal.")
+
+    def _done(self, stats, err, pw: str = ""):
+        """pw: Sync-Passwort dieses Abgleichs – leer beim Laden aus einer Datei (die hat vielleicht ein eigenes)."""
         if err is not None:
-            self.status.set(f"Achtung: {err}"); self.app._set_status(f"Sync: {err}", "warn"); return
-        import datetime
-        self.dev = sync.load_device(self.folder)
-        self.dev["letzter"] = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
-        sync.save_device(self.dev, self.folder)
-        if stats.get("gist_id"): self._remember(stats["gist_id"])
-        msg = (f"✓ Abgeglichen: {stats['neu']} neu, {stats['geaendert']} geändert, {stats['geloescht']} gelöscht – "
+            satz = klartext(err); self.status.set(f"Achtung: {satz}"); self.app._set_status(f"Sync: {satz}", "warn"); return
+        if pw: self._merken(stats.get("gist_id") or "", pw)
+        msg = (f"Abgeglichen: {stats['neu']} neu, {stats['geaendert']} geändert, {stats['geloescht']} gelöscht – "
                f"{stats.get('eintraege', '?')} Schlüsselbunde auf allen Geräten.")
         self.status.set(msg); self.app._set_status(msg, "ok")
         try: self.app.kontakte_refresh()
@@ -137,36 +142,69 @@ class SyncDialog:
         except (sync.SyncError, KeyError) as e:
             self.status.set(f"Achtung: {e}"); return
         pw = self.pw.get()
-        if not pw: self.status.set("Achtung: Bitte das Sync-Passwort eingeben."); return
-        self._remember()
-        self.status.set("Gleiche ab … (Schlüssel aus dem Passwort ableiten, Ablage lesen und schreiben)")
-        self.app._run_bg("Geräte-Sync …", lambda: sync.sync_once(target, pw, self.folder), self._done)
+        if not pw: self.status.set("Achtung: Bitte erst das Sync-Passwort eingeben."); return
+        self._wahl_merken()
+        self.status.set("Gleiche ab …")
+        self.app._run_bg("Geräte-Sync …", lambda: sync.sync_once(target, pw, self.folder), lambda st, e: self._done(st, e, pw), sonst=self._nichts)
+
+    def koppeln(self):
+        """(3.9.7) QR-Code, mit dem ein weiteres Gerät ohne Eintippen in diesen Geräte-Sync kommt."""
+        from tropfen.gui import qrdlg
+        def inhalt(): return koppeln.paket(self._config(), self.pw.get(), bool(self.auto.get()))
+        try: inhalt()
+        except koppeln.KoppelnFehler as e: self.status.set(f"Achtung: {e}"); return
+        return qrdlg.QRDialog(self.app, inhalt)
 
     def export(self):
         pw = self.pw.get()
-        if not pw: self.status.set("Achtung: Bitte das Sync-Passwort eingeben."); return
-        p = filedialog.asksaveasfilename(title="Tresor exportieren", initialfile=sync.FILE_NAME, defaultextension=".trps",
+        if not pw: self.status.set("Achtung: Bitte erst das Sync-Passwort eingeben."); return
+        p = filedialog.asksaveasfilename(title="Tresor in Datei speichern", initialfile=sync.FILE_NAME, defaultextension=".trps",
                                          filetypes=[("Tropfen-Sync", ".trps")])
         if not p: return
         def work():
             data = sync.export_blob(pw, self.folder)
-            with open(p, "wb") as fh: fh.write(data)
+            write_private_file(p, data)                    # ganz oder gar nicht
             return {"neu": 0, "geaendert": 0, "geloescht": 0, "eintraege": "alle"}
-        self.app._run_bg("Exportiere Tresor …", work, lambda r, e: self.status.set(f"Achtung: {e}" if e else f"✓ Gespeichert: {p}"))
+        self.app._run_bg("Speichere Tresor …", work, lambda r, e: self.status.set(f"Achtung: {klartext(e)}" if e else f"Gespeichert: {p}"), sonst=self._nichts)
 
     def import_(self):
         pw = self.pw.get()
         if not pw: self.status.set("Achtung: Bitte das Sync-Passwort des anderen Geräts eingeben."); return
-        p = filedialog.askopenfilename(title="Tresor importieren", filetypes=[("Tropfen-Sync", ".trps"), ("Alle", "*.*")])
+        p = filedialog.askopenfilename(title="Tresor aus Datei laden", filetypes=[("Tropfen-Sync", ".trps"), ("Alle", "*.*")])
         if not p: return
         def work():
             with open(p, "rb") as fh: return sync.import_blob(fh.read(), pw, self.folder)
-        self.app._run_bg("Importiere Tresor …", work, self._done)
+        self.app._run_bg("Lade Tresor …", work, self._done, sonst=self._nichts)
 
     def close(self):
-        try: self._remember()
+        try: self._wahl_merken()
         except (OSError, sync.SyncError): pass
         self.win.destroy()
+
+
+def koppeln_annehmen(app, paket: dict) -> bool:
+    """(3.9.7) Inhalt eines Koppel-QR übernehmen: Ablageort und Sync-Passwort merken, dann gleich abgleichen."""
+    folder, z = app._kontakt_dir(), dict(paket["ziele"])
+    if not app._entsperrt(lambda: koppeln_annehmen(app, paket)): return False
+    try: alt = sync.load_device(folder)
+    except ValueError as e: app._fail("Gerät koppeln", e); return False
+    ort = _t(koppeln.NAMEN[z["art"]])
+    frage = _t("Dieses Gerät mit dem Geräte-Sync verbinden?") + "\n\n" + _t("Ablageort:") + " " + ort
+    if paket["auto"]: frage += "\n" + _t("Danach gleicht Tropfen beim Start und nach jeder Änderung von selbst ab.")
+    if any((alt["ziele"] or {}).values()) and alt.get("pw"): frage += "\n\n" + _t("Der bisherige Geräte-Sync auf diesem Gerät wird dadurch ersetzt. Deine Schlüsselbunde bleiben.")
+    if not messagebox.askyesno("Gerät koppeln", frage, parent=app): return False
+    if z["art"] == "ordner":                               # liegt auf jedem Gerät woanders
+        z["ordner"] = filedialog.askdirectory(title="Den gemeinsamen Sync-Ordner auf diesem Gerät wählen", parent=app)
+        if not z["ordner"]: return False
+    alt.update(ziele=z, pw=paket["pw"], auto=paket["auto"])
+    sync.save_device(alt, folder)
+
+    def fertig(st, err):
+        if err is not None: app._fail("Gerät koppeln", err); return
+        app.kontakte_refresh()
+        app._set_status(f"Gerät gekoppelt: {st['eintraege']} Schlüsselbunde sind jetzt auch hier.", "ok")
+    app._run_bg("Gleiche ab …", lambda: sync.sync_once(sync.target_from_config(z), paket["pw"], folder), fertig)
+    return True
 
 
 def auto_sync(app, folder: str):
@@ -179,7 +217,7 @@ def auto_sync(app, folder: str):
             st = sync.sync_once(sync.target_from_config(dev["ziele"]), dev["pw"], folder)
             msg = (f"Geräte-Sync: {st['neu']} neu, {st['geaendert']} geändert, {st['geloescht']} gelöscht.", "ok")
         except Exception as e:                                   # nie den Start stören
-            msg = (f"Geräte-Sync nicht möglich: {e}", "warn"); st = None
+            msg = (f"Geräte-Sync nicht möglich: {klartext(e)}", "warn"); st = None
         def ui():
             app._set_status(*msg)
             if st: app.kontakte_refresh()

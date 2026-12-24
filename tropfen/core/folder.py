@@ -216,24 +216,23 @@ class FolderSink:
         if ok and self.err: raise FolderError(f"Ordner entpacken: {self.err}")
 
 
-def encrypt_folder(folder: str, dst: str, stage: int, master2: str, master3: str = "", extra=None,
-                   master1: str = None) -> dict:
+def encrypt_folder(folder: str, dst: str, master1: str, master2: str, master3: str, extra=None, schutz: int = 0) -> dict:
     from tropfen.core.filecrypt import encrypt_file
     src = TarStream(folder)
-    info = encrypt_file(None, dst, stage, master2, master3, extra, compress=False,
+    info = encrypt_file(None, dst, master1, master2, master3, extra, compress=False,
                         file_type={"desc": "Ordner (tar)", "compressible": False}, source=src,
-                        meta_extra={"ordner": True, "dateien": src.files}, master1=master1)
+                        meta_extra={"ordner": True, "dateien": src.files}, schutz=schutz)
     return dict(info, dateien=src.files, uebersprungen=src.skipped)
 
 
-def encrypt_folder_each(folder: str, out_folder: str, stage: int, master2: str, master3: str = "", extra=None,
-                        log=None, master1: str = None) -> dict:
-    """Jede Datei einzeln zu .trpf – gleiche Unterordner im Ziel."""
+def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str, master3: str, extra=None, log=None, schutz: int = 0) -> dict:
+    """Jede Datei einzeln zu .trpf – gleiche Unterordner im Ziel. Alle teilen sich ein S3-Salz: Die langsame Ableitung läuft einmal
+       je Ordner statt einmal je Datei (1000 Dateien: Sekunden statt einer halben Stunde)."""
     from tropfen.core.filecrypt import encrypt_file, FILE_EXT
     folder = os.path.abspath(folder); out_folder = os.path.abspath(out_folder)
     if out_folder == folder or out_folder.startswith(folder + os.sep):
         raise FolderError("Zielordner darf nicht im Quellordner liegen.")
-    n = skipped = 0
+    n, skipped, salz = 0, 0, os.urandom(32)
     for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if not os.path.islink(os.path.join(dirpath, d)))
         tgt = os.path.join(out_folder, os.path.relpath(dirpath, folder))
@@ -241,7 +240,7 @@ def encrypt_folder_each(folder: str, out_folder: str, stage: int, master2: str, 
         for fn in sorted(filenames):
             p = os.path.join(dirpath, fn)
             if not os.path.isfile(p) or os.path.islink(p): skipped += 1; continue
-            encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), stage, master2, master3, extra, master1=master1)
+            encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), master1, master2, master3, extra, salt3=salz, schutz=schutz)
             n += 1
             if log: log(f"{n}: {os.path.relpath(p, folder)}")
     return {"dateien": n, "uebersprungen": skipped, "ziel": out_folder}

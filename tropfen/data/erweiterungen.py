@@ -18,6 +18,7 @@ Gegenstelle. Ist ein Text für die Regeln zu aufwendig oder zu lang, bleibt er u
 import json, os, re
 
 from tropfen.data.muster import Muster, MusterFehler, MusterZuAufwendig, SCHRITTE_JE_ANWENDUNG
+from tropfen.errors import klartext
 
 FORMAT, VERSION = "tropfen-erweiterung", 1
 MAX_RULES, MAX_PAT, MAX_REP, MAX_TEXT = 50, 200, 4000, 200_000
@@ -114,5 +115,5 @@ def load_all(path: str = None):
         try:
             with open(os.path.join(d, n), encoding="utf-8") as f: exts.append(parse(f.read()))
         except (OSError, ErweiterungError) as e:
-            errs.append(f"{n}: {e}")
+            errs.append(f"{n}: {klartext(e)}")
     return exts, errs

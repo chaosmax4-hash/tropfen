@@ -26,6 +26,8 @@ from tropfen.core.s1daten import S1Daten
 from tropfen.data import kontakte, tresor
 from tropfen.data.bundle import bundle_parse, bundle_to_json
 from tropfen.data.fileio import write_private_file
+from tropfen.errors import klartext
+from tropfen.i18n import t as _t
 
 FORMAT, VERSION = "tropfen-sync", 2                     # 2 = S1 → S2 (22.12.); 1 (ohne S1) nur noch lesen
 KDF_T, KDF_M, KDF_P = 3, 256 * 1024, 1                 # (3.9.7) 256 MiB (vorher 64): alte Tresore öffnen weiter und
@@ -336,7 +338,7 @@ def _http(method: str, url: str, headers: dict, body: bytes = None, timeout: flo
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {}), e.read(MAX_BLOB + 1)
     except (urllib.error.URLError, OSError) as e:
-        raise SyncError(f"Keine Verbindung zu {url.split('/')[2] if '//' in url else url}: {e}") from None
+        raise SyncError(f"{url.split('/')[2] if '//' in url else url}: {_t(klartext(e))}") from None
 
 
 class GistTarget:

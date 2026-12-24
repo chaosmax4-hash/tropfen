@@ -57,7 +57,7 @@ m = ofdm_test_rx(x, ${tx.fs})
 print(json.dumps(dict(ctrl=[parse_ctrl(f["payload"]) for f in fr if f["ptype"] == 6], tests=sorted(m["frames"]))))`]).toString());
 ok(pr.ctrl.some(c => c.typ === "ok"), "Automatische Bestätigung („ok“) an die Tropfen-App gesendet – die App liest sie");
 ok(pr.ctrl.some(c => c.typ === "ruf") && pr.tests.length === 4, `Eigene Nachricht: Tropfen-App liest den Auto-Rate-Ruf + ${pr.tests.length} Testrahmen`);
-await page.locator(".trpf-live").getByText("■ Stop").click();
+await page.locator(".trpf-live").getByRole("button", { name: "Live beenden" }).click();
 await page.waitForFunction(() => !plug.t._live.running, null, { timeout: 10000 });
 ok(true, "Stop");
 await page.screenshot({ path: `${TMPD}/live.png` });

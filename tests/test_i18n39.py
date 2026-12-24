@@ -25,7 +25,7 @@ ok(set(SPRACHEN) == {"en", "ja", "zh"} and all(d["format"] == "tropfen-sprache" 
    "eingebaut: " + ", ".join(f"{c} ({d['name']})" for c, d in SPRACHEN.items()))
 DEUTSCH = re.compile(r"[äöüÄÖÜß„]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|"
                      r"nur|alle|wie|als|bei|nach|Datei|Schlüssel|Fehler|Stufe|Ordner|Nachricht)\b")
-MEHRSPRACHIG = [k for k in EN["texte"] if k.startswith("Die Sprache wechselt beim nächsten Start")]      # steht absichtlich in allen Sprachen da
+MEHRSPRACHIG = [k for k in EN["texte"] if "Restart Tropfen now" in k or "The language changes" in k]      # die Hinweise zum Sprachwechsel stehen absichtlich in allen Sprachen da
 GLEICH = {k for k, v in EN["texte"].items() if not re.search(r"[A-Za-z]{2}", re.sub(r"\{\d+\}|Tropfen|BitLocker|Gist|ID|kbit/s|Web|Anna|Bert|DELETE", "", v))}
 CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 for c in ("ja", "zh"):
@@ -79,13 +79,31 @@ ok(i18n.t("Partition 2 auf Datenträger 5 ist wieder ein normales Laufwerk (G:)"
    and i18n.t("Partition 2 auf Datenträger 5") == "Partition 2 on disk 5", "genaueres Übersetzungsmuster gewinnt vor dem kürzeren")
 i18n.LANG, i18n._TAB, i18n._PAT, i18n._PREF, i18n._WORT, i18n._GLEICH = _alt; i18n._CACHE.clear()
 
+# (3.9.7) Meldungen aus mehreren Teilen: „Titel: Meldung“ und zwei Sätze hintereinander werden ganz übersetzt
+TEILE = {
+    "Verschlüsseln: OFDM: Abtastrate sr muss für Profil P2 zwischen 12000 und 384000 liegen (jetzt 8000) – üblich: 48000.":
+        "Encrypt: OFDM: sample rate sr must be between 12000 and 384000 for profile P2 (now 8000) – usual: 48000.",
+    "Neuer Schlüsselbund: „carla“ gibt es schon – bitte einen anderen Namen nehmen.": "New keyring: “carla” already exists – please choose another name.",
+    "Passt zum Schlüsselbund „Carla“ – er ist jetzt ausgewählt. Entschlüsselt, alle Prüfungen in Ordnung (S3).":
+        "Fits the keyring “Carla” – it is now selected. Decrypted, all checks passed (S3).",
+    "Schlüsselbund geladen: „Ben“. Achtung: Bitte warten – es läuft noch ein Vorgang (oder „Abbrechen“).":
+        "Keyring loaded: “Ben”. Warning: Please wait – an operation is still running (or “Cancel”).",
+    "Anna: Ja": "Anna: Ja", "Anna: Abbrechen": "Anna: Abbrechen", "Hallo. Bitte warten.": "Hallo. Bitte warten.",     # fremder Inhalt bleibt
+    "Bericht. Fertig: 3.pdf": "Bericht. Fertig: 3.pdf"}
+i18n.set_language("en")
+falsch = [(a, i18n.t(a), b) for a, b in TEILE.items() if i18n.t(a) != b]
+ok(not falsch, f"Meldungen aus mehreren Teilen ganz übersetzt, fremder Inhalt unangetastet {falsch[:2]}")
+i18n.set_language("zh")
+ok(not re.search("[a-zäöü]{3}", i18n.t(list(TEILE)[2]).replace("Carla", "")) and "。 " not in i18n.t(list(TEILE)[2]), f"… auch auf Chinesisch: {i18n.t(list(TEILE)[2])}")
+i18n.set_language("de")
+
 # gleiche Ergebnisse in JavaScript (discord/src/i18n.js) – nur im Gesamt-Repo
 js_dir = os.path.join(ROOT, "discord")
 if os.path.exists(os.path.join(js_dir, "src", "i18n.js")) and os.path.exists(os.path.join(js_dir, "node_modules")):
     lang = os.path.join(js_dir, "src", "lang")
     ok({n for n in os.listdir(lang) if n.endswith(".json")} == {c + ".json" for c in SPRACHEN} and
        all(json.load(open(os.path.join(lang, c + ".json"), encoding="utf-8")) == d for c, d in SPRACHEN.items()), "Plugin/Web benutzen dieselben Sprachdateien wie die App")
-    sample = list(cases) + [k.replace("{0}", "X Y").replace("{1}", "7").replace("{2}", "z") for k in list(EN["texte"])[::7]]
+    sample = list(cases) + list(TEILE) + [k.replace("{0}", "X Y").replace("{1}", "7").replace("{2}", "z") for k in list(EN["texte"])[::7]]
     # wie im fertigen Plugin: Modul aus build-sprachen.mjs, deutsche Texte nur einmal, wieder zusammengesetzt von src/lang/index.js
     src = ("import {pick, BUILTIN} from './src/i18n.js'; import {modul} from './build-sprachen.mjs'; import fs from 'fs';"
            "const u = s => 'data:text/javascript,' + encodeURIComponent(s), sp = u(modul(process.cwd()));"

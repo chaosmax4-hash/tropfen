@@ -18,7 +18,7 @@ SESSION_MAGIC = b"TF"
 SESSION_VERSION = 1
 SESSION_HEAD = 24
 ITYPE_RAW, ITYPE_TEXT, ITYPE_BUNDLE, ITYPE_FILE = 1, 2, 3, 8
-ITYPE_NAMES = {1: "Stufe-2/3-Nachricht", 2: "Stufe-1-Text", 3: "Schlüsselbund", 8: "Datei"}
+ITYPE_NAMES = {1: "Nachricht", 2: "Text (nur S1)", 3: "Schlüsselbund", 8: "Datei"}
 
 
 def pack_packet(itype: int, sid: bytes, total: int, K: int, T: int, esi: int, data: bytes) -> bytes:
@@ -104,7 +104,7 @@ class OutSession:
         groups = [esis[:n_first]] + [esis[i:i + n_per] for i in range(n_first, len(esis), n_per)]
         out = []
         for gi, g in enumerate(groups):
-            resources.stage(f"sess-tx{gi}", f"Sitzung: Sendung {gi + 1} von {len(groups)} erzeugen",
+            resources.stage(f"sess-tx{gi}", f"Ton erzeugen: Sendung {gi + 1} von {len(groups)}",
                             0.15 * len(g) + 0.2)
             lead = first_lead_s if gi == 0 and first_lead_s is not None else lead_s
             out.append(ofdm_tx_frames([(self.packet(e), PTYPE_FOUNTAIN) for e in g], self.pid, self.b, self.ri,

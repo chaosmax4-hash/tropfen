@@ -32,7 +32,7 @@ ok([...new Set(V.files.map(f => f.version || 1))].sort().join() === "1,2,3" && T
   try { await T.decryptFile(Uint8Array.from(Buffer.from(f2.trpf_b64, "base64")), { ...kr, s1_master: kr.s1_master + "x" }); } catch (e) { msg = e.message; }
   ok(/Master S1 falsch \(S2 und S3 haben gepasst\)/.test(msg), "… bei Version 2 (Salt noch ohne Master S1) genau der falsche genannt: " + msg);
   msg = "";
-  try { await T.encryptFile(T.utf8("x"), "x.txt", 2, { ...kr, s1_master: "" }); } catch (e) { msg = e.message; }
+  try { await T.encryptFile(T.utf8("x"), "x.txt", { ...kr, s1_master: "" }); } catch (e) { msg = e.message; }
   ok(/Master S1 fehlt/.test(msg), "ohne Master S1 keine Datei-Verschlüsselung: " + msg);
 }
 // (3.9.7) Direktverbindung: Inhalt S1 → S2 → S3 byte-gleich mit Python

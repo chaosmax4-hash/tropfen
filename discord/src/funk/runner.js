@@ -103,8 +103,8 @@ export class LiveRunnerW {
     this.eng.startSender(new LiveSender(this.eng, payload, itype, { mode: [0, 2, 0, "leistung"], probe: true, extraPct: 15, frameS: 8 }));
     return { via: "funk", bytes: payload.length };
   }
-  async broadcastFile(name, data, stage) {
-    const enc = await encryptFile(data, name, Math.max(2, stage), this.kr);
+  async broadcastFile(name, data) {
+    const enc = await encryptFile(data, name, this.kr);
     if (enc.length > (4 << 20)) throw new Error("Datei zu groß für Live-Funk (Grenze 4 MiB).");
     this.eng.startSender(new LiveSender(this.eng, enc, ITYPE_FILE, { mode: [0, 2, 0, "leistung"], probe: true, extraPct: 15, frameS: 8 }));
     return { via: "funk", bytes: enc.length };

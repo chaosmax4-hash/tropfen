@@ -6,6 +6,8 @@ import * as IX from "./searchidx.js";
 import * as QB from "./qrbund.js";
 import * as ST from "./stego.js";
 import { RECHNEN } from "./tresor.js";
+import { pruefeDatei, repariereDatei, retteDatei } from "./filecheck.js";
+import * as KO from "./koppeln.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -42,8 +44,9 @@ export const OPS = {
   idxSeal(kr, entries) { return IX.seal(kr, entries); },
   idxOpen(kr, box) { return IX.open(kr, box); },
   qrMake(kr, minutes, code) { return QB.make(JSON.parse(T.bundleToJson(kr)), minutes, code); },
+  qrKoppeln(paket, minutes, code) { return QB.make(paket, minutes, code); },        // (3.9.7) weiteres Gerät in den Geräte-Sync holen
   qrPeek(text) { const h = QB.peek(text); return { id: h.id, exp: h.exp, needsCode: h.needsCode }; },
-  qrOpen(text, code, used, name) { const r = QB.open(text, code, used || []); return { id: r.id, k: T.bundleParse(JSON.stringify(r.bund), name || r.bund.name || "", true) }; },
+  qrOpen(text, code, used, name) { const r = QB.open(text, code, used || []); if (KO.istPaket(r.bund)) return { id: r.id, koppeln: KO.lesen(r.bund) }; return { id: r.id, k: T.bundleParse(JSON.stringify(r.bund), name || r.bund.name || "", true) }; },
   async encode(text, kr, until) { return T.encodeText(text, kr, until); },
   async encodeParts(text, kr, until, limit) {
     const parts = splitParts(text, kr, until, limit), out = [];
@@ -51,8 +54,11 @@ export const OPS = {
     return out;
   },
   async decode(s, kr, allowS1) { return T.decodeText(s, kr, allowS1); },
-  async encryptFile(data, name, stage, kr, opts) { return T.encryptFile(data, name, stage, kr, opts || {}); },
+  async encryptFile(data, name, kr, opts) { return T.encryptFile(data, name, kr, opts || {}); },
   async decryptFile(data, kr) { return T.decryptFile(data, kr); },
+  async fileCheck(data, bunde) { return pruefeDatei(data, bunde); },     // (3.9.7) heil? welcher Schlüsselbund?
+  async fileRescue(data, kr) { return retteDatei(data, kr); },
+  fileRepair(data) { return repariereDatei(data); },
   // (3.9.7, Grok C-25) Bilder im Rechen-Thread: vorher stand Discord bzw. die Seite dabei still. img null = Farbbild
   stegoEmbed(img, data) { return ST.embed(img || ST.cover(data.length), data); },
   stegoExtract(png) { return ST.extract(png); },
@@ -68,7 +74,7 @@ export const OPS = {
   live_text(text) { return LIVE.sendText(text); },
   live_file(name, data) { return LIVE.sendFile(name, data); },
   async live_broadcast(text, stage) { return LIVE.broadcast(text, stage); },
-  async live_broadcast_file(name, data, stage) { return LIVE.broadcastFile(name, data, stage); },
+  async live_broadcast_file(name, data) { return LIVE.broadcastFile(name, data); },
   live_options(o) { LIVE.setOptions(o); return true; },
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },

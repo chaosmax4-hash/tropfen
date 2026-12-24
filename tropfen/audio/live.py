@@ -21,6 +21,7 @@ from tropfen.audio.ofdm import PTYPE_CTRL, PTYPE_FOUNTAIN, PTYPE_LINK, PTYPE_TES
 from tropfen.audio.channeltest import (TEST_PLAN, _test_payload, ctrl_signal, ofdm_recommend, ofdm_test_rx,
                                        ofdm_test_tx, parse_ctrl, report_from, report_rec)
 from tropfen.audio.session import ITYPE_NAMES, OutSession, SessionCollector
+from tropfen.audio.presets import stufe_text
 
 PROBE_TIDS = (0, 2, 3, 6)         # Auto-Rate-Probe: P0 bei 0 und −12 dB (rauschbegrenzt?), P1 und P2 bei 0 dB
 ROBUST_MODE = (0, 2, 0)           # P0, QPSK 1/2 – so werden auch die Steuerrahmen gesendet
@@ -266,8 +267,8 @@ class LiveEngine:
                 rep = {"typ": "bericht", "v": 1, "empf": None, "zeilen": [], "margin": 2.0, "fluct": 0.0}
             rep["sid"] = p["sid"]
             r = report_rec(rep)
-            if r: self.log(f"Bericht gesendet: P{r['pid']}, {r['b']} Bit/Symbol, Rate-Index {r['ri']} ({zahl(r['kbps'])} kbit/s)")
-            else: self.log("Bericht gesendet: keine Einstellung sicher")
+            if r: self.log(f"Tempo-Messung beantwortet: {stufe_text(r['pid'], r['b'], r['ri'])} empfohlen.")
+            else: self.log("Tempo-Messung beantwortet: keine Einstellung ist sicher.")
             self._send_ctrl(rep, "Antwort: Bericht zur Probe")
         for sid, inc in self.incoming.items():
             if inc["replied"]: continue
@@ -312,7 +313,7 @@ class LiveSender:
 
     def start(self):
         if self.probe: self._send_probe()
-        else: self._begin_data(self.mode, "eingestellte Einstellung")
+        else: self._begin_data(self.mode, "eingestelltes Tempo")
 
     def cancel(self):
         if not self.finished:
@@ -323,9 +324,9 @@ class LiveSender:
         self.probes += 1
         sig = ofdm_test_tx(e.fs, e.lead_s, report={"typ": "ruf", "sid": self.sid, "probe": list(PROBE_TIDS)},
                            tids=PROBE_TIDS, level_db=e.level_db)
-        e.send(sig, "Auto-Rate: Ruf + Probe")
+        e.send(sig, "Tempo-Messung")
         self.state = "probe"; self._wait(len(sig) / e.fs)
-        e.log("Auto-Rate: Probe gesendet, warte auf den Bericht der Gegenstelle …")
+        e.log("Tempo-Messung gesendet, warte auf die Antwort der Gegenstelle …")
 
     def _begin_data(self, mode, why: str):
         e = self.eng
@@ -333,8 +334,8 @@ class LiveSender:
         spitze = mode[3] if len(mode) > 3 else "leistung"
         self.sess = OutSession(self.payload, self.itype, pid, b, ri, self.frame_s, spitze)
         self.state = "daten"
-        e.log(f"Sende {ITYPE_NAMES.get(self.itype, 'Daten')} ({len(self.payload)} Byte, {self.sess.K} Pakete) mit P{pid}, "
-              f"{b} Bit/Symbol, Rate-Index {ri} ({why}).")
+        e.log(_t(f"Sende {_t(ITYPE_NAMES.get(self.itype, 'Daten'))} ({_t(f'{len(self.payload)} Byte')}, "
+                 f"{_t('1 Paket') if self.sess.K == 1 else _t(f'{self.sess.K} Pakete')}): {stufe_text(pid, b, ri)} – {_t(why)}."))
         self._send_data(self.sess.first_batch(self.extra_pct), "Daten")
 
     def _announce(self, n: int, dauer: float):
@@ -368,14 +369,12 @@ class LiveSender:
             rec = report_rec(obj)
             self.state = "start"
             if rec is None:
-                e.log("Auto-Rate: die Gegenstelle meldet, dass keine Einstellung sicher ist – versuche die robusteste "
-                      "(P0, QPSK 1/2).")
+                e.log("Tempo-Messung: Die Gegenstelle meldet, dass keine Einstellung sicher ist – ich nehme die robusteste.")
                 self._later(lambda: self._begin_data(ROBUST_MODE, "robusteste Einstellung"), t_end)
             else:
-                e.log(f"Auto-Rate: Bericht erhalten – {rec['kbps']:.1f} kbit/s mit {rec['reserve']:.1f} dB Reserve möglich.")
+                e.log(f"Tempo-Messung: {zahl(rec['kbps'])} kbit/s möglich, mit {zahl(rec['reserve'])} dB Reserve.")
                 mode = (rec["pid"], rec["b"], rec["ri"], rec["spitze"])
-                self._later(lambda: self._begin_data(mode, f"Empfehlung der Gegenstelle, {rec['kbps']:.1f} kbit/s, "
-                                                           f"Reserve {rec['reserve']:.1f} dB"), t_end)
+                self._later(lambda: self._begin_data(mode, "von der Gegenstelle empfohlen"), t_end)
         elif self.state in ("daten", "sammeln") and self.sess is not None and obj.get("sid") == self.sess.sid.hex():
             if obj["typ"] == "ok":
                 # (50) einer→viele: nach der ersten Bestätigung noch kurz weitere Empfänger sammeln
@@ -420,12 +419,12 @@ class LiveSender:
         if self.state == "probe":
             if self.probes >= 2:
                 if self.mode is not None:
-                    self.eng.log("Auto-Rate: kein Bericht – sende mit der eingestellten Einstellung.")
-                    self._begin_data(self.mode, "eingestellte Einstellung, kein Bericht")
+                    self.eng.log("Tempo-Messung: keine Antwort – ich sende mit dem eingestellten Tempo.")
+                    self._begin_data(self.mode, "eingestelltes Tempo")
                 else:
-                    self.state = "fehler"; self.eng.log("Auto-Rate: keine Antwort der Gegenstelle – abgebrochen.")
+                    self.state = "fehler"; self.eng.log("Tempo-Messung: keine Antwort der Gegenstelle – abgebrochen.")
                 return
-            self.eng.log("Auto-Rate: keine Antwort – die Probe wird wiederholt."); self._send_probe()
+            self.eng.log("Tempo-Messung: keine Antwort – ich messe noch einmal."); self._send_probe()
         elif self.state == "daten":
             self.eng.log("Keine Bestätigung erhalten.")
             self._more(None)

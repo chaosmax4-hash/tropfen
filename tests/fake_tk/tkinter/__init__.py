@@ -1,6 +1,9 @@
 # Minimaler Tk-Ersatz für einen GUI-Rauchtest ohne Display (nur Logik, kein Zeichnen).
 import time
 
+class TclError(Exception): pass
+
+
 class _Var:
     def __init__(self, master=None, value=None): self._v = value; self._cb = []
     def get(self): return self._v

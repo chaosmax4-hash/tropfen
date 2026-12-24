@@ -1,1 +1,1 @@
-Neu in 3.9.7: Laufwerke verschlüsseln wie BitLocker – ganze Festplatten, USB-Sticks oder Container mit XTS-AES-256, auch über oder unter BitLocker (am Windows-PC). Die Hilfe in der App erklärt alles (Kapitel 6).
+Neue Oberfläche mit übersichtlichen Seiten, alle Texte und die Hilfe neu geschrieben, auch auf Chinesisch und Japanisch. Neu: Fehlerschutz (Tropfen repariert kaputte Dateien von selbst), Dateien prüfen und retten, Sicherheits-Übersicht, Geräte koppeln per QR-Code, Schlüsselbunde auf dem Gerät verschlüsseln. Updates sind unterschrieben.

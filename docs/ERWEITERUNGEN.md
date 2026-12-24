@@ -1,4 +1,4 @@
-# Tropfen-Erweiterungen (3.9)
+# Erweiterungen und eigene Sprachen
 
 Eine Erweiterung ist **eine JSON-Datei** und läuft gleich in der App (PC/Android), im Discord-Plugin, in der Web-App und
 in der Browser-Erweiterung. Sie enthält **keinen ausführbaren Code** – nur Beschreibungen. So kann eine Erweiterung nie

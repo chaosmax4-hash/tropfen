@@ -11,6 +11,7 @@ from tropfen import resources
 from tropfen.data.bundle import bundle_from_json_text, bundle_make, bundle_to_json
 from tropfen.data.config import config_path
 from tropfen.data import tresor
+from tropfen.errors import klartext
 
 DIR_NAME = "schluesselbuende"
 MAX_NAME = 60
@@ -79,7 +80,7 @@ def _scan(folder: str = None):
         try:
             name, d, _w = _read(p)
         except (OSError, ValueError, TypeError, RecursionError) as e:
-            kaputt.append((fn, str(e) or type(e).__name__, _name_roh(p, fn)))
+            kaputt.append((fn, klartext(e), _name_roh(p, fn)))
             continue
         gut.append((name, d["pruefwert"], p))
     return sorted(gut, key=lambda x: x[0].casefold()), kaputt

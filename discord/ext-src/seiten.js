@@ -1,5 +1,5 @@
 // (3.9.7, B15) Websites, auf denen Tropfen das Schloss an Textfelder setzen und Geheimtext erkennen darf – Leiste im
-// Erweiterungs-Fenster („Auf dieser Website: aus – hier erlauben“) und Liste unter „Info“.
+// Erweiterungs-Fenster („Auf dieser Website: aus – hier erlauben“) und Liste unter „Einstellungen“.
 const ALLE = ["https://*/*", "http://*/*"], K = "tropfen.seiten", EIGEN = /^https:\/\/([\w-]+\.)*(discord\.com|discordapp\.(com|net))\//;
 const S = chrome.storage.local;
 export async function einstellungen() { return { schloss: true, suche: true, discord: true, ...((await S.get(K))[K] || {}) }; }
@@ -13,14 +13,14 @@ export async function leiste({ h, zeichnen }) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   let u; try { u = new URL(tab.url); } catch { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;
-  if (EIGEN.test(u.href)) return h("p", { class: "note" }, "Discord im Browser: Tropfen startet dort von selbst (abschaltbar unter „Info“).");
+  if (EIGEN.test(u.href)) return h("p", { class: "note" }, "Discord im Browser: Tropfen startet dort von selbst (abschaltbar unter „Einstellungen“).");
   const muster = `${u.protocol}//${u.hostname}/*`, liste = await erlaubte(), alle = istAlle(liste), hier = alle || await chrome.permissions.contains({ origins: [muster] });
   return h("div", { class: "row note" }, h("b", {}, document.createTextNode(u.hostname)), hier ? (alle ? "Tropfen ist auf allen Websites an." : "Tropfen ist hier an.") : "Tropfen ist hier aus (Rechtsklick → „Mit Tropfen ver-/entschlüsseln“ geht immer).",
     hier ? null : h("button", { class: "pri", onclick: async () => { if (await chrome.permissions.request({ origins: [muster] })) zeichnen(); } }, "Auf dieser Website erlauben"),
     hier && !alle ? h("button", { onclick: async () => { await chrome.permissions.remove({ origins: [muster] }); zeichnen(); } }, "Hier ausschalten") : null);
 }
 
-/** Abschnitt „Websites“ unter „Info“ */
+/** Abschnitt „Websites“ unter „Einstellungen“ */
 export async function abschnitt({ h, zeichnen }) {
   const liste = await erlaubte(), alle = istAlle(liste), e = await einstellungen();
   const cb = (k, text) => h("label", {}, h("input", { type: "checkbox", checked: e[k], onchange: ev => setzen({ [k]: ev.target.checked }) }), " ", text);

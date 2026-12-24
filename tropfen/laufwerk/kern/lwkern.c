@@ -8,6 +8,7 @@
    Keine fremden Bibliotheken, kein Speicher vom System, keine Dateien, keine globalen Variablen: Jeder Aufruf arbeitet nur auf den
    übergebenen Puffern und darf deshalb gleichzeitig aus mehreren Fäden kommen. Nur 64-Bit-Intel/AMD (dort gibt es Tropfen-Laufwerke).
    Bauen: python tools/kern_bauen.py */
+#include <cpuid.h>
 #include <immintrin.h>
 #include <stdint.h>
 #include <string.h>
@@ -287,9 +288,20 @@ IMMER void s1_ent(const S1 *s, const u8 *ein, u8 *aus, const u8 *perm, u32 cols,
 /* ---------------------------------------------------------------- nach außen */
 EXPORT int lwk_abi(void) { return ABI; }
 
+/* Was dieser Prozessor kann. Selbst gefragt (CPUID) statt mit __builtin_cpu_supports: Das braucht ein Stück aus der Bibliothek des
+   Übersetzers, das nicht überall dabei ist (zig meldet damit immer "kann nichts"). AVX2 zählt nur, wenn auch das Betriebssystem die
+   breiten Register beim Wechsel zwischen Programmen sichert (OSXSAVE, dann Bit 1 und 2 in XCR0). */
 EXPORT int lwk_kann(void) {
-    __builtin_cpu_init();
-    return (__builtin_cpu_supports("aes") && __builtin_cpu_supports("sse4.1") ? KANN_AES : 0) | (__builtin_cpu_supports("avx2") ? KANN_AVX2 : 0);
+    enum { C1_SSE41 = 1 << 19, C1_AES = 1 << 25, C1_OSXSAVE = 1 << 27, C1_AVX = 1 << 28, B7_AVX2 = 1 << 5 };
+    unsigned a, b, c, d, xl, xh;
+    int kann = 0;
+    if (!__get_cpuid(1, &a, &b, &c, &d)) return 0;
+    if ((c & C1_AES) && (c & C1_SSE41)) kann |= KANN_AES;
+    if ((c & C1_OSXSAVE) && (c & C1_AVX)) {
+        __asm__ volatile("xgetbv" : "=a"(xl), "=d"(xh) : "c"(0));
+        if ((xl & 6) == 6 && __get_cpuid_count(7, 0, &a, &b, &c, &d) && (b & B7_AVX2)) kann |= KANN_AVX2;
+    }
+    return kann;
 }
 
 /* nur für die Prüfung: aus vorgegebenen Zahlen ziehen (verworfene Zahlen kommen sonst praktisch nie vor) */

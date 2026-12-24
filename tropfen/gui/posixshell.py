@@ -162,7 +162,7 @@ def _thunar_text(alt: str, cmd=None) -> str:
         f"<action>\n\t<icon>tropfen</icon>\n\t<name>{x(t(name))}</name>\n\t<submenu>{unter}</submenu>\n\t<unique-id>tropfen-{k}</unique-id>\n"
         f"\t<command>{x(' '.join(shlex.quote(a) for a in cmd))} {verb} {platz}</command>\n\t<description>{x(t(name))}</description>\n\t<range></range>\n"
         f"\t<patterns>{muster}</patterns>\n{wofuer}</action>\n")
-    neu = "".join(aktion(k, name, verb, "%F", "", "*" if k == "verschluesseln" else "*.trpf", ("\t<directories/>\n" if k == "verschluesseln" else "") + dateien) for k, name, verb in VERBEN)
+    neu = "".join(aktion(k, name, verb, "%F", "", "*" if k == "verschluesseln" else "*.trpf;*.TRPF", ("\t<directories/>\n" if k == "verschluesseln" else "") + dateien) for k, name, verb in VERBEN)
     if _laufwerke(): neu += "".join(aktion(k, name, verb, "%f", "Tropfen", "*", "\t<directories/>\n") for k, name, verb in ORDNER)
     i = text.rfind("</actions>")
     if i < 0:
@@ -225,13 +225,18 @@ def _dienst(name: str) -> str: return _haus("Library", "Services", name + ".work
 def _workflow(cmd, verb: str) -> dict:
     """Automator-Dienst „Shell-Skript ausführen“ mit den gewählten Dateien als Argumente."""
     u = lambda i: f"7B0F3C52-5A1E-4C0B-9A77-54524F50000{i}"
+    # Automator meldet immer Erfolg, weil Tropfen im Hintergrund startet. Klappt der Start nicht (Programm verschoben oder gelöscht), sagt
+    # eine Mitteilung Bescheid – vorher passierte einfach nichts.
+    satz = t("Tropfen ließ sich nicht starten. Öffne Tropfen und schalte den Rechtsklick unter „Einstellungen“ noch einmal ein.").replace("\\", "").replace('"', "")
+    meldung = shlex.quote(f'display notification "{satz}" with title "Tropfen"')
+    skript = f"({' '.join(shlex.quote(a) for a in cmd)} {verb} \"$@\" >/dev/null 2>&1 || osascript -e {meldung}) >/dev/null 2>&1 &"
     return {"AMApplicationBuild": "523", "AMApplicationVersion": "2.10", "AMDocumentVersion": "2",
             "actions": [{"action": {
                 "AMAccepts": {"Container": "List", "Optional": True, "Types": ["com.apple.cocoa.string"]}, "AMActionVersion": "2.0.3", "AMApplication": ["Automator"],
                 "AMParameterProperties": {k: {} for k in ("COMMAND_STRING", "CheckedForUserDefaultShell", "inputMethod", "shell", "source")},
                 "AMProvides": {"Container": "List", "Types": ["com.apple.cocoa.string"]},
                 "ActionBundlePath": "/System/Library/Automator/Run Shell Script.action", "ActionName": "Run Shell Script",
-                "ActionParameters": {"COMMAND_STRING": f"{' '.join(shlex.quote(a) for a in cmd)} {verb} \"$@\" >/dev/null 2>&1 &", "CheckedForUserDefaultShell": True,
+                "ActionParameters": {"COMMAND_STRING": skript, "CheckedForUserDefaultShell": True,
                                      "inputMethod": 1, "shell": "/bin/sh", "source": ""},
                 "BundleIdentifier": "com.apple.RunShellScript", "CFBundleVersion": "2.0.3", "CanShowSelectedItemsWhenRun": False, "CanShowWhenRun": True,
                 "Category": ["AMCategoryUtilities"], "Class Name": "RunShellScriptAction", "InputUUID": u(1), "OutputUUID": u(2), "UUID": u(3), "Keywords": ["Shell"],

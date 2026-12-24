@@ -34,13 +34,15 @@ def estimate_bits(pw: str, generated: bool = False) -> float:
     return schaetzen(pw)
 
 
+SCHWACH, MITTEL = 60, 100         # Bit: darunter „leicht zu erraten“ bzw. „könnte stärker sein“
+
+
 def strength_text(b: float) -> Tuple[str, str]:
-    """(Text, Stufe 'ok'|'warn'|'err') für die Stärkeanzeige; b = geschätzte Bit."""
-    if b < 40: return f"≈{b:.0f} Bit – sehr schwach (erlaubt, aber leicht zu erraten)", "err"
-    if b < 80: return f"≈{b:.0f} Bit – schwach (erlaubt)", "warn"
-    if b < 128: return f"≈{b:.0f} Bit – mittel", "ok"
+    """(Text, Stufe 'ok'|'warn'|'err') für die Stärkeanzeige; b = geschätzte Bit. Dieselben Grenzen wie die Sicherheits-Übersicht."""
+    if b < SCHWACH: return f"≈{b:.0f} Bit – schwach, leicht zu erraten", "err"
+    if b < MITTEL: return f"≈{b:.0f} Bit – mittel", "warn"
     if b < 256: return f"≈{b:.0f} Bit – stark", "ok"
-    return f"≈{b:.0f} Bit – sehr stark (auch nach Grover noch ≥128 Bit)", "ok"
+    return f"≈{b:.0f} Bit – sehr stark", "ok"
 
 
 def keyfile_digest(path: str) -> bytes:

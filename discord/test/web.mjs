@@ -19,29 +19,29 @@ const errs = []; page.on("pageerror", e => errs.push(e.message));
 page.on("dialog", d => d.accept());
 await page.goto(base);
 await page.waitForSelector("nav button");
-ok(await page.locator("nav button").count() === 7, "Web-App lädt: Text, Dateien, Live, Schlüsselbunde, Sync, Hilfe, Info");
+ok(await page.locator("nav button").count() === 7, "Web-App lädt: Nachricht, Dateien, Live-Funk, Schlüssel, Geräte-Sync, Einstellungen, Hilfe");
 // Schlüsselbund „Anna“ anlegen
-await page.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); await page.getByText("+ Neu").click();
+await page.getByRole("button", { name: "Schlüssel", exact: true }).click(); await page.getByRole("button", { name: "Von Hand eingeben…" }).click();
 const f = page.locator("section input");
 await f.nth(0).fill("Anna"); await f.nth(1).fill(ANNA.s1_master); await f.nth(2).fill(ANNA.s2_master); await f.nth(3).fill(ANNA.s3_master); await f.nth(4).fill(ANNA.s3_zusatzschluessel);
-await page.getByText("Speichern").click();
+await page.getByRole("button", { name: "Speichern", exact: true }).click();
 await page.waitForFunction(() => /gespeichert/.test(document.querySelector(".msg").textContent));
 const fpWeb = (await page.locator(".msg").innerText()).match(/\(([0-9A-F-]+)\)/)[1];
 const [pyFp] = py("pyref.py", [{ op: "bundle", json: JSON.stringify({ format: "Tropfen-Schluesselbund", version: 4, ...ANNA, kalender: null, audio: null }) }]);
 ok(fpWeb === pyFp.fp, "Schlüsselbund: gleicher Fingerabdruck wie die App " + fpWeb);
 // Python S3 -> Web entschlüsselt (automatisch, alle Bunde)
 const [code3] = py("pyref.py", [{ op: "enc", until: 3, text: "Grüße aus der App 🌧", kr: ANNA }]);
-await page.getByRole("button", { name: "Text", exact: true }).click();
+await page.getByRole("button", { name: "Nachricht", exact: true }).click();
 await page.locator("section textarea").first().fill(code3);
 await page.getByRole("button", { name: "Entschlüsseln", exact: true }).click();
 await page.waitForFunction(() => /Entschlüsselt|passt|Fehler/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
-ok(await page.locator("section textarea").nth(1).inputValue() === "Grüße aus der App 🌧" && /S3 · Anna/.test(await page.locator(".msg").innerText()), "App-S3 → Web entschlüsselt (S3 · Anna)");
+ok(await page.locator("section textarea").nth(1).inputValue() === "Grüße aus der App 🌧" && /S3, Schlüsselbund „Anna“/.test(await page.locator(".msg").innerText()), "App-S3 → Web entschlüsselt (S3 · Anna)");
 // Web S2 -> Python
 await page.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
 await page.locator("section select").nth(1).selectOption("2");
 await page.locator("section textarea").first().fill("Hallo App, hier ist der Browser");
 await page.getByRole("button", { name: "Verschlüsseln", exact: true }).click();
-await page.waitForFunction(() => /Verschlüsselt: S2/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
+await page.waitForFunction(() => /Verschlüsselt \(Stufe 2\)/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
 const webCode = await page.locator("section textarea").nth(1).inputValue();
 const [back] = py("pyref.py", [{ op: "dec", until: 2, code: webCode, kr: ANNA }]);
 ok(back === "Hallo App, hier ist der Browser", "Web-S2 → App entschlüsselt");
@@ -49,7 +49,7 @@ ok(back === "Hallo App, hier ist der Browser", "Web-S2 → App entschlüsselt");
 await page.getByRole("button", { name: "Dateien", exact: true }).click();
 await page.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "w")), "brief.txt"); fs.writeFileSync(tmp, "Geheimer Brief\n".repeat(50));
-const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Dateien wählen & verschlüsseln …").click()]);
+const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Datei verschlüsseln…" }).click()]);
 const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), chooser.setFiles(tmp)]);
 const trpf = fs.readFileSync(await dl.path());
 const [dec] = py("pyref.py", [{ op: "fdec", data: trpf.toString("base64"), kr: ANNA }]);
@@ -58,9 +58,17 @@ ok(dec.name === "brief.txt" && Buffer.from(dec.data, "base64").toString() === "G
 const od = fs.mkdtempSync(path.join(os.tmpdir(), "od")), top = path.join(od, "Fotos");
 fs.mkdirSync(path.join(top, "sub", "x".repeat(110)), { recursive: true });
 fs.writeFileSync(path.join(top, "a.txt"), "eins"); fs.writeFileSync(path.join(top, "sub", "x".repeat(110), "bild.bin"), Buffer.alloc(70000, 7));
+{ // Adresse mit einem Namen, den es nicht gibt (auch Namen, die jedes Objekt kennt): Startseite statt leerer Seite
+  const pa = await ctx.newPage(), fehler = []; pa.on("pageerror", e => fehler.push(e.message)); let gut = 0;
+  for (const n of ["constructor", "toString", "__proto__", "gibtesnicht", "info"]) {
+    await pa.goto("about:blank"); await pa.goto(base + "#" + n); await pa.waitForSelector("nav button.on");
+    gut += (await pa.locator("nav button.on").innerText()) === (n === "info" ? "Einstellungen" : "Nachricht") && await pa.locator("section").count() > 0;
+  }
+  ok(gut === 5 && !fehler.length, "unbekannte Adressen (#constructor, #toString …) öffnen die Startseite, die alte Adresse #info die Einstellungen"); await pa.close();
+}
 const p2 = await ctx.newPage(); await p2.goto(base + "#datei"); await p2.waitForSelector("nav button");
 await p2.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
-await p2.getByText("Ordner wählen & verschlüsseln …").click();
+await p2.getByRole("button", { name: "Ordner verschlüsseln…" }).click();
 const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 }), p2.setInputFiles("input[webkitdirectory]", top)]);
 await p2.close();
 fs.writeFileSync(path.join(od, "o.trpf"), fs.readFileSync(await dl2.path()));
@@ -76,14 +84,14 @@ const sp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "
 await sleep(700);
 const PC = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pc")), "schluesselbuende");
 py("py_sync.py", [{ op: "save", dir: PC, bunde: [["Bert", "B1x", "B2x", "B3x", ""]] }, { op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/anna`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }]);
-await page.getByText("⟳ Sync").click();
+await page.getByRole("button", { name: "Geräte-Sync", exact: true }).click();
 await page.locator("section select").first().selectOption("server");
 await page.locator('section input[placeholder^="https://"]').fill(`http://127.0.0.1:${port}/anna`);
 await page.locator('section input[placeholder="Token"]').fill("tok");
 await page.locator('section input[placeholder^="auf allen"]').fill("treppe-wolke-geige-salz-mond");
-await page.getByText("⟳ Jetzt abgleichen").click();
-await page.waitForFunction(() => /✓|Achtung/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
-ok(/✓ 1 neu/.test(await page.locator(".msg").innerText()), "Sync (eigener Server, CORS): Web holt „Bert“ von der App – " + await page.locator(".msg").innerText());
+await page.getByRole("button", { name: "Jetzt abgleichen" }).click();
+await page.waitForFunction(() => /Abgeglichen|Achtung/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
+ok(/Abgeglichen: 1 neu/.test(await page.locator(".msg").innerText()), "Sync (eigener Server, CORS): Web holt „Bert“ von der App – " + await page.locator(".msg").innerText());
 const [, listPC] = py("py_sync.py", [{ op: "srvsync", dir: PC, url: `http://127.0.0.1:${port}/anna`, token: "tok", pw: "treppe-wolke-geige-salz-mond" }, { op: "list", dir: PC }]);
 ok(JSON.stringify(listPC.map(x => x[0])) === '["Anna","Bert"]', "App bekommt „Anna“ aus dem Browser");
 sp.kill();
@@ -101,7 +109,7 @@ ok(await page.locator("nav button").count().catch(() => 0) === 7, "offline: Web-
 await ctx.setOffline(false);
 // (3.9.7) nirgends „null“, „undefined“ oder „NaN“ auf dem Bildschirm
 await page.goto(base); await page.locator("nav button").first().waitFor({ timeout: 20000 }); const schrott = [];
-for (let i = 0; i < 7; i++) { await page.locator("nav button").nth(i).click(); await page.waitForTimeout(150); const t = await page.evaluate(() => document.body.innerText); if (i !== 5 && /\b(null|undefined|NaN)\b/.test(t)) schrott.push(i + ": " + t.match(/.{0,40}\b(null|undefined|NaN)\b.{0,40}/)[0]); }
+for (let i = 0; i < 7; i++) { await page.locator("nav button").nth(i).click(); await page.waitForTimeout(150); const t = await page.evaluate(() => document.body.innerText); if (i !== 6 && /\b(null|undefined|NaN)\b/.test(t)) schrott.push(i + ": " + t.match(/.{0,40}\b(null|undefined|NaN)\b.{0,40}/)[0]); }
 ok(!schrott.length, "kein „null“ oder „undefined“ in den Ansichten " + schrott.join(" | "));
 // Demo
 await page.goto(base + "demo.html"); await page.waitForFunction(() => /Fingerabdruck/.test(document.getElementById("fp").textContent), null, { timeout: 20000 });
@@ -137,8 +145,8 @@ await new Promise(r => site.on("listening", r)); const SITE = `http://127.0.0.1:
   const pop = await bc.newPage(); pop.on("pageerror", e => perr.push(e.message)); await pop.addInitScript(u => { window.FRAGE = []; chrome.tabs.query = async () => [{ url: u }]; chrome.permissions.request = async o => { FRAGE.push(o); return true; }; }, "https://web.whatsapp.com/chat?x=1");
   await pop.goto(`chrome-extension://${id}/panel.html`); await pop.getByRole("button", { name: "Auf dieser Website erlauben" }).click();
   ok(JSON.stringify(await pop.evaluate(() => FRAGE)) === '[{"origins":["https://web.whatsapp.com/*"]}]' && (await pop.locator("#app").innerText()).includes("Tropfen ist hier aus"), "Symbol-Fenster: „Auf dieser Website erlauben“ fragt nur nach dieser einen Website");
-  await pop.getByRole("button", { name: "Info" }).click(); await pop.getByText("Geheimtext auf der Seite erkennen").waitFor(); await pop.locator("label", { hasText: "Auf discord.com" }).locator("input").uncheck(); await sleep(200);
-  ok((await sw.evaluate(() => chrome.storage.local.get("tropfen.seiten")))["tropfen.seiten"].discord === false && (await pop.locator("#app").innerText()).includes("noch keine"), "Info: Liste der Websites und die Schalter");
+  await pop.getByRole("button", { name: "Einstellungen", exact: true }).click(); await pop.getByText("Geheimtext auf der Seite erkennen").waitFor(); await pop.locator("label", { hasText: "Auf discord.com" }).locator("input").uncheck(); await sleep(200);
+  ok((await sw.evaluate(() => chrome.storage.local.get("tropfen.seiten")))["tropfen.seiten"].discord === false && (await pop.locator("#app").innerText()).includes("noch keine"), "Einstellungen: Liste der Websites und die Schalter");
   const d = await bc.newPage(); await bc.route("https://discord.com/**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Discord</body></html>" })); await d.goto("https://discord.com/app"); await sleep(1500);
   ok(await d.locator("#tropfen-engine").count() === 0 && await d.evaluate(() => !window.__tropfenWeb), "Discord-Schalter aus: Tropfen startet dort nicht"); await bc.close();
 }
@@ -190,13 +198,13 @@ const pop = await bc.newPage(); await pop.goto(`chrome-extension://${extId}/pane
 await pop.locator("nav button").first().waitFor({ timeout: 20000 }).catch(() => {});
 ok(await pop.locator("nav button").count() === 7, "Erweiterungs-Popup (panel.html) lädt");
 // (3.9.2) Live-Link und Hilfe auch in der Erweiterung
-await pop.getByText("Live", { exact: true }).click();
-ok(await pop.getByText("Live in eigenem Tab öffnen").count() === 1, "Erweiterung: Live-Tab bietet den eigenen Tab an (Mikrofon)");
+await pop.getByRole("button", { name: "Live-Funk", exact: true }).click();
+ok(await pop.getByText("Live in eigenem Tab öffnen").count() === 1, "Erweiterung: „Live-Funk“ bietet den eigenen Tab an (Mikrofon)");
 const lt = await bc.newPage(); lt.on("pageerror", e => perr.push(e.message)); await lt.goto(`chrome-extension://${extId}/panel.html#live`);
 await lt.waitForSelector(".trpf-live", { timeout: 20000 }).catch(() => {});
-ok(await lt.getByRole("button", { name: "Live starten" }).count() === 1 && /ML-KEM-1024/.test(await lt.locator(".trpf-live .trpf-log").innerText().catch(() => "")), "Erweiterung: Live-Link im eigenen Tab (wie Plugin/App)");
-await pop.getByText("Hilfe", { exact: true }).click();
-ok(await pop.locator(".trpf-hl.h2").count() >= 40, "Erweiterung: Hilfe mit allen Kapiteln");
+ok(await lt.getByRole("button", { name: "Live starten" }).count() === 1 && /So geht es/.test(await lt.locator(".trpf-live .trpf-log").innerText().catch(() => "")), "Erweiterung: Live-Link im eigenen Tab (wie Plugin/App)");
+await pop.getByRole("button", { name: "Hilfe", exact: true }).click();
+ok(await pop.locator(".trpf-hl.h2").count() === 25, "Erweiterung: Hilfe mit allen Kapiteln");
 // Discord-Schalter aus, aber erst spät gelesen: Bis dahin darf Tropfen auf discord.com nichts anfassen
 await sw.evaluate(() => chrome.storage.local.set({ "tropfen.seiten": { discord: false } }));
 await bc.route("https://discord.com/**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Discord<script>webpackChunkdiscord_app = [];</script></body></html>" }));
@@ -205,7 +213,7 @@ ok(await dc.evaluate(() => document.documentElement.dataset.tropfen === "aus" &&
 ok(!perr.length, "keine Fehler (Erweiterung) " + perr.join(" | "));
 await bc.close();
 // (3.9.7) dieselbe Erweiterung auf Chinesisch und Japanisch: Beschreibung, Schloss auf der Seite und das Fenster selbst
-for (const [locale, ordner, reiter, knopf] of [["zh-CN", "zh_CN", "密钥环", "加密"], ["ja-JP", "ja", "キーリング", "暗号化"]]) {
+for (const [locale, ordner, reiter, knopf] of [["zh-CN", "zh_CN", "密钥", "加密"], ["ja-JP", "ja", "鍵", "暗号化"]]) {
   const [bc, sw] = await oeffnen(TE, locale), M = JSON.parse(fs.readFileSync(`${EXT}/_locales/${ordner}/messages.json`, "utf8"));
   for (let i = 0; i < 40 && !(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).length; i++) await sleep(100);
   const pg = await bc.newPage(); await pg.goto(SITE); await pg.click("#leer"); const schloss = pg.locator("button[title]"); await schloss.waitFor();

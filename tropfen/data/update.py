@@ -9,7 +9,8 @@
      quelle    Python-Fassung (Ordner mit Tropfen.pyw und tropfen/, ohne .git)    → beim Beenden Dateien ersetzen
      android   Android-App (APK auf dem PC gebaut, eigener Schlüssel)             → beim nächsten Start installieren
                (3.9.7) 32-Bit-Handys laden Tropfen-<Version>-android-32bit.apk, alle anderen …-android.apk
-     None      macOS (.dmg) und Git-Arbeitskopien: nur Hinweis
+     mac       macOS, Tropfen.app (Zip mit der App)                               → beim Beenden die App tauschen (3.9.7)
+     None      Git-Arbeitskopien, das ausgepackte Linux-tar.gz und eine Mac-App, die nicht ersetzt werden darf: nur Hinweis
    (3.9.6) Dazu ein fester Ordner „Browser-Erweiterung“ (entpackt, für Chrome/Edge): wird bei jeder Prüfung auf die
    neueste Erweiterung aus dem Release gebracht – Chrome lädt ihn beim nächsten Start neu (dort einmal „Entpackte
    Erweiterung laden“ → diesen Ordner).
@@ -23,7 +24,7 @@
    es genauso von selbst – ohne neue Versionsnummer. Ältere Tropfen-Versionen überlesen diese Zeilen.
    (3.9.7) Unterschrift: Liegt im Release UNTERSCHRIFT.txt (data/unterschrift.py), zählen nur die dort unterschriebenen
    Prüfsummen. Wer einmal eine gültige gesehen hat, spielt nichts ohne Unterschrift mehr von selbst ein."""
-import hashlib, json, os, platform, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request, zipfile
+import hashlib, json, os, platform, re, secrets, shutil, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
 from typing import Optional
 
 from tropfen.data import unterschrift
@@ -50,6 +51,14 @@ def program_dir() -> str:
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def mac_app() -> str:
+    """Ordner der laufenden Mac-App (…/Tropfen.app), wenn sie sich ersetzen lässt. Nicht, solange macOS sie aus einem versteckten,
+       schreibgeschützten Ordner startet: So macht es das mit frisch geladenen Apps, bis man sie nach „Programme“ zieht."""
+    app = os.path.dirname(os.path.dirname(program_dir()))
+    ok = sys.platform == "darwin" and app.endswith(".app") and "/AppTranslocation/" not in app and os.access(os.path.dirname(app), os.W_OK) and os.access(app, os.W_OK)
+    return app if ok else ""
+
+
 def is_android() -> bool:
     return bool(os.environ.get("ANDROID_DATA") and os.environ.get("ANDROID_ROOT"))
 
@@ -62,7 +71,7 @@ def kind() -> Optional[str]:
         msi_dir = os.path.normcase(os.path.join(la, "Programs", "Tropfen")) if la else ""
         return "msi" if msi_dir and os.path.normcase(program_dir()) == msi_dir else "portable"
     if sys.platform.startswith("linux") and os.environ.get("APPIMAGE"): return "appimage"
-    if getattr(sys, "frozen", False): return None                      # macOS-App: nur Hinweis
+    if getattr(sys, "frozen", False): return "mac" if mac_app() else None
     d = program_dir()
     if os.path.isfile(os.path.join(d, "Tropfen.pyw")) and os.path.isdir(os.path.join(d, "tropfen")) \
             and not os.path.exists(os.path.join(d, ".git")) and os.access(d, os.W_OK):
@@ -81,8 +90,8 @@ def asset_name(ver: str, k: Optional[str] = "auto") -> Optional[str]:
     if k == "appimage": return f"Tropfen-{ver}-linux-x64.AppImage"
     if k == "android": return f"Tropfen-{ver}-android-32bit.apk" if bits32 else f"Tropfen-{ver}-android.apk"   # (3.9.7) eigene 32-Bit-APK
     if k == "quelle": return f"Tropfen_{ver.replace('.', '_')}.zip"
-    if k is None and sys.platform == "darwin" and getattr(sys, "frozen", False):      # nur Hinweis – aber mit dem richtigen Stand
-        return f"Tropfen-{ver}-macos-{'arm64' if platform.machine() == 'arm64' else 'x64'}.dmg"
+    if k == "mac" or k is None and sys.platform == "darwin" and getattr(sys, "frozen", False):      # None: nur Hinweis – aber mit dem richtigen Stand
+        return f"Tropfen-{ver}-macos-{'arm64' if platform.machine() == 'arm64' else 'x64'}.zip"
     return None
 
 
@@ -279,7 +288,7 @@ def download(info: dict, get=None, folder: Optional[str] = None) -> str:
 
 def can_auto() -> bool:
     """Kann diese Installation Updates selbst einspielen?"""
-    return kind() in ("msi", "portable", "appimage", "quelle", "android")
+    return kind() in ("msi", "portable", "appimage", "quelle", "mac", "android")
 
 
 # ------------------------------------------------------------------ Einspielen
@@ -289,6 +298,26 @@ def _safe_extract(zf: zipfile.ZipFile, dest: str):
         target = os.path.realpath(os.path.join(dest, m.filename))
         if not (target == root or target.startswith(root + os.sep)): raise ValueError("Update: ungültiger Pfad im Paket")
     zf.extractall(dest)
+
+
+def _mit_rechten(zf: zipfile.ZipFile, dest: str):
+    """Wie _safe_extract, aber mit Verweisen und Ausführ-Rechten (die lässt Python weg – eine Mac-App startet ohne sie nicht)."""
+    root, verweise = os.path.realpath(dest), []
+    innen = lambda x: os.path.realpath(x).startswith(root + os.sep)
+    for m in zf.infolist():
+        art, p = m.external_attr >> 16, os.path.join(root, *m.filename.split("/"))
+        if m.is_dir(): continue
+        if ".." in m.filename.split("/") or m.filename.startswith("/") or not innen(os.path.dirname(os.path.join(p, "x"))): raise ValueError("Update: ungültiger Pfad im Paket")
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if stat.S_ISLNK(art):
+            z = zf.read(m).decode("utf-8")
+            if os.path.isabs(z) or not innen(os.path.join(os.path.dirname(p), z)): raise ValueError("Update: ungültiger Pfad im Paket")
+            os.symlink(z, p); verweise.append(p); continue
+        with zf.open(m) as von, open(p, "xb") as nach: shutil.copyfileobj(von, nach, 1 << 20)
+        os.chmod(p, 0o755 if art & 0o111 else 0o644)
+    # (Grok N-3) Ein später angelegter Verweis kann das Ziel eines früheren verschieben. Geschrieben wird dadurch nie nach draußen (jeder Ordner
+    # wird vor dem Schreiben aufgelöst), aber auch ein Verweis, der am Ende hinauszeigt, gehört in keine App.
+    if not all(innen(p) for p in verweise): raise ValueError("Update: ungültiger Pfad im Paket")
 
 
 def prepare(path: str, k: Optional[str]) -> Optional[str]:
@@ -301,6 +330,17 @@ def prepare(path: str, k: Optional[str]) -> Optional[str]:
         shutil.copyfile(path, tmp); os.chmod(tmp, 0o755)
         os.replace(tmp, target)                                   # läuft weiter aus dem eingehängten alten Abbild
         return None
+    if k == "mac":
+        out = os.path.join(os.path.dirname(path), "neu"); app = os.path.join(out, "Tropfen.app")
+        if os.path.islink(out): os.remove(out)                    # Rest eines abgebrochenen Versuchs: ganz neu anfangen
+        shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+        try:
+            with zipfile.ZipFile(path) as zf: _mit_rechten(zf, out)
+            if not os.access(os.path.join(app, "Contents", "MacOS", "Tropfen"), os.X_OK): raise ValueError("Update: Paket hat nicht den erwarteten Inhalt.")
+        except BaseException:
+            shutil.rmtree(out, ignore_errors=True); raise
+        os.remove(path)                                           # das Zip ist ausgepackt
+        return app
     if k in ("portable", "quelle"):
         out = os.path.join(os.path.dirname(path), "neu")
         if k == "portable": out = os.path.join(_daneben(), "neu")
@@ -408,6 +448,11 @@ def beim_beenden(neustart: Optional[list] = None) -> bool:
         os.replace(_merkdatei(BEREIT), _merkdatei(LAEUFT))
         _tauschen(d["pfad"], d["programm"], ("tropfen", "tools", "docs", "Tropfen.pyw", "LIESMICH.txt", "pyproject.toml", "LICENSE"))
         verwerfen(); return True
+    if d["art"] == "mac":
+        ziel = mac_app()
+        if not ziel: return False
+        os.replace(_merkdatei(BEREIT), _merkdatei(LAEUFT))
+        app_tauschen(d["pfad"], ziel); verwerfen(); return True
     if d["art"] not in ("msi", "portable") or not sys.platform.startswith("win"): return False
     if d["art"] == "msi" and _summe(d["pfad"]) != d["sha256"]: verwerfen(); return False       # liegt vielleicht seit Tagen im Temp-Ordner
     bat = os.path.join(tempfile.mkdtemp(prefix="tropfen-update-"), "tropfen-update.cmd")
@@ -417,6 +462,17 @@ def beim_beenden(neustart: Optional[list] = None) -> bool:
     cmd = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
     subprocess.Popen(f'"{cmd}" /d /s /c ""{bat}""', close_fds=True, cwd=tempfile.gettempdir(), creationflags=0x08000000 | 0x00000200)
     return True
+
+
+def app_tauschen(neu: str, app: str) -> None:
+    """Mac: die alte App zur Seite, die neue an ihren Platz, dann die alte weg. Klappt etwas nicht, steht die alte wieder da."""
+    alt = os.path.join(os.path.dirname(app), "." + os.path.basename(app) + "-alt-" + secrets.token_hex(4))
+    os.rename(app, alt)
+    try:
+        shutil.move(neu, app)                                         # anderes Laufwerk: kopieren (mit Rechten und Verweisen)
+    except BaseException:
+        shutil.rmtree(app, ignore_errors=True); os.rename(alt, app); raise
+    shutil.rmtree(alt, ignore_errors=True)
 
 
 def vor_dem_start(neustart: list) -> bool:

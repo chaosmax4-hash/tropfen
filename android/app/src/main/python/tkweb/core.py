@@ -50,6 +50,8 @@ class _Runtime:
         self.on_hello = None               # Android: Rückmeldung, dass die Seite verbunden ist
         self.on_call = None                # Rückmeldungen der Seite (t = "call")
         self.stats = {"sent": 0, "batches": 0}
+        self.aussehen = {}                 # Nachrichten, die jede (neue) Seite zuerst bekommt: „thema“ und „texte“
+        self.tr = None                     # Übersetzer der Anwendung: fn(deutscher Text) -> Text
         self.clipboard = ""
 
 
@@ -60,9 +62,42 @@ def reset() -> None:
         RT.dirty.clear(); RT.text_dirty.clear(); RT.deleted = []; RT.msgs = []
         RT.dialogs.clear(); RT.dialog_results.clear(); RT.bind_all.clear(); RT.bind_class.clear()
         RT.ready = False; RT.root = None; RT.focus = None; RT.quit_flag = False
+        RT.aussehen.clear(); RT.tr = None
 
 
 RT = _Runtime()
+
+
+# ---------------------------------------------------------------- Aussehen und Sprache der Seite
+# Alle Texte, die tk.js selbst schreibt (Fensterknopf, Eingabe, Dateiauswahl) – die Anwendung übersetzt sie mit sprache()
+SEITE = ("Schließen", "OK", "Abbrechen", "Anzeigefehler: {0}", "Erlaubt: {0} bis {1}", "Datei öffnen", "Dateien öffnen", "Speichern unter",
+         "Ordner wählen", "Dateien", "Übergeordneter Ordner", "Tropfen darf noch nicht auf deine Dateien zugreifen.", "Zugriff erlauben",
+         "Neuer Ordner", "Dateiname", "Speichern", "Diesen Ordner wählen", "Öffnen", "Öffnen ({0})", "Orte …",
+         "Keine passenden Dateien in diesem Ordner.", "Öffnen mit …", "Teilen …", "Name des neuen Ordners:",
+         "Bitte einen gültigen Dateinamen eingeben.", "„{0}“ gibt es schon.\nErsetzen?", "Datei ersetzen?", "Nein", "Ersetzen")
+
+
+def tr(text: str) -> str:
+    """Text der Bedienung in der Sprache der Anwendung (ohne Übersetzer: Deutsch)."""
+    return RT.tr(text) if RT.tr is not None else text
+
+
+def _aussehen(name: str, msg: dict) -> None:
+    RT.aussehen[name] = dict(msg, op=name)
+    if RT.ready: queue_msg(RT.aussehen[name])
+
+
+def thema(d: dict) -> None:
+    """Farben und Schriftgröße: {"modus": "system" | "hell" | "dunkel" | "kontrast", "skala": 1.0} – tk.js/tk.css setzen es um."""
+    _aussehen("thema", d)
+
+
+def sprache(uebersetzer, code: str = "de") -> None:
+    """Übersetzer der Anwendung einsetzen: gilt für die Meldungsfenster (tkweb.dialogs) und die Texte der Seite."""
+    RT.tr = uebersetzer
+    _aussehen("texte", {"sprache": code, "texte": {s: uebersetzer(s) for s in SEITE}})
+    melden = getattr(RT.platform, "texte", None)             # Android: Benachrichtigung, Auswahl „Öffnen mit“
+    if melden is not None: melden(uebersetzer)
 
 
 def set_transport(transport) -> None:
@@ -111,7 +146,7 @@ def report(exc_type, exc, tb) -> None:
             RT.error_hook(text)
         except Exception:
             pass
-    queue_msg({"op": "toast", "kind": "err", "text": f"Interner Fehler: {exc_type.__name__}: {exc}"})
+    queue_msg({"op": "toast", "kind": "err", "text": tr("Interner Fehler:") + f" {exc_type.__name__}: {exc}"})
 
 
 def call(fn, *args):
@@ -232,14 +267,14 @@ def send_snapshot() -> None:
     with RT.lock:
         RT.dirty.clear(); RT.text_dirty.clear(); RT.deleted = []
         msgs = RT.msgs; RT.msgs = []
-    ops = [{"op": "reset"}]
+    ops = [{"op": "reset"}] + list(RT.aussehen.values())
     for i in sorted(RT.widgets):
         ops.append(RT.widgets[i]._wstate())
     for i in sorted(RT.widgets):
         w = RT.widgets[i]
         if hasattr(w, "_text_full"): ops.append(w._text_full())
     ops.extend(RT.dialogs.values())
-    ops.extend(m for m in msgs if m.get("op") not in ("dlg", "dlgclose"))
+    ops.extend(m for m in msgs if m.get("op") not in ("dlg", "dlgclose", "thema", "texte"))
     if RT.transport is not None: _send(ops)
 
 

@@ -16,6 +16,10 @@ export function serve(extra = {}) {
     }).listen(0, "127.0.0.1", () => res(s));
   });
 }
+/** Seite im Plugin-Fenster wählen (3.9.7: oben stehen Reiter: Dieser Kanal · Nachricht · Dateien · Schlüssel · …) */
+export async function reiter(page, name, wo = ".trpf-panel") {
+  await page.locator(`${wo} .trpf-reiter button`).getByText(name, { exact: true }).click();
+}
 const TYP = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 /** Ordner mit fertigen Dateien (z. B. out/web) ausliefern. Eingelesen wird beim Start: die Adresse ist nur ein Name in der Liste,
  *  nie ein Pfad auf der Platte. */

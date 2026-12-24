@@ -59,7 +59,7 @@ public class FileShareProvider extends ContentProvider {
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         a.runOnUiThread(() -> {
             try {
-                a.startActivity(Intent.createChooser(i, share ? "Teilen" : "Öffnen mit"));
+                a.startActivity(Intent.createChooser(i, MainActivity.text(share ? "Teilen" : "Öffnen mit")));
             } catch (Exception e) {
                 Log.e("Tropfen", "Öffnen/Teilen", e);
             }

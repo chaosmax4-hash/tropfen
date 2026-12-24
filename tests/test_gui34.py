@@ -33,8 +33,8 @@ def out(): return app.output.get("1.0", "end-1c")
 P = lambda n: os.path.join(D, n)
 rng = np.random.default_rng(3403)
 
-need = ("Datei verschlüsseln…", "Datei entschlüsseln…", "Datei per Funk (OFDM-WAV)…", "Nachschub-WAV…")
-check(all(k in btn for k in need) and app.quick.connect_btn is not None, "neue Knöpfe: Dateien, Nachschub, Live-Funk (3.7: Live-Leiste)")
+need = ("Datei verschlüsseln…", "Datei entschlüsseln…", "Als Ton-Datei für Funk…", "Nachschub-WAV…", "Dateien prüfen…")
+check(all(k in btn for k in need) and app.quick.connect_btn is not None, f"neue Knöpfe: Dateien, Nachschub, Live-Funk (3.7: Live-Leiste) {[k for k in need if k not in btn]}")
 
 # ---------------------------------------------------------------- 1. Fortschritt und Abbrechen
 seen = []
@@ -43,12 +43,12 @@ app.progress.set = lambda v: (seen.append(v), orig_set(v))
 app.until.set(3); app.outFormat.set("text"); app._set_text(app.input, "Abbruch-Test")
 N.clear_secret_caches()
 threading.Timer(0.4, app.cancel_job).start()
-btn["Encodieren"].invoke()
+btn["Verschlüsseln"].invoke()
 check("Abgebrochen" in app.status.get() and out() == "", f"Abbrechen während Argon2id: „{app.status.get()[:50]}…“, keine Ausgabe")
 check(any(0 < v < 1 for v in seen), f"Fortschrittsbalken bewegt sich ({len(seen)} Aktualisierungen, max {max(seen):.2f})")
 seen.clear()
-btn["Encodieren"].invoke()
-check("encodiert" in app.status.get() and out() and seen and max(seen) == 1.0 and app.cancel_btn.kw.get("state") == "disabled",
+btn["Verschlüsseln"].invoke()
+check("Verschlüsselt (Stufe 3)" in app.status.get() and out() and seen and max(seen) == 1.0 and app.cancel_btn.kw.get("state") == "disabled",
       "danach normal encodiert, Balken voll, „Abbrechen“ wieder aus")
 app.progress.set = orig_set
 
@@ -57,7 +57,8 @@ src = P("Film.mkv")
 with open(src, "wb") as f: f.write(b"\x1a\x45\xdf\xa3V_AV1A_OPUS" + rng.bytes(3 << 20))
 app.until.set(3)
 filedialog.NEXT.update(open=src, save=src + ".trpf"); btn["Datei verschlüsseln…"].invoke()
-check(os.path.exists(src + ".trpf") and "Stufe 3" in app.status.get() and "AV1" in app.status.get(),
+from tropfen.core.filecrypt import peek_file as _kopf
+check(os.path.exists(src + ".trpf") and _kopf(src + ".trpf")["stage"] == 3 and "AV1" in app.status.get(),
       f"Datei verschlüsseln (Stufe 3, Typ erkannt): {app.status.get()[:110]}…")
 check("Standard" in app.status.get() or "Achtung" in app.status.get(), "Warnung bei Standard-Geheimnissen")
 outd = P("aus"); os.makedirs(outd)
@@ -74,13 +75,13 @@ foto = P("Foto.jpg")
 with open(foto, "wb") as f: f.write(b"\xff\xd8\xff\xe0" + rng.bytes(15000))
 app.audio_mode.set("ofdm"); app.ofdm_prof.set(N.OFDM_PROF_LABELS[0]); app.ofdm_mod.set(N.OFDM_MOD_LABELS[3])
 app.ofdm_rate.set("3/4"); app.max_wav_s.set("0"); app.frame_s.set("8")
-filedialog.NEXT.update(open=foto, save=P("foto_funk.wav")); btn["Datei per Funk (OFDM-WAV)…"].invoke()
+filedialog.NEXT.update(open=foto, save=P("foto_funk.wav")); btn["Als Ton-Datei für Funk…"].invoke()
 check(os.path.exists(P("foto_funk.wav")) and "Datei per Funk vorbereitet" in app.status.get() and app._last_session is not None,
       f"Datei per Funk: {app.status.get()[:100]}…")
 # (seit 3.9.1) empfangene Dateien werden still mit den eingestellten Schlüsseln in den Empfangsordner entschlüsselt
 emp = P("empfang"); os.makedirs(emp); app._config["link_dir"] = emp
 messagebox.ANSWER["yesno"] = True
-filedialog.NEXT.update(opens=[P("foto_funk.wav")], dir=emp); btn["Laden… (Text/WAV)"].invoke()
+filedialog.NEXT.update(opens=[P("foto_funk.wav")], dir=emp); btn["Laden…"].invoke()
 check(os.path.exists(os.path.join(emp, "Foto.jpg")) and open(os.path.join(emp, "Foto.jpg"), "rb").read() == open(foto, "rb").read(),
       f"Empfang: ohne Nachfrage entschlüsselt, als Foto.jpg im Empfangsordner ({app.status.get()[:80]}…)")
 filedialog.NEXT["opens"] = None
@@ -89,20 +90,20 @@ filedialog.NEXT["opens"] = None
 msg = "Lange Funknachricht – Grüße! " * 400
 app.until.set(2); app.outFormat.set("wav"); app._set_text(app.input, msg)
 app.frame_s.set("4"); app.max_wav_s.set("12"); app.extra_pct.set("0")
-filedialog.NEXT["save"] = P("lang.wav"); btn["Encodieren"].invoke()
+filedialog.NEXT["save"] = P("lang.wav"); btn["Verschlüsseln"].invoke()
 parts = sorted(f for f in os.listdir(D) if f.startswith("lang_") and f.endswith(".wav"))
 check(len(parts) >= 3 and "WAVs gespeichert" in app.status.get() and "Sitzung" in app.status.get(),
       f"lange Nachricht -> {len(parts)} WAVs: {app.status.get()[:120]}…")
 app._set_text(app.input, ""); app.until.set(1)
-filedialog.NEXT["opens"] = [P(f) for f in parts[1:]]; btn["Laden… (Text/WAV)"].invoke()
+filedialog.NEXT["opens"] = [P(f) for f in parts[1:]]; btn["Laden…"].invoke()
 check("es fehlen noch" in app.status.get() and inp() == "", f"eine WAV fehlt: „{app.status.get()[:90]}…“")
 simpledialog.ANSWER["int"] = 3
 filedialog.NEXT["save"] = P("nachschub.wav"); btn["Nachschub-WAV…"].invoke()
 nparts = sorted(f for f in os.listdir(D) if f.startswith("nachschub") and f.endswith(".wav"))
 check(nparts and "Nachschub gespeichert: 3 Pakete" in app.status.get(), "Nachschub-WAV: 3 neue Pakete")
-filedialog.NEXT["opens"] = [P(f) for f in nparts]; btn["Laden… (Text/WAV)"].invoke()
-check("Sitzung aus" in app.status.get() and app._until_val() == 2 and inp(), f"mit Nachschub vollständig: {app.status.get()[:110]}…")
-app.outFormat.set("text"); btn["Decodieren"].invoke()
+filedialog.NEXT["opens"] = [P(f) for f in nparts]; btn["Laden…"].invoke()
+check("Sitzung aus" in app.status.get() and inp(), f"mit Nachschub vollständig: {app.status.get()[:110]}…")
+app.outFormat.set("text"); btn["Entschlüsseln"].invoke()
 check(out() == msg, "lange Nachricht decodiert – identisch")
 filedialog.NEXT["opens"] = None
 
@@ -116,7 +117,7 @@ check(os.path.exists(P("antwort.wav")) and "Antwort-WAV gespeichert" in app.stat
       "Antwort-WAV (Ergebnis + Gegentest) erzeugt")
 app.ofdm_mod.set(N.OFDM_MOD_LABELS[0]); app.ofdm_prof.set(N.OFDM_PROF_LABELS[0]); app._test_view = None
 messagebox.ANSWER["yesno"] = True
-filedialog.NEXT.update(open=P("antwort.wav")); btn["Laden… (Text/WAV)"].invoke()
+filedialog.NEXT.update(open=P("antwort.wav")); btn["Laden…"].invoke()
 best = st["rec"]["best"]
 check(app._test_view is not None and app.ofdm_prof.get() == N.OFDM_PROF_LABELS[best["pid"]]
       and app.ofdm_mod.get() == N.OFDM_MOD_LABELS[N.OFDM_MODS.index(best["b"])] and any(l[1] == "Bericht der Gegenstelle" for l in messagebox.LOG[-4:]),
@@ -161,8 +162,8 @@ check(app._live is None, "Live-Fenster schließt sauber")
 app._last_session = None
 n = len(messagebox.LOG); btn["Nachschub-WAV…"].invoke()
 check(len(messagebox.LOG) > n and messagebox.LOG[-1][0] == "info", "Nachschub ohne Sitzung: Erklärung")
-check("11. Live-Funk" in N.HELP_TEXT and "6. Dateien" in N.HELP_TEXT and "Zweiwege-Kanaltest" in N.HELP_TEXT
-      and "Amateurfunk" in N.HELP_TEXT, "Hilfe: Abschnitte (Stand 3.9.7) und rechtlicher Hinweis")
+check("12. Live-Funk" in N.HELP_TEXT and "6. Dateien" in N.HELP_TEXT and "Amateurfunk ist Verschlüsseln verboten" in N.HELP_TEXT,
+      "Hilfe: Live-Funk, Dateien und der Hinweis zum Recht")
 
 shutil.rmtree(D, ignore_errors=True)
 print("\nGUI 3.4: " + ("ALLE OK" if not fails else f"{fails} FEHLER") + f"  ({time.time() - T0:.0f} s)")

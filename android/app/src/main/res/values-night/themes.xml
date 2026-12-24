@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nachtmodus des Handys: Startbild und Hintergrund dunkel, bis die Oberfläche da ist -->
+    <style name="Theme.Tropfen" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tropfen_bg</item>
+        <item name="android:colorPrimary">@color/tropfen_blue</item>
+        <item name="android:colorAccent">@color/tropfen_blue</item>
+    </style>
+</resources>

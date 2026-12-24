@@ -2,7 +2,7 @@
 // Chromium mit der entpackten Erweiterung; discord.com wird durch eine Attrappe mit Webpack-Modulen und STRENGEN
 // Sicherheitsregeln (kein eval/WebAssembly, keine blob:-Worker) ersetzt – das Rechenwerk muss aus der Erweiterung kommen.
 import { createRequire } from "module"; import { execFileSync } from "child_process";
-import fs from "fs"; import os from "os"; import path from "path";
+import fs from "fs"; import os from "os"; import path from "path"; import { reiter } from "./serve.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
 const D = path.dirname(new URL(import.meta.url).pathname), OUT = fs.existsSync(`${D}/../out/browser-extension`) ? `${D}/../out` : `${D}/../..`;
@@ -75,10 +75,10 @@ const errs = [];
 // 1) Schlüsselbund „Anna“ im Erweiterungs-Panel anlegen (wird mit discord.com geteilt)
 const pop = await bc.newPage(); pop.on("pageerror", e => errs.push("Panel: " + e.message)); pop.on("dialog", d => d.accept());
 await pop.goto(`chrome-extension://${extId}/panel.html`);
-await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); await pop.getByText("+ Neu").click();
+await pop.getByRole("button", { name: "Schlüssel", exact: true }).click(); await pop.getByRole("button", { name: "Von Hand eingeben…" }).click();
 const f = pop.locator("section input");
 await f.nth(0).fill("Anna"); await f.nth(1).fill(ANNA.s1_master); await f.nth(2).fill(ANNA.s2_master); await f.nth(3).fill(ANNA.s3_master); await f.nth(4).fill(ANNA.s3_zusatzschluessel);
-await pop.getByText("Speichern").click();
+await pop.getByRole("button", { name: "Speichern", exact: true }).click();
 await until(pop, () => /gespeichert/.test(document.querySelector(".msg").textContent));
 const shared = await sw.evaluate(async () => (await chrome.storage.local.get("tropfen.keyrings"))["tropfen.keyrings"]);
 ok(Array.isArray(shared) && shared.some(k => k.name === "Anna"), "Panel: Schlüsselbund „Anna“ liegt im gemeinsamen Speicher (chrome.storage.local)");
@@ -95,7 +95,7 @@ await until(pg, () => window.__tropfenWeb.mode, null, { timeout: 20000 });
 ok(await pg.evaluate(() => window.__tropfenWeb.mode) === "worker", "Rechenwerk: eigener Thread aus der Erweiterung (trotz der strengen Regeln der Seite)");
 ok(await pg.locator(".trpf-box, .trpf-toast, .trpf-btn").count() > 0 && await pg.locator('iframe#tropfen-engine').count() === 1, "unsichtbarer Erweiterungs-Rahmen ist da");
 // Hinweis „Client-Mods …“ beim ersten Start schließen, falls da
-await pg.locator(".trpf-bg button", { hasText: /Verstanden|OK|Schließen/ }).first().click({ timeout: 3000 }).catch(() => {});
+await pg.locator(".trpf-bg button", { hasText: /^Später$/ }).first().click({ timeout: 3000 }).catch(() => {});
 
 // 3) Nachricht von Anna (App, S3) → automatisch entschlüsselt mit dem geteilten Bund
 const mid = await pg.evaluate(c => addMsg("111", c), codeS3);
@@ -123,12 +123,12 @@ console.log("   Anhang-Kasten: " + JSON.stringify(ft.slice(0, 200)));
 ok(/Geheimer Anhang/.test(ft) && !/fehl|Fehler|blockiert/i.test(ft), "Anhang .trpf vom Discord-CDN: über die Erweiterung geladen und entschlüsselt");
 
 // 6) Bund im Panel dazu → Discord-Tab übernimmt ihn sofort; Einstellungen bleiben nach dem Neuladen
-await pop.reload(); await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); await pop.getByText("+ Neu").click();
+await pop.reload(); await pop.getByRole("button", { name: "Schlüssel", exact: true }).click(); await pop.getByRole("button", { name: "Von Hand eingeben…" }).click();
 const g = pop.locator("section input");
 await g.nth(0).fill("Bert"); await g.nth(1).fill("b1"); await g.nth(2).fill("b2"); await g.nth(3).fill("b3"); await g.nth(4).fill("b4");
-await pop.getByText("Speichern").click();
+await pop.getByRole("button", { name: "Speichern", exact: true }).click();
 await until(pop, () => /gespeichert/.test(document.querySelector(".msg").textContent));
-await pg.click(".trpf-btn:not(.trpf-livebtn)", { button: "right" });
+await pg.click(".trpf-btn:not(.trpf-livebtn)", { button: "right" }); await reiter(pg, "Schlüssel");
 await until(pg, () => [...document.querySelectorAll(".trpf-row .n")].some(e => e.textContent.includes("Bert")), null, { timeout: 10000 }).then(() => ok(true, "neuer Bund aus dem Panel erscheint sofort in Discord (ohne Neuladen)"), () => ok(false, "neuer Bund aus dem Panel erscheint sofort in Discord"));
 await pg.keyboard.press("Escape");
 await pg.reload();
@@ -140,7 +140,7 @@ await pg.waitForSelector(".buttons__x1 > .trpf-btn.on, .buttons__x1 > .trpf-btn[
 //    sperren gilt überall; nach dem Browser-Neustart fragt er wieder
 const PWT = "wolke-treppe-geige-salz-mond", lokal = () => sw.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
 await sw.evaluate(async () => { await chrome.storage.local.set({ "tropfen.dc.sync": { token: "ghp_PLUGIN" }, "tropfen.sync": { token: "ghp_PANEL" } }); });
-await pop.reload(); await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); await pop.getByRole("button", { name: "Schützen…" }).click();
+await pop.reload(); await pop.getByRole("button", { name: "Schlüssel", exact: true }).click(); await pop.getByRole("button", { name: "Schützen…" }).click();
 await pop.locator("section input[type=password]").nth(0).fill(PWT); await pop.locator("section input[type=password]").nth(1).fill(PWT); await pop.locator("section input[type=checkbox]").uncheck(); await pop.getByRole("button", { name: "Jetzt verschlüsseln" }).click();
 ok(await until(pop, () => /Fertig – deine/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true, () => false), "Panel: Schutz eingeschaltet");
 const st = await lokal(); ok(!/Anna|Bert|ghp_|Kätzchen/.test(st) && /tropfen\.tresor/.test(st), "gemeinsame Ablage: Schlüsselbunde und die Sync-Einstellungen von Panel UND Discord nicht mehr lesbar");
@@ -155,7 +155,7 @@ ok(await until(pg, m => !document.querySelector(`.trpf-box[data-mid="${m}"]`)?.i
 await pg.reload(); ok(await pg.waitForSelector(".trpf-bg input[type=password]", { timeout: 40000 }).then(() => true, () => false), "gesperrt: Discord im Browser fragt nach dem Passwort");
 await pg.locator(".trpf-bg input[type=password]").fill(PWT); await pg.locator(".trpf-bg button", { hasText: "Entsperren" }).click(); const mid9 = await pg.evaluate(c => addMsg("111", c), codeS2);
 ok(await until(pg, m => document.querySelector(`.trpf-box[data-mid="${m}"]`)?.innerText.includes("Zweite Nachricht (S2)"), mid9, { timeout: 40000 }).then(() => true, () => false), "entsperrt in Discord …");
-await pop.reload(); await pop.getByRole("button", { name: "Schlüsselbunde", exact: true }).click(); ok(await until(pop, () => /Anna/.test(document.body.innerText) && !/Passwort eingeben/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true, () => false), "… gilt auch im Panel");
+await pop.reload(); await pop.getByRole("button", { name: "Schlüssel", exact: true }).click(); ok(await until(pop, () => /Anna/.test(document.body.innerText) && !/Passwort eingeben/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true, () => false), "… gilt auch im Panel");
 await pop.getByRole("button", { name: "Schützen…" }).click(); await pop.getByRole("button", { name: "Schutz ausschalten" }).click(); await pop.getByRole("button", { name: "Wirklich ausschalten" }).click();
 await until(pop, () => /wieder lesbar/.test(document.body.innerText), null, { timeout: 40000 }).catch(() => {}); const aus = await lokal(); ok(/Anna/.test(aus) && /ghp_PLUGIN/.test(aus) && /ghp_PANEL/.test(aus), "ausschalten: alles wieder da, auch die Einstellungen des Discord-Fensters");
 ok(!errs.length, "keine Fehler " + errs.join(" | "));

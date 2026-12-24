@@ -79,7 +79,7 @@ ok(I.t("Tropfen 3.9.7 ist aktuell (Stand 1).") == "Tropfen 3.9.7 is up to date (
    and I.t("Tropfen 3.9.7\nSchlüsselbund ist kein gültiges JSON.") == "Tropfen 3.9.7\n" + TEXTE["Schlüsselbund ist kein gültiges JSON."],
    "… und verdeckt weder genauere Vorlagen noch die Zeilen einer mehrzeiligen Meldung")
 m = "Schlüsselbund ist kein gültiges JSON."
-ok(I.t(m) == TEXTE[m] and I.t(m + "\n" + m) == TEXTE[m] + "\n" + TEXTE[m] and I.t("Stufe 3") == "Stage 3",
+ok(I.t(m) == TEXTE[m] and I.t(m + "\n" + m) == TEXTE[m] + "\n" + TEXTE[m] and I.t("Stufe 3") == "Level 3",
    "bloßes Wort als Anfang („Schlüsselbund “, „Stufe “) zerreißt keine mehrzeilige Meldung")
 _tab, pat, _pref, _wort, gleich = I._compile({"{0}": "{0}", "{0}{1}": "x{0}{1}", "Zwei {0}": "Two {0}"})
 ok(len(pat) == 1 and not gleich, "Vorlagen nur aus Platzhaltern (kaputte Sprachdatei) werden übergangen – sonst endlose Schleife")

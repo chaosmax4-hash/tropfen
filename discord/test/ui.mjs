@@ -1,6 +1,6 @@
 // Oberflächen-Test in Chromium mit einer Discord-Attrappe: BetterDiscord-Plugin + Vencord-Modul (generischer Patch).
 import { createRequire } from "module"; import { execFileSync } from "child_process"; import zlib from "zlib";
-import { serve } from "./serve.mjs";
+import { serve, reiter } from "./serve.mjs";
 const TMPD = (await import("fs")).mkdtempSync((await import("os")).tmpdir() + "/tropfen-test-");
 const require = createRequire(import.meta.url);
 const { chromium } = (() => { try { return require("/opt/npm-tools/node_modules/playwright"); } catch { return require("playwright"); } })();
@@ -52,10 +52,10 @@ await page.waitForFunction(m => document.querySelector(`.trpf-box[data-mid="${m}
 ok(true, "Fremde S3-Nachricht ohne passenden Bund: „kein passender Schlüsselbund“ + Knöpfe");
 // Bund „Anna“ per Einfügen (JSON) übernehmen
 await page.click(LOCK, { button: "right" });
-await page.getByText("Einfügen (JSON-Text oder QR-Link) …").click();
+await reiter(page, "Schlüssel"); await page.getByRole("button", { name: "QR-Link oder Text einfügen…" }).click();
 await page.locator(".trpf-bg").last().locator("textarea").fill(fx[3].r);
 await page.getByText("Übernehmen", { exact: true }).click();
-await page.waitForFunction(() => document.querySelector(".trpf-toast")?.innerText.includes("übernommen"), null, { timeout: 10000 });
+await page.waitForFunction(() => /„Anna“ übernommen \([0-9A-F-]+\)/.test(document.querySelector(".trpf-panel [role=status]")?.innerText || ""), null, { timeout: 10000 });
 ok(await page.locator(".trpf-row .n", { hasText: "Anna" }).count() === 1, "Schlüsselbund „Anna“ (aus der Tropfen-App) übernommen, mit Fingerabdruck in der Liste");
 await page.keyboard.press("Escape");
 // Nach dem Import leert das Plugin den Zwischenspeicher und entschlüsselt von selbst neu – „Nochmal“ ist dafür nicht
@@ -70,7 +70,7 @@ ok(true, "S2-Nachricht von Anna automatisch entschlüsselt");
 // Lange Nachricht, Stufe 2 -> Teile
 await page.evaluate(() => { const s = BdApi.Data.load("Tropfen", "settings") || {}; });
 await page.click(LOCK, { button: "right" });
-await page.locator(".trpf-bg select").nth(2).selectOption("2");
+await reiter(page, "Einstellungen"); await page.locator(".trpf-panel select", { hasText: "schnell und stark" }).selectOption("2");
 await page.keyboard.press("Escape");
 const long = ("Ein sehr langer Satz über Tropfen, Funk und Discord. ").repeat(60);
 const n0 = await page.evaluate(() => LOG.sent.length);
@@ -90,7 +90,7 @@ const nat = await page.locator(`.trpf-box[data-mid="${midF}"] img`).evaluate(i =
 ok(nat === 8, "Anhang bild.png.trpf (Tropfen-App, S3): entschlüsselt, Bild-Vorschau + Speichern-Knopf");
 // Datei verschlüsseln & senden
 await page.click(LOCK, { button: "right" });
-const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("Datei verschlüsseln & senden …").click()]);
+const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Datei verschlüsseln und senden…" }).click()]);
 await fc.setFiles({ name: "notiz.txt", mimeType: "text/plain", buffer: Buffer.from("Datei aus Discord äöü\n".repeat(50)) });
 await page.waitForFunction(() => LOG.uploads.length === 1, null, { timeout: 60000 });
 const up = await page.evaluate(() => LOG.uploads[0]);
@@ -109,15 +109,15 @@ await page.waitForFunction(m => document.querySelector(`.trpf-box[data-mid="${m}
 ok(true, "Sicherheitsnetz: eigene Klartext-Nachricht trotz Schloss an wird rot markiert");
 // Neuer Bund im Editor, Export
 await page.click(LOCK, { button: "right" });
-await page.getByText("+ Neuer Schlüsselbund").click();
+await reiter(page, "Schlüssel"); await page.getByRole("button", { name: "Von Hand eingeben…" }).click();
 const ed2 = page.locator(".trpf-bg").last();
 await page.waitForTimeout(100);
 await page.keyboard.type("Bert");   // echtes Tippen (Fokus steht im Namensfeld)
 ok(await ed2.locator("input[type=text]").first().inputValue() === "Bert", "Tippen im Schlüsselbund-Editor kommt im Namensfeld an");
-await ed2.getByText("Alles zufällig erzeugen").click();
+await ed2.getByText("Alle neu würfeln…").click();
 await ed2.getByText("Speichern", { exact: true }).click();
 await page.waitForFunction(() => [...document.querySelectorAll(".trpf-row .n")].some(n => n.textContent === "Bert"), null, { timeout: 10000 });
-const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".trpf-row", { hasText: "Bert" }).getByText("Exportieren").click()]);
+const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".trpf-row", { hasText: "Bert" }).getByText("In Datei speichern…").click()]);
 const bj = require("fs").readFileSync(await dl.path(), "utf8");
 const pb = py([{ op: "bundle", json: bj }]);
 ok(dl.suggestedFilename() === "Bert.json" && pb[0].ok && pb[0].r.warn === null, "Neuer Bund „Bert“ (zufällige Master), Export als Bert.json – Tropfen-App liest ihn ohne Warnung");
@@ -139,27 +139,25 @@ await page.evaluate(() => {
   window.__trap = e => { if (!dlg.contains(e.target)) own.focus(); };
   document.addEventListener("focusin", window.__trap);            // wie react-focus-lock: Fokus außerhalb -> zurückholen
 });
-await page.locator("#fakesettings").getByText("+ Neuer Schlüsselbund").click();
+await page.locator("#fakesettings").getByRole("button", { name: "Von Hand eingeben…" }).click();
 await page.waitForTimeout(100);
 await page.keyboard.type("Clara");
-await page.locator("#fakesettings input[type=text]").nth(1).click(); await page.keyboard.type("S1-geheim");
-await page.locator("#fakesettings input[type=text]").nth(2).click(); await page.keyboard.type("S2-geheim");
-await page.locator("#fakesettings input[type=text]").nth(3).click(); await page.keyboard.type("S3-geheim");
-ok(await page.locator("#fakesettings input[type=text]").first().inputValue() === "Clara" && await page.locator("#fakesettings input[type=text]").nth(3).inputValue() === "S3-geheim",
+const verdeckt = page.locator("#fakesettings input[type=password]");               // die Schlüssel stehen verdeckt da
+for (const [i, v] of ["S1-geheim", "S2-geheim", "S3-geheim"].entries()) { await verdeckt.nth(i).click(); await page.keyboard.type(v); }
+ok(await page.locator("#fakesettings input[type=text]").first().inputValue() === "Clara" && await verdeckt.nth(2).inputValue() === "S3-geheim",
   "Plugin-Einstellungen mit Fokusfalle: Name und Passwörter lassen sich eintippen (Editor im selben Dialog)");
 await page.locator("#fakesettings").getByText("Speichern", { exact: true }).click();
 await page.waitForFunction(() => [...document.querySelectorAll("#fakesettings .trpf-row .n")].some(n => n.textContent === "Clara"), null, { timeout: 10000 });
 ok(true, "Schlüsselbund „Clara“ in den Plugin-Einstellungen angelegt");
 // Datei entschlüsseln (lokale .trpf) im Einstellungs-Dialog
-await page.locator("#fakesettings").getByText("Datei entschlüsseln / verschlüsseln …").click();
-const [fc2] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#fakesettings").getByText(".trpf-Datei wählen & entschlüsseln …").click()]);
+await reiter(page, "Dateien", "#fakesettings");
+const [fc2] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#fakesettings").getByRole("button", { name: "Datei entschlüsseln…" }).click()]);
 await fc2.setFiles({ name: "bild.png.trpf", mimeType: "application/octet-stream", buffer: Buffer.from(fx[2].r, "base64") });
 await page.waitForSelector("#fakesettings .trpf-box img", { timeout: 40000 });
 const [dl2] = await Promise.all([page.waitForEvent("download"), page.locator("#fakesettings").getByText("Speichern: bild.png").click()]);
 ok(require("fs").readFileSync(await dl2.path()).equals(PNG), "Datei entschlüsseln (Datei vom PC): Vorschau + Speichern liefert exakt das Original-PNG");
 // Text ver-/entschlüsseln
-await page.locator("#fakesettings").getByText("← Zurück").click();
-await page.locator("#fakesettings").getByText("Text ver-/entschlüsseln …").click();
+await reiter(page, "Nachricht", "#fakesettings");
 await page.locator("#fakesettings textarea").first().click();
 await page.keyboard.type("Grüße per Hand");
 // Bund „Anna“ in der ersten Auswahlliste wählen (über den Wert – robust gegen Leerzeichen/Emojis im Text)

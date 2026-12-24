@@ -5,9 +5,9 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from tropfen.data import tresor
+from tropfen.gui import bausteine as B, theme
 from tropfen.i18n import t as _t
-
-GRUEN, ORANGE, GRAU = "#1d6b2a", "#b35900", "#555555"
+from tropfen.errors import klartext
 
 
 def konto_name() -> str:
@@ -35,7 +35,7 @@ def beim_start(app, ordner: str, danach=None) -> None:
     """Beim Programmstart: über das Benutzerkonto öffnen (ohne Eingabe); geht das nicht, nach dem Passwort fragen."""
     try: z = tresor.zustand(ordner)
     except ValueError as e:
-        app._set_status(str(e), "err"); return
+        app._set_status(klartext(e), "err"); return
     if z != "zu":
         if danach: danach()
         return
@@ -51,7 +51,7 @@ def beim_start(app, ordner: str, danach=None) -> None:
 def zustand_text(ordner: str) -> str:
     """Kurzer Zusatz für die Zeile unter den gespeicherten Schlüsselbunden."""
     try: z = tresor.zustand(ordner)
-    except ValueError as e: return str(e)
+    except ValueError as e: return _t(klartext(e))
     return {"aus": _t("auf diesem Gerät lesbar – „Schützen…“ verschlüsselt sie"), "zu": _t("gesperrt – „Schützen…“ zum Entsperren"),
             "offen": _t("auf diesem Gerät verschlüsselt")}[z]
 
@@ -60,27 +60,21 @@ class OeffnenDialog:
     def __init__(self, app, ordner: str, danach=None):
         self.app, self.ordner, self.danach = app, ordner, danach
         arten = tresor.arten(ordner)
-        t = self.win = tk.Toplevel(app); t.title("Gespeicherte Schlüsselbunde entsperren"); t.geometry("620x260")
-        f = ttk.Frame(t, padding=12); f.pack(fill="both", expand=True)
-        ttk.Label(f, wraplength=580, justify="left", text=_t(
-            "Deine gespeicherten Schlüsselbunde sind verschlüsselt. Passwort eingeben – es gilt, bis Tropfen beendet wird.")
-            if "passwort" in arten else _t(
-            "Deine gespeicherten Schlüsselbunde sind mit dem Benutzerkonto verschlüsselt, unter dem sie angelegt wurden. "
-            "Hier passt es nicht (anderes Konto, neu installiertes System?). Mit der Wiederherstellungsdatei gehen sie auf.")).pack(fill="x")
+        self.win, f = B.fenster(app, "Schlüsselbunde entsperren", 560)
+        B.text(f, "Deine gespeicherten Schlüsselbunde sind verschlüsselt. Gib dein Passwort ein – es gilt, bis du Tropfen beendest."
+               if "passwort" in arten else
+               "Deine gespeicherten Schlüsselbunde sind mit dem Benutzerkonto verschlüsselt, unter dem sie angelegt wurden. Hier passt es "
+               "nicht (anderes Konto oder neu installiertes System?). Mit der Wiederherstellungsdatei gehen sie auf.").pack(fill="x", pady=(0, 8))
         self.pw = tk.StringVar()
         if "passwort" in arten:
-            r = ttk.Frame(f); r.pack(fill="x", pady=8)
-            ttk.Label(r, text="Passwort:", width=12).pack(side="left")
-            e = ttk.Entry(r, textvariable=self.pw, width=44, show="•"); e.pack(side="left", fill="x", expand=True)
-            e.bind("<Return>", lambda _e: self.auf()); e.focus_set()
-        self.info = tk.StringVar(); self.info_lbl = ttk.Label(f, textvariable=self.info, wraplength=580, justify="left"); self.info_lbl.pack(fill="x")
-        b = ttk.Frame(f); b.pack(fill="x", pady=(10, 0))
-        if "passwort" in arten: ttk.Button(b, text="Entsperren", command=self.auf).pack(side="left")
-        if "wiederherstellung" in arten: ttk.Button(b, text="Wiederherstellungsdatei…", command=self.datei).pack(side="left", padx=6)
-        ttk.Button(b, text="Später", command=t.destroy).pack(side="right")
+            _z, e = B.feldzeile(f, "Passwort:", self.pw, w=12, geheim=True)
+            e.bind("<Return>", lambda _e: self.auf()); self.win.after(80, e.focus_set)
+        self.info = tk.StringVar(); self.info_lbl = B.text(f, textvariable=self.info); self.info_lbl.pack(fill="x")
+        B.knopfzeile(f, *([("Entsperren", self.auf, "haupt")] if "passwort" in arten else []),
+                     *([("Wiederherstellungsdatei…", self.datei)] if "wiederherstellung" in arten else []), ("Später", self.win.destroy, "rechts"))
 
     def _versuch(self, geheim: str, falsch: str):
-        self.info.set(_t("Prüfe …")); self.info_lbl.configure(foreground=GRAU)
+        self.info.set(_t("Prüfe …")); self.info_lbl.configure(foreground=theme.farbe("mut"))
 
         def done(ok, err):
             if not self.win.winfo_exists(): return
@@ -89,7 +83,7 @@ class OeffnenDialog:
                 self.app._set_status("Gespeicherte Schlüsselbunde entsperrt.", "ok")
                 if self.danach: self.danach()
                 return
-            self.info.set(_t(str(err)) if err else _t(falsch)); self.info_lbl.configure(foreground=ORANGE)
+            self.info.set(_t(klartext(err)) if err else _t(falsch)); self.info_lbl.configure(foreground=theme.farbe("warn"))
         _bg(self.win, lambda: tresor.oeffnen(geheim, self.ordner), done)
 
     def auf(self):
@@ -108,7 +102,7 @@ def wieder_laden(parent) -> str:
     try:
         with open(p, encoding="utf-8") as f: k = wh2_aus_text(f.read(1 << 16))
     except (OSError, UnicodeDecodeError) as e:
-        messagebox.showerror(_t("Wiederherstellungsschlüssel"), str(e), parent=parent); return ""
+        messagebox.showerror(_t("Wiederherstellungsschlüssel"), klartext(e), parent=parent); return ""
     if not k: messagebox.showerror(_t("Wiederherstellungsschlüssel"), _t("In der Datei steht kein Wiederherstellungsschlüssel mit 512 Zeichen."), parent=parent)
     return k
 
@@ -131,7 +125,7 @@ def wieder_speichern(parent, ordner: str) -> str:
                     + _t("Sicher aufheben (z. B. USB-Stick). Wer diese Datei UND den Tropfen-Ordner hat, kann die Schlüsselbunde öffnen.") + "\n")
         with open(p, encoding="utf-8") as f: gut = wh2_aus_text(f.read()) == "".join(wh.split())
     except (OSError, UnicodeDecodeError) as e:
-        messagebox.showerror(_t("Wiederherstellungsschlüssel"), str(e), parent=parent); return ""
+        messagebox.showerror(_t("Wiederherstellungsschlüssel"), klartext(e), parent=parent); return ""
     if not gut: messagebox.showerror(_t("Wiederherstellungsschlüssel"), _t("Die Datei ließ sich nicht richtig speichern."), parent=parent); return ""
     return wh
 
@@ -140,55 +134,51 @@ class SchutzDialog:
     def __init__(self, app, ordner: str):
         self.app, self.ordner = app, ordner
         if tresor.zustand(ordner) == "zu": OeffnenDialog(app, ordner); return
-        t = self.win = tk.Toplevel(app); t.title("Gespeicherte Schlüsselbunde schützen"); t.geometry("740x520")
-        self.f = ttk.Frame(t, padding=12); self.f.pack(fill="both", expand=True)
+        self.win, self.f = B.fenster(app, "Gespeicherte Schlüsselbunde schützen", 640)
         self.info = tk.StringVar(); self.zeigen()
 
     def zeigen(self):
         for w in self.f.winfo_children(): w.destroy()
         (self._aus if tresor.zustand(self.ordner) == "aus" else self._an)()
-        self.info_lbl = ttk.Label(self.f, textvariable=self.info, wraplength=700, justify="left"); self.info_lbl.pack(fill="x", pady=(8, 0))
-        ttk.Button(self.f, text="Schließen", command=self.win.destroy).pack(anchor="e", pady=(8, 0))
+        self.info_lbl = B.text(self.f, textvariable=self.info); self.info_lbl.pack(fill="x", pady=(8, 0))
+        B.knopfzeile(self.f, ("Schließen", self.win.destroy, "rechts"), pady=(4, 0))
+        if self.win.winfo_ismapped(): B.anpassen(self.win)            # anderer Inhalt: Fenster wieder passend groß
 
-    def _text(self, s, **kw): ttk.Label(self.f, text=_t(s), wraplength=700, justify="left", **kw).pack(fill="x", pady=(0, 8))
+    def _text(self, s, rolle="", rein=0): B.text(self.f, s, rolle).pack(fill="x", padx=(rein, 0), pady=(0, 8))
 
     def _aus(self):
-        self._text("Deine gespeicherten Schlüsselbunde liegen im Moment lesbar auf diesem Gerät. Wer an den Ordner kommt, kann damit "
-                   "alles entschlüsseln. Tropfen kann sie verschlüsseln (wie immer erst S1, dann S2) und beim Start wieder öffnen:")
+        self._text("Im Moment liegen deine Schlüsselbunde lesbar auf diesem Gerät. Wer an den Ordner kommt, kann damit alles entschlüsseln. "
+                   "Tropfen kann sie verschlüsseln (erst S1, dann S2) und beim Start wieder öffnen:")
         k = konto_name(); self.art = tk.StringVar(value="konto" if k else "passwort")
         if k:
             ttk.Radiobutton(self.f, variable=self.art, value="konto", command=self._felder,
                             text=_t(f"Mit dem {k} – nichts eintippen")).pack(anchor="w")
             self._text("Schützt vor anderen Benutzern und wenn jemand die Platte ausbaut oder den Ordner kopiert – nicht vor einem "
-                       "Schadprogramm unter deinem eigenen Konto.", foreground=GRAU)
+                       "Schadprogramm, das unter deinem eigenen Konto läuft.", "mut", 24)
         ttk.Radiobutton(self.f, variable=self.art, value="passwort", command=self._felder,
                         text=_t("Mit einem Passwort – einmal bei jedem Start eingeben")).pack(anchor="w")
-        self._text("Der stärkere Schutz: Solange Tropfen nicht entsperrt ist, kommt niemand an die Schlüsselbunde.", foreground=GRAU)
+        self._text("Der stärkere Schutz: Solange Tropfen nicht entsperrt ist, kommt niemand an die Schlüsselbunde.", "mut", 24)
         self.p1, self.p2, self.staerke = tk.StringVar(), tk.StringVar(), tk.StringVar()
-        self.pwf = ttk.Frame(self.f); self.pwf.pack(fill="x")
-        for lbl, var in (("Passwort:", self.p1), ("Wiederholen:", self.p2)):
-            r = ttk.Frame(self.pwf); r.pack(fill="x", pady=2)
-            ttk.Label(r, text=lbl, width=14).pack(side="left"); ttk.Entry(r, textvariable=var, width=44, show="•").pack(side="left")
-            if var is self.p1: ttk.Label(r, textvariable=self.staerke, foreground=GRAU).pack(side="left", padx=8)
+        self.pwf = ttk.Frame(self.f); self.pwf.pack(fill="x", padx=(24, 0))
+        self.pw_felder = [B.feldzeile(self.pwf, lbl, var, 34, 14, geheim=True, dehnen=False) for lbl, var in (("Passwort:", self.p1), ("Wiederholen:", self.p2))]
+        z = self.pw_felder[0][0]; z.dazu(ttk.Label(z, textvariable=self.staerke, foreground=theme.farbe("mut")))
         self.p1.trace_add("write", lambda *_a: self._staerke())
         self.wieder = tk.BooleanVar(value=True)
         ttk.Checkbutton(self.f, variable=self.wieder, text="Wiederherstellungsschlüssel als Datei sichern (512 Zeichen) – dringend empfohlen").pack(anchor="w", pady=(10, 0))
         self._text("Er öffnet die Schlüsselbunde, wenn das System neu installiert wird oder du das Passwort vergisst. Ohne ihn wären "
-                   "sie dann verloren.", foreground=GRAU)
-        self.ein = ttk.Button(self.f, text="Jetzt verschlüsseln", command=self.einschalten); self.ein.pack(anchor="w", pady=(4, 0))
+                   "sie dann verloren.", "mut", 24)
+        self.ein = ttk.Button(self.f, text="Jetzt verschlüsseln", command=self.einschalten, style="Haupt.TButton"); self.ein.pack(anchor="w", pady=(4, 0))
         self._felder()
 
     def _felder(self):
-        for r in self.pwf.winfo_children():
-            for w in r.winfo_children():
-                if isinstance(w, ttk.Entry): w.configure(state="normal" if self.art.get() == "passwort" else "disabled")
+        for _z, e in self.pw_felder: e.configure(state="normal" if self.art.get() == "passwort" else "disabled")
 
     def _staerke(self):
         from tropfen.core.staerke import schaetzen
         self.staerke.set(_t(f"etwa {int(schaetzen(self.p1.get()))} Bit (nötig: {tresor.MIN_BITS})") if self.p1.get() else "")
 
-    def _melden(self, text, farbe=ORANGE):
-        self.info.set(_t(text)); self.info_lbl.configure(foreground=farbe)
+    def _melden(self, text, rolle="warn"):
+        self.info.set(_t(text)); self.info_lbl.configure(foreground=theme.farbe(rolle))
 
     def einschalten(self):
         pw = self.p1.get() if self.art.get() == "passwort" else None
@@ -196,7 +186,7 @@ class SchutzDialog:
             if pw is not None:
                 tresor.pruefe_passwort(pw)
                 if pw != self.p2.get(): raise ValueError("Die beiden Passwörter sind verschieden.")
-        except ValueError as e: self._melden(str(e)); return
+        except ValueError as e: self._melden(klartext(e)); return
         wh = None
         if self.wieder.get():
             wh = wieder_speichern(self.win, self.ordner)
@@ -209,28 +199,28 @@ class SchutzDialog:
                      lambda n: f"Verschlüsselt: {n} Dateien. Jede wurde zurückgelesen und verglichen, bevor die lesbare gelöscht wurde.")
 
     def _arbeit(self, fn, text):
-        self._melden("Arbeitet …", GRAU)
+        self._melden("Arbeitet …", "mut")
 
         def done(r, e):
             if not self.win.winfo_exists(): return
             self.zeigen(); self.app.kontakte_refresh()
-            self._melden(str(e) if e else text(r), ORANGE if e else GRUEN)
+            self._melden(klartext(e) if e else text(r), "warn" if e else "ok")
         _bg(self.win, fn, done)
 
     def _an(self):
         arten = tresor.arten(self.ordner); k = konto_name()
         namen = [n for a, n in (("konto", k or _t("Benutzerkonto")), ("passwort", _t("Passwort")), ("wiederherstellung", _t("Wiederherstellungsschlüssel (512 Zeichen)"))) if a in arten]
         self._text("Deine gespeicherten Schlüsselbunde sind auf diesem Gerät verschlüsselt. Es öffnet sie eines davon:")
-        self._text(" · ".join(namen), foreground=GRUEN)
+        self._text(" · ".join(namen), "ok")
         if "wiederherstellung" not in arten:
             self._text("Achtung: Es gibt keinen Wiederherstellungsschlüssel. Wird das System neu installiert oder das Passwort vergessen, "
-                       "sind die Schlüsselbunde verloren.", foreground=ORANGE)
+                       "sind die Schlüsselbunde verloren.", "warn")
         kn = [("Passwort ändern…" if "passwort" in arten else "Passwort dazunehmen…", self.passwort),
               ("Neuer Wiederherstellungsschlüssel…", self.wieder_neu)]
         if k: kn.append((_t(f"{k} nicht mehr benutzen") if "konto" in arten else _t(f"{k} dazunehmen"), self.konto))
         if "passwort" in arten: kn.append(("Jetzt sperren", self.sperren))
         kn.append(("Schutz ausschalten…", self.ausschalten))
-        for txt, cmd in kn: ttk.Button(self.f, text=txt, command=cmd).pack(anchor="w", pady=2)
+        B.knopfzeile(self.f, *kn, pady=(4, 0))
 
     def passwort(self): PasswortDialog(self)
 
@@ -254,20 +244,16 @@ class SchutzDialog:
 class PasswortDialog:
     def __init__(self, sd: SchutzDialog):
         self.sd = sd
-        t = self.win = tk.Toplevel(sd.win); t.title("Passwort für die gespeicherten Schlüsselbunde"); t.geometry("560x190")
-        f = ttk.Frame(t, padding=12); f.pack(fill="both", expand=True)
+        self.win, f = B.fenster(sd.win, "Passwort für die gespeicherten Schlüsselbunde", 520)
         self.p1, self.p2, self.info = tk.StringVar(), tk.StringVar(), tk.StringVar()
-        for lbl, var in (("Neues Passwort:", self.p1), ("Wiederholen:", self.p2)):
-            r = ttk.Frame(f); r.pack(fill="x", pady=2)
-            ttk.Label(r, text=lbl, width=16).pack(side="left"); ttk.Entry(r, textvariable=var, width=40, show="•").pack(side="left")
-        ttk.Label(f, textvariable=self.info, foreground=ORANGE, wraplength=520, justify="left").pack(fill="x", pady=4)
-        b = ttk.Frame(f); b.pack(fill="x")
-        ttk.Button(b, text="Speichern", command=self.ok).pack(side="left"); ttk.Button(b, text="Abbrechen", command=t.destroy).pack(side="left", padx=6)
+        for lbl, var in (("Neues Passwort:", self.p1), ("Wiederholen:", self.p2)): B.feldzeile(f, lbl, var, 34, 17, geheim=True)
+        B.text(f, textvariable=self.info, rolle="warn").pack(fill="x", pady=(4, 0))
+        B.knopfzeile(f, ("Speichern", self.ok, "haupt"), ("Abbrechen", self.win.destroy, "rechts"), pady=(8, 0))
 
     def ok(self):
         try:
             tresor.pruefe_passwort(self.p1.get())
             if self.p1.get() != self.p2.get(): raise ValueError("Die beiden Passwörter sind verschieden.")
-        except ValueError as e: self.info.set(_t(str(e))); return
+        except ValueError as e: self.info.set(_t(klartext(e))); return
         pw = self.p1.get(); self.win.destroy()
         self.sd._arbeit(lambda: tresor.schloss_setzen("passwort", pw, self.sd.ordner), lambda _r: "Das neue Passwort gilt ab sofort.")

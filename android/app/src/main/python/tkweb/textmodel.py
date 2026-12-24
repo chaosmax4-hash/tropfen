@@ -1,6 +1,7 @@
 """tkweb – Inhaltsmodell des Text-Widgets (Indizes wie Tk: „Zeile.Spalte“, end, end-1c, Marken, Tags)."""
 import bisect, re
 from tkweb import core
+from tkweb.base import Event, norm_seq
 from tkweb.core import RT, TclError, jsonable, mark, queue_msg
 
 _UNITS_CHARS = ("c", "ch", "cha", "char", "chars", "i", "in", "ind", "indi", "indic", "indice", "indices")
@@ -16,6 +17,7 @@ class TextModel:
         self._tags = {}                   # Tag -> [[a, b), …] sortiert, disjunkt
         self._tagconf = {}                # Tag -> Optionen
         self._tagorder = []               # Priorität (zuletzt angelegt = höchste)
+        self._tagbinds = {}               # Tag -> {Folge: Funktion} (Klick auf eine Textstelle)
         self._marks = {"insert": 0, "current": 0}
         self._gravity = {}
         self._chg = None                  # None | "full" | [(text, tags), …] (nur Anhängen)
@@ -306,10 +308,22 @@ class TextModel:
         return self._tagconf.get(str(tagName), {}).get(option, "")
 
     def tag_bind(self, tagName, sequence, func, add=None):
+        t, f = str(tagName), self._tagbinds.setdefault(str(tagName), {})
+        f[norm_seq(sequence)] = func
+        if t not in self._tagorder: self._tagorder.append(t)
+        mark(self)
         return f"tag{id(func)}"
 
     def tag_unbind(self, tagName, sequence, funcid=None):
-        pass
+        self._tagbinds.get(str(tagName), {}).pop(norm_seq(sequence), None)
+        mark(self)
+
+    def _tag_geklickt(self, tags):
+        """Antippen einer Textstelle: die oberste Bindung zuerst (wie Tk bekommt jede ihren Aufruf)."""
+        for folge in ("Button:1", "ButtonRelease:1"):
+            for t in tags:
+                func = self._tagbinds.get(t, {}).get(folge)
+                if func is not None: func(Event(self, num=1))
 
     def tag_raise(self, tagName, aboveThis=None):
         t = str(tagName)
@@ -343,24 +357,6 @@ class TextModel:
     def see(self, index):
         off = self._parse(index)
         queue_msg({"op": "see", "id": self._id, "pos": off, "end": off >= len(self._s)})
-
-    def yview(self, *args):
-        if not args: return (0.0, 1.0)
-        if args[0] == "moveto": self.yview_moveto(args[1])
-        elif args[0] == "scroll": self.yview_scroll(args[1], args[2] if len(args) > 2 else "units")
-        return None
-
-    def yview_moveto(self, fraction):
-        queue_msg({"op": "yview", "id": self._id, "f": float(fraction)})
-
-    def yview_scroll(self, number, what="units"):
-        queue_msg({"op": "yscroll", "id": self._id, "n": int(number), "what": str(what)})
-
-    def xview(self, *args):
-        return (0.0, 1.0) if not args else None
-
-    def xview_moveto(self, fraction): pass
-    def xview_scroll(self, number, what="units"): pass
 
     def edit_modified(self, arg=None):
         if arg is None: return getattr(self, "_modified", False)
@@ -445,9 +441,9 @@ class TextModel:
     def _tag_ropts(self):
         out = []
         for t in self._tagorder:
-            conf = self._tagconf.get(t)
-            if not conf: continue
-            c = {}
+            conf, klick = self._tagconf.get(t) or {}, any(f.startswith("Button") for f in self._tagbinds.get(t, {}))
+            if not conf and not klick: continue
+            c = {"klick": 1} if klick else {}
             for k, v in conf.items():
                 if k == "font":
                     f = core.font_spec(v)

@@ -197,7 +197,7 @@ ok(sp_n >= 20 and la_n <= 0.6 * sp_n, "LDPC „schnell“ braucht viel weniger D
 # ---------------------------------------------------------------- 6. Datei per Funk
 src = os.path.join(D, "bild.jpg")
 with open(src, "wb") as f: f.write(b"\xff\xd8\xff\xe0" + rng.bytes(30000))
-data, finfo2 = N.file_radio_payload(src, 3, "m2", "m3", b"z" * 8, master1="m1")
+data, finfo2 = N.file_radio_payload(src, "m1", "m2", "m3", b"z" * 8)
 fs3, _wi, _s = N.message_signals(data, N.ITYPE_FILE, FS, dict(o, max_wav_s=0.0))
 fp = os.path.join(D, "datei_funk.wav")
 with open(fp, "wb") as f: f.write(N.to_wav_bytes(fs3[0], FS))

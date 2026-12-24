@@ -4,7 +4,8 @@
    stimmt) und abgewiesen; Dateien (.trpf v3) genauso; klare Meldungen; unter S3 verrät die Datei nichts über S1/S2.
    Aufruf: python3 tests/test_s2v4_397.py"""
 import json, os, secrets, struct, sys, tempfile, time
-HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, ".."))
+import altdatei
 try:
     import nacl.bindings  # noqa: F401
 except ImportError:
@@ -141,7 +142,8 @@ ok("Bindung" not in e1 and "Bindung passt nicht" in e2, "… aber S2 nimmt sie n
 # ---------------------------------------------------------------- Dateien (.trpf Version 3)
 d = tempfile.mkdtemp(); q = os.path.join(d, "a.txt"); open(q, "wb").write(b"Geheimer Brief\n" * 9000)
 for stufe in (2, 3):
-    z_ = os.path.join(d, f"a{stufe}.trpf"); F.encrypt_file(q, z_, stufe, "Kätzchen 2", "drei", None, master1="Anna-S1")
+    z_ = os.path.join(d, f"a{stufe}.trpf")
+    with altdatei.stufe(stufe): F.encrypt_file(q, z_, "Anna-S1", "Kätzchen 2", "drei")
     i = F.decrypt_file(z_, None, "Kätzchen 2", "drei", None, dst=os.path.join(d, "x"), master1="Anna-S1")
     ok(open(os.path.join(d, "x"), "rb").read() == open(q, "rb").read(), f"Datei Stufe {stufe}: hin und zurück"); os.remove(os.path.join(d, "x"))
     e = fehler(lambda: F.decrypt_file(z_, None, "Kätzchen 2", "drei", None, dst=os.path.join(d, "x"), master1="falsch"))

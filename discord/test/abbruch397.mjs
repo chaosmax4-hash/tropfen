@@ -27,7 +27,7 @@ await pg.waitForFunction(() => /Abgebrochen/.test(document.querySelector(".msg")
 ok(Date.now() - t0 < 1500 && !(await knopf.isVisible()), `„Abbrechen“ wirkt sofort (${Date.now() - t0} ms), Knopf wieder weg`);
 await pg.evaluate(() => { document.querySelector("textarea").value = "danach geht alles normal"; });
 await pg.getByText("Verschlüsseln", { exact: true }).click();
-await pg.waitForFunction(() => /mit „/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
+await pg.waitForFunction(() => /alles in Ordnung/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
 const code = await pg.evaluate(() => document.querySelectorAll("textarea")[1].value);
 await pg.evaluate(c => { document.querySelector("textarea").value = c; }, code);
 await pg.getByText("Entschlüsseln", { exact: true }).click();

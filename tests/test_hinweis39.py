@@ -9,12 +9,17 @@ from tkinter import messagebox
 Q = []
 def mk():
     a = N.App(); a.after = lambda ms, fn: Q.append(fn); return a
-a = mk(); [f() for f in Q if getattr(f, "__name__", "") == "_first_notice"]; Q.clear()
-a._first_notice() if not any(m[1].startswith("Tropfen – bitte") for m in messagebox.LOG) else None
-info = [m for m in messagebox.LOG if m[1].startswith("Tropfen – bitte")]
-ok1 = len(info) == 1 and "öffentlich" in info[0][2] and "auditiert" in info[0][2] and "Amateurfunk" in info[0][2]
-print(("PASS" if ok1 else "FAIL"), "erster Start: Hinweis angezeigt")
-messagebox.LOG.clear(); b = mk()
-ok2 = not any(getattr(f, "__self__", None) is b and f.__name__ == "_first_notice" for f in Q)
+from tropfen.gui import bausteine as B                        # (3.9.7) ein eigenes Fenster statt einer Meldung: Texte und Knöpfe mitschreiben
+from tkinter import ttk
+TEXTE, KNOEPFE = [], {}
+_text, _knopf = B.text, ttk.Button.__init__
+def text(eltern, t="", *a, **k): TEXTE.append(t); return _text(eltern, t, *a, **k)
+def knopf(self, *a, **k): _knopf(self, *a, **k); KNOEPFE[k.get("text")] = self
+B.text = text
+ttk.Button.__init__ = knopf; a = mk(); alles = "\n".join(TEXTE)       # (im nachgebauten Tk läuft after() sofort – das Willkommen ist schon gebaut)
+ok1 = all(x in alles for x in ("öffentlich", "Lege einen eigenen Schlüsselbund an", "nicht von unabhängigen Fachleuten", "Amateurfunk", "Discord")) and {"Später", "Eigenen Schlüsselbund anlegen…"} <= set(KNOEPFE)
+print(("PASS" if ok1 else "FAIL"), "erster Start: Willkommen mit den drei Schritten, den Hinweisen und dem Knopf für den eigenen Schlüsselbund")
+TEXTE.clear(); b = mk()
+ok2 = bool(TEXTE) and "Lege einen eigenen Schlüsselbund an" not in "\n".join(TEXTE)
 print(("PASS" if ok2 else "FAIL"), "zweiter Start: kein Hinweis mehr (gemerkt)")
 sys.exit(0 if ok1 and ok2 else 1)

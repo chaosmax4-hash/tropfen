@@ -2,7 +2,7 @@
    Jeder Eintrag wird wirklich benutzt, so wie es der Dateimanager täte: Befehlszeile aus der Datei lesen, Platzhalter ersetzen,
    ausführen – auch mit Leerzeichen, Anführungszeichen und Umlauten im Namen. Fremde Einstellungen bleiben unverändert.
    Aufruf: python test_rechtsklick397.py ..       (auf einem Mac zusätzlich mit dem echten „automator“)"""
-import configparser, os, plistlib, shlex, shutil, subprocess, sys, tempfile, xml.etree.ElementTree as ET
+import configparser, os, plistlib, shlex, shutil, subprocess, sys, tempfile, time, xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..")))
 if sys.platform.startswith("win"): print("(nur Linux/macOS)\nALLE OK"); sys.exit(0)
 D = tempfile.mkdtemp(prefix="rk 397 ü_"); ECHT_MAC = sys.platform == "darwin"
@@ -30,7 +30,7 @@ def lauf(args, **kw):
     subprocess.run(args, check=True, timeout=60, **kw)
     for _ in range(100):
         if os.path.exists(LOG): break
-        import time; time.sleep(0.05)
+        time.sleep(0.05)
     return open(LOG, encoding="utf-8").read().splitlines() if os.path.exists(LOG) else None
 
 
@@ -102,6 +102,19 @@ P.MAC = True; vorher = P._mac_dienste(); P.install_files(CMD); o = P._dienst("Mi
 w, info = plistlib.load(open(os.path.join(o, "document.wflow"), "rb")), plistlib.load(open(os.path.join(o, "Info.plist"), "rb")); befehl = w["actions"][0]["action"]["ActionParameters"]
 ok(P.files_installed(CMD) and info["NSServices"][0]["NSMenuItem"]["default"] == "Mit Tropfen verschlüsseln" and befehl["inputMethod"] == 1, "macOS: Schnellaktion angelegt")
 ok(lauf(["/bin/sh", "-c", befehl["COMMAND_STRING"], "sh", DATEI, D]) == ["--verschluesseln", DATEI, D], "macOS: der Befehl startet Tropfen mit den gewählten Dateien")
+ok("*.TRPF" in P._thunar_text("", ["tropfen"]), "Thunar: „Entschlüsseln“ auch bei .TRPF in Großbuchstaben")
+if not ECHT_MAC:                                             # startet Tropfen nicht mehr (verschoben, gelöscht), kommt eine Mitteilung statt gar nichts
+    bin_, log = os.path.join(D, "nur-hier"), os.path.join(D, "mitteilung.txt"); os.makedirs(bin_, exist_ok=True)
+    with open(os.path.join(bin_, "osascript"), "w") as f: f.write(f'#!/bin/sh\nprintf "%s\\n" "$@" > {shlex.quote(log)}\n')
+    os.chmod(os.path.join(bin_, "osascript"), 0o755)
+    P.uninstall_files(); P.install_files(["/gibt/es/nicht mehr/Tropfen"]); b2 = plistlib.load(open(os.path.join(o, "document.wflow"), "rb"))["actions"][0]["action"]["ActionParameters"]["COMMAND_STRING"]
+    subprocess.run(["/bin/sh", "-c", b2, "sh", DATEI], env={**os.environ, "PATH": bin_ + os.pathsep + os.environ["PATH"]}, timeout=20)
+    for _ in range(100):
+        if os.path.exists(log) and os.path.getsize(log): break
+        time.sleep(0.05)
+    m = open(log, encoding="utf-8").read() if os.path.exists(log) else ""
+    ok("display notification" in m and "Tropfen ließ sich nicht starten" in m and 'with title "Tropfen"' in m, "macOS: startet Tropfen nicht mehr, sagt eine Mitteilung Bescheid")
+    P.uninstall_files(); P.install_files(CMD)
 if ECHT_MAC:
     ok(lauf(["automator", "-i", DATEI, os.path.dirname(o)]) == ["--verschluesseln", DATEI], "macOS: „automator“ führt den Dienst wirklich aus")
     ok(subprocess.run(["plutil", "-lint", os.path.join(o, "Info.plist"), os.path.join(o, "document.wflow")]).returncode == 0, "macOS: plutil findet nichts")

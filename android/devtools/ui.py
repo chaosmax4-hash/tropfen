@@ -52,6 +52,9 @@ class UI:
     def click(self, text, nth=0):
         loc = self.pg.get_by_role("button", name=text, exact=True).filter(visible=True)
         loc.nth(nth).click(); self.wait()
+    def seite(self, name):
+        """Reiter oben wählen (Nachricht · Dateien · Laufwerke · Schlüssel · Ton · Einstellungen · Hilfe)"""
+        self.pg.locator(".tkwin:not(.hidden) .k-Reiter .tkbtn").filter(has_text=name).first.click(); self.wait()
     def dlg_text(self):
         return self.pg.locator("#overlay .tkdlg").last.inner_text()
     def dlg_click(self, text):

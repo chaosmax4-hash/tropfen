@@ -1,5 +1,9 @@
 """Android-Anbindung für tkweb: Zwischenablage, Speicherorte, Dateizugriff, Öffnen/Teilen."""
-import os
+import json, os
+
+# Texte, die Android selbst zeigt (MainActivity.text): Benachrichtigung bei Live-Funk, Titel der App-Auswahl
+JAVA_TEXTE = ("Live-Funk", "Empfang und Senden laufen", "Teilen", "Öffnen mit")
+KARTEN = ("SD-Karte", "SD-Karte {0}")                      # so nennt MainActivity.buildArgs die Speicherkarten (übersetzt beim Anzeigen)
 
 
 class AndroidPlatform:
@@ -37,6 +41,13 @@ class AndroidPlatform:
             except Exception:
                 pass
         return self._clip
+
+    # ---- Sprache
+    def texte(self, uebersetzer):
+        a = self._act()
+        if a is not None:
+            try: a.texte(json.dumps({s: uebersetzer(s) for s in JAVA_TEXTE}, ensure_ascii=False))
+            except Exception: pass
 
     # ---- Speicherorte
     def storage_ok(self) -> bool:
