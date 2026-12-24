@@ -1,7 +1,7 @@
 """3.9.7: schnelle Laufwerks-Verschlüsselung in C (laufwerk/kern) – muss auf jedes Byte dasselbe rechnen wie Python (xts.Kaskade,
    core/s1daten.py). Verglichen mit Zufallsschlüsseln, allen Sektorgrößen, Nummern hinter 2^32 und 2^63, mit und ohne AVX2; dazu verworfene
    Zufallszahlen (kommen sonst praktisch nie vor), Fäden, falsche Angaben, Rückfall auf Python und eine Speicherprüfung (ASan/UBSan).
-   Gebaut wird hier frisch mit gcc oder clang; ohne Übersetzer wird die vorhandene Bibliothek geprüft oder übersprungen."""
+   Gebaut wird hier frisch mit gcc, clang oder zig (alle, die da sind); ohne Übersetzer wird die vorhandene Bibliothek geprüft oder übersprungen."""
 import ctypes, os, random, shutil, struct, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "tools"))
 import kern_bauen as B
@@ -21,6 +21,14 @@ d = C.bibliothek()
 ok(d is not None and not C.GRUND, f"Bibliothek geladen und gleich wie Python {C.GRUND}")
 if d is None: print("\n1 FEHLER"); sys.exit(1)
 kann = d.kann
+if sys.platform == "linux":                             # sagt die Bibliothek das Richtige über den Prozessor?
+    f = open("/proc/cpuinfo").read(); f = set(f[f.index("flags"):].split("\n")[0].split())
+    ok(kann == (C.AES if {"aes", "sse4_1"} <= f else 0) | (C.AVX2 if "avx2" in f else 0), f"Prozessor richtig erkannt ({kann}): AES und AVX2 wie im System")
+for i, cc in enumerate(B.uebersetzer()):                # jeder Übersetzer, der da ist: gleiche Antwort, gleiche Probe
+    l = os.path.join(TMP, str(i), os.path.basename(LIB)); os.makedirs(os.path.dirname(l)); g = B.bauen(l, [cc])
+    x = subprocess.run([sys.executable, "-c", "from tropfen.laufwerk import kern as C; d = C.bibliothek(); print(d.kann if d else C.GRUND)"], cwd=ROOT, capture_output=True, text=True,
+                       env={**os.environ, "TROPFEN_LWKERN": l}) if not g else None
+    ok(not g and x.stdout.strip() == str(kann) and os.listdir(os.path.dirname(l)) == [os.path.basename(LIB)], f"gebaut mit {' '.join(os.path.basename(z) for z in cc)}: rechnet wie Python, sonst keine Dateien {g or x.stdout.strip()}")
 
 # ---------------------------------------------------------------- gleich wie Python
 r = random.Random(397); n = 0
@@ -106,8 +114,8 @@ int main(void) {
 }
 ''' % os.path.join(B.KERN, "lwkern.c").replace("\\", "/"))
     erg = ""
-    for cc in B.uebersetzer():
-        prg = os.path.join(TMP, "haupt"); x = subprocess.run([cc, "-std=gnu11", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-o", prg, haupt], capture_output=True, text=True)
+    for cc in (c for c in B.uebersetzer() if "ziglang" not in c):     # zig bringt kein ASan mit
+        prg = os.path.join(TMP, "haupt"); x = subprocess.run([*cc, "-std=gnu11", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-o", prg, haupt], capture_output=True, text=True)
         if x.returncode == 0: y = subprocess.run([prg], capture_output=True, text=True, timeout=300); erg = (y.stdout + y.stderr)[-600:]; break
     if erg: ok(erg.strip() == "gut", "ASan und UBSan: 600 Läufe mit genau passenden Puffern, kein Zugriff daneben " + (erg if erg.strip() != "gut" else ""))
     else: print("(kein ASan – Speicherprüfung übersprungen)")

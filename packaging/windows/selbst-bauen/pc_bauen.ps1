@@ -4,6 +4,7 @@
 # Alles Heruntergeladene landet nur im Ordner „werkzeuge“ daneben:
 #   • WiX 5.0.2 (nuget.org) – läuft mit der .NET-Laufzeit; fehlt sie, kommt .NET 8 (Microsoft) in den Werkzeug-Ordner
 #   • Python-Pakete (PyPI) je Bauart in einem eigenen venv (PyInstaller, PyNaCl, cryptography, argon2, numpy …)
+#   • zig 0.17.1 (PyPI, „ziglang“) – übersetzt die schnelle Laufwerks-Verschlüsselung (C); auf einem normalen PC ist kein C-Übersetzer da
 #   • nur für 32 Bit und nur wenn kein 32-Bit-Python da ist: Python 3.12.10 (32 Bit, python.org) in den Werkzeug-Ordner
 # 64 Bit nimmt ein vorhandenes Python ab 3.11 mit tkinter (z. B. %LOCALAPPDATA%\Programs\Python\Python314).
 # Aufruf: PC_PAKETE_BAUEN.bat            (64 und 32 Bit)
@@ -150,6 +151,11 @@ try {
         if ((Nativ $vpy @('-m', 'pip', 'install', '--upgrade', '--only-binary=pillow', 'pillow')) -ne 0) { Notiz "Hinweis: Pillow fehlt für $name – im Bild verstecken dann nur mit PNG-Tarnbild" }
         if ((Nativ $vpy @('-m', 'pip', 'install', '--upgrade', 'tkinterdnd2')) -ne 0) { Notiz "Hinweis: tkinterdnd2 fehlt für $name – Ergebnis herausziehen nur über 'Ergebnis zeigen'" }
         if ((Nativ $vpy @('-m', 'pip', 'install', '--upgrade', '--only-binary=numpy', 'numpy')) -ne 0) { Notiz "Hinweis: numpy fehlt für $name – OFDM-Funk in diesem Paket aus" }
+
+        if ($bits -eq 64) {                                  # nur dafür gibt es die schnelle Laufwerks-Verschlüsselung (tools\kern_bauen.py)
+            $env:ZIG_GLOBAL_CACHE_DIR = "$W\zig-zwischenspeicher"
+            if ((Nativ $vpy @('-m', 'pip', 'install', '--only-binary=ziglang', 'ziglang==0.17.1')) -ne 0) { throw "Der C-Übersetzer zig (Python-Paket ziglang) ließ sich nicht installieren." }
+        }
 
         Schritt "3/4 Programm bauen (PyInstaller, $name)"
         foreach ($d in "$Src\build", "$Src\dist") { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
