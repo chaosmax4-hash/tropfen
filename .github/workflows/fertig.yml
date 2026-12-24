@@ -1,12 +1,21 @@
 # (3.9.7) Probiert die fertigen Pakete aus dem Release auf echten Rechnern aus: Windows, Linux, Mac und Android im Emulator (tools/fertig_pruefen.py).
-# Gebaut wird hier nichts. Läuft von selbst, sobald das Release gespeichert wird, und von Hand (Actions → Fertige Pakete → Run workflow).
+# Gebaut wird hier nichts. Läuft von selbst, sobald ein Release gespeichert wird, und von Hand (Actions → Fertige Pakete → Run workflow).
+# Neue Pakete kommen zuerst in ein Vorab-Release (Tag v…-probe): Das spielt kein Auto-Update ein. Erst wenn hier alles grün ist, wird es das richtige.
 name: Fertige Pakete
 on:
   release:
     types: [published, edited]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Tag des Releases, leer = das dieser Version
 permissions:
   contents: read
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.release }}
+defaults:
+  run:
+    shell: bash
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -28,9 +37,9 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install --quiet pillow
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb && xvfb-run -a -s "-screen 0 1366x900x24" python tools/fertig_pruefen.py --bilder bilder
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb && xvfb-run -a -s "-screen 0 1366x900x24" python tools/fertig_pruefen.py --release "$TAG" --bilder bilder
       - if: runner.os != 'Linux'
-        run: python tools/fertig_pruefen.py --bilder bilder
+        run: python tools/fertig_pruefen.py --release "$TAG" --bilder bilder
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -55,7 +64,7 @@ jobs:
       - id: holen
         name: Aus dem Release laden, Prüfsumme und Schlüssel prüfen
         run: |
-          python tools/fertig_pruefen.py --apk ${{ matrix.apk }} tropfen.apk
+          python tools/fertig_pruefen.py --release "$TAG" --apk ${{ matrix.apk }} tropfen.apk
           if [ -f tropfen.apk ]; then echo "da=ja" >> "$GITHUB_OUTPUT"; fi
       - name: KVM einschalten (sonst ist der Emulator viel zu langsam)
         if: steps.holen.outputs.da == 'ja'
