@@ -43,6 +43,11 @@ jobs:
       - run: cd discord && npm install --no-audit --no-fund && npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - name: Alle Prüfungen
         run: cd discord && xvfb-run -a npm test
+      # (3.9.7) Die Handy-App: ihre echte Oberfläche wird in Chromium so groß wie ein Handy bedient, dazu die Android-Schicht mit nachgebautem Android
+      - name: Android-Oberfläche
+        run: |
+          python -m pip install --quiet playwright==1.63.0 && python -m playwright install chromium
+          cd android/devtools && python -u test_android_py.py ../.. && python -u test_ui.py ../..
   # (3.9.7) Windows: die PowerShell-Skripte der Laufwerk-Funktion mit dem ECHTEN Parser von Windows PowerShell 5.1
   # lesen (so, wie Tropfen sie ausführt) und Abmelden/Aufräumen einmal laufen lassen (nichts zu tun – darf trotzdem
   # nicht scheitern). Fehler zeigen sich so, bevor auf dem PC gebaut wird.
