@@ -6,7 +6,7 @@
 Prüfsumme und Unterschrift stimmen, das Programm startet, sein Selbsttest ist gut, sein Fenster bleibt offen (mit Foto). Windows dazu: MSI über eine
 ältere Version einspielen, Ordner mit dem portablen Zip vergleichen, wieder entfernen. Mac dazu: Das Siegel der App stimmt vorher und nachher.
 Läuft bei GitHub auf echten Rechnern, sobald das Release gespeichert wird (.github/workflows/fertig.yml). Fehlt eine Datei im Release noch, ist das nur ein Hinweis."""
-import argparse, glob, hashlib, io, os, platform, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zipfile
+import argparse, glob, hashlib, io, os, platform, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zipfile, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]
 from release_pruefsummen import lesen                                                                       # noqa: E402
@@ -101,7 +101,7 @@ def windows(q: Pakete, t: str, bilder):
         b = q.roh(f"Tropfen-{AELTER}-windows-{art}.msi", AELTER)
         if b: open(alt, "wb").write(b); ok(lauf("msiexec", "/i", alt, "/qn")[0] == 0 and os.path.exists(exe), f"ältere Fassung {AELTER} eingespielt")
         ok(lauf("msiexec", "/i", neu, "/qn")[0] == 0 and os.path.exists(exe), "MSI darüber eingespielt")
-        ist = {os.path.relpath(p, ort).replace(os.sep, "/"): zipfile.crc32(open(p, "rb").read()) for p in glob.glob(os.path.join(glob.escape(ort), "**"), recursive=True) if os.path.isfile(p)}
+        ist = {os.path.relpath(p, ort).replace(os.sep, "/"): zlib.crc32(open(p, "rb").read()) for p in glob.glob(os.path.join(glob.escape(ort), "**"), recursive=True) if os.path.isfile(p)}
         if soll: ok(ist == soll, f"installiert ist genau dasselbe wie im portablen Zip, von {AELTER} blieb nichts liegen ({len(ist)} Dateien)")
         probe(exe, f"windows-{art}-msi", bilder)
         ok(lauf("msiexec", "/x", neu, "/qn")[0] == 0 and not os.path.exists(exe), "wieder entfernt")
