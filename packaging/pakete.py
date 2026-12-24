@@ -1,32 +1,44 @@
 #!/usr/bin/env python3
-"""Release-Pakete auf dem eigenen PC machen – nie bei GitHub (3.9.7). Ergänzt PC_PAKETE_BAUEN.bat (Windows) und APK_BAUEN.bat (Android):
+"""Release-Pakete selbst machen – nie bei GitHub (3.9.7). Android: android/selbst-bauen. Alles auf einem Windows-PC in einem Rutsch:
+   packaging/selbst-bauen/ALLES_BAUEN.bat.
 
    python3 packaging/pakete.py klein <Zielordner>    Python-Fassung, Discord-Plugin, Browser-Erweiterungen, Web-App (läuft überall)
    python3 packaging/pakete.py linux <Zielordner>    Linux: Tropfen-…-linux-x64.tar.gz und .AppImage (auf einem Linux mit 64 Bit)
    python3 packaging/pakete.py mac   <Zielordner>    macOS: Tropfen-…-macos-arm64.zip und -x64.zip mit Tropfen.app – zusammengesetzt aus
                                                      fertigen Teilen, ein Mac ist dafür nicht nötig (auf einem Linux mit 64 Bit)
-   python3 packaging/pakete.py alles <Zielordner>    alle drei
+   python3 packaging/pakete.py windows <Zielordner>  Windows: MSI und portables Zip, 64 und 32 Bit – auf einem Linux mit Wine, mit denselben
+                                                     Werkzeugen wie auf einem Windows-PC (PC_PAKETE_BAUEN.bat); ein Fenster geht dabei nicht auf
+   python3 packaging/pakete.py alles <Zielordner>    alle vier
    python3 packaging/pakete.py summen <Zielordner>   SHA256SUMS.txt für alle fertigen Dateien im Ordner
 
    Quelltext ist immer src.zip (git archive --prefix=src/): die Datei neben dem ausgepackten Ordner „src“, sonst mit --quelle DATEI. So kommt
    nichts hinein, was nicht im Repository steht. Die kleinen Pakete sind dadurch überall Byte für Byte gleich.
    Heruntergeladen wird nur mit fester Prüfsumme (Python, Werkzeuge) bzw. fester Fassung (Python-Pakete, packaging/pakete.txt), alles in den
    Arbeitsordner (--arbeit, sonst ~/.cache/tropfen-bau); installiert wird nichts."""
-import argparse, calendar, glob, hashlib, os, platform, plistlib, re, shutil, stat, struct, subprocess, sys, tarfile, time, urllib.request, zipfile
+import argparse, calendar, getpass, glob, hashlib, os, platform, plistlib, re, shlex, shutil, stat, struct, subprocess, sys, tarfile, time, urllib.request, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from tropfen.version import STAND, VERSION                                                                  # noqa: E402
 
 PY, PY_KURZ = "3.13.18", "3.13"
 _PBS = f"https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-{PY}%2B20261215-{{}}-install_only_stripped.tar.gz"
-LADEN = {                                                                                                   # Name: (Adresse, SHA-256)
+_JRE = "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.17%2B10/OpenJDK17U-jre_{}_windows_hotspot_17.0.17_10.zip"
+LADEN = {                                                                                                   # Name: (Adresse, SHA-256 oder SHA-512)
     "python-linux.tar.gz": (_PBS.format("x86_64-unknown-linux-gnu"), "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7"),
     "python-arm64.tar.gz": (_PBS.format("aarch64-apple-darwin"), "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"),
     "python-x64.tar.gz": (_PBS.format("x86_64-apple-darwin"), "f42a1c210e73a27dcbecb5bafc0ef6733b5d9f2606c73fc714ecef3e3428cfc0"),
     "appimagetool": ("https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage", "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"),
     "appimage-runtime": ("https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64", "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"),
     "rcodesign.tar.gz": ("https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/"
-                         "apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz", "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002")}
+                         "apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz", "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002"),
+    "python-win-x64.tar.gz": (_PBS.format("x86_64-pc-windows-msvc"), "8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932"),
+    "python-win-x86.tar.gz": (_PBS.format("i686-pc-windows-msvc"), "11d7d3466da93ecad087bf3a4ea53d3038d28a80a211f7e922526c99300e697b"),
+    "wix.5.0.2.nupkg": ("https://www.nuget.org/api/v2/package/wix/5.0.2", "f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173"),
+    "dotnet-runtime-8.0.12-win-x64.zip": ("https://download.visualstudio.microsoft.com/download/pr/463d3b85-bccb-477d-8ecc-7e70dfa250f9/"        # für WiX
+                         "b95b5ffb83a79ede10fcbeb03abafc00/dotnet-runtime-8.0.12-win-x64.zip",
+                         "6e08f5290183569daef70b558939246fb72930608e291c9941802a350918cca0f4ae30df0bb8fb07cd8f2b18aa4174506c9118892356dc84cd0c7fe6582c0d2d"),
+    "jre-x64.zip": (_JRE.format("x64"), "bd17db1cc08b3a8a98cedc7b8b8a203f683793be65a9ffbe4ceaacde71fc2b6b"),                                    # daraus nur WIN_LAUFZEIT
+    "jre-x86.zip": (_JRE.format("x86-32"), "89ece1b874eea3107aee11e0bd3370e3b40e45838786540dfd9f73e03ed3787b")}
 BAUZEUG = ("pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.11", "ziglang==0.17.1")
 KENNUNG = "io.github.chaosmax4-hash.tropfen"
 ZEIT = (int(str(STAND)[:4]), int(str(STAND)[4:6]), int(str(STAND)[6:8]), int(str(STAND)[8:10]), 0, 0)         # Stand = Zeit aller Dateien in den Zips
@@ -122,7 +134,7 @@ def holen(name: str, arbeit: str) -> str:
         print("    lade", adresse, flush=True)
         with urllib.request.urlopen(adresse, timeout=120) as r, open(ziel + ".teil", "wb") as f: shutil.copyfileobj(r, f, 1 << 20)
         ersetzen(ziel + ".teil", ziel)
-    ist = hashlib.sha256(open(ziel, "rb").read()).hexdigest()
+    ist = (hashlib.sha512 if len(soll) == 128 else hashlib.sha256)(open(ziel, "rb").read()).hexdigest()
     if ist != soll: os.remove(ziel); sys.exit(f"{name}: Prüfsumme stimmt nicht ({ist}) – nicht benutzt")
     return ziel
 
@@ -145,6 +157,16 @@ def python_linux(arbeit: str) -> str:
     return py
 
 
+def raeder(py: str, arbeit: str, name: str, plattform: str, fassung: dict, mehr=()) -> tuple:
+    """Python-Pakete (packaging/pakete.txt in den festen Fassungen, dazu „mehr“) für ein anderes System laden → (Ordner, Liste „Name==Fassung“)."""
+    rad = frisch(os.path.join(arbeit, "raeder-" + name))
+    liste = [z.split("==") for z in open(os.path.join(ROOT, "packaging", "pakete.txt"), encoding="utf-8").read().split("\n") if z and not z.startswith("#")]
+    liste = [f"{n}=={fassung.get(n, v)}" for n, v in liste] + list(mehr)
+    lauf(py, "-m", "pip", "download", "--quiet", "--disable-pip-version-check", "--no-deps", "--only-binary=:all:", "--platform", plattform, "--python-version", PY_KURZ,
+         "--implementation", "cp", "-d", rad, *liste)
+    return rad, liste
+
+
 # ------------------------------------------------------------------ Linux
 def portaudio(arbeit: str) -> dict:
     """libportaudio.so.2 (Ton) kommt aus dem System; fehlt sie, aus den Ubuntu-Paketen (nur ausgepackt, nicht installiert)."""
@@ -160,6 +182,19 @@ def portaudio(arbeit: str) -> dict:
     return {"TROPFEN_PORTAUDIO": da[0], "LD_LIBRARY_PATH": wo + os.pathsep + os.path.join(wo, "jack") + os.pathsep + os.environ.get("LD_LIBRARY_PATH", "")}
 
 
+GLIBC = 35                                                                                                  # 2.35: Ubuntu 22.04, Debian 12, Fedora 36 – so steht es im README
+
+
+def glibc_noetig(prog: str) -> int:
+    """Das x der kleinsten C-Bibliothek 2.x, mit der alle Programmdateien laufen."""
+    n = [0]
+    for wo, _o, namen in os.walk(prog):
+        for name in namen:
+            with open(os.path.join(wo, name), "rb") as f: b = f.read()
+            if b[:4] == b"\x7fELF": n += [int(x) for x in re.findall(rb"\0GLIBC_2\.(\d+)(?:\.\d+)?(?=\0)", b)]
+    return max(n)
+
+
 def linux(q: Quelle, ziel: str, arbeit: str):
     nur_linux(); sage("Linux: Programm bauen (PyInstaller)")
     py = python_linux(arbeit); src = frisch(os.path.join(arbeit, "linux-src")); q.auspacken(src)
@@ -167,7 +202,8 @@ def linux(q: Quelle, ziel: str, arbeit: str):
     lauf(py, os.path.join(src, "packaging", "build_pc.py"), "--kern-muss", cwd=src, env=umgebung)
     prog = os.path.join(src, "dist", "Tropfen")
     for p in glob.glob(os.path.join(prog, "_internal", "libasound.so*")): os.remove(p)      # muss die des Systems sein: nur sie kennt dessen Ton-Dienst (PipeWire, PulseAudio)
-    lauf(os.path.join(prog, "Tropfen"), "selbsttest", env={k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"})
+    lauf(os.path.join(prog, "Tropfen"), "selbsttest", env={k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"}); n = glibc_noetig(prog)
+    if n > GLIBC: sys.exit(f"Dieses Programm liefe erst ab glibc 2.{n}, versprochen ist 2.{GLIBC}: Bibliotheken aus diesem System sind zu neu. Bitte auf Ubuntu 22.04 bauen.")
     sage("Linux: tar.gz und AppImage")
     def gleich(i):
         i.uid = i.gid = 0; i.uname = i.gname = "root"; i.mtime = calendar.timegm(ZEIT + (0, 0, 0)); return i
@@ -279,10 +315,7 @@ def mac(q: Quelle, ziel: str, arbeit: str):
              "-Wl,-rpath,@executable_path/../Resources/python/lib", "-Wl,-headerpad,0x1000")
         for m in WEG_MAC:
             for p in glob.glob(os.path.join(heim, m), recursive=True): shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
-        rad = frisch(os.path.join(arbeit, "raeder-" + art)); sp = os.path.join(heim, "lib", "python" + PY_KURZ, "site-packages"); os.makedirs(sp, exist_ok=True)
-        liste = [z.split("==") for z in open(os.path.join(ROOT, "packaging", "pakete.txt"), encoding="utf-8").read().split("\n") if z and not z.startswith("#")]
-        lauf(py, "-m", "pip", "download", "--quiet", "--disable-pip-version-check", "--no-deps", "--only-binary=:all:", "--platform", plattform, "--python-version", PY_KURZ,
-             "--implementation", "cp", "-d", rad, *(f"{n}=={MAC_FASSUNG.get(art, {}).get(n, v)}" for n, v in liste))
+        rad, _l = raeder(py, arbeit, art, plattform, MAC_FASSUNG.get(art, {})); sp = os.path.join(heim, "lib", "python" + PY_KURZ, "site-packages"); os.makedirs(sp, exist_ok=True)
         for w in sorted(glob.glob(os.path.join(rad, "*.whl"))):
             with zipfile.ZipFile(w) as z: z.extractall(sp)
         for p in glob.glob(os.path.join(sp, "tkinterdnd2", "tkdnd", "*")):                            # nur die Fassung für diesen Mac und Tk 9
@@ -306,6 +339,138 @@ def mac(q: Quelle, ziel: str, arbeit: str):
         zip_schreiben(os.path.join(ziel, f"Tropfen-{VERSION}-macos-{art}.zip"), alle)
 
 
+# ------------------------------------------------------------------ Windows, gebaut auf einem Linux mit Wine
+WIN = {"x64": ("win_amd64", 0x8664), "x86": ("win32", 0x14C)}
+WIN_FASSUNG = {"x86": {"cryptography": "48.0.1"}}                                                              # die letzte, die es für 32-Bit-Windows fertig gibt
+WIN_BAUZEUG = ("pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.11", "altgraph==0.17.5", "packaging==26.4", "pefile==2024.8.26", "pywin32-ctypes==0.2.3", "setuptools==84.2.1")
+WIN_LAUFZEIT = ("ucrtbase.dll", "msvcp140.dll")                                                            # C- und C++-Laufzeit von Microsoft; Weitergeben ist erlaubt
+WIN_MUSS = ("Tropfen.exe", "_internal/python313.dll", "_internal/tcl86t.dll", "_internal/tk86t.dll", "_internal/tropfen/i18n/en.json", "_internal/tropfen/core/staerke_listen.json",
+            "_internal/tropfen/gui/tropfen.png")
+# DLLs, die Windows 10 und neuer selbst mitbringt (alle anderen müssen im Paket liegen)
+WIN_SYSTEM = set("advapi32 bcrypt bcryptprimitives cabinet cfgmgr32 comctl32 comdlg32 crypt32 dbghelp dnsapi dwmapi gdi32 imm32 iphlpapi kernel32 mpr msi msvcrt ncrypt netapi32 "
+                 "normaliz ntdll ole32 oleaut32 powrprof propsys psapi rpcrt4 secur32 setupapi shell32 shlwapi ucrtbase user32 userenv uxtheme version winhttp wininet winmm winspool.drv "
+                 "wintrust wldap32 ws2_32 wsock32".split())
+
+
+def wein(arbeit: str, *befehl, konsole=False, cwd=None, frist=1500, **mehr) -> str:
+    """Ein Windows-Programm in Wine laufen lassen → seine Ausgabe. Eigener Ordner und saubere Umgebung (Speicher-Einstellungen von außen bringen Wine zum
+       Absturz); Ein- und Ausgabe über Leitungen, denn mit Dateien oder /dev/null kommt Python dort nicht zurecht."""
+    um = {"HOME": os.path.expanduser("~"), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "WINEPREFIX": os.path.join(arbeit, "wine"), "WINEDEBUG": "-all", "PYTHONUTF8": "1",
+          "WINEDLLOVERRIDES": "mshtml=;ucrtbase,msvcp140=n,b", "PYTHONDONTWRITEBYTECODE": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1", **mehr}
+    b = ["wine", *(str(x) for x in befehl)]; print("    $", " ".join(b)[:300], flush=True)
+    if konsole: b = ["script", "-qec", shlex.join(b), os.devnull]                                              # WiX braucht eine echte Konsole
+    r = subprocess.run(b, input=b"", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=um, cwd=cwd, timeout=frist)
+    text = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]|\r", "", r.stdout.decode("utf-8", "replace"))
+    if r.returncode: sys.exit(f"{text[-4000:]}\nin Wine fehlgeschlagen (Rückgabe {r.returncode}): {' '.join(b)[:200]}")
+    return text
+
+
+def winpfad(arbeit: str, p: str) -> str:
+    c = os.path.join(arbeit, "wine", "drive_c") + os.sep
+    return ("C:\\" + p[len(c):] if p.startswith(c) else "Z:" + p).replace("/", "\\")
+
+
+def wine_einrichten(arbeit: str) -> str:
+    """Windows-Ordner für Wine anlegen → sein Laufwerk C:. Die nachgebaute Laufzeit von Wine kennt nicht alles, was numpy braucht, und darf nicht ins Paket; die echte liegt
+       jedem Java für Windows bei. Ins Paket kommt davon nur msvcp140.dll für 32 Bit: Für 64 Bit bringt numpy sie selbst mit (gleiche Fassung)."""
+    if not shutil.which("wine"): sys.exit("Für die Windows-Pakete fehlt Wine ab 9, auch für 32 Bit: dpkg --add-architecture i386; apt install wine wine64 wine32:i386")
+    c = os.path.join(arbeit, "wine", "drive_c"); fertig = os.path.join(arbeit, "wine", "fertig")
+    if not os.path.exists(fertig):
+        sage("Wine einrichten"); frisch(os.path.join(arbeit, "wine")); wein(arbeit, "wineboot", "-i", WINEDLLOVERRIDES="mscoree,mshtml=")
+        for art, ordner in (("x64", "system32"), ("x86", "syswow64")):
+            with zipfile.ZipFile(holen(f"jre-{art}.zip", arbeit)) as z:
+                for name in WIN_LAUFZEIT:
+                    with open(os.path.join(c, "windows", ordner, name), "wb") as f: f.write(z.read(next(n for n in z.namelist() if n.endswith("/bin/" + name))))
+        wein(arbeit, "reg", "add", r"HKCU\Software\Wine\WineDbg", "/v", "ShowCrashDialog", "/t", "REG_DWORD", "/d", "0", "/f")
+        wix = os.path.join(c, "wix"); dn = os.path.join(c, "dotnet"); da = os.path.join(arbeit, "dotnet")         # dotnet: schon ausgepackt im Arbeitsordner (z. B. von einem PC) oder laden
+        with zipfile.ZipFile(holen("wix.5.0.2.nupkg", arbeit)) as z: z.extractall(wix)
+        if os.path.exists(os.path.join(da, "dotnet.exe")): shutil.copytree(da, dn)
+        else:
+            with zipfile.ZipFile(holen("dotnet-runtime-8.0.12-win-x64.zip", arbeit)) as z: z.extractall(dn)
+        open(fertig, "w").close()
+    return c
+
+
+def pe_lesen(b: bytes) -> tuple:
+    """Windows-Programm oder DLL → (Prozessor, benötigte DLLs in Kleinbuchstaben)."""
+    kopf = struct.unpack_from("<I", b, 0x3C)[0]
+    if b[kopf:kopf + 4] != b"PE\0\0": raise ValueError("kein Windows-Programm")
+    maschine, zahl = struct.unpack_from("<2H", b, kopf + 4); gross = struct.unpack_from("<H", b, kopf + 20)[0]; opt = kopf + 24
+    ordner = opt + (112 if struct.unpack_from("<H", b, opt)[0] == 0x20B else 96)
+    teile = [struct.unpack_from("<4I", b, opt + gross + 40 * i + 8) for i in range(zahl)]                       # (Größe im Speicher, Adresse, Größe in der Datei, Stelle)
+    stelle = lambda rva: next((d + rva - a for v, a, s, d in teile if a <= rva < a + max(v, s)), None)
+    text = lambda rva: b[stelle(rva):b.index(b"\0", stelle(rva))].decode("ascii").lower()
+    aus = []
+    for nr, laenge, wo in ((1, 20, 12), (13, 32, 4)):                                                       # normale und erst bei Bedarf geladene DLLs
+        rva = struct.unpack_from("<I", b, ordner + 8 * nr)[0]
+        if not rva: continue
+        p = stelle(rva)
+        while struct.unpack_from("<I", b, p + wo)[0]: aus.append(text(struct.unpack_from("<I", b, p + wo)[0])); p += laenge
+    return maschine, aus
+
+
+def windows_pruefen(prog: str, art: str):
+    """Das fertige Programm: alles da, nichts aus Wine hineingerutscht, jede Datei für den richtigen Prozessor, jede benötigte DLL im Paket oder Teil von Windows."""
+    da = {os.path.relpath(os.path.join(w, n), prog).replace(os.sep, "/"): os.path.join(w, n) for w, _o, namen in os.walk(prog) for n in namen}
+    muss = WIN_MUSS + ((f"_internal/tkinterdnd2/tkdnd/win-{art}/pkgIndex.tcl", f"_internal/_sounddevice_data/portaudio-binaries/libportaudio{'64' if art == 'x64' else '32'}bit.dll")
+                       + (("_internal/tropfen/laufwerk/kern/lwkern.dll",) if art == "x64" else ()))
+    fehlt = [m for m in muss if m not in da]
+    if fehlt: raise ValueError(f"fehlt im Paket: {', '.join(fehlt)}")
+    eigene = {os.path.basename(r).lower() for r in da}; n = 0
+    for r, p in sorted(da.items()):
+        with open(p, "rb") as f: b = f.read()
+        if b[:2] != b"MZ": continue
+        if b[0x40:0x60].startswith((b"Wine builtin DLL", b"Wine placeholder DLL")): raise ValueError(f"{r} stammt aus Wine")
+        if re.search(r"(^|/)(portaudio-binaries|tkdnd)/", r): continue                                       # liegen für alle Prozessoren bei, das Programm nimmt die passende
+        maschine, braucht = pe_lesen(b); n += 1
+        if maschine != WIN[art][1]: raise ValueError(f"{r} ist für einen anderen Prozessor")
+        weg = [d for d in braucht if d not in eigene and not d.startswith(("api-ms-win-", "ext-ms-win-")) and d.removesuffix(".dll") not in WIN_SYSTEM]
+        if weg: raise ValueError(f"{r} braucht {', '.join(weg)} – weder im Paket noch in Windows")
+    if art == "x86" and "_internal/tropfen/laufwerk/kern/lwkern.dll" in da: raise ValueError("lwkern.dll gibt es nur für 64 Bit")
+    print(f"    geprüft: {len(da)} Dateien, {n} Programmdateien für {art}, alle DLLs da, nichts aus Wine")
+
+
+def msi_pruefen(arbeit: str, msi: str, c: str):
+    """Einmal wirklich einspielen, das installierte Programm testen, wieder entfernen."""
+    ort = os.path.join(c, "users", getpass.getuser(), "AppData", "Local", "Programs", "Tropfen"); exe = os.path.join(ort, "Tropfen.exe")
+    wein(arbeit, "msiexec", "/i", winpfad(arbeit, msi), "/qn")
+    if not os.path.exists(exe): sys.exit(f"{os.path.basename(msi)}: nach dem Installieren ist Tropfen.exe nicht da")
+    wein(arbeit, winpfad(arbeit, exe), "selbsttest"); wein(arbeit, "msiexec", "/x", winpfad(arbeit, msi), "/qn")
+    if os.path.exists(exe): sys.exit(f"{os.path.basename(msi)}: Tropfen.exe ist nach dem Entfernen noch da")
+    print("    geprüft: installiert, Selbsttest gut, wieder entfernt")
+
+
+def windows(q: Quelle, ziel: str, arbeit: str):
+    nur_linux(); py = python_linux(arbeit); c = wine_einrichten(arbeit); w = lambda *t: winpfad(arbeit, os.path.join(*t))
+    dort = frisch(os.path.join(c, "tropfen")); src = os.path.join(dort, "src"); q.auspacken(src); kern = os.path.join(src, "tropfen", "laufwerk", "kern", "lwkern.dll")
+    sage("Schnelle Laufwerks-Verschlüsselung für Windows (C, zig)")
+    lauf(py, os.path.join(src, "tools", "kern_bauen.py"), "--windows", "--muss", kern, env={**os.environ, "ZIG_GLOBAL_CACHE_DIR": os.path.join(arbeit, "zig")})
+    if not os.path.exists(kern): sys.exit("lwkern.dll ist nicht entstanden")
+    for art, (plattform, _m) in WIN.items():
+        name = f"Tropfen-{VERSION}-windows-{art}"
+        sage(f"Windows ({art}): Programm bauen (PyInstaller)")
+        heim = frisch(os.path.join(dort, "python-" + art))
+        with tarfile.open(holen(f"python-win-{art}.tar.gz", arbeit)) as t: t.extractall(heim, filter="data") if hasattr(tarfile, "data_filter") else t.extractall(heim)
+        rad, liste = raeder(py, arbeit, "win-" + art, plattform, WIN_FASSUNG.get(art, {}), WIN_BAUZEUG)
+        wpy = w(heim, "python", "python.exe")
+        wein(arbeit, wpy, "-m", "pip", "install", "--no-index", "--no-deps", "--no-compile", "--find-links", w(rad), *liste)
+        if art == "x86": os.remove(kern)                                                                    # nur für 64 Bit
+        wein(arbeit, wpy, r"packaging\build_pc.py", *(["--kern-da"] if art == "x64" else []), cwd=src, SOURCE_DATE_EPOCH=str(calendar.timegm(ZEIT + (0, 0, 0))), PYTHONHASHSEED="1")
+        prog = os.path.join(src, "dist", "Tropfen"); windows_pruefen(prog, art)
+        wein(arbeit, w(prog, "Tropfen.exe"), "selbsttest"); print("    Selbsttest des fertigen Programms: gut")
+        zip_schreiben(os.path.join(ziel, name + "-portable.zip"), {"Tropfen/" + os.path.relpath(os.path.join(wo, n), prog).replace(os.sep, "/"): (open(os.path.join(wo, n), "rb").read(), False)
+                                                                   for wo, _o, namen in os.walk(prog) for n in namen})
+        sage(f"Windows ({art}): MSI (WiX)")
+        msi = os.path.join(dort, name + ".msi")
+        # mszip statt LZX: das kann die Kabinett-Bibliothek von Wine; der Windows Installer liest beides
+        wein(arbeit, r"C:\dotnet\dotnet.exe", r"C:\wix\tools\net6.0\any\wix.dll", "build", w(src, "packaging", "windows", "tropfen.wxs"), "-dcl", "mszip", "-d", "Version=" + VERSION,
+             "-d", "Dist=" + w(prog), "-arch", art, "-pdbtype", "none", "-o", w(msi), konsole=True, DOTNET_ROLL_FORWARD="Major", DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_EnableWriteXorExecute="0")
+        if not os.path.exists(msi) or os.path.getsize(msi) < 10 << 20: sys.exit("Das MSI ist nicht fertig geworden")
+        msi_pruefen(arbeit, msi, c)
+        shutil.copyfile(msi, os.path.join(ziel, name + ".msi.neu")); ersetzen(os.path.join(ziel, name + ".msi.neu"), os.path.join(ziel, name + ".msi"))
+        print(f"    {name}.msi  {os.path.getsize(msi) / 1048576:.1f} MB")
+
+
 def summen(ziel: str):
     sage("SHA256SUMS.txt")
     sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -320,7 +485,7 @@ def summen(ziel: str):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("was", choices=("klein", "linux", "mac", "alles", "summen")); a.add_argument("ziel"); a.add_argument("--quelle"); a.add_argument("--arbeit")
+    a.add_argument("was", choices=("klein", "linux", "mac", "windows", "alles", "summen")); a.add_argument("ziel"); a.add_argument("--quelle"); a.add_argument("--arbeit")
     o = a.parse_args(); ziel = os.path.abspath(o.ziel); os.makedirs(ziel, exist_ok=True)
     if o.was == "summen": return summen(ziel)
     q = Quelle(o.quelle or os.path.join(os.path.dirname(ROOT), "src.zip"))
@@ -328,6 +493,7 @@ def main():
     if o.was in ("klein", "alles"): klein(q, ziel)
     if o.was in ("linux", "alles"): linux(q, ziel, arbeit)
     if o.was in ("mac", "alles"): mac(q, ziel, arbeit)
+    if o.was in ("windows", "alles"): windows(q, ziel, arbeit)
     sage("fertig: " + ziel)
 
 

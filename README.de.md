@@ -62,7 +62,7 @@ Alles liegt unter **[Releases](../../releases/latest)**.
 |---|---|---|
 | **Windows** 10/11 | `Tropfen-…-windows-x64.msi` oder `…-windows-x64-portable.zip` | Doppelklick. Fragt SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“. Für 32-Bit-Windows: `…-windows-x86…` |
 | **macOS** 11 oder neuer | `Tropfen-…-macos-arm64.zip` (Apple Silicon), `…-macos-x64.zip` (Intel, ab 10.15) | Doppelklick auf das Zip, Tropfen nach „Programme“ ziehen und öffnen. Beim ersten Mal weigert sich macOS: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“ |
-| **Linux** | `Tropfen-…-linux-x64.AppImage` oder `.tar.gz` | Datei ausführbar machen und starten |
+| **Linux** | `Tropfen-…-linux-x64.AppImage` oder `.tar.gz` | Datei ausführbar machen und starten (ab Ubuntu 22.04, Debian 12, Fedora 36) |
 | **Android** 7 oder neuer | `Tropfen-…-android.apk` (sehr alte Handys: `…-android-32bit.apk`) | Auf dem Handy antippen und die Installation erlauben |
 | **BetterDiscord** | `TropfenDiscord_….zip` | `BD_INSTALLIEREN.bat` doppelklicken (Mac, Linux: `BD_INSTALLIEREN.sh`) |
 | **Vencord** | `TropfenDiscord_….zip` | `VENCORD_INSTALLIEREN.bat` doppelklicken (Mac, Linux: `VENCORD_INSTALLIEREN.sh`) |
@@ -196,8 +196,8 @@ cd discord && npm install && npm test  # Plugin, Web-App, Erweiterung: bauen und
 `tropfen/` Kern und App · `android/` Handy-App (Chaquopy + tkweb) · `discord/` Plugin, Web-App und Erweiterung (Quellen) ·
 `web/`, `browser-extension/` fertige Fassungen · `tests/`, `discord/test/` Prüfungen · `packaging/` Pakete · `docs/` Dokumentation.
 
-GitHub prüft nur. Alle Pakete entstehen auf dem eigenen PC des Autors mit [`packaging/selbst-bauen`](packaging/selbst-bauen) und
-werden als fertige Dateien hochgeladen.
+GitHub baut nie ein Paket. Es lässt die Prüfungen laufen und probiert die fertigen Dateien auf Windows, Linux, macOS und Android aus. Die
+Pakete entstehen anderswo mit [`packaging/`](packaging/selbst-bauen) und werden auf dem PC des Autors unterschrieben, nur dort liegt der Schlüssel.
 
 ## Rechtliches
 

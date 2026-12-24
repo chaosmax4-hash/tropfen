@@ -346,7 +346,7 @@ Updaters (app, plugin, extension folder) take SHA-256 and `Stand` only from this
 signature never installs unsigned files by itself again; until then `SHA256SUMS.txt` alone is accepted. If a file on GitHub is
 newer than the signed list, the updater waits. APKs are not listed: Android itself refuses an update signed with another key.
 
-All packages are built on the author's own PC; GitHub only stores the finished files. Before signing, the tool reads nothing from the
+Packages are never built on GitHub; it only stores the finished files. They are signed on the author's PC. Before signing, the tool reads nothing from the
 network: it recomputes the SHA-256 of every local package, compares it with `SHA256SUMS.txt`, requires a `Stand` line for each that is not
 newer than the source, and takes the commit from the local `src.zip` (written by `git archive`).
 Test cases: `tests/vectors/unterschrift397.json`.

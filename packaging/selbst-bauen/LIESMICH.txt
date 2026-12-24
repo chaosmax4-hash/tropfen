@@ -14,8 +14,12 @@ Zum Hochladen: Am Ende öffnet sich der Ordner „Hochladen“. Darin liegen gen
 
 Die Pakete für Linux und macOS entstehen in einem Linux – auch in einer virtuellen Maschine auf demselben PC – und liegen
 am besten schon vorher im Versions-Ordner, dann werden sie gleich mit unterschrieben:
-  python3 packaging/pakete.py linux <Versions-Ordner>
+  python3 packaging/pakete.py linux <Versions-Ordner>       (auf Ubuntu 22.04, damit es auch auf älteren Systemen startet)
   python3 packaging/pakete.py mac   <Versions-Ordner>       (ein Mac ist dafür nicht nötig)
+
+Auch die Windows-Pakete gehen auf einem Linux, mit Wine und ohne dass dabei ein Fenster aufgeht:
+  python3 packaging/pakete.py windows <Versions-Ordner>
+Danach auf dem PC mit dem Schlüssel: ALLES_BAUEN.bat unterschrift
 
 Gebaut wird mit niedriger Priorität, du kannst den PC dabei weiter benutzen.
 Dauer: beim ersten Mal lange (lädt Werkzeuge, ungefähr 6 GB), danach etwa eine Viertelstunde.

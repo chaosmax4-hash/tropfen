@@ -1,6 +1,6 @@
 name: Reproduzierbar
 # (Punkt 20) Nur eine Prüfung: Passen die fertigen Dateien von Plugin, Web-App und Erweiterung im Repository Byte für Byte zu ihrem
-# Quelltext? Das Ergebnis wird weggeworfen – die Pakete im Release entstehen auf dem eigenen PC (packaging/pakete.py klein).
+# Quelltext? Das Ergebnis wird weggeworfen – die Pakete im Release entstehen nie bei GitHub (packaging/pakete.py klein).
 on:
   push:
     paths: ["discord/**", "web/**", "browser-extension/**", "tropfen/i18n/**", ".github/workflows/repro.yml"]

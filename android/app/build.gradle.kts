@@ -45,8 +45,7 @@ android {
     }
 
     // Fester Schlüssel, damit spätere Versionen sich über die alte installieren lassen.
-    // Er liegt NICHT im öffentlichen Repository (keystore/ steht in .gitignore). Auf GitHub legt der
-    // Workflow ihn aus dem Secret TROPFEN_KEYSTORE_B64 an. Fehlt er, wird mit dem Debug-Schlüssel signiert
+    // Er liegt nur auf dem PC des Autors (keystore/ steht in .gitignore). Fehlt er, wird mit dem Debug-Schlüssel signiert
     // (Test-APK – lässt sich nicht über eine offizielle Tropfen-Installation drüberinstallieren).
     val tropfenKeystore = rootProject.file("keystore/tropfen.jks")
     val tropfenSigned = tropfenKeystore.exists()
@@ -122,15 +121,13 @@ chaquopy {
         // Python 3.13 auf dem Bau-Rechner (für pip); sonst sucht Chaquopy selbst („py -3.13“ bzw. „python3.13“)
         System.getenv("TROPFEN_BUILD_PYTHON")?.let { buildPython(it) }
         pip {
-            if (tropfen32) {                       // 32 Bit: was Chaquopy für Python 3.11 / armeabi-v7a anbietet
-                install("numpy"); install("cryptography"); install("pynacl"); install("argon2-cffi")
-            } else {
-                install("numpy==1.26.2")
-                install("cryptography==42.0.8")
-                install("pynacl==1.5.0")
-                install("argon2-cffi-bindings==21.2.0")
-                install("argon2-cffi==23.1.0")
-            }
+            // Bauen ohne Internet: Ordner mit den fertigen Python-Paketen (.whl) – dann fragt pip nirgends nach
+            System.getenv("TROPFEN_RAEDER")?.let { options("--no-index", "--find-links", it) }
+            install("numpy==1.26.2")               // dieselben festen Fassungen für 64 Bit (Python 3.13) und 32 Bit (Python 3.11)
+            install("cryptography==42.0.8")
+            install("pynacl==1.5.0")
+            install("argon2-cffi-bindings==21.2.0")
+            install("argon2-cffi==23.1.0")
         }
     }
     sourceSets {

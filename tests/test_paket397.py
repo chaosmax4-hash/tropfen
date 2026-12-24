@@ -81,5 +81,45 @@ def fehler(p, cpu=0x0100000C):
     try: P.macho_pruefen(p, cpu); return ""
     except ValueError as e: return str(e)
 ok("verändert" in fehler(macho(os.urandom(9000), True)) and "Prozessor" in fehler(macho(b"x" * 99), 0x01000007), "ein verändertes Byte oder der falsche Prozessor fällt auf")
+
+# ---- Windows- und Linux-Programm: die Prüfung nach dem Bauen (an nachgebauten Dateien)
+def pe(maschine, dlls, wein=False):                     # kleinste Windows-Datei mit einer Liste benötigter DLLs
+    lang = maschine == 0x8664; opt = 240 if lang else 224; ordner = 112 if lang else 96; va, stelle = 0x1000, 0x400
+    namen, tab = b"", b""; fuss = 20 * (len(dlls) + 1)
+    for d in dlls: tab += struct.pack("<5I", 0, 0, 0, va + fuss + len(namen), 0); namen += d.encode() + b"\0"
+    inhalt = tab + b"\0" * 20 + namen; kopf = b"MZ".ljust(60, b"\0") + struct.pack("<I", 0x80) + (b"Wine builtin DLL" if wein else b"").ljust(64, b"\0")
+    o = bytearray(opt); struct.pack_into("<H", o, 0, 0x20B if lang else 0x10B); struct.pack_into("<2I", o, ordner + 8, va, len(tab) + 20)
+    return (kopf + b"PE\0\0" + struct.pack("<2H3I2H", maschine, 1, 0, 0, 0, opt, 0) + bytes(o) + struct.pack("<8s4I16x", b".idata", len(inhalt), va, len(inhalt), stelle)).ljust(stelle, b"\0") + inhalt
+ok(P.pe_lesen(pe(0x8664, ["KERNEL32.dll", "ucrtbase.dll"])) == (0x8664, ["kernel32.dll", "ucrtbase.dll"]) and P.pe_lesen(pe(0x14C, [])) == (0x14C, []), "Windows-Datei: Prozessor und benötigte DLLs werden gelesen")
+def programm(art, **mehr):
+    o = tempfile.mkdtemp(dir=T); m = P.WIN[art][1]
+    da = {**{n: b"x" for n in P.WIN_MUSS}, f"_internal/tkinterdnd2/tkdnd/win-{art}/pkgIndex.tcl": b"x", f"_internal/_sounddevice_data/portaudio-binaries/libportaudio{'64' if art == 'x64' else '32'}bit.dll": b"x",
+          "Tropfen.exe": pe(m, ["KERNEL32.dll", "python313.dll", "api-ms-win-crt-heap-l1-1-0.dll"]), "_internal/python313.dll": pe(m, ["ADVAPI32.dll"])}
+    if art == "x64": da["_internal/tropfen/laufwerk/kern/lwkern.dll"] = pe(m, ["KERNEL32.dll"])
+    for n, b in {**da, **{k.replace("__", "/"): v for k, v in mehr.items()}}.items():
+        if b is not None: p = os.path.join(o, n); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
+    aus = sys.stdout; sys.stdout = io.StringIO()
+    try: P.windows_pruefen(o, art); return ""
+    except ValueError as e: return str(e)
+    finally: sys.stdout = aus
+ok(programm("x64") == "" and programm("x86") == "", "vollständiges Windows-Programm, 64 und 32 Bit: gut")
+ok("msvcp140.dll" in programm("x86", **{"_internal__rechnen.pyd": pe(0x14C, ["MSVCP140.dll"])}) and "Prozessor" in programm("x64", **{"_internal__falsch.pyd": pe(0x14C, [])})
+   and "stammt aus Wine" in programm("x64", **{"_internal__nachbau.dll": pe(0x8664, [], True)}) and "fehlt im Paket" in programm("x64", **{"_internal__tropfen__laufwerk__kern__lwkern.dll": None}),
+   "fehlende DLL, falscher Prozessor, DLL aus Wine, fehlende Datei: Es entsteht kein Paket")
+o = tempfile.mkdtemp(dir=T); open(os.path.join(o, "a.so"), "wb").write(b"\x7fELF..\0GLIBC_2.2.5\0GLIBC_2.34\0GLIBC_2.38\0"); open(os.path.join(o, "b.txt"), "wb").write(b"\0GLIBC_2.99\0")
+ok(P.glibc_noetig(o) == 38 > P.GLIBC, "Linux-Programm: Bibliotheken aus einem zu neuen System fallen auf")
+
+# ---- fertige Pakete ausprobieren (tools/fertig_pruefen.py): Prüfsumme, Unterschrift, noch nicht hochgeladen
+sys.path.insert(0, os.path.join(ROOT, "tools")); import fertig_pruefen as F, contextlib
+o = tempfile.mkdtemp(dir=T); n1, n2 = f"Tropfen-{F.VERSION}-a.zip", f"Tropfen-{F.VERSION}-b.zip"
+for n in (n1, n2): open(os.path.join(o, n), "wb").write(b"Inhalt")
+open(os.path.join(o, "SHA256SUMS.txt"), "w").write(f"{hashlib.sha256(b'Inhalt').hexdigest()}  {n1}\n{'0' * 64}  {n2}\n")
+with contextlib.redirect_stdout(io.StringIO()) as aus:
+    q = F.Pakete(o); q.signiert = {n1: (hashlib.sha256(b"Inhalt").hexdigest(), 1)}; b1 = q.holen("a.zip"); gut = not F.fehler; q.holen("b.zip"); schlecht = len(F.fehler); b3 = q.holen("c.zip")
+ok(b1 == b"Inhalt" and gut and schlecht == 2 and b3 is None and len(F.fehler) == 2 and "c.zip fehlt noch" in aus.getvalue(), "falsche Prüfsumme und fehlende Unterschrift fallen auf, eine noch fehlende Datei ist nur ein Hinweis")
+from cryptography.hazmat.primitives import serialization as Z
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
+ok(F.schluessel_kennung(F.unterschrift.N, F.unterschrift.E) == hashlib.sha256(RSAPublicNumbers(F.unterschrift.E, F.unterschrift.N).public_key().public_bytes(Z.Encoding.DER, Z.PublicFormat.SubjectPublicKeyInfo)).hexdigest(),
+   "Kennung des Tropfen-Schlüssels wie bei apksigner")
 import shutil; shutil.rmtree(T, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

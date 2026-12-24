@@ -36,9 +36,11 @@ GUT ZU WISSEN
   • Im Amateurfunk ist Verschlüsseln verboten. Bei PMR446, Freenet und CB hängt es vom Land ab, ob Datenfunk erlaubt ist.
 
 SELBST BAUEN
-  Die APKs entstehen nur auf dem eigenen Windows-PC, nie bei GitHub: packaging/selbst-bauen/ALLES_BAUEN.bat (alles) oder
+  Die APKs entstehen nie bei GitHub. Auf einem Windows-PC: packaging/selbst-bauen/ALLES_BAUEN.bat (alles) oder
   android/selbst-bauen/APK_BAUEN.bat (nur die APKs). Beim ersten Mal werden Java, Android-SDK und Gradle geladen, ungefähr
   6 GB, alles nur in einen Ordner daneben. Oder: Android Studio → Ordner „android“ öffnen; „tropfen“ muss daneben liegen.
+  Auf einem Linux mit Android-SDK und Gradle: im Ordner „android“ gradle assembleRelease (mit Python 3.13), für alte Handys mit
+  32 Bit gradle assembleRelease -Ptropfen32 (mit Python 3.11). Ohne Internet: TROPFEN_RAEDER=Ordner mit den fertigen .whl.
   Unterschrieben wird mit android/keystore/tropfen.jks. Der Schlüssel liegt nicht im Repository. Wer ihn und sein Passwort hat,
   kann gefälschte Updates bauen – also nie weitergeben. Passwort ändern: android/selbst-bauen/LIESMICH.txt.
 
