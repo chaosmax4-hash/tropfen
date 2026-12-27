@@ -44,7 +44,7 @@ All versions understand each other: what the PC encrypts opens on the phone, in 
 | Live radio with chat, files and voice messages | yes | yes | yes | yes | yes |
 | Security overview, help, four languages | yes | yes | yes | yes | yes |
 | Automatic updates | yes | yes | yes (Vencord: a note) | yes | yes, through the PC app |
-| Sound files and channel test | yes | yes | – | – | – |
+| Sound files and channel test | yes | yes | yes | yes | yes |
 | Drives and folders like with BitLocker | Windows, Linux | – | – | – | – |
 
 * **Very large files**: the PC and Android apps work piece by piece, so any size is fine. Browsers and Discord need the whole file

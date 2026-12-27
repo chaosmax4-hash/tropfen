@@ -19,7 +19,8 @@ import { Tresor, TresorZu } from "../src/tresor.js";
 import { tresorUI } from "../src/tresorui.js";
 import { genSecret, neueSchluessel, FELDER } from "../src/wuerfeln.js";
 import { ordnerWaehlen, einsammeln, auspacken, ordnerAnsicht } from "../src/ordner.js";
-import { dateiLesen as inhalt, kopieren } from "../src/helfer.js";
+import { dateiLesen as inhalt, kopieren, mimeOf, vorschau } from "../src/helfer.js";
+import { tonSeite } from "../src/tonui.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 // (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
@@ -228,7 +229,7 @@ export async function startApp(root, opts = {}) {
   }
   const ALT = { info: "einstellungen" };                  // alte Adressen (#info) gehen weiter
   let tab = opts.tab || location.hash.slice(1) || "text", editK = null; if (Object.hasOwn(ALT, tab)) tab = ALT[tab];
-  const tabs = [["text", "Nachricht"], ["datei", "Dateien"], ["live", "Live-Funk"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
+  const tabs = [["text", "Nachricht"], ["datei", "Dateien"], ["live", "Live-Funk"], ["ton", "Ton"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
   if (!tabs.some(([k]) => k === tab)) tab = "text";
   const zeige = k => { tab = k; editK = null; if (!opts.embedded) location.hash = k; draw(); };
   // (3.9.2) Live-Link (Ton) und Hilfe wie in App und Discord-Plugin – alle Plattformen haben alles
@@ -253,6 +254,14 @@ export async function startApp(root, opts = {}) {
     nachher: async () => { await geheimLaden(); fpFill(); if (ladeFehler) say(ladeFehler, true); if (syncReady()) runSync(true).catch(() => {}); } });
   const schutzKarte = weg => karte("Gespeicherte Schlüsselbunde entsperren", schutzUI().entsperren(draw, weg));
 
+  /** Entschlüsselte Datei: Vorschau und „Speichern“ – ein Ordner mit „Als ZIP speichern“ und „In einen Ordner auspacken…“ */
+  function dateiAnsicht(r, satz, gleich = false) {
+    if (r.ordner) return ordnerAnsicht({ h, T, fill, download, fmtSize, satz }, auspacken(r), gleich);
+    const typ = mimeOf(r.name), url = /^(image|video|audio)\//.test(typ) ? vorschau(r.data, typ) : "";
+    return h("div", {}, h("p", {}, roh(satz + " "), dragOut(h("a", { href: URL.createObjectURL(new Blob([r.data])), download: r.name }, "Speichern"), r.name, typ, r.data)),
+      /^image\//.test(typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
+        : /^audio\//.test(typ) ? h("audio", { src: url, controls: true }) : /^text\//.test(typ) && r.data.length < 200000 ? h("pre", {}, roh(new TextDecoder().decode(r.data))) : "");
+  }
   const ALLE_BUNDE = () => (keyrings.length ? note("Zum Entschlüsseln probiert Tropfen auch alle anderen Schlüsselbunde. Du musst nicht suchen, welcher passt.") : null);
 
   // ------------------------------------------------------------------------------------------------ Seiten
@@ -331,22 +340,15 @@ export async function startApp(root, opts = {}) {
           download(enc, top + ".trpf"); say(fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Beim Entschlüsseln wird wieder ein Ordner daraus.", top, top, files.length, fmtSize(enc.length)) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD);
         } catch (e) { say(e.message, true); }
       };
-      const alsOrdner = (r, satz) => res.replaceChildren(ordnerAnsicht({ h, T, fill, download, fmtSize, satz }, auspacken(r), true));
-      const ergebnis = (name, typ, data, satz) => {
-        const url = URL.createObjectURL(new Blob([data], { type: typ || "application/octet-stream" }));
-        res.replaceChildren(h("p", {}, roh(satz + " "), dragOut(h("a", { href: url, download: name }, "Speichern"), name, typ, data)),
-          /^image\//.test(typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
-            : /^audio\//.test(typ) ? h("audio", { src: url, controls: true }) : /^text\//.test(typ) && data.length < 200000 ? h("pre", {}, roh(new TextDecoder().decode(data))) : "");
-      };
       const aufDatei = async f => {
         say(fill("Lese {0} ({1}) …", f.name, fmtSize(f.size))); res.replaceChildren();
         try {
           let bytes = await inhalt(f); say(fill("Entschlüssele {0} …", f.name));
           if (Stego.isPng(bytes)) { const hid = await engine.call("stegoExtract", bytes); if (!hid) throw new Error("In diesem Bild ist keine Tropfen-Datei versteckt."); bytes = hid; }   // (32)
           const r = await probieren("decryptFile", bytes), geflickt = r.repariert ? " " + fill("{0} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).", r.repariert) : "";
-          if (r.ordner) { alsOrdner(r, fill("Entschlüsselt und vollständig geprüft (S{0}, „{1}“).", r.stage, r.kr)); return say(T("Ordner entschlüsselt und vollständig geprüft.") + geflickt, !!geflickt); }
-          ergebnis(r.name, r.typ, r.data, fill("Entschlüsselt: {0} ({1}, S{2}, „{3}“)", r.name, fmtSize(r.data.length), r.stage, r.kr));
-          download(r.data, r.name, r.typ || undefined); say(fill("Datei entschlüsselt und vollständig geprüft: {0} liegt bei deinen Downloads.", r.name) + geflickt, !!geflickt);
+          if (r.ordner) { res.replaceChildren(dateiAnsicht(r, fill("Entschlüsselt und vollständig geprüft (S{0}, „{1}“).", r.stage, r.kr), true)); return say(T("Ordner entschlüsselt und vollständig geprüft.") + geflickt, !!geflickt); }
+          res.replaceChildren(dateiAnsicht(r, fill("Entschlüsselt: {0} ({1}, S{2}, „{3}“)", r.name, fmtSize(r.data.length), r.stage, r.kr)));
+          download(r.data, r.name); say(fill("Datei entschlüsselt und vollständig geprüft: {0} liegt bei deinen Downloads.", r.name) + geflickt, !!geflickt);
         } catch (e) { say(e.message, true); }
       };
       const pruefen = async files => {
@@ -365,7 +367,7 @@ export async function startApp(root, opts = {}) {
               say(fill("Rette {0} …", f.name));
               try {
                 const r = await engine.call("fileRescue", b, reihe().find(k => k.id === x.kr) || gewaehlt()); say(fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren)));
-                if (r.ordner) return alsOrdner(r); download(r.data, r.name, r.typ || undefined);
+                if (r.ordner) return res.replaceChildren(dateiAnsicht(r, "", true)); download(r.data, r.name);
               } catch (e) { say(e.message, true); }
             } }, "Retten…") : null)));
         }
@@ -417,6 +419,15 @@ export async function startApp(root, opts = {}) {
           note("Das Mikrofon darf die Erweiterung nur in einem eigenen Tab benutzen."),
           h("button", { class: "pri", onclick: () => { window.open(chrome.runtime.getURL("panel.html#live"), "_blank"); } }, "Live in eigenem Tab öffnen"));
       const box = h("section", {}); live.mount(box); return box;
+    },
+
+    // ---- Ton
+    ton() {
+      const w = wahl();
+      return [karte("", w.el), ...tonSeite({ h, T, fill, say, karte, note, download, pick, fmtSize, zahl: x => zahl(T, x), entwurf: opts, kr: () => w.kr(), stufe, rufe: (op, ...a) => engine.call(op, ...a),
+        get wahl() { return settings.ton; }, merken: x => { settings.ton = x; saveSettings(); }, nachricht: code => probieren("decode", code, true), datei: trpf => probieren("decryptFile", trpf),
+        zeigeDatei: r => dateiAnsicht(r, fill("Entschlüsselt: {0} ({1}, S{2}, „{3}“)", r.name, fmtSize(r.data.length), r.stage, r.kr)),
+        bund: k => addKeyring(k) })];
     },
 
     // ---- Schlüssel

@@ -44,7 +44,7 @@ Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy
 | Live-Funk mit Chat, Dateien und Sprachnachrichten | ja | ja | ja | ja | ja |
 | Sicherheits-Übersicht, Hilfe, vier Sprachen | ja | ja | ja | ja | ja |
 | Automatische Updates | ja | ja | ja (Vencord: Hinweis) | ja | ja, über die PC-App |
-| Ton-Dateien und Kanaltest | ja | ja | – | – | – |
+| Ton-Dateien und Kanaltest | ja | ja | ja | ja | ja |
 | Laufwerke und Ordner wie mit BitLocker | Windows, Linux | – | – | – | – |
 
 * **Sehr große Dateien**: Die Apps für PC und Android arbeiten Stück für Stück, dort geht jede Größe. Browser und Discord brauchen die

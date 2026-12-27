@@ -221,6 +221,7 @@ TEIL B – SO GEHT'S
 14. Ton-Dateien und Kanaltest
    Statt live zu senden, kannst du Töne speichern und selbst abspielen: Seite „Nachricht“ → „Verschlüsseln als: Ton-Datei (WAV)“ → „Verschlüsseln“. Kleine Dateien macht „Als Ton-Datei für Funk…“ auf der Seite „Dateien“ zu Tönen.
    Die Gegenstelle nimmt die Töne als WAV auf (nicht als MP3) und öffnet die Aufnahme mit „Laden…“. Lange Sendungen verteilt Tropfen auf mehrere Dateien; fehlt etwas, schickt „Nachschub-WAV…“ den Rest nach.
+   In der Web-App, der Browser-Erweiterung und in Discord steht alles zusammen auf der Seite „Ton“.
    Auf der Seite „Ton“ stellst du Tempo und Fehlerschutz ein. OFDM ist schnell und robust, BFSK einfach und langsam (etwa 1 kbit/s).
    Kanaltest – so findest du das richtige Tempo ohne Live-Funk:
    1) „Kanaltest-WAV erzeugen…“ und über die Funkstrecke abspielen, mit genau der Lautstärke, die du später benutzt.
@@ -253,8 +254,8 @@ TEIL B – SO GEHT'S
    • Einsetzen: In der App am PC unter „Einstellungen“ → „Browser-Erweiterung…“ stehen der Ordner und jeder Schritt für Chrome, Edge und Firefox. Die App hält den Ordner aktuell.
    • Ohne die App: die Zip von GitHub entpacken und in Chrome oder Edge unter „Erweiterungen“ den „Entwicklermodus“ einschalten, dann „Entpackte Erweiterung laden“.
    Was gibt es wo?
-   • Überall: Nachrichten, Dateien und Ordner, Prüfen und Retten, Verstecken in Bildern, Schlüsselbunde, Einmal-QR, Geräte-Sync und Live-Funk.
-   • Nur in der App, am PC und am Handy: Ton-Dateien und Kanaltest.
+   • Überall: Nachrichten, Dateien und Ordner, Prüfen und Retten, Verstecken in Bildern, Schlüsselbunde, Einmal-QR, Geräte-Sync, Live-Funk, Ton-Dateien und Kanaltest.
+   • Nur in der App, am PC und am Handy: BFSK, Bits und die Einzelwerte für Fachleute.
    • Nur am PC mit Windows oder Linux: Laufwerke.
 
 17. Einstellungen, Updates, Sprachen und Erweiterungen
@@ -354,6 +355,7 @@ TEIL E – WAS IST NEU
    • Neue Oberfläche auf allen Geräten: übersichtliche Seiten statt eines langen Fensters, hell und dunkel, scharf auf hochauflösenden Bildschirmen, alle Texte neu geschrieben.
    • Laufwerke, USB-Sticks, einzelne Ordner und Container-Dateien verschlüsseln wie mit BitLocker, auf Windows und Linux. Du wählst das Laufwerk aus einer Liste, verschlüsselt wird der belegte Platz und alles Neue, und du bestimmst, wo der Wiederherstellungsschlüssel liegt.
    • Verschlüsselte Ordner kommen auch im Browser und in Discord wieder als Ordner heraus.
+   • Ton-Dateien und Kanaltest gibt es jetzt auch in der Web-App, der Browser-Erweiterung und in Discord.
    • Dateien prüfen und retten: Tropfen findet beschädigte .trpf-Dateien, nennt den passenden Schlüsselbund und holt heraus, was noch heil ist.
    • Fehlerschutz für Dateien: Kaputte Stellen repariert Tropfen beim Öffnen von selbst, auf alten USB-Sticks wie nach einem abgebrochenen Download.
    • Sicherheits-Übersicht unter „Einstellungen“ mit einem Knopf für jede Verbesserung.

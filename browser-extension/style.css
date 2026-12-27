@@ -34,7 +34,7 @@ button.bad{color:var(--bad)}button.still{border-color:transparent;background:tra
 .fp{font-family:ui-monospace,Consolas,monospace;color:var(--mut);font-size:.87em;flex:1 1 180px}.fpw{color:var(--mut);font-size:.93em;flex:1 1 180px}pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:var(--feld);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
 .tab{overflow-x:auto}.tab table{border-collapse:collapse;width:100%}.tab th,.tab td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:middle}.tab th{color:var(--mut);font-weight:600}
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px}
-.demo{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:640px){.demo{grid-template-columns:1fr}header .note{font-size:.87em}nav button{padding:7px 10px}}
+.demo{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:640px){.demo{grid-template-columns:1fr}header .note{font-size:.87em}nav{gap:2px}nav button{padding:7px 8px}}
 .chat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;min-height:260px;display:flex;flex-direction:column;gap:6px}
 .bubble{border-radius:10px;padding:6px 9px;background:var(--bg)}.bubble .c{font-family:ui-monospace,monospace;font-size:.75em;color:var(--mut);word-break:break-all}
 .wire{background:#111;color:#7f7;font-family:ui-monospace,monospace;font-size:.75em;border-radius:8px;padding:8px;word-break:break-all;min-height:60px}

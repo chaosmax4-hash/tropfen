@@ -22,7 +22,8 @@ import * as KOPPELN from "./koppeln.js";
 import { sicherheitView, SICHER_CSS } from "./sicherheit.js";
 import { genSecret, neueSchluessel } from "./wuerfeln.js";
 import { ordnerWaehlen, einsammeln, auspacken, ordnerAnsicht } from "./ordner.js";
-import { dateiLesen, kopieren } from "./helfer.js";
+import { dateiLesen, kopieren, mimeOf, vorschau } from "./helfer.js";
+import { tonSeite } from "./tonui.js";
 
 const STD = { id: "std", name: "Standard (öffentlich bekannt)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
   s3_zusatzschluessel: "ÖLLERS55", kalender: null, fingerabdruck: "" };
@@ -636,7 +637,7 @@ export function createTropfen(host) {
     const type = mimeOf(out.name), wrap = h("div", {});
     wrap.append(h("span", { class: "trpf-meta" }, `Entschlüsselt: S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`),
       dragOut(h("button", { class: "pri", onclick: () => download(out.data, out.name, type) }, `Speichern: ${out.name}`), out.name, type, out.data));
-    const url = URL.createObjectURL(new Blob([out.data], { type }));
+    const url = vorschau(out.data, type);
     if (type.startsWith("image/")) wrap.append(h("img", { src: url }));
     else if (type.startsWith("video/")) wrap.append(h("video", { src: url, controls: true }));
     else if (type.startsWith("audio/")) wrap.append(h("audio", { src: url, controls: true }));
@@ -868,6 +869,24 @@ export function createTropfen(host) {
       root.append(h("h2", {}, roh(T("Einmal-QR") + " – " + k.name)), qrShow({ h, T, engine, onError: e => say(e.message, true) }, k), status, zurueck());
     }
 
+    /** Text entschlüsseln: zuerst der gewählte Schlüsselbund, dann alle anderen */
+    async function textAuf(code, zuerst) {
+      let last = null;
+      for (const k of [zuerst, ...allKeyrings().filter(x => x !== zuerst)]) {
+        try { return { ...await engine.call("decode", code, k, !guessStage(code)), kr: name(k) }; } catch (e) { last = e; if (e.kind !== "auth") break; }
+      }
+      throw last && last.kind !== "auth" ? last : new Error("Kein Schlüsselbund passt.");
+    }
+
+    // ---- „Ton“
+    function viewTon() {
+      const sel = krSelect(cid, false), st = stufenWahl(), kr = () => krById(sel.value) || STD;
+      root.append(h("label", {}, "Schlüsselbund:", sel), h("label", {}, "Schutz:", st), ...tonSeite({ h, T, fill, say, note, download, pick: pickFiles, fmtSize, zahl: x => zahl(T, x), entwurf, kr, stufe: stageFor,
+        karte: (titel, ...kids) => h("div", {}, h("h3", {}, titel), ...kids), rufe: (op, ...a) => mitAbbruch(engine.call(op, ...a), "Rechne …"), get wahl() { return settings.ton; }, merken: x => { settings.ton = x; saveSettings(); },
+        nachricht: code => textAuf(code, kr()), datei: trpf => decryptFileBytes(trpf, cid), zeigeDatei: preview,
+        bund: k => addKeyring(k) }), status);
+    }
+
     // ---- „Nachricht“
     function viewText() {
       const sel = krSelect(cid, false), st = stufenWahl();
@@ -888,14 +907,10 @@ export function createTropfen(host) {
         h("button", { onclick: async () => {
           if (!inp.value.trim()) return say("Erst Tropfen-Text einfügen.", true);
           say("Entschlüssele …"); zeig("");
-          const stage = guessStage(inp.value);
-          let last = null;
-          for (const k of [kr(), ...allKeyrings().filter(x => x !== kr())]) {
-            try { const r = await engine.call("decode", inp.value, k, !stage), hw = []; zeig(EXT.afterDecrypt(exts, r.plain, hw));
-              say(fill("Entschlüsselt, alle Prüfungen in Ordnung (S{0}, Schlüsselbund „{1}“).", r.stage, name(k)) + hw.map(x => " – " + T(x)).join(""), hw.length > 0); return; }
-            catch (e) { last = e; if (e.kind !== "auth") break; }
-          }
-          say(last && last.kind === "auth" ? "Kein Schlüsselbund passt." : (last ? last.message : "Fehler"), true);
+          try {
+            const r = await textAuf(inp.value, kr()), hw = []; zeig(EXT.afterDecrypt(exts, r.plain, hw));
+            say(fill("Entschlüsselt, alle Prüfungen in Ordnung (S{0}, Schlüsselbund „{1}“).", r.stage, r.kr) + hw.map(x => " – " + T(x)).join(""), hw.length > 0);
+          } catch (e) { say(e.message, true); }
         } }, "Entschlüsseln"),
         h("button", { onclick: () => { inp.value = entwurf.text = ""; zeig(""); say("Eingabe und Ergebnis geleert."); } }, "Leeren"),
         keyrings.length ? note("Zum Entschlüsseln probiert Tropfen auch alle anderen Schlüsselbunde. Du musst nicht suchen, welcher passt.") : null,
@@ -1106,9 +1121,9 @@ export function createTropfen(host) {
 
     function viewHilfe() { root.append(hilfeView(h, T.lang || "de")); }                     // (3.9.2) dieselbe Hilfe wie in der App
 
-    const REITER = [...(cid ? [["main", "Dieser Kanal"]] : []), ["text", "Nachricht"], ["file", "Dateien"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["search", "Suchen"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
+    const REITER = [...(cid ? [["main", "Dieser Kanal"]] : []), ["text", "Nachricht"], ["file", "Dateien"], ["ton", "Ton"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["search", "Suchen"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
     const GEHOERT = { neu: "bunde", edit: "bunde", paste: "bunde", qr: "bunde", schutz: "bunde", koppeln: "sync" };
-    const SEITEN = { main: viewMain, text: viewText, file: viewFile, bunde: viewBunde, sync: viewSync, search: viewSearch, einstellungen: viewEinstellungen, hilfe: viewHilfe,
+    const SEITEN = { main: viewMain, text: viewText, file: viewFile, ton: viewTon, bunde: viewBunde, sync: viewSync, search: viewSearch, einstellungen: viewEinstellungen, hilfe: viewHilfe,
       neu: viewNeu, edit: () => viewEdit(view.k), paste: viewPaste, qr: () => viewQR(view.k), schutz: viewSchutz, koppeln: () => viewKoppeln(view) };
     function draw() {
       if (!SEITEN[view.name] || view.name === "main" && !cid) view = { name: "bunde" };
@@ -1271,10 +1286,6 @@ export function createTropfen(host) {
   };
 }
 
-const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", svg: "image/svg+xml",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska", mp3: "audio/mpeg", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", m4a: "audio/mp4", flac: "audio/flac",
-  txt: "text/plain", md: "text/plain", csv: "text/plain", log: "text/plain", json: "text/plain", pdf: "application/pdf" };
-function mimeOf(name) { return MIME[(name.split(".").pop() || "").toLowerCase()] || "application/octet-stream"; }
 function fmtSize(n) { for (const [u, d] of [["GiB", 2 ** 30], ["MiB", 2 ** 20], ["KiB", 1024]]) if (n >= d) return zahl(T, n / d) + " " + u; return fill("{0} Byte", n); }
 
 /** Methode ersetzen (für Vencord / ohne Patcher). Rückgabe: Rückgängig-Funktion, oder Fehler wenn nicht möglich. */

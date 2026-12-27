@@ -3,6 +3,7 @@
 Gespeichert wird er, BEVOR Tropfen etwas verschlüsselt (sichern=… in dienst.py). Geht das nicht, bleibt alles, wie es war."""
 import os, re, sys, time
 
+from tropfen.data.fileio import privat_machen
 from tropfen.errors import klartext
 from tropfen.i18n import t as _t
 from tropfen.laufwerk import kopf as K
@@ -79,7 +80,8 @@ def pruefen(pfad: str, buchstaben=(), ordner: str = "") -> tuple:
 
 
 def schreiben(pfad: str, name: str, was: str, wh: str):
-    """Schlüssel als Textdatei ablegen (nie eine vorhandene überschreiben), wirklich auf den Datenträger bringen, wieder lesen, vergleichen."""
+    """Schlüssel als Textdatei ablegen (nie eine vorhandene überschreiben, nur für dich lesbar), wirklich auf den Datenträger bringen, wieder
+       lesen, vergleichen."""
     zeilen = [_t("Tropfen-Laufwerk: {0}").replace("{0}", name)] + ([was] if was else []) + [time.strftime("%Y-%m-%d %H:%M"), "",
               _t("Wiederherstellungsschlüssel (512 Zeichen):"), wh, "",
               _t("Zum Entsperren: Fenster „Laufwerke“, dort „Entsperren…“, dann „Aus Datei…“ und diese Datei wählen.")]
@@ -87,6 +89,7 @@ def schreiben(pfad: str, name: str, was: str, wh: str):
     try:
         with open(pfad, "x", encoding="utf-8", opener=lambda p, art: os.open(p, art, 0o600)) as f:
             angelegt = True
+            privat_machen(pfad)                                   # VOR dem Inhalt: Windows kennt 0600 nicht, dort setzt das die Zugriffsliste
             f.write("\n".join(zeilen) + "\n")
             f.flush()
             os.fsync(f.fileno())

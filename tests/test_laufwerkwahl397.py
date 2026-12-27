@@ -2,7 +2,7 @@
    kann, und das echte Fenster: Nichts ist vorgewählt, jede Wahl bleibt, die andere Platte bleibt Byte für Byte gleich. Dazu: Der
    Wiederherstellungsschlüssel liegt am gewählten Ort, bevor etwas verschlüsselt wird; Sperren hängt nicht, wenn ein fremdes Programm die
    Platte festhält; ein Plattenfehler im ersten Schritt macht aus halb Verschlüsseltem nie wieder ein „normales“ Laufwerk."""
-import atexit, hashlib, os, shutil, subprocess, sys, tempfile, time
+import atexit, hashlib, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 TMP = tempfile.mkdtemp(prefix="lwwahl-"); atexit.register(shutil.rmtree, TMP, True)
 os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "cfg")
@@ -67,9 +67,13 @@ for was, neu in (("Buchstabe jetzt an einer anderen Platte", dict(inv, disks=[pl
 
 # ---------------------------------------------------------------- Ort des Wiederherstellungsschlüssels
 wh = K.wh2_neu(); dok = os.path.join(TMP, "Dokumente")
-ok(A.orte()[:2] == [dok, TMP], "Vorschläge: Dokumente und Schreibtisch, wo sie wirklich liegen")
+ok(A.orte()[:2] == [dok, TMP] if os.name != "nt" else A.orte() and all(os.path.isdir(o) for o in A.orte()), f"Vorschläge: Dokumente und Schreibtisch, wo sie wirklich liegen {A.orte()}")
+def nur_du(p):                                               # Linux/macOS: Rechte 600 · Windows: Zugriffsliste ohne andere Benutzer
+    if os.name != "nt": return os.stat(p).st_mode & 0o77 == 0
+    liste = subprocess.run(["icacls", p], capture_output=True, text=True).stdout
+    return "SYSTEM" in liste and not re.search(r"Users:|Everyone|Authenticated", liste)
 p1 = A.vorschlag(dok, 'Da/ten: "Y"'); A.schreiben(p1, "Daten", "Y:, 22 TB", wh)
-ok(os.path.basename(p1).endswith("-Da-ten- -Y.txt") and K.wh2_aus_text(open(p1, encoding="utf-8").read()) == K.wh2_lesen(wh) and os.stat(p1).st_mode & 0o77 == 0,
+ok(os.path.basename(p1).endswith("-Da-ten- -Y.txt") and K.wh2_aus_text(open(p1, encoding="utf-8").read()) == K.wh2_lesen(wh) and nur_du(p1),
    "Datei: erlaubter Name, Schlüssel daraus wieder lesbar, nur für dich")
 vorher = open(p1, "rb").read(); p2 = A.vorschlag(dok, 'Da/ten: "Y"')
 try: A.schreiben(p1, "x", "", K.wh2_neu()); ok(False, "überschrieben")

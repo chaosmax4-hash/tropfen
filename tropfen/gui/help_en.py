@@ -175,6 +175,7 @@ PART B – HOW TO
 14. Sound files and channel test
    Instead of sending live, you can save sounds and play them yourself: page “Message” → “Encrypt as: Sound file (WAV)” → “Encrypt”. “As sound file for radio…” on the “Files” page turns small files into sounds.
    The other side records the sounds as WAV (not as MP3) and opens the recording with “Open…”. Tropfen spreads long transmissions over several files; if something is missing, “Top-up WAV…” sends the rest.
+   In the web app, the browser extension and in Discord everything is together on the “Sound” page.
    On the “Sound” page you set speed and error protection. OFDM is fast and robust, BFSK simple and slow (about 1 kbit/s).
    Channel test – how to find the right speed without live radio:
    1) “Generate channel test WAV…” and play it over the radio link, at exactly the volume you will use later.
@@ -207,8 +208,8 @@ PART B – HOW TO
    • Installing: in the app on a PC, “Settings” → “Browser extension…” shows the folder and every step for Chrome, Edge and Firefox. The app keeps the folder up to date.
    • Without the app: unzip the package from GitHub, turn on “Developer mode” under “Extensions” in Chrome or Edge, then “Load unpacked”.
    What is where?
-   • Everywhere: messages, files and folders, checking and rescuing, hiding in images, keyrings, one-time QR, device sync and live radio.
-   • Only in the app, on PC and phone: sound files and channel test.
+   • Everywhere: messages, files and folders, checking and rescuing, hiding in images, keyrings, one-time QR, device sync, live radio, sound files and channel test.
+   • Only in the app, on PC and phone: BFSK, bits and the single values for experts.
    • Only on PCs with Windows or Linux: drives.
 
 17. Settings, updates, languages and extensions
@@ -308,6 +309,7 @@ PART E – WHAT IS NEW
    • New interface on all devices: clear pages instead of one long window, light and dark, sharp on high-resolution screens, all texts rewritten.
    • Encrypt drives, USB sticks, single folders and container files like with BitLocker, on Windows and Linux. You pick the drive from a list, the used space and everything new gets encrypted, and you decide where the recovery key goes.
    • Encrypted folders come out as folders again in the browser and in Discord too.
+   • Sound files and the channel test are now in the web app, the browser extension and in Discord as well.
    • Check and rescue files: Tropfen finds damaged .trpf files, names the keyring that fits and gets out what is still intact.
    • Error protection for files: Tropfen repairs broken places by itself when it opens a file, on old USB sticks as well as after an interrupted download.
    • Security overview under “Settings” with a button for every improvement.
