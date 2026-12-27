@@ -29,7 +29,7 @@
    Rückwege, z. B. Kabel oder zwei Frequenzen): beide senden ohne Pause, bis zu zwei Sendungen ohne Quittung.
    Nebenbei bleibt alles von Live-Funk aktiv (normale Tropfen-Rahmen, Sitzungen, Kanaltests, Auto-Rate-Sendungen und
    automatische Antworten) – Live-Funk und Direktverbindung laufen in EINER Engine."""
-import bisect, collections, json, math, os, random, shutil, struct, zlib
+import bisect, collections, json, math, os, random, re, shutil, struct, zlib
 
 from tropfen import resources
 from tropfen.i18n import N_, Text, t as _t
@@ -333,20 +333,26 @@ def chunk_aad(link_id: bytes, tid: int, c: int, lay: Layout, from_init: bool) ->
 # ---------- (3.9, Punkt 49) Fortsetzen: Teile bleiben auf der Platte, auch nach Abbruch, Trennung oder Neustart ----------
 RESUME_DIR = ".tropfen-teile"
 RESUME_DAYS = 30
+FID_MAX = 1 << 30                    # größere Dateien gehen nach einer Unterbrechung von vorn los (Prüfsumme bräuchte zu lange)
+_FID = re.compile(r"[0-9a-f]{32}")
 
 
 def file_fid(name: str, size: int, path: str = None, data=None) -> str:
-    """Kennung einer Datei zum Fortsetzen: gleicher Name, gleiche Größe, gleicher Anfang/Ende (und Änderungszeit)."""
+    """Kennung einer Datei zum Fortsetzen: Name, Größe und der GANZE Inhalt. Anfang, Ende und Änderungszeit genügten nicht: Manche Programme
+       (z. B. VeraCrypt) ändern eine Datei in der Mitte und stellen die Zeit zurück – der Empfänger hätte Altes und Neues gemischt."""
     import hashlib
-    h = hashlib.sha256(f"Tropfen/fid|{name}|{size}|".encode("utf-8"))
+    h = hashlib.sha256(f"Tropfen/fid2|{name}|{size}|".encode("utf-8"))
     if path is not None:
-        st = os.stat(path); h.update(str(st.st_mtime_ns // 1_000_000_000).encode())
         with open(path, "rb") as f:
-            h.update(f.read(64 << 10))
-            if size > 128 << 10: f.seek(size - (64 << 10)); h.update(f.read(64 << 10))
+            while b := f.read(1 << 20): h.update(b)
     else:
-        h.update(bytes(data[:64 << 10])); h.update(bytes(data[-(64 << 10):]))
+        h.update(data)
     return h.hexdigest()[:32]
+
+
+def fid_ok(fid) -> bool:
+    """Die Kennung schickt die Gegenstelle, und sie wird hier zum Dateinamen: nur genau so, wie file_fid sie macht (kein „../“, kein Pfad)."""
+    return isinstance(fid, str) and _FID.fullmatch(fid) is not None
 
 
 def _resume_paths(recv_dir: str, fid: str):
@@ -361,7 +367,7 @@ def resume_list(recv_dir: str) -> list:
     try: names = os.listdir(d)
     except OSError: return out
     for n in names:
-        if not n.endswith(".json"): continue
+        if not (n.endswith(".json") and fid_ok(n[:-5])): continue
         p = os.path.join(d, n)
         try:
             with open(p, encoding="utf-8") as f: r = json.load(f)
@@ -502,6 +508,8 @@ class InTransfer:
             limit = resources.MAX_LINK_MEM if flags & F_FILE else resources.MAX_LINK_TEXT
             if self.lay.content > limit:
                 self.fail("zu groß ohne Empfangsordner" if flags & F_FILE else "zu groß für eine Nachricht"); return
+            if self.lay.content + sum(len(t.mem) for t in getattr(eng, "inc", {}).values() if t.mem) > resources.MAX_LINK_MEM:
+                self.fail("gerade kommt zu viel auf einmal an"); return            # die Grenze gilt für alle zusammen
             self.mem = bytearray(self.lay.content)
 
     def fail(self, grund: str):
@@ -529,17 +537,17 @@ class InTransfer:
 
     def _park(self) -> bool:
         m = self.meta or {}
-        if self.fh is None or self.part is None or self.state != ST_RUN or not isinstance(m.get("fid"), str): return False
+        if self.fh is None or self.part is None or self.state != ST_RUN or not fid_ok(m.get("fid")): return False
         k = self._done_prefix()
         if k <= 1: return False
         try:
             import time as _zeit
             self.fh.flush(); os.fsync(self.fh.fileno()); self.fh.close(); self.fh = None
-            d, part, rec = _resume_paths(self.recv_dir, m["fid"][:64])
+            d, part, rec = _resume_paths(self.recv_dir, m["fid"])
             os.makedirs(d, exist_ok=True)
             os.replace(self.part, part); self.part = None
             with open(rec, "w", encoding="utf-8") as f:
-                json.dump({"fid": m["fid"][:64], "total": self.lay.total, "meta_len": self.lay.meta_len, "k": k,
+                json.dump({"fid": m["fid"], "total": self.lay.total, "meta_len": self.lay.meta_len, "k": k,
                            "name": str(m.get("name", ""))[:200], "groesse": self.lay.content,
                            "fertig_bytes": min(self.lay.content, (k - 1) * self.lay.ch), "zeit": _zeit.time()}, f)
             return True
@@ -550,9 +558,10 @@ class InTransfer:
         """Nach den Metadaten: gibt es eine angefangene Teil-Datei mit derselben Kennung? Dann dort weitermachen."""
         m = self.meta or {}
         fid = m.get("fid")
-        if self.fh is None or not isinstance(fid, str) or not fid: return
-        d, part, rec = _resume_paths(self.recv_dir, fid[:64])
+        if self.fh is None or not fid_ok(fid): return
+        d, part, rec = _resume_paths(self.recv_dir, fid)
         try:
+            if os.path.islink(part) or os.path.islink(rec): return
             with open(rec, encoding="utf-8") as f: r = json.load(f)
             if (r.get("total"), r.get("meta_len")) != (self.lay.total, self.lay.meta_len): return
             k = int(r.get("k", 1))
@@ -929,7 +938,7 @@ class LinkEngine(LiveEngine):
                 data, path, comp = packed, None, True
         nm = os.path.basename(str(name).replace("\\", "/"))[:200]
         mo = {"art": art, "name": nm, "groesse": size, "typ": str(typ)[:120], "zlib": comp}
-        if art == "datei" and not comp:                                      # (49) zum Fortsetzen beim Empfänger
+        if art == "datei" and not comp and size <= FID_MAX:                  # (49) zum Fortsetzen beim Empfänger
             try: mo["fid"] = file_fid(nm, size, path=path, data=data)
             except OSError: pass
         meta = json.dumps(mo, ensure_ascii=False).encode("utf-8")

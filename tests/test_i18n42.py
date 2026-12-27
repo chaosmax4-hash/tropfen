@@ -256,13 +256,15 @@ ok(i18n.zitat("x.pdf") == "„x.pdf“" and i18n.anzeige(txt) == "Disconnect" an
 # baut Python (das Laufwerke-Fenster übersetzt jede Zeile)
 from tropfen.laufwerk import windows as WIN
 alt_ps = WIN.ps
-for ausgabe, erwartet in (("1\t\t\r\n", ["Windows: logged out (sessions before: 1)"]),
-                          ("1\tA Falscher Parameter.\tB Ungültig\r\n",
+for ausgabe, erwartet in (('{"weg":true,"offline":true,"vorher":1,"fehler":"","trotzdem":""}\r\n', ["Windows: logged out (sessions before: 1)"]),
+                          ('{"weg":true,"offline":true,"vorher":1,"fehler":"A Falscher Parameter.","trotzdem":"B Ungültig"}\r\n',
                            ["Windows: logged out (sessions before: 1)", "Detours (did not work): A Falscher Parameter.",
-                            "Windows reported an error, but the session was gone: B Ungültig"])):
+                            "Windows reported an error, but the session was gone: B Ungültig"]),
+                          ('{"weg":false,"offline":true,"vorher":1,"fehler":"A Gerät verwendet","trotzdem":""}\r\n',
+                           ["Windows: A program still holds the Tropfen disk open, it cannot be signed off yet", "Detours (did not work): A Gerät verwendet"])):
     WIN.ps = lambda *a, _o=ausgabe, **k: _o
     i18n.set_language("en")
-    zeilen = i18n.t("Windows: " + WIN.trennen(1, "iqn.x", "s")).splitlines()
+    zeilen = i18n.t("Windows: " + WIN.trennen(1, "iqn.x", "s")["bericht"]).splitlines()
     ok(zeilen == erwartet, f"Laufwerk abgemeldet – Bericht auf Englisch: {zeilen}")
 WIN.ps = lambda *a, **k: "2\t2\t\t\r\n"
 roh = WIN.aufraeumen()

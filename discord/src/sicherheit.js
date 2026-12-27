@@ -34,14 +34,12 @@ function geraeteSync(cfg, geschuetzt) {
 }
 
 /** Alle Prüfpunkte. kr: der Schlüsselbund, mit dem gerade verschlüsselt wird; tresor: {zustand, fehler}; sync: Einstellungen;
- *  updates: „auto“ | „hinweis“ | „aus“ | „seite“ (Web-App: lädt immer die neueste Fassung); unterschrieben: schon einmal eine gültige
- *  Unterschrift gesehen (erst danach besteht das Update darauf); bausteine: rechnet der Rechenkern (WebAssembly)? */
-export function punkte({ kr, stage, anzahl, tresor, sync, updates, unterschrieben = false, bausteine = true, T = s => s }) {
+ *  updates: „auto“ | „hinweis“ | „aus“ | „seite“ (Web-App: lädt immer die neueste Fassung); bausteine: rechnet der Rechenkern (WebAssembly)? */
+export function punkte({ kr, stage, anzahl, tresor, sync, updates, bausteine = true, T = s => s }) {
   const upd = updates === "aus" ? punkt("warn", "Updates", "Ausgeschaltet. Sicherheits-Verbesserungen kommen so nicht bei dir an.", "updates")
     : updates === "seite" ? punkt("ok", "Updates", "Der Browser lädt immer die neueste Fassung.")
     : updates === "hinweis" ? punkt("ok", "Updates", "Tropfen sagt Bescheid; eingespielt wird erst, wenn du es willst.")
-    : unterschrieben ? punkt("ok", "Updates", "Kommen von selbst, aber nur mit der echten Tropfen-Unterschrift.")
-    : punkt("warn", "Updates", "Kommen von selbst, geprüft mit der Prüfsumme von GitHub. Sobald Tropfen die erste unterschriebene Fassung gesehen hat, zählt nur noch die Unterschrift.");
+    : punkt("ok", "Updates", "Kommen von selbst, aber nur mit der echten Tropfen-Unterschrift.");
   const V = "Verschlüsselungs-Bausteine", kern = !bausteine ? punkt("err", V, "Der Rechenkern startet hier nicht (WebAssembly fehlt oder ist gesperrt) – so lässt sich nichts verschlüsseln.")
     : !HAS_KEM ? punkt("warn", V, "Alles da – nur der quantensichere Teil des Schlüsseltauschs (ML-KEM) fehlt auf diesem Gerät.")
     : punkt("ok", V, "Alles da, auch der quantensichere Schlüsseltausch für die Direktverbindung.");

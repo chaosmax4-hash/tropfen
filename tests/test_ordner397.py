@@ -39,7 +39,7 @@ class Fake:
     CREATE_NO_WINDOW = 0
     _l = staticmethod(W._l)
     @staticmethod
-    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner=""):
+    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner="", wecken=False):
         d = VOL.setdefault(iqn, tempfile.mkdtemp(dir=TMP, prefix="platte-"))
         if fs:                                              # „formatieren“: leeres Dateisystem
             shutil.rmtree(d); os.makedirs(d)
@@ -69,12 +69,12 @@ class Fake:
     def bereitstellung_suchen(eltern, volume):
         return next((p for p in (os.path.join(eltern, n) for n in os.listdir(eltern)) if os.stat(p).st_ino == INODE.get(volume[-10:-2])), "")
     @staticmethod
-    def trennen(port, iqn, ser=""):
+    def trennen(port, iqn, ser="", zeit=12):
         CALLS.append(("trennen", iqn))
         for o, i in list(IM_ORDNER.items()):                   # Platte weg, ohne Aufheben: Inhalt verschwindet
             if i == iqn:
                 _umziehen(o, VOL[iqn]); IM_ORDNER.pop(o)
-        return ""
+        return {"weg": True, "offline": True, "bericht": "abgemeldet"}
     class Gesperrt:
         versuche, gesperrt, h, erzwungen = 1, True, None, False
         def __init__(self, pfad, erzwingen=False, muss_sperren=False): pass

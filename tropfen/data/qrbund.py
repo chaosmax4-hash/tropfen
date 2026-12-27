@@ -112,7 +112,7 @@ def open_qr(text: str, code: str = None, used=(), now: float = None) -> dict:
     """-> Schlüsselbund-Objekt. Fehlerarten: code (Code nötig/falsch), expired, used, qr"""
     h = peek(text); body = h["_body"]
     now = time.time() if now is None else now
-    if h["id"] in set(used): raise QRError("Dieser QR wurde auf diesem Gerät schon benutzt (jeder Einmal-QR gilt nur einmal).", "used")
+    if h["id"] in set(used): raise QRError(SCHON_BENUTZT, "used")
     if now > h["exp"]: raise QRError("Dieser QR ist abgelaufen – bitte beim Absender einen neuen zeigen lassen.", "expired")
     if not code: raise QRError("Dieser QR ist mit einem Code geschützt – bitte den Code eingeben.", "code")
     try:
@@ -150,11 +150,16 @@ def load_used() -> list:
         return []
 
 
+SCHON_BENUTZT = "Dieser QR wurde auf diesem Gerät schon benutzt (jeder Einmal-QR gilt nur einmal)."
+
+
 def mark_used(qid: str):
     """Vermerken, dass dieser QR hier benutzt wurde. (Grok C-22) Geht das nicht, wirft es QRError – dann darf der
-       Schlüsselbund NICHT übernommen werden (sonst ginge derselbe Einmal-QR zweimal)."""
-    lst = [x for x in load_used() if x != qid] + [qid]
-    p = _used_path()
+       Schlüsselbund NICHT übernommen werden (sonst ginge derselbe Einmal-QR zweimal). Auch, wenn ihn inzwischen ein
+       zweites Tropfen-Fenster benutzt hat: Gelesen wird hier noch einmal, direkt vor dem Vermerken."""
+    lst = load_used(); p = _used_path()
+    if qid in lst: raise QRError(SCHON_BENUTZT, "used")
+    lst.append(qid)
     try:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         tmp = p + ".tmp"

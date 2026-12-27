@@ -52,8 +52,10 @@ def _wav_parse(path: str):
     return tag, ch, sr, bits, pcm
 
 
-def read_wav_mono(path: str):
-    """Liest eine WAV als Mono-Folge (float, -1..1): PCM 8/16/24/32, Float 32/64, Extensible, beliebig viele Kanäle."""
+def read_wav_mono(path):
+    """Liest eine WAV als Mono-Folge (float, -1..1): PCM 8/16/24/32, Float 32/64, Extensible, beliebig viele Kanäle.
+       Schon gelesen: (Folge, Abtastrate) statt des Pfads – kommt unverändert zurück."""
+    if isinstance(path, tuple): return path
     tag, ch, sr, bits, pcm = _wav_parse(path)
     little = (sys.byteorder == "little")
     if tag == 1 and bits == 8:

@@ -21,6 +21,8 @@ import { tresorUI } from "./tresorui.js";
 import * as KOPPELN from "./koppeln.js";
 import { sicherheitView, SICHER_CSS } from "./sicherheit.js";
 import { genSecret, neueSchluessel } from "./wuerfeln.js";
+import { ordnerWaehlen, einsammeln, auspacken, ordnerAnsicht } from "./ordner.js";
+import { dateiLesen, kopieren } from "./helfer.js";
 
 const STD = { id: "std", name: "Standard (öffentlich bekannt)", s1_master: "A1B2C3D4", s2_master: "DULLUNGEN", s3_master: "DACHADUS",
   s3_zusatzschluessel: "ÖLLERS55", kalender: null, fingerabdruck: "" };
@@ -247,11 +249,12 @@ export function createTropfen(host) {
     return STD;
   }
   function failSend(text, e) {
+    const feld = h("textarea", { readOnly: true, value: text });
     const bg = modal(h("div", {},
       h("h2", {}, "Tropfen: nicht gesendet"),
       h("div", { class: "trpf-warn" }, "Die Nachricht wurde NICHT gesendet (auch nicht unverschlüsselt): " + (e && e.message || e)),
-      h("div", { class: "trpf-note" }, "Dein Text:"), h("textarea", { readOnly: true, value: text }),
-      h("button", { class: "pri", onclick: () => { navigator.clipboard?.writeText(text); toast("Kopiert."); } }, "Kopieren"),
+      h("div", { class: "trpf-note" }, "Dein Text:"), feld,
+      h("button", { class: "pri", onclick: async () => { if (await kopieren(text, feld)) toast("Kopiert."); else toast("Kopieren nicht erlaubt – der Text ist markiert (Strg+C).", true); } }, "Kopieren"),
       h("button", { onclick: () => bg.close() }, "Schließen")));
     if (e && e.kind === "zu") offen().catch(() => {});                       // gleich darüber: entsperren
   }
@@ -410,16 +413,7 @@ export function createTropfen(host) {
           catch (e) { last = e; if (e.kind !== "auth") break; }
         }
         if (!out) throw last || new Error("kein Schlüsselbund passt");
-        const type = mimeOf(out.name);
-        btn.textContent = T(`Speichern: ${out.name}`); btn.disabled = false;
-        btn.onclick = () => download(out.data, out.name, type);
-        dragOut(btn, out.name, type, out.data);
-        wrap.append(h("span", { class: "trpf-meta" }, `Entschlüsselt: S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`));
-        const url = URL.createObjectURL(new Blob([out.data], { type }));
-        if (type.startsWith("image/")) wrap.append(h("img", { src: url }));
-        else if (type.startsWith("video/")) wrap.append(h("video", { src: url, controls: true }));
-        else if (type.startsWith("audio/")) wrap.append(h("audio", { src: url, controls: true }));
-        else if (type.startsWith("text/") && out.size < 200000) wrap.append(h("div", { style: "margin-top:6px;font-family:monospace;font-size:12px;max-height:240px;overflow:auto" }, new TextDecoder().decode(out.data)));
+        const v = preview(out); btn.remove(); wrap.append(v);
       } catch (e) { btn.disabled = false; btn.textContent = T(`${a.filename}: ${T(e.message)} – nochmal`); }
     } }, a.stego ? `${a.filename}: Versteck prüfen` : `Entschlüsseln: ${a.filename}`);
     wrap.prepend(btn);
@@ -636,7 +630,9 @@ export function createTropfen(host) {
     }
     throw last && last.kind === "auth" ? new Error("Kein Schlüsselbund passt zu dieser Datei.") : (last || new Error("kein Schlüsselbund"));
   }
+  const ordnerTeile = satz => ({ h, T, fill, download, fmtSize, satz });
   function preview(out) {
+    if (out.ordner) return ordnerAnsicht(ordnerTeile(`${T("Entschlüsselt")}: S${out.stage} · ${out.kr}.`), auspacken(out));
     const type = mimeOf(out.name), wrap = h("div", {});
     wrap.append(h("span", { class: "trpf-meta" }, `Entschlüsselt: S${out.stage} · ${out.kr} · ${out.name} (${fmtSize(out.size)})`),
       dragOut(h("button", { class: "pri", onclick: () => download(out.data, out.name, type) }, `Speichern: ${out.name}`), out.name, type, out.data));
@@ -727,6 +723,7 @@ export function createTropfen(host) {
   function buildPanel(root, cid, hint, close, startView) {
     shield(root);
     let view = startView || { name: cid ? "main" : "bunde" };
+    const entwurf = { text: "", ergebnis: "" };            // Seite „Nachricht“: bleibt beim Seitenwechsel stehen, solange das Fenster offen ist
     const go = v => { view = v; draw(); setTimeout(() => root.querySelector("input[type=text],textarea")?.focus(), 30); };
     const zurueck = (name = "bunde") => h("div", { style: "text-align:right" }, h("button", { onclick: () => go({ name }) }, "← Zurück"));
     const status = h("div", { role: "status" });
@@ -774,6 +771,7 @@ export function createTropfen(host) {
           del)));
       }
       root.append(note("Der Fingerabdruck ist bei beiden gleich, wenn alle Schlüssel stimmen – am besten vorlesen und vergleichen. Schlüssel nie über Discord schicken, sondern persönlich, als Einmal-QR oder über den Geräte-Sync."),
+        keyrings.length ? note("„In Datei speichern…“ schreibt alle Schlüssel lesbar in eine Datei: Wer sie bekommt, kann alles lesen. Sicherer sind „Einmal-QR…“ und der Geräte-Sync.") : "",
         h("h3", {}, "Schutz auf diesem Gerät"),
         h("div", { class: "trpf-row" }, h("button", { onclick: () => go({ name: "schutz" }) }, "Schützen…"), h("span", { class: "trpf-note" }, schutzUI().zustandText())));
     }
@@ -840,27 +838,27 @@ export function createTropfen(host) {
     function viewPaste() {
       const ta = h("textarea", { placeholder: "Einmal-QR-Link oder Schlüsselbund als Text" }), wer = h("input", { type: "text", placeholder: "Name (falls nicht im Text)" });
       const code = h("input", { type: "text", placeholder: "Code zum QR (12 Zeichen)", style: "display:none", autocomplete: "off" });
-      let fraglich = null;                             // {k, text, name}: wartet auf „Trotzdem übernehmen“ (C-30)
+      let fraglich = null;                             // {nehmen, text, name}: wartet auf „Trotzdem übernehmen“ (C-30)
       root.append(h("h2", {}, "QR-Link oder Text einfügen"), note("Den Link aus der Handy-Kamera (Einmal-QR) oder den Inhalt einer Schlüsselbund-Datei."), ta, wer, code, status,
         h("div", { style: "text-align:right" }, h("button", { onclick: () => go({ name: "bunde" }) }, "Abbrechen"),
           h("button", { class: "pri", onclick: async ev => {
             // (Grok C-30) Prüfsumme/Prüfwert passen nicht: erst beim zweiten Klick („Trotzdem übernehmen“) übernehmen
             const btn = ev.currentTarget, fertig = k => { fraglich = null; go({ name: "bunde" }); say(fill("Schlüsselbund „{0}“ übernommen ({1}).", k.name, k.fingerabdruck)); };
-            const warne = (k, w) => { fraglich = { k, text: ta.value, name: wer.value }; btn.textContent = T("Trotzdem übernehmen");
+            const warne = (nehmen, w) => { fraglich = { nehmen, text: ta.value, name: wer.value }; btn.textContent = T("Trotzdem übernehmen");
                                       say(T(w) + " " + T("Mit veränderten Schlüsseln wären neue Nachrichten für die Gegenstelle unlesbar – nur übernehmen, wenn du weißt, warum die Datei anders ist."), true); };
             try {
-              if (fraglich && fraglich.text === ta.value && fraglich.name === wer.value) return fertig(await addKeyring(fraglich.k));
+              if (fraglich && fraglich.text === ta.value && fraglich.name === wer.value) return fertig(await fraglich.nehmen());
               fraglich = null; btn.textContent = T("Übernehmen");
               if (looksLikeQR(ta.value)) {
                 const r = await qrTake({ engine, used: qrUsed, saveUsed: l => host.save("qr_benutzt", l), addKeyring, offen, koppeln }, ta.value.trim(), code, wer.value.trim());
                 if (r.needCode) return say("Dieser QR ist mit einem Code geschützt – bitte den Code eingeben.", true);
                 if ("gekoppelt" in r && !r.gekoppelt) return say("Nicht gekoppelt. Für einen neuen Versuch lass dir auf dem anderen Gerät einen neuen QR-Code zeigen.", true);
                 if ("gekoppelt" in r) { go({ name: "sync" }); return say(fill("Gerät gekoppelt: {0} Schlüsselbunde sind jetzt auch hier.", r.gekoppelt.eintraege)); }
-                if (r.warn) return warne(r.k, r.warn);
+                if (r.warn) return warne(r.nehmen, r.warn);
                 return fertig(r.k);
               }
               const k = await engine.call("bundleParse", ta.value, wer.value.trim()); if (!k.name) throw new Error("Bitte einen Namen angeben.");
-              if (k.warn) return warne(k, k.warn);
+              if (k.warn) return warne(() => addKeyring(k), k.warn);
               fertig(await addKeyring(k));
             } catch (e) { say(e.message, true); }
           } }, "Übernehmen")));
@@ -873,33 +871,38 @@ export function createTropfen(host) {
     // ---- „Nachricht“
     function viewText() {
       const sel = krSelect(cid, false), st = stufenWahl();
-      const inp = h("textarea", { value: view.text || "" }), out = h("textarea", { readOnly: true });
-      const kr = () => krById(sel.value) || STD;
-      inp.addEventListener("input", () => { view.text = inp.value; });
+      if (view.text != null) { entwurf.text = view.text; view.text = null; }
+      const inp = h("textarea", { value: entwurf.text }), out = h("textarea", { readOnly: true, value: entwurf.ergebnis });
+      const kr = () => krById(sel.value) || STD, zeig = t => { out.value = entwurf.ergebnis = t; };
+      inp.addEventListener("input", () => { entwurf.text = inp.value; });
       root.append(h("label", {}, "Schlüsselbund:", sel), h("label", {}, "Schutz:", st), h("label", {}, "Dein Text – oder ein Tropfen-Code, den du entschlüsseln willst:", inp),
         h("button", { class: "pri", onclick: async () => {
           if (!inp.value) return say("Erst Text eingeben.", true);
-          say("Verschlüssele und prüfe …");
+          say("Verschlüssele und prüfe …"); zeig("");
           try {
-            const hw = []; out.value = await mitAbbruch(engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr(), stageFor()), "Verschlüssele …");
+            const hw = []; zeig(await mitAbbruch(engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr(), stageFor()), "Verschlüssele …"));
             say(fill("Verschlüsselt (Stufe {0}) und zur Probe wieder entschlüsselt – alles in Ordnung.", stageFor()) + (kr() === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : "")
               + [...hw, ...langHinweis(inp.value.length, out.value.length)].map(x => " – " + T(x)).join(""), kr() === STD || hw.length > 0);
           } catch (e) { say(e.message, true); }
         } }, "Verschlüsseln"),
         h("button", { onclick: async () => {
           if (!inp.value.trim()) return say("Erst Tropfen-Text einfügen.", true);
-          say("Entschlüssele …");
+          say("Entschlüssele …"); zeig("");
           const stage = guessStage(inp.value);
           let last = null;
           for (const k of [kr(), ...allKeyrings().filter(x => x !== kr())]) {
-            try { const r = await engine.call("decode", inp.value, k, !stage), hw = []; out.value = EXT.afterDecrypt(exts, r.plain, hw);
+            try { const r = await engine.call("decode", inp.value, k, !stage), hw = []; zeig(EXT.afterDecrypt(exts, r.plain, hw));
               say(fill("Entschlüsselt, alle Prüfungen in Ordnung (S{0}, Schlüsselbund „{1}“).", r.stage, name(k)) + hw.map(x => " – " + T(x)).join(""), hw.length > 0); return; }
             catch (e) { last = e; if (e.kind !== "auth") break; }
           }
-          out.value = ""; say(last && last.kind === "auth" ? "Kein Schlüsselbund passt." : (last ? last.message : "Fehler"), true);
+          say(last && last.kind === "auth" ? "Kein Schlüsselbund passt." : (last ? last.message : "Fehler"), true);
         } }, "Entschlüsseln"),
-        h("button", { onclick: () => { inp.value = out.value = view.text = ""; say("Eingabe und Ergebnis geleert."); } }, "Leeren"),
-        h("label", {}, "Ergebnis:", out), h("button", { onclick: () => { if (!out.value) return say("Es gibt noch kein Ergebnis zum Kopieren.", true); navigator.clipboard?.writeText(out.value); say("Ergebnis kopiert."); } }, "Kopieren"), status);
+        h("button", { onclick: () => { inp.value = entwurf.text = ""; zeig(""); say("Eingabe und Ergebnis geleert."); } }, "Leeren"),
+        keyrings.length ? note("Zum Entschlüsseln probiert Tropfen auch alle anderen Schlüsselbunde. Du musst nicht suchen, welcher passt.") : null,
+        h("label", {}, "Ergebnis:", out), h("button", { onclick: async () => {
+          if (!out.value) return say("Es gibt noch kein Ergebnis zum Kopieren.", true);
+          if (await kopieren(out.value, out)) say("Ergebnis kopiert."); else say("Kopieren nicht erlaubt – der Text ist markiert (Strg+C).", true);
+        } }, "Kopieren"), status);
     }
 
     // ---- „Dateien“
@@ -907,32 +910,29 @@ export function createTropfen(host) {
       const sel = krSelect(cid, false), res = h("div", { class: "trpf-box", style: "display:none" }), liste = h("div", {});
       const busy = t => { res.style.display = ""; res.className = "trpf-box wait"; res.textContent = T(t); };
       const fehler = e => { res.className = "trpf-box err"; res.textContent = T(e.message); };
-      const bytes = async f => new Uint8Array(await f.arrayBuffer());
+      const bytes = f => { busy(fill("Lese {0} ({1}) …", f.name, fmtSize(f.size))); return dateiLesen(f); };
       const kr = () => krById(sel.value) || STD, schutz = () => settings.datei_schutz ?? FEHLERSCHUTZ;
       const schutzWahl = h("select", { onchange: () => { settings.datei_schutz = +schutzWahl.value; saveSettings(); } }, SCHUTZ_WAHL.map(([k, t]) => h("option", { value: String(k), selected: k === schutz() }, t)));
       root.append(h("label", {}, "Schlüsselbund:", sel), h("label", {}, "Schutz:", " ", h("span", {}, "S1 + S2 + S3 – bei Dateien immer")),
         h("h3", {}, "Verschlüsseln"),
         h("button", { class: "pri", onclick: async () => {
           const [file] = await pickFiles("*/*"); if (!file) return;
-          const text = fill("Verschlüssele {0} ({1}) …", file.name, fmtSize(file.size)); busy(text);
+          const text = fill("Verschlüssele {0} ({1}) …", file.name, fmtSize(file.size));
           try {
-            const enc = await mitAbbruch(engine.call("encryptFile", await bytes(file), file.name, kr(), { schutz: schutz() }), text);
+            const b = await bytes(file); busy(text); const enc = await mitAbbruch(engine.call("encryptFile", b, file.name, kr(), { schutz: schutz() }), text);
             download(enc, file.name + ".trpf");
             res.className = "trpf-box"; res.textContent = fill("Datei verschlüsselt: {0} → {1} ({2}).", file.name, file.name + ".trpf", fmtSize(enc.length));
           } catch (e) { fehler(e); }
         } }, "Datei verschlüsseln…"),
         h("button", { onclick: async () => {
-          const files = await new Promise(ja => { const i = h("input", { type: "file", webkitdirectory: true, multiple: true, style: "position:fixed;left:-9999px", onchange: () => { ja([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
-          if (!files.length) return;
+          const files = await ordnerWaehlen(h); if (!files.length) return;
           const k = kr(), top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || T("Ordner"), text = fill("{0}: {1} Dateien packen …", top, files.length);
-          busy(text);
           try {
-            const dirs = new Set(); for (const f of files) { const p = (f.webkitRelativePath || f.name).split("/"); for (let i = 1; i < p.length; i++) dirs.add(p.slice(0, i).join("/")); }
-            const list = []; for (const f of files) list.push({ path: f.webkitRelativePath || f.name, data: await bytes(f), mtime: f.lastModified / 1000 });
-            const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
+            const { liste: l, ordner } = await einsammeln(files, (f, i) => busy(fill("Lese Datei {0} von {1} …", i, files.length)));
+            busy(text); const tar = await engine.call("tarBuild", l, ordner); l.length = 0;
             const enc = await mitAbbruch(engine.call("encryptFile", tar, top + ".tar", k, { schutz: schutz(), compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } }), text);
             download(enc, top + ".trpf");
-            res.className = "trpf-box"; res.textContent = fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Die Tropfen-App packt ihn beim Entschlüsseln wieder aus.", top, top, files.length, fmtSize(enc.length));
+            res.className = "trpf-box"; res.textContent = fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Beim Entschlüsseln wird wieder ein Ordner daraus.", top, top, files.length, fmtSize(enc.length));
           } catch (e) { fehler(e); }
         } }, "Ordner verschlüsseln…"),
         cid ? h("button", { onclick: () => sendFile(cid, kr()) }, "Datei verschlüsseln und senden…") : null,
@@ -941,15 +941,13 @@ export function createTropfen(host) {
         h("h3", {}, "Entschlüsseln"),
         h("button", { class: "pri", onclick: async () => {
           const [file] = await pickFiles(".trpf,*/*"); if (!file) return;
-          busy(fill("Entschlüssele {0} …", file.name));
-          try { const out = await decryptFileBytes(await bytes(file), cid); res.className = "trpf-box"; res.replaceChildren(preview(out), out.repariert ? note(fill("{0} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).", out.repariert)) : ""); } catch (e) { fehler(e); }
+          try { const b = await bytes(file); busy(fill("Entschlüssele {0} …", file.name)); const out = await decryptFileBytes(b, cid); res.className = "trpf-box"; res.replaceChildren(preview(out), out.repariert ? note(fill("{0} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).", out.repariert)) : ""); } catch (e) { fehler(e); }
         } }, "Datei entschlüsseln…"),
         h("button", { onclick: async () => {
           const files = await pickFiles(".trpf,*/*", true); if (!files.length) return;
           let gut = 0; liste.replaceChildren();
           for (const f of files) {
-            busy(fill("Prüfe {0} …", f.name));
-            let b, x; try { b = await bytes(f); x = await engine.call("fileCheck", b, [kr(), ...allKeyrings().filter(k => k !== kr())].map(k => ({ ...strip(k), id: k.id, name: name(k) }))); } catch (e) { x = { zustand: "fehler", grund: e.message }; }
+            let b, x; try { b = await bytes(f); busy(fill("Prüfe {0} …", f.name)); x = await engine.call("fileCheck", b, [kr(), ...allKeyrings().filter(k => k !== kr())].map(k => ({ ...strip(k), id: k.id, name: name(k) }))); } catch (e) { x = { zustand: "fehler", grund: e.message }; }
             const [txt, farbe] = { ok: ["in Ordnung", "#5fd08f"], reparierbar: ["reparierbar", "#f0b45a"], beschaedigt: ["beschädigt", "#f0b45a"], abgeschnitten: ["abgeschnitten", "#f0b45a"], schluessel: ["kein Schlüssel passt", "#f0b45a"], keine: ["keine Tropfen-Datei", ""] }[x.zustand] || ["nicht lesbar", "#ff8a7d"];
             gut += x.zustand === "ok";
             liste.append(h("div", { class: "trpf-row", title: T(x.grund || "") }, h("span", { class: "n" }, roh(f.name)), h("span", { style: "color:" + farbe }, txt), h("span", { class: "fp" }, roh(x.bund || "–")),
@@ -958,8 +956,8 @@ export function createTropfen(host) {
               } }, "Reparieren…") : ["beschaedigt", "abgeschnitten"].includes(x.zustand) ? h("button", { onclick: async () => {
                 busy(fill("Rette {0} …", f.name));
                 try {
-                  const r = await engine.call("fileRescue", b, krById(x.kr) || kr()); download(r.data, r.name, r.typ || undefined);
-                  res.className = "trpf-box"; res.textContent = fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren)) + (r.ordner ? " " + T("Es ist ein Ordner-Archiv (.tar): Die Tropfen-App holt daraus alle heilen Dateien einzeln.") : "");
+                  const r = await engine.call("fileRescue", b, krById(x.kr) || kr()), text = fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren));
+                  res.className = "trpf-box"; if (r.ordner) res.replaceChildren(ordnerAnsicht(ordnerTeile(text), auspacken(r), true)); else { download(r.data, r.name, r.typ || undefined); res.textContent = text; }
                 } catch (e) { fehler(e); }
               } }, "Retten…") : null));
           }
@@ -1014,7 +1012,7 @@ export function createTropfen(host) {
         h("button", { onclick: async () => {
           if (!passwort()) return;
           const [file] = await pickFiles(".trps,*/*"); if (!file) return;
-          try { const r = await engine.call("sync_run", keyrings, syncCfg.dev, [new Uint8Array(await file.arrayBuffer())], pw.value); adoptKeyrings(r.keyrings, r.dev); saveSync(); say(syncMsg(r.stats)); }
+          try { const r = await engine.call("sync_run", keyrings, syncCfg.dev, [await dateiLesen(file)], pw.value); adoptKeyrings(r.keyrings, r.dev); saveSync(); say(syncMsg(r.stats)); }
           catch (e) { say("Achtung: " + T(e.message), true); }
         } }, "Tresor aus Datei laden…"),
         status, note(syncCfg.letzter ? fill("Letzter Abgleich: {0}", syncCfg.letzter) : "Noch nie abgeglichen."));
@@ -1086,7 +1084,7 @@ export function createTropfen(host) {
         } }, "Erweiterung laden…"));
       root.append(h("h3", {}, "Sicherheit"), sicherheitView({ h, T, kr: chanKr(cid) || keyrings[0] || STD, stage: stageFor(), anzahl: keyrings.length, tresor, sync: syncCfg,
           updates: host.noSelfUpdate || host.writeSelf ? (settings.autoUpdate === false && !host.noSelfUpdate ? "aus" : "auto") : "hinweis",
-          unterschrieben: settings.updUnterschrieben === true, bausteine: !!engine.mode,
+          bausteine: !!engine.mode,
           taten: { bund_neu: ["Neuer Schlüsselbund…", () => go({ name: "neu" })], schluessel: ["Schlüssel ansehen", () => go({ name: "bunde" })], stufe3: ["Auf S3 stellen", () => { settings.stage = 3; saveSettings(); refreshButtons(); draw(); }],
             schuetzen: ["Schützen…", () => go({ name: gesperrt() ? "bunde" : "schutz" })], sync: ["Geräte-Sync…", () => go({ name: "sync" })], updates: ["Updates einschalten", () => { settings.autoUpdate = true; saveSettings(); draw(); autoUpdate(true); }] } }),
         h("h3", {}, "Verschlüsseln"), h("label", {}, "Schutz:", stufenWahl()), h("label", {}, "Nachrichtenlänge:", limSel), note("S3 braucht ein paar Sekunden je Nachricht. Erwähnungen, Emoji-Kürzel und Links wirken in verschlüsselten Nachrichten nicht."),
@@ -1181,8 +1179,8 @@ export function createTropfen(host) {
     let kr; try { kr = needKr(cid); } catch (e) { if (e.kind === "zu") offen().catch(() => {}); return toast(e.message, true, 8000); }
     toast(`${file.name}: verschlüssele …`, false, 60000);
     try {
-      const enc = await mitAbbruch(engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, kr), `${file.name}: verschlüssele …`);
-      const img = cov ? await Stego.imageFromFile(new Uint8Array(await cov.arrayBuffer()), cov.type) : null;
+      const enc = await mitAbbruch(engine.call("encryptFile", await dateiLesen(file), file.name, kr), `${file.name}: verschlüssele …`);
+      const img = cov ? await Stego.imageFromFile(await dateiLesen(cov), cov.type) : null;
       const png = await mitAbbruch(engine.call("stegoEmbed", img, enc), "Verstecke im Bild …");
       const name = cov ? cov.name.replace(/\.[^.]+$/, "") + ".png" : "bild.png";
       toastEl && toastEl.remove();
@@ -1198,7 +1196,7 @@ export function createTropfen(host) {
     if (!kr) { try { kr = needKr(cid); } catch (e) { if (e.kind === "zu") offen().catch(() => {}); return toast(e.message, true, 8000); } }
     toast(`${file.name}: verschlüssele …`, false, 60000);
     try {
-      const enc = await mitAbbruch(engine.call("encryptFile", new Uint8Array(await file.arrayBuffer()), file.name, kr), `${file.name}: verschlüssele …`);
+      const enc = await mitAbbruch(engine.call("encryptFile", await dateiLesen(file), file.name, kr), `${file.name}: verschlüssele …`);
       const out = new File([enc], file.name + ".trpf", { type: "application/octet-stream" });
       toastEl && toastEl.remove();
       document.querySelectorAll(".trpf-bg").forEach(b => b.close ? b.close() : b.remove());
@@ -1218,10 +1216,7 @@ export function createTropfen(host) {
     updBusy = true;
     try {
       const rel = await UPD.latestRelease((m, u, hd) => host.http(m, u, hd));
-      const merk = { unterschrieben: settings.updUnterschrieben === true };
-      let bytes;
-      try { bytes = await UPD.fetchVerified((m, u, hd) => host.http(m, u, hd), rel, "Tropfen.plugin.js", merk); }
-      finally { if (merk.unterschrieben && settings.updUnterschrieben !== true) { settings.updUnterschrieben = true; saveSettings(); } }
+      const bytes = await UPD.fetchVerified((m, u, hd) => host.http(m, u, hd), rel, "Tropfen.plugin.js");
       const text = new TextDecoder().decode(bytes), ver = UPD.pluginVersionOf(text);
       if (!ver || UPD.vcmp(ver, PLUGIN_VERSION) <= 0) { if (manual) toast(`Tropfen-Plugin ${PLUGIN_VERSION} ist aktuell.`); return; }
       if (host.writeSelf) {

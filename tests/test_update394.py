@@ -3,6 +3,8 @@
    beim nächsten Start). Nichts ohne Prüfsumme, nichts aus fremden Pfaden im Zip."""
 import hashlib, io, json, os, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(1, HERE)
+import unterschreiben as S; S.einsetzen()
 from tropfen.data import update
 from tropfen.version import VERSION
 fails = 0
@@ -21,7 +23,8 @@ def get(url, limit=0, timeout=0):
     return WEB[url]
 def release(assets):
     WEB[update.API] = json.dumps({"tag_name": "v" + NEU, "html_url": "https://github.com/chaosmax4-hash/tropfen/releases/tag/v" + NEU,
-        "assets": [{"name": n, "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n} for n in list(assets) + ["SHA256SUMS.txt"]]}).encode()
+        "assets": [{"name": n, "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n} for n in list(assets) + ["SHA256SUMS.txt", "UNTERSCHRIFT.txt"]]}).encode()
+    WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/UNTERSCHRIFT.txt"] = S.liste(NEU, assets)
     for n, d in assets.items(): WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n] = d
     WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\n" for n, d in assets.items()).encode()
 

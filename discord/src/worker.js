@@ -8,6 +8,7 @@ import * as ST from "./stego.js";
 import { RECHNEN } from "./tresor.js";
 import { pruefeDatei, repariereDatei, retteDatei } from "./filecheck.js";
 import * as KO from "./koppeln.js";
+import { ZU_GROSS } from "./helfer.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -121,7 +122,8 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && s
       const r = await runOp(op, args);
       self.postMessage({ id, ok: true, r }, r && r.data instanceof Uint8Array ? [r.data.buffer] : r instanceof Uint8Array ? [r.buffer] : []);
     } catch (e) {
-      self.postMessage({ id, ok: false, err: e && e.message || String(e), kind: e && e.kind || "error" });
+      const voll = e instanceof RangeError && /alloc|array (buffer )?length|out of memory/i.test(e.message);
+      self.postMessage({ id, ok: false, err: voll ? ZU_GROSS : e && e.message || String(e), kind: e && e.kind || "error" });
     }
   };
 }

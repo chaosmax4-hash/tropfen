@@ -66,6 +66,35 @@ with open(src, "r+b") as f: f.write(b"X" * 100)
 os.utime(src, (1, 1))
 out4, inn4, sent4 = run(src, 5, b"dddd")
 ok(inn4.complete and inn4.resumed == 0 and sent4 >= total, "Datei geändert -> neu von vorn (keine falsche Fortsetzung)")
+# (3.9.7, GPT-CODE-22) nur in der Mitte geändert, Größe und Zeit bleiben gleich – so macht es VeraCrypt mit seinen Containern
+o5, i5, _ = run(src, 6, b"eeee", stop_after=20000); i5.cleanup(keep=True); o5.close(); zeit = os.stat(src)
+with open(src, "r+b") as f: f.seek(300_000); f.write(b"Y" * 100)
+os.utime(src, ns=(zeit.st_atime_ns, zeit.st_mtime_ns))
+out6, inn6, _ = run(src, 7, b"ffff"); inn6.fh.flush()
+with open(inn6.part, "rb") as a, open(src, "rb") as b: same = a.read() == b.read()
+ok(inn6.complete and inn6.resumed == 0 and same, "in der Mitte geändert, Zeit zurückgestellt -> neu von vorn, nichts gemischt")
+# (3.9.7, GPT-CODE-21) die Kennung kommt von der Gegenstelle und wird zum Dateinamen: nichts darf damit aus dem Ordner heraus
+opfer = {os.path.join(TMP, n): b"wichtig " + n.encode() for n in ("opfer.json", "opfer.part")}
+for p, inhalt in opfer.items(): open(p, "wb").write(inhalt)
+vorher, liste = sorted(os.listdir(TMP)), L.resume_list(rd)
+for boese in ("../../opfer", os.path.join(TMP, "opfer"), "..\\..\\opfer", "a/b", "", "A" * 32, "0" * 31, "0" * 33, "0" * 32 + "\n", None, 7, ["x"]):
+    okm = os.urandom(192); sa, sb = LinkSession(okm, True), LinkSession(okm, False)
+    meta = json.dumps({"art": "datei", "name": "x.bin", "groesse": 1 << 20, "typ": "", "zlib": False, "fid": boese}).encode()
+    out = L.OutTransfer(9, "datei", "x.bin", "", 1 << 20, meta, sa, b"zzzz", True, data=bytes(1 << 20))
+    inn = L.InTransfer(types.SimpleNamespace(recv_dir=rd, link_id=b"zzzz"), 9, out.lay.total, out.lay.meta_len, L.F_FILE)
+    n = out.lay.chunk_span(3)[1] // L.SEG
+    inn.add([(0, n)], b"".join(out.seg(i) for i in range(n)), sb, b"zzzz", True)
+    assert inn.ndone >= 3, "Prüfaufbau: es muss etwas zum Aufheben da sein"
+    inn.cleanup(keep=True)
+    if L.fid_ok(boese) or sorted(os.listdir(TMP)) != vorher or any(open(p, "rb").read() != x for p, x in opfer.items()) or L.resume_list(rd) != liste:
+        ok(False, f"Kennung {boese!r} hat etwas angerichtet"); break
+else: ok(True, "gefälschte Kennungen (../, ganze Pfade, falsche Länge): nichts wird angelegt oder überschrieben")
+# (3.9.7, GPT-CODE-24) die Speichergrenze gilt für alle Übertragungen zusammen, nicht für jede einzeln
+eng = types.SimpleNamespace(recv_dir=None, link_id=b"zzzz", inc={})
+for tid in range(6):
+    t = L.InTransfer(eng, tid, L.Layout.total_for(100, 20 << 20), 100, L.F_FILE); eng.inc[tid] = t
+belegt = sum(len(t.mem) for t in eng.inc.values() if t.mem)
+ok(belegt == 60 << 20 and [t.state == L.ST_RUN for t in eng.inc.values()] == [True] * 3 + [False] * 3, f"sechs Dateien zu 20 MiB auf einmal: nur {belegt >> 20} MiB belegt, der Rest wird abgelehnt")
 # Engine: abgebrochene ausgehende Datei wird nach dem Wiederverbinden weitergesendet
 from tropfen.core.linkkeys import LinkKeys
 K = LinkKeys("m1", "m2", "m3", b"\x01" * 16, "AAAA")

@@ -2,6 +2,7 @@
 // Argon2id(Sync-Passwort) -> XChaCha20-Poly1305, Inhalt zlib(JSON), Zusammenführen: jüngste Änderung je Eintrag gewinnt.
 import pako from "pako";
 import * as T from "./core.js";
+import { entpacken } from "./entpacken.js";
 
 import { schaetzen } from "./staerke.js";
 export const FORMAT = "tropfen-sync", VERSION = 2, FILE_NAME = "tropfen-sync.trps";   // 2 = S1 → S2; 1 nur lesen
@@ -79,7 +80,7 @@ export function unseal(blob, password) {
   }
   if (!raw) throw new SyncError("Falsches Sync-Passwort (oder die Sync-Datei wurde verändert).", "key");
   let st;
-  try { st = JSON.parse(T.fromUtf8(pako.inflate(raw))); } catch { throw new SyncError("Sync-Inhalt beschädigt."); }
+  try { st = JSON.parse(T.fromUtf8(entpacken(raw, 8 * MAX_BLOB))); } catch { throw new SyncError("Sync-Inhalt beschädigt."); }
   return checkState(st);
 }
 

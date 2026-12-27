@@ -54,12 +54,23 @@ ILLEGAL = 0x05
 INVALID_OPCODE = SenseFehler(ILLEGAL, 0x20)
 INVALID_FIELD = SenseFehler(ILLEGAL, 0x24)
 HALBER_SEKTOR = SenseFehler(ILLEGAL, 0x0E, 0x03)       # „INVALID FIELD IN COMMAND INFORMATION UNIT“
+GESPERRT = SenseFehler(0x02, 0x04, 0x03)               # „NOT READY, MANUAL INTERVENTION REQUIRED“
 
 
 def sense_bytes(e: SenseFehler) -> bytes:
     s = bytearray(18)
     s[0], s[2], s[7], s[12], s[13] = 0x70, e.key, 10, e.asc, e.ascq
     return bytes(s)
+
+
+class Ruhe:
+    """Platte eines gesperrten Laufwerks, die Windows noch nicht loslassen kann (Ziel.ruhen): gleich groß, aber ohne Inhalt."""
+    def __init__(self, platte):
+        self.bs, self.virt_sektoren, self.nur_lesen = platte.bs, platte.virt_sektoren, True
+
+    def lesen(self, lba: int, n: int): raise GESPERRT
+    def schreiben(self, lba: int, data): raise GESPERRT
+    def flush(self): pass
 
 
 class Ziel:
@@ -109,6 +120,17 @@ class Ziel:
         t_end = time.monotonic() + warten
         for c in conns:
             c.warten(max(0.1, t_end - time.monotonic()))
+
+    def ruhen(self):
+        """Gesperrt, aber ein anderes Programm hält die Platte in Windows noch offen: Die Verbindung bleibt (sonst hinge Windows an einer
+           verschwundenen Platte), Lesen und Schreiben beantwortet das Ziel ab jetzt mit „nicht bereit“. Danach dürfen die Schlüssel weg."""
+        self.p, self.nur_lesen = Ruhe(self.p), True
+        s = self.sitzung
+        if s is not None: s._warte_alle(30)                      # was schon lief, hat die alte Platte noch in der Hand
+
+    def wecken(self, platte):
+        """Wieder entsperrt, bevor Windows die Platte losgelassen hat: dieselbe Verbindung zeigt wieder den Inhalt."""
+        self.nur_lesen = bool(getattr(platte, "nur_lesen", False)); self.p = platte
 
     def verbunden(self) -> bool:
         s = self.sitzung
@@ -739,6 +761,8 @@ class _Verbindung:
             z.zaehler["lesen"] += 1
             self._data_in(t, data)
             return
+        if op == 0x00 and isinstance(p, Ruhe):
+            raise GESPERRT
         if op == 0x00 or op in (0x1B, 0x1E):                             # TEST UNIT READY, START STOP, PREVENT
             self._status(t, 0x00)
             return

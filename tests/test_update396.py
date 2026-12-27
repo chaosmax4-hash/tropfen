@@ -1,9 +1,11 @@
 """3.9.6: Die Browser-Erweiterung liegt entpackt in einem festen Ordner und wird bei jeder Update-Prüfung auf die
-   neueste Version aus dem Release gebracht (geprüft gegen SHA256SUMS). Chrome/Edge lädt sie beim nächsten Start neu.
+   neueste Version aus dem Release gebracht (nur unterschrieben). Chrome/Edge lädt sie beim nächsten Start neu.
    (3.9.7) Dazu mit echtem Tk: das Fenster „Browser-Erweiterung“ zeigt den Ordner und jeden Schritt; im Hintergrund bleibt es still."""
 import hashlib, io, json, os, subprocess, sys, tempfile, time, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 HEIM = tempfile.mkdtemp(); os.environ["TROPFEN_CONFIG"] = os.path.join(HEIM, "cfg", "einstellungen.json")
+sys.path.insert(1, HERE)
+import unterschreiben as S; S.einsetzen()
 from tropfen.data import update
 fails = 0
 def ok(c, n):
@@ -22,7 +24,8 @@ def rel(ver, files, sums=None):
     name = f"Tropfen-Browser-Erweiterung-{ver}-chrome-edge.zip"; data = zipped(files)
     WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + name] = data
     WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/SHA256SUMS.txt"] = (sums or f"{hashlib.sha256(data).hexdigest()}  {name}\n").encode()
-    return {"tag_name": "v9.9.9", "assets": [{"name": n, "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n} for n in (name, "SHA256SUMS.txt", "Tropfen_9_9_9.zip")]}
+    WEB["https://github.com/chaosmax4-hash/tropfen/releases/download/v9/UNTERSCHRIFT.txt"] = S.liste("9.9.9", {name: data}, zeilen=sums)
+    return {"tag_name": "v9.9.9", "assets": [{"name": n, "browser_download_url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/" + n} for n in (name, "SHA256SUMS.txt", "UNTERSCHRIFT.txt", "Tropfen_9_9_9.zip")]}
 d = os.path.join(tempfile.mkdtemp(), "Browser-Erweiterung")
 v1 = {"manifest.json": json.dumps({"manifest_version": 3, "version": "1.0.7"}), "discord-main.js": "neu", "alt.js": "x"}
 ok(update.sync_extension(rel("1.0.7", v1), d, get) == "1.0.7" and update.extension_version(d) == "1.0.7"
@@ -69,7 +72,7 @@ if tk is not None:
         st["rel"] = rel(angebot["v"], {"manifest.json": json.dumps({"version": angebot["v"]})}); return None
     holen_echt = update.sync_extension
     update.extension_dir, update.check = lambda: o, check
-    update.sync_extension = lambda r, state=None: holen_echt(r, o, get, state)
+    update.sync_extension = lambda r: holen_echt(r, o, get)
     update.holen = lambda st, *a, **k: (check(st), None, False)
     def pumpe(bis, s=15):
         ende = time.time() + s

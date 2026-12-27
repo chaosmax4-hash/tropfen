@@ -1,5 +1,5 @@
 """3.9.7 Unterschriebene Updates (Groks Prüfung, „high 3“). Geprüft: RSA-Prüfung und Liste gegen feste Fälle (auch typische
-   Fälschungen), derselbe öffentliche Schlüssel in App und Plugin, die Regel „einmal unterschrieben, immer unterschrieben“ in
+   Fälschungen), derselbe öffentliche Schlüssel in App und Plugin, die Regel „ohne Unterschrift kommt nichts von selbst“ in
    update.check/sync_extension, dass die Einstellungen dafür wirklich gespeichert werden, und das Werkzeug
    android/selbst-bauen/Unterschreiben.java, das auf dem eigenen PC die fertigen Pakete unterschreibt.
    Aufruf: python3 tests/test_unterschrift397.py"""
@@ -33,7 +33,7 @@ ok(wirft(lambda: U.lesen(D["gültig"], "9.9.9"), U.UnterschriftFalsch), "mit dem
 js = open(os.path.join(ROOT, "discord", "src", "unterschrift.js"), encoding="utf-8").read()
 ok("".join(re.findall(r'"([0-9a-f]{128})"', js)) == format(U.N, "x") and U.N.bit_length() == 3072 and U.E == 65537, "App und Plugin kennen denselben öffentlichen Schlüssel")
 
-# ---------------------------------------------------------------- Auto-Update: einmal unterschrieben, immer unterschrieben
+# ---------------------------------------------------------------- Auto-Update: ohne Unterschrift kommt nichts von selbst
 echt_lesen = U.lesen; U.lesen = functools.partial(echt_lesen, n=TN)
 MSI, PLUG, ERW = "Tropfen-9.9.9-windows-x64.msi", "Tropfen.plugin.js", "Tropfen-Browser-Erweiterung-1.2.3-chrome-edge.zip"
 h = lambda b: hashlib.sha256(b).hexdigest()
@@ -46,34 +46,31 @@ def release(dateien, unterschrift=None):
         geladen.append(url[10:]); return inhalt[url[10:]]
     get.geladen = geladen; return get
 DAT = {MSI: MSI.encode(), PLUG: PLUG.encode(), ERW: ERW.encode()}                    # Inhalt = eigener Name, so stehen die Prüfsummen in der Liste
-st = {}; i = update.check(st, force=True, get=release(DAT), k="msi")
-ok(i["sha256"] == h(MSI.encode()) and not i["ohne_unterschrift"] and "unterschrieben" not in st, "Release ohne Unterschrift, noch nie eine gesehen: wie bisher über SHA256SUMS.txt")
-i = update.check(st, force=True, get=release(DAT, D["gültig"]), k="msi")
-ok(i["sha256"] == h(MSI.encode()) and i["stand"] == 2026122214 and st["unterschrieben"] is True, "gültige Unterschrift: Prüfsumme und Stand kommen aus der unterschriebenen Liste, gemerkt")
+st = {}; i = update.check(st, force=True, get=release(DAT, D["gültig"]), k="msi")
+ok(i["sha256"] == h(MSI.encode()) and i["stand"] == 2026122214 and not i["ohne_unterschrift"], "gültige Unterschrift: Prüfsumme und Stand kommen aus der unterschriebenen Liste")
 with tempfile.TemporaryDirectory() as t: ok(open(update.download(i, get=release(DAT), folder=t), "rb").read() == MSI.encode(), "unterschriebenes Paket wird geladen")
 i = update.check(st, force=True, get=release(DAT), k="msi")
-ok(i["sha256"] is None and i["ohne_unterschrift"] and wirft(lambda: update.download(i, get=release(DAT))), "danach ein Release ohne Unterschrift: nur Hinweis, nichts wird geladen")
+ok(i["sha256"] is None and i["ohne_unterschrift"] and wirft(lambda: update.download(i, get=release(DAT))), "Release ohne Unterschrift: nur Hinweis, nichts wird geladen")
 BOESE = dict(DAT, **{MSI: b"boese"}); g = release(BOESE, D["gültig"]); i = update.check(st, force=True, get=g, k="msi")
 ok(i["sha256"] is None and i["ohne_unterschrift"] and MSI not in g.geladen, "Datei und SHA256SUMS.txt ausgetauscht, alte Unterschrift daneben: nicht einmal geladen")
-frisch = {}
-ok(wirft(lambda: update.check(frisch, force=True, get=release(DAT, D["Prüfsumme geändert"]), k="msi"), U.UnterschriftFalsch) and not frisch.get("unterschrieben"), "gefälschte Liste: Fehler, auch beim allerersten Mal")
+ok(wirft(lambda: update.check({}, force=True, get=release(DAT, D["Prüfsumme geändert"]), k="msi"), U.UnterschriftFalsch), "gefälschte Liste: Fehler")
 ok(wirft(lambda: update.check({}, force=True, get=release({"Tropfen-9.9.9-windows-x64.msi": b"alt"}, D["leer"]), k="msi"), U.UnterschriftFalsch), "leere Unterschrift-Datei: Fehler statt „keine Unterschrift“")
-i = update.check({"unterschrieben": True}, force=True, get=release(dict(DAT, **{"Tropfen-9.9.9-windows-x64-portable.zip": b"p"}), D["gültig"]), k="portable")
+i = update.check({}, force=True, get=release(dict(DAT, **{"Tropfen-9.9.9-windows-x64-portable.zip": b"p"}), D["gültig"]), k="portable")
 ok(i["sha256"] is None and i["ohne_unterschrift"], "Paket fehlt in der unterschriebenen Liste: wartet")
-i = update.check({"unterschrieben": True}, force=True, get=release({"Tropfen-9.9.9-android.apk": b"apk"}), k="android")
+i = update.check({}, force=True, get=release({"Tropfen-9.9.9-android.apk": b"apk"}), k="android")
 ok(i["sha256"] == h(b"apk"), "APK: Android prüft die Unterschrift selbst, sie braucht die Liste nicht")
 alt = update.VERSION, update.STAND
 try:
     update.VERSION = "9.9.9"; update.STAND = 2026122213
     i = update.check({}, force=True, get=release(DAT, D["gültig"]), k="msi"); ok(i and i["gleich"], "gleiche Nummer, neuerer unterschriebener Stand: kommt")
     update.STAND = 2026122214; ok(update.check({}, force=True, get=release(DAT, D["gültig"]), k="msi") is None, "gleicher Stand: nichts zu tun")
-    update.STAND = 2026122213; ok(update.check({"unterschrieben": True}, force=True, get=release(DAT), k="msi") is None, "gleiche Nummer ohne Unterschrift: still warten")
+    update.STAND = 2026122213; ok(update.check({}, force=True, get=release(DAT), k="msi") is None, "gleiche Nummer ohne Unterschrift: still warten")
 finally:
     update.VERSION, update.STAND = alt
 with tempfile.TemporaryDirectory() as t:
-    for name, sig, state, soll in (("ohne Unterschrift", None, {"unterschrieben": True}, None), ("ausgetauscht", D["gültig"], {}, None)):
+    for name, sig in (("ohne Unterschrift", None), ("ausgetauscht", D["gültig"])):
         g = release(dict(DAT, **{ERW: b"boese"}), sig); rel = json.loads(g(update.API))
-        ok(update.sync_extension(rel, os.path.join(t, "e"), g, state) is soll and ERW not in g.geladen, f"Erweiterungs-Ordner: {name} – nicht geladen")
+        ok(update.sync_extension(rel, os.path.join(t, "e"), g) is None and ERW not in g.geladen, f"Erweiterungs-Ordner: {name} – nicht geladen")
 U.lesen = echt_lesen
 with tempfile.TemporaryDirectory() as t:
     for n in (MSI, U.NAME): open(os.path.join(t, n), "wb").write(b"1")
@@ -86,14 +83,14 @@ app = type("A", (), {})()
 class Var:
     def __init__(s, v): s.v = v
     def get(s): return s.v
-app._config = {"update_paket": "a" * 64 + " 2", "update_unterschrieben": True, "schutz_gefragt": True, "updates": "auto", "live_in": "Mikro", "bund_name": "Anna", "s_tempo": "robust", "unbekannt": 1, "sr": 44100}
+app._config = {"update_paket": "a" * 64 + " 2", "schutz_gefragt": True, "updates": "auto", "live_in": "Mikro", "bund_name": "Anna", "s_tempo": "robust", "unbekannt": 1, "sr": 44100}
 for k, x in dict(audio_mode="ofdm", auto_fix=True, outFormat="text", spitze="?", sr="48000", bps="1200", f0="kein", f1="2200", show_details=False).items(): setattr(app, k, Var(x))
 app._until_val = lambda: 3; app._decoder = lambda: "sp"; app._ofdm_settings = lambda: (_ for _ in ()).throw(ValueError()); app._live = None
 app.quick = type("Q", (), {"settings": lambda s: {}})(); app._wav_stufe = lambda: None; app._wav_ri = lambda: 1
 w = App._settings_values(app)
 with tempfile.TemporaryDirectory() as t:
     p = os.path.join(t, "e.json"); config.save_config(w, p); z = config.load_config(p)
-ok(all(z.get(k) == app._config[k] for k in ("update_paket", "update_unterschrieben", "schutz_gefragt", "updates", "live_in", "bund_name")), "gemerkte Werte ohne eigenes Bedienelement gehen beim Speichern nicht mehr verloren")
+ok(all(z.get(k) == app._config[k] for k in ("update_paket", "schutz_gefragt", "updates", "live_in", "bund_name")), "gemerkte Werte ohne eigenes Bedienelement gehen beim Speichern nicht mehr verloren")
 ok(z["sr"] == 48000 and "f0" not in z and "s_tempo" not in z and "unbekannt" not in z, "Bedienelemente gehen vor, alte und unbekannte Werte nicht")
 
 # ---------------------------------------------------------------- Werkzeug auf dem eigenen PC (Java)

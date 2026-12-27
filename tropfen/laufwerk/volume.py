@@ -593,7 +593,8 @@ class Laufwerk:
         """Neues Tropfen-Laufwerk auf dem Träger. schutz = [(art, geheimnis, bezeichnung), …] – ab Format 2
            („bund“, Schlüsselbund S1/S2/S3 + Zusatzschlüssel). zustand „fertig“ (Inhalt egal, z. B. neuer Container)
            oder „verschluesseln“ (vorhandene Daten bleiben, werden im Hintergrund verschlüsselt).
-           mit_wh: Wiederherstellungsschlüssel anlegen (ab Format 2: 512 Zeichen, Format 1: 48 Ziffern).
+           mit_wh: Wiederherstellungsschlüssel anlegen (ab Format 2: 512 Zeichen, Format 1: 48 Ziffern) – oder gleich der fertige Text
+           (kopf.wh2_neu), wenn er schon vorher gesichert wurde.
            karte (nur „verschluesseln“): je 16-MiB-Stück 1 = belegt, 0 = leer; None = alles umwandeln. gruendlich: leere Stücke mit
            Zufall überschreiben, sonst überspringen.
            Gibt (Laufwerk, Wiederherstellungsschlüssel-Text oder "") zurück.
@@ -614,7 +615,7 @@ class Laufwerk:
         slots = [K.slot_neu(vid, master, art, g, bez, kdf) for art, g, bez in schutz]
         wh_txt = ""
         if mit_wh and fmt >= 2:
-            wh_txt = K.wh2_neu()
+            wh_txt = mit_wh if isinstance(mit_wh, str) else K.wh2_neu()
             slots.append(K.slot_neu(vid, master, "wiederherstellung2", wh_txt, "Wiederherstellungsschlüssel"))
         elif mit_wh:
             wh_raw, wh_txt = K.wh_neu()
@@ -1039,11 +1040,12 @@ class Laufwerk:
                 return
         raise K.KopfFehler("Altes Passwort stimmt nicht")
 
-    def wh_erneuern(self) -> str:
-        """Neuen Wiederherstellungsschlüssel erzeugen (der alte gilt danach nicht mehr). Ab Format 2: 512 Zeichen."""
+    def wh_erneuern(self, txt: str = "") -> str:
+        """Neuen Wiederherstellungsschlüssel erzeugen (der alte gilt danach nicht mehr). Ab Format 2: 512 Zeichen, auf Wunsch schon fertig
+           und gesichert (txt aus kopf.wh2_neu)."""
         self._offen_pruefen()
         if self.format >= 2:
-            txt = K.wh2_neu()
+            txt = txt or K.wh2_neu()
             s = K.slot_neu(self.vid, self.master, "wiederherstellung2", txt, "Wiederherstellungsschlüssel")
         else:
             raw, txt = K.wh_neu()

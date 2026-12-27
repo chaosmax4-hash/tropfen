@@ -8,19 +8,25 @@ _SID = None                                   # Windows: SID des angemeldeten Be
 _ORDNER_OK = {}                               # Ordner -> True/False (je Programmlauf nur einmal versuchen)
 
 
-def write_private_file(path: str, data: bytes) -> None:
+OHNE_RECHTE = ("Auf diesem Laufwerk gibt es keine Zugriffsrechte (z. B. ein USB-Stick mit FAT32 oder exFAT): "
+               "Jeder, der an das Laufwerk kommt, kann die Datei lesen.")
+
+
+def write_private_file(path: str, data: bytes) -> bool:
     """Schreibt ATOMAR und nur für den eigenen Benutzer lesbar: erst in eine temporäre Datei im selben Ordner, auf die
        Platte zwingen, dann in einem Schritt umbenennen. Bricht etwas ab (Absturz, Strom weg), bleibt die alte Datei
        unverändert erhalten. „Nur für dich“: Linux/macOS Rechte 600 (Tropfens eigener Ordner 700); Windows kennt diese
-       Rechte nicht (Grok C-32) – dort setzt privat_machen die Zugriffsliste: nur du, SYSTEM, Administratoren."""
+       Rechte nicht (Grok C-32) – dort setzt privat_machen die Zugriffsliste: nur du, SYSTEM, Administratoren.
+       Rückgabe: False, wenn das Laufwerk keine Rechte kennt (Hinweis OHNE_RECHTE)."""
     tmp = temp_name(path)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
     try:
-        privat_machen(tmp, ziel=path)           # VOR den Daten: die Datei ist nie für andere lesbar
+        privat = privat_machen(tmp, ziel=path)  # VOR den Daten: die Datei ist nie für andere lesbar
         with os.fdopen(fd, "wb") as f:
             fd = None
             f.write(data); f.flush(); os.fsync(f.fileno())
         os.replace(tmp, path)
+        return privat
     except BaseException:
         if fd is not None:
             try: os.close(fd)
@@ -58,7 +64,8 @@ def privat_machen(pfad: str, ziel: str = None) -> bool:
     if profil and _im_ordner(ziel, profil):
         return ordner_privat(profil)
     if not WIN:
-        return True
+        try: return not os.stat(pfad).st_mode & 0o077        # FAT/exFAT-Sticks melden für alle Dateien dieselben Rechte
+        except OSError: return False
     return _icacls(pfad, ordner=False)
 
 

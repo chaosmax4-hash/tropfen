@@ -68,6 +68,7 @@ ok(body["v"] == 2 and s1_da and json.loads(_z.decompress(S1Daten(k1, b"Tropfen/q
 alt = qrbund.URL_PREFIX + qrbund._b64u(_z.compress(qrbund.canon({"v": 1, "id": "ab" * 12, "exp": int(time.time()) + 600, "b": obj}), 9))
 ok(kind(lambda: qrbund.peek(alt)) == "qr", "alter QR (Version 1, ohne Code möglich): verständlich abgelehnt")
 ok(qrbund.load_used() == [] and (qrbund.mark_used("ab"), qrbund.load_used())[1] == ["ab"], "„benutzt“-Liste wird gespeichert")
+ok(kind(lambda: qrbund.mark_used("ab")) == "used" and qrbund.load_used() == ["ab"], "zweites Fenster zugleich: derselbe QR gilt nur einmal")
 _alt_pfad = qrbund._used_path
 open(os.path.join(home, "blockiert"), "w").close()                     # eine DATEI, wo ein Ordner sein müsste
 qrbund._used_path = lambda: os.path.join(home, "blockiert", "qr-benutzt.json")
@@ -119,5 +120,10 @@ finally:
     A.messagebox.askyesno = alt_ask
 ok(r is False and fragen and "Prüfwert" in fragen[0][1] and app.master2.get() == "bleibt"
    and len(kontakte.list_all(app._kontakt_dir())) == n_vor, "C3: veränderter Schlüsselbund im QR, „Nein“: nichts eingesetzt, nichts gespeichert")
+asks = iter([qv["code"], None]); simpledialog.askstring = lambda *a, **k: next(asks); fragen.clear()
+A.messagebox.askyesno = lambda *a, **k: fragen.append(a) or True
+try: r = qrdlg.import_text(app, qv["text"])
+finally: A.messagebox.askyesno = alt_ask
+ok(r is True and len(fragen) == 1 and app.master2.get() == "V2", "… danach gilt derselbe QR noch: mit „Ja“ übernommen, nur einmal gefragt")
 app.destroy()
 print("ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)

@@ -104,8 +104,8 @@ ok(ls.items[itemId("Xaver")].t === ZUKUNFT + 1, "C3: eigene Änderung nach einer
 const used = [], gespeichert = []; let dazu = 0;
 const r3 = await qrTake({ engine: { call: async fn => fn === "qrPeek" ? { needsCode: false } : { id: "qr1", k: { name: "V", warn: "Prüfsumme des Schlüsselbunds passt nicht" } } },
   used, saveUsed: async l => gespeichert.push([...l]), addKeyring: async () => { dazu++; } }, "tropfen-qr", null);
-ok(r3.warn && r3.k && dazu === 0 && used.includes("qr1") && gespeichert.length === 1,
-   "C3: Einmal-QR mit verändertem Schlüsselbund: als benutzt vermerkt (wie Python), aber erst nach Bestätigung übernommen");
+ok(r3.warn && r3.k && dazu === 0 && !used.length && !gespeichert.length, "C3: Einmal-QR mit verändertem Schlüsselbund: erst fragen – bei „Nein“ gilt der QR weiter");
+await r3.nehmen(); ok(dazu === 1 && used.includes("qr1") && gespeichert.length === 1, "C3: … nach dem „Ja“ vermerkt und übernommen");
 // D3 (C-25): verstecken/auslesen schnell, größte Datei geht wirklich (vorher Bild über 40 Mio. Punkte = „kein Versteck“)
 {
   const zufall = n => { const d = new Uint8Array(n); for (let i = 0; i < n; i++) d[i] = (i * 2654435761 >>> 13) & 255; return d; };

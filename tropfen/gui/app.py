@@ -33,7 +33,7 @@ from tropfen.core.keys import (EXTRA_PREFIX_FILE, GEN_GROUPS, estimate_bits, gen
 from tropfen.core.s1 import parse_human_date
 from tropfen.data.bundle import (bundle_audio_json, bundle_fingerprint, bundle_pruefwert, fingerprint_known, bundle_from_ofdm_payload, bundle_load,
     bundle_make, bundle_to_json, bundle_to_ofdm_wav, bundle_to_wav)
-from tropfen.data.fileio import write_private_file
+from tropfen.data.fileio import OHNE_RECHTE, write_private_file
 from tropfen import resources
 from tropfen.textutil import _de, fmt_level
 from tropfen.version import VERSION, stand_text
@@ -295,6 +295,8 @@ class App(_TkBase):
         self._knopf(z, "In Datei speichern…", self.bundle_save)
         self._knopf(z, "Aus Datei laden…", self.bundle_load)
         z.dazu(ttk.Checkbutton(z, text="Kalender und Ton-Einstellungen mit in die Datei", variable=self.bundle_extras))
+        B.hinweis(k, "„In Datei speichern…“ schreibt alle Schlüssel lesbar in eine Datei: Wer sie bekommt, kann alles lesen. Sicherer sind "
+                     "„Einmal-QR…“ und der Geräte-Sync.", pady=(6, 0))
         z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))              # (3.9.7) wie sie auf dem Gerät liegen, und der Knopf dazu
         self._knopf(z, "Schützen…", self.schutz_open, sperren=False)
         l = z.dazu(ttk.Label(z, textvariable=self.kontakt_txt, foreground=theme.farbe("mut")))
@@ -1050,16 +1052,16 @@ class App(_TkBase):
             if not is_wav: data = bundle_to_json(b).encode("utf-8")
             elif use_ofdm: data = bundle_to_ofdm_wav(b, audio["sr"], ofdm)
             else: data = bundle_to_wav(b, **audio)
-            write_private_file(fp, data)
+            privat = write_private_file(fp, data)
             return len(data), bundle_fingerprint(b["s1_master"], b["s2_master"], b["s3_master"],    # (E4) langsam,
-                                                 parse_extra(b["s3_zusatzschluessel"]))             # hier im Hintergrund
+                                                 parse_extra(b["s3_zusatzschluessel"])), privat     # hier im Hintergrund
 
         def done(r, err):
             if err is not None: self._fail("Schlüsselbund speichern", err); return
-            n, fpr = r
-            self._set_status(f"Schlüsselbund gespeichert: {os.path.basename(fp)} ({n // 1024 or 1} KiB) – "
-                             f"Fingerabdruck {fpr}. Die Datei ist NICHT verschlüsselt: wer sie hat, kann alles lesen.",
-                             "warn")
+            n, fpr, privat = r
+            self._set_status(_t(f"Schlüsselbund gespeichert: {os.path.basename(fp)} ({n // 1024 or 1} KiB) – "
+                                f"Fingerabdruck {fpr}. Die Datei ist NICHT verschlüsselt: wer sie hat, kann alles lesen.")
+                             + ("" if privat else " " + _t(OHNE_RECHTE)), "warn")
         self._run_bg("Speichere Schlüsselbund …", work, done)
 
     def bundle_load(self):
@@ -1435,7 +1437,7 @@ class App(_TkBase):
                                                      laden=mode == "auto", ordner=self._update_dir() if k == "android" else None)
                 if verworfen: weg.append(1)
                 if mode == "auto" and k != "android":                  # (3.9.6) Browser-Erweiterung im festen Ordner aktuell halten, ganz still
-                    try: update.sync_extension(st.get("rel"), state=st)
+                    try: update.sync_extension(st.get("rel"))
                     except Exception: pass
                 res = (info, path, None)
             except Exception as e:
@@ -1488,10 +1490,9 @@ class App(_TkBase):
         self._config["sprache"] = code
         try: self.save_settings()
         except Exception: pass
-        if mass.web():
-            messagebox.showinfo("Sprache", "Die Sprache wechselt beim nächsten Start von Tropfen.\nThe language changes the next time Tropfen starts.\n语言将在下次启动 Tropfen 时更改。\n言語は次に Tropfen を起動したときに変わります。")
-        elif messagebox.askyesno("Sprache", "Tropfen jetzt neu starten, damit die Sprache wechselt?\nRestart Tropfen now to change the language?\n现在重新启动 Tropfen 以更改语言？\n今すぐ Tropfen を再起動して言語を切り替えますか？"):
-            self.neustart()
+        neu = lambda s: i18n.in_sprache(s, code)               # noqa: E731  (gefragt wird in der Sprache, die man gerade gewählt hat)
+        if mass.web(): messagebox.showinfo(neu("Sprache"), neu("Die Sprache wechselt beim nächsten Start von Tropfen."))
+        elif messagebox.askyesno(neu("Sprache"), neu("Tropfen jetzt neu starten, damit die Sprache wechselt?")): self.neustart()
 
     def neustart(self):
         """Tropfen schließen und gleich wieder öffnen (Verbindungen werden ordentlich getrennt)."""
@@ -1576,12 +1577,15 @@ class App(_TkBase):
         """(3.9) Geräte-Sync: Schlüsselbunde auf PC, Handy und im Discord-Plugin gleich halten."""
         if self._entsperrt(self.sync_open): syncdlg.SyncDialog(self, self._kontakt_dir())
 
-    def _apply_bundle(self, d: dict, warn: Optional[str], how: str, name: str = ""):
-        # (3.9.7, Grok C-30) Prüfsumme/Prüfwert passen nicht: verändert oder beschädigt – mit falschen Schlüsseln wären
-        # alle neuen Nachrichten für die Gegenstelle unlesbar. Darum nur nach ausdrücklichem „Ja“ übernehmen.
-        if warn and not messagebox.askyesno("Schlüsselbund", _t(warn) + "\n\n" + _t("Trotzdem übernehmen? (Nein = nichts ändern)")):
-            self._set_status(_t("Schlüsselbund nicht übernommen (Prüfsumme passt nicht).") + " " + _t(warn).replace("\n", " "), "warn")
-            return False
+    def _trotzdem(self, warn: Optional[str]) -> bool:
+        """(3.9.7, Grok C-30) Prüfsumme/Prüfwert passen nicht: verändert oder beschädigt – mit falschen Schlüsseln wären alle neuen
+           Nachrichten für die Gegenstelle unlesbar. Darum nur nach ausdrücklichem „Ja“ übernehmen."""
+        if not warn or messagebox.askyesno("Schlüsselbund", _t(warn) + "\n\n" + _t("Trotzdem übernehmen? (Nein = nichts ändern)")): return True
+        self._set_status(_t("Schlüsselbund nicht übernommen (Prüfsumme passt nicht).") + " " + _t(warn).replace("\n", " "), "warn")
+        return False
+
+    def _apply_bundle(self, d: dict, warn: Optional[str], how: str, name: str = "", gefragt: bool = False):
+        if not gefragt and not self._trotzdem(warn): return False
         try: self._bund_pw = bundle_pruefwert(d["s1_master"], d["s2_master"], d["s3_master"], parse_extra(d["extra_text"])) if name else None
         except ValueError: self._bund_pw = None
         self._schluessel_setzen(d["s1_master"], d["s2_master"], d["s3_master"], d["extra_text"])
@@ -1653,7 +1657,7 @@ class App(_TkBase):
         def laden():
             def work():
                 st = update.zustand(self._config); update.check(st, force=True)
-                update.sync_extension(st.get("rel"), state=st); return st
+                update.sync_extension(st.get("rel")); return st
 
             def done(st, err):
                 if st: update.zustand_merken(self._config, st)
@@ -1668,8 +1672,13 @@ class App(_TkBase):
         B.knopfzeile(f, ("Schließen", t.destroy, "rechts"))
         return t
 
+    def _ergebnis_weg(self):
+        """Vor jedem neuen Versuch: kein altes Ergebnis stehen lassen, das man aus Versehen verschickt."""
+        if not self._busy_flag: self._set_text(self.output, "")
+
     def on_encode(self):
         hinweise = []                                          # (Grok C-15) Erweiterungen sagen, wenn sie nichts tun konnten
+        self._ergebnis_weg()
         try:
             p = self._collect(encode=True)
             if p["in_fmt"] != "bin" and self._exts():
@@ -1722,6 +1731,7 @@ class App(_TkBase):
         self._run_bg("Verschlüssele und prüfe …", lambda: encode_job(p), done, plan=text_plan(p["until"], len(p["raw"]), True))
 
     def on_decode(self):
+        self._ergebnis_weg()
         try:
             p = self._collect(encode=False)
         except ValueError as e:
@@ -1738,9 +1748,7 @@ class App(_TkBase):
                 raise
 
         def done(res, err):
-            if err is not None:
-                self._set_text(self.output, "")              # kein altes Ergebnis stehen lassen
-                self._fail("Entschlüsseln", err); return
+            if err is not None: self._fail("Entschlüsseln", err); return
             satz = self._passt_zu(res["bund"]) + " " if res["bund"] else ""
             if res["bits"] is not None: self._set_text(self.binbuf, res["bits"])
             plain = res["plain"]
@@ -1767,8 +1775,8 @@ class App(_TkBase):
         s = self.output.get("1.0", "end-1c")
         if not s:
             self._set_status("Es gibt noch kein Ergebnis zum Kopieren.", "warn"); return
-        self.clipboard_clear(); self.clipboard_append(s); self.update()
-        self._set_status("Ergebnis kopiert.", "ok")
+        if B.kopieren(self, s): self._set_status("Ergebnis kopiert.", "ok")
+        else: self._set_status(B.KOPIEREN_GEHT_NICHT, "err")
 
     def save_out(self):
         s = self.output.get("1.0", "end-1c")
@@ -2214,41 +2222,57 @@ class App(_TkBase):
         except ValueError as e:
             self._fail("Ordner verschlüsseln", e); return
         schutz = self._schutz()
-        if mode is None:
-            a = messagebox.askyesnocancel("Ordner verschlüsseln", (
-                f"„{os.path.basename(src)}“ verschlüsseln:\n\nJa = als EINE Datei (Archiv-Strom .trpf – beliebig groß, auch viele TB; "
-                "Tropfen packt sie beim Entschlüsseln wieder als Ordner aus)\n\nNein = jede Datei einzeln (.trpf je Datei, "
-                "gleiche Unterordner im Ziel)"), parent=self)
-            if a is None: return
-            mode = "strom" if a else "einzeln"
+        name = os.path.basename(src.rstrip("/\\")) or _t("Ordner")
+        mode = mode or self._ordner_wie(name)
+        if mode is None: return
         if mode == "strom":
             dst = filedialog.asksaveasfilename(title="Verschlüsselten Ordner speichern als", defaultextension=FILE_EXT,
-                                               initialfile=os.path.basename(src.rstrip("/\\")) + FILE_EXT,
-                                               initialdir=os.path.dirname(src), filetypes=[("Tropfen-Datei", FILE_EXT)])
+                                               initialfile=name + FILE_EXT, initialdir=os.path.dirname(src), filetypes=[("Tropfen-Datei", FILE_EXT)])
             if not dst: return
-            try:
-                total = F.plan(src)[1]
-            except (OSError, F.FolderError) as e:
-                self._fail("Ordner verschlüsseln", e); return
+
+            def gelesen(p, err):
+                if err is not None: self._fail("Ordner verschlüsseln", err); return
+                self._run_bg(f"Verschlüssele Ordner {name} ({human_size(p[1])}) …",
+                             lambda: F.encrypt_folder(src, dst, m1, m2, m3, extra, schutz=schutz, geplant=p), done, plan=file_plan(3, p[1], "enc"))
 
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
                 msg = (_t(f"Ordner verschlüsselt: {info['dateien']} Dateien, {human_size(info['size'])} → {os.path.basename(dst)}")
                        + (_t(f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen") if info["uebersprungen"] else "") + ".")
-                self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst)
-            self._run_bg(f"Verschlüssele Ordner {os.path.basename(src)} ({human_size(total)}) …",
-                         lambda: F.encrypt_folder(src, dst, m1, m2, m3, extra, schutz=schutz), done, plan=file_plan(3, total, "enc"))
+                self.file_info.set(msg); self._set_status(msg, "warn" if info["geaendert"] else "ok"); self._result(dst)
+                if info["geaendert"]:
+                    messagebox.showwarning("Ordner verschlüsseln", _t(
+                        "Während des Verschlüsselns hat ein Programm in diese Dateien geschrieben. Das Neueste davon fehlt in der verschlüsselten Datei:")
+                        + "\n\n" + "\n".join("• " + n for n in info["geaendert"][:15]) + ("\n…" if len(info["geaendert"]) > 15 else ""), parent=self)
+            self._run_bg(f"Lese Ordner {name} …", lambda: F.plan(src), gelesen)          # große Ordner: nicht im Fenster zählen, sonst steht es still
         else:
-            out = filedialog.askdirectory(title="Zielordner für die verschlüsselten Dateien (nicht im Quellordner)",
-                                          initialdir=os.path.dirname(src))
+            out = filedialog.askdirectory(title="Wohin? Tropfen legt dort einen neuen Ordner mit den verschlüsselten Dateien an", initialdir=os.path.dirname(src))
             if not out: return
+            out = F._frei(os.path.join(out, name + " (" + _t("verschlüsselt") + ")"))
 
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
                 msg = f"{info['dateien']} Dateien einzeln verschlüsselt → {info['ziel']}."
                 self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["ziel"])
-            self._run_bg(f"Verschlüssele jede Datei in {os.path.basename(src)} …",
+            self._run_bg(f"Verschlüssele jede Datei in {name} …",
                          lambda: F.encrypt_folder_each(src, out, m1, m2, m3, extra, schutz=schutz), done)
+
+    def _ordner_wie(self, name: str):
+        """Als eine Datei („strom“) oder jede einzeln („einzeln“)? None: abgebrochen."""
+        wahl = [None]
+        d = B.Fenster(self, "Ordner verschlüsseln", 560, spaeter=True)
+        B.text(d.innen, _t("Wie soll „{0}“ verschlüsselt werden?").replace("{0}", name), art="fett").pack(fill="x")
+
+        def nimm(w): wahl[0] = w; d.destroy()
+        for w, titel, was, stil in (
+                ("strom", "Als eine Datei (empfohlen)", "Eine .trpf-Datei, beliebig groß. Von außen sieht man nicht, was darin ist. Beim Entschlüsseln wird wieder "
+                 "ein Ordner daraus.", "Haupt.TButton"),
+                ("einzeln", "Jede Datei einzeln", "Ein neuer Ordner mit einer .trpf für jede Datei. Gut für Cloud-Ordner. Die Dateinamen bleiben sichtbar.", "TButton")):
+            ttk.Button(d.innen, text=titel, style=stil, command=lambda w=w: nimm(w)).pack(anchor="w", pady=(14, 2))
+            B.text(d.innen, was, "mut").pack(fill="x")
+        B.knopfzeile(d.innen, ("Abbrechen", d.destroy, "rechts"))
+        d.modal(); d.warten()
+        return wahl[0]
 
     def file_decrypt(self, src: str = None):
         src = src or filedialog.askopenfilename(title="Tropfen-Datei (.trpf) wählen", initialdir=self._dir(),

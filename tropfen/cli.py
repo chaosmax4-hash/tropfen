@@ -87,6 +87,10 @@ def _audio(ap, ofdm=True):
                        help="Spitzenbegrenzung: leistung (Standard) oder sauber (sehr gutes Signal; Kanaltest sagt es)")
 
 
+def _ersetzen(p):
+    p.add_argument("--ueberschreiben", action="store_true", help="eine Zieldatei, die es schon gibt, ersetzen (sonst bricht Tropfen ab)")
+
+
 def _schutz_wahl(p):
     from tropfen.core.fehlerschutz import STUFEN
     p.add_argument("--fehlerschutz", choices=["aus", *(n for n, _m in STUFEN.values())],
@@ -139,26 +143,26 @@ def build_parser():
     p.add_argument("datei"); p.add_argument("--ziel", help="Ausgabedatei (Standard: <datei>.trpf)")
     _immer_alle(p)
     p.add_argument("--kompression", choices=["auto", "an", "aus"], default="auto")
-    _schutz_wahl(p); _keys(p)
+    _ersetzen(p); _schutz_wahl(p); _keys(p)
 
     p = sub.add_parser("ordner-verschluesseln", help="(3.9) ganzen Ordner verschlüsseln – als ein Strom (beliebig groß) oder einzeln")
     p.add_argument("ordner"); p.add_argument("--ziel", help="Ausgabe: .trpf (Strom) bzw. Zielordner (--einzeln)")
     p.add_argument("--einzeln", action="store_true", help="jede Datei einzeln als .trpf (gleiche Unterordner)")
     _immer_alle(p)
-    _schutz_wahl(p); _keys(p)
+    _ersetzen(p); _schutz_wahl(p); _keys(p)
 
     p = sub.add_parser("datei-entschluesseln", help=".trpf entschlüsseln (Originalname wird wiederhergestellt)")
     p.add_argument("datei"); p.add_argument("--ordner", help="Zielordner (Standard: neben der .trpf)")
     p.add_argument("--ziel", help="genauer Zielpfad (statt Originalname)")
     p.add_argument("--nicht-entpacken", action="store_true", help="verschlüsselten Ordner als .tar ausgeben statt auszupacken")
-    _keys(p)
+    _ersetzen(p); _keys(p)
 
     p = sub.add_parser("pruefen", help="(3.9.7) .trpf-Dateien prüfen: heil? welcher Schlüsselbund passt? (ändert nichts)")
     p.add_argument("datei", nargs="+", help="Dateien oder Ordner (mit allen Unterordnern)")
     _keys(p)
 
     p = sub.add_parser("reparieren", help="(3.9.7) beschädigte .trpf mit Fehlerschutz wieder ganz machen (braucht keinen Schlüssel)")
-    p.add_argument("datei"); p.add_argument("--ziel", help="Ausgabedatei (Standard: „<name> (repariert).trpf“ daneben)")
+    p.add_argument("datei"); p.add_argument("--ziel", help="Ausgabedatei (Standard: „<name> (repariert).trpf“ daneben)"); _ersetzen(p)
 
     p = sub.add_parser("retten", help="(3.9.7) aus einer beschädigten .trpf alles holen, was noch heil ist")
     p.add_argument("datei"); p.add_argument("--ordner", help="Zielordner (Standard: neben der Datei)")
@@ -334,9 +338,9 @@ def _ofdm_opts(a) -> dict:
             "spitze": a.spitze}
 
 
-def _write(path: str, data: bytes):
+def _write(path: str, data: bytes) -> bool:
     from tropfen.data.fileio import write_private_file
-    write_private_file(path, data)
+    return write_private_file(path, data)
 
 
 # ---------- Befehle ----------
@@ -452,12 +456,20 @@ def _decode_wavs(a, wavs):
     return outs
 
 
+def _nicht_da(ziel: str, a) -> str:
+    """Es wird nichts still überschrieben, auch nicht mit --ziel."""
+    if os.path.lexists(ziel) and not a.ueberschreiben:
+        raise ValueError(f"„{ziel}“ gibt es schon (mit --ueberschreiben ersetzen)")
+    return ziel
+
+
 def cmd_datei_verschluesseln(a):
     from tropfen.core.filecrypt import FILE_EXT, encrypt_file
     from tropfen.data.filetypes import detect_file, human_size
     dst = a.ziel or a.datei + FILE_EXT
     from tropfen.data.fileio import same_file
     if same_file(dst, a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")   # vor dem (evtl. fragenden) Schlüssel
+    _nicht_da(dst, a)
     k = _secrets(a)
     from tropfen.app.jobs import file_plan
     kind = detect_file(a.datei)
@@ -475,15 +487,16 @@ def cmd_ordner_verschluesseln(a):
     from tropfen.core.filecrypt import FILE_EXT
     from tropfen.data.filetypes import human_size
     from tropfen.app.jobs import file_plan
+    out = a.ziel or a.ordner.rstrip("/\\") + ("_verschluesselt" if a.einzeln else FILE_EXT)
+    if not a.einzeln: _nicht_da(out, a)
     k = _secrets(a)
     if a.einzeln:
-        out = a.ziel or a.ordner.rstrip("/\\") + "_verschluesselt"
-        info = F.encrypt_folder_each(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], log=_say, schutz=_schutz(a))
+        info = F.encrypt_folder_each(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], log=_say, schutz=_schutz(a), ueberschreiben=a.ueberschreiben)
         _say(f"{info['dateien']} Dateien einzeln verschlüsselt → {out}"); return 0
-    dst = a.ziel or a.ordner.rstrip("/\\") + FILE_EXT
-    total = F.plan(a.ordner)[1]
-    info = _run(a, lambda: F.encrypt_folder(a.ordner, dst, k["master1"], k["master2"], k["master3"], k["extra3"], schutz=_schutz(a)), file_plan(3, total, "enc"))
-    _say(f"Ordner verschlüsselt (S1 + S2 + S3): {info['dateien']} Dateien, {human_size(info['size'])} → {dst}{_mit_schutz(info['schutz'])}")
+    p = F.plan(a.ordner)
+    info = _run(a, lambda: F.encrypt_folder(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], schutz=_schutz(a), geplant=p), file_plan(3, p[1], "enc"))
+    _say(f"Ordner verschlüsselt (S1 + S2 + S3): {info['dateien']} Dateien, {human_size(info['size'])} → {out}{_mit_schutz(info['schutz'])}")
+    if info["geaendert"]: _say("Achtung: Währenddessen hat ein Programm in diese Dateien geschrieben, das Neueste fehlt darin: " + ", ".join(info["geaendert"][:20]))
     return 0
 
 
@@ -494,6 +507,7 @@ def cmd_datei_entschluesseln(a):
     from tropfen.core.filecrypt import peek_file
     from tropfen.data.fileio import same_file
     if a.ziel and same_file(a.ziel, a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")
+    if a.ziel: _nicht_da(a.ziel, a)
     k = _secrets(a)
     head = peek_file(a.datei)
     info = _run(a, lambda: decrypt_file(a.datei, a.ordner, k["master2"], k["master3"], k["extra3"], dst=a.ziel,
@@ -572,9 +586,12 @@ def cmd_bund_erzeugen(a):
     b = bundle_make(generate_secret(GEN_GROUPS["S1"]), generate_secret(GEN_GROUPS["S2"]), generate_secret(GEN_GROUPS["S3"]),
                     generate_secret(GEN_GROUPS["S3"]))
     data = bundle_to_wav(b, 48000, 1000, 750.0, 2500.0) if a.ausgabe.lower().endswith(".wav") else bundle_to_json(b).encode()
-    _write(a.ausgabe, data)
+    privat = _write(a.ausgabe, data)
     fp = bundle_fingerprint(b["s1_master"], b["s2_master"], b["s3_master"], parse_extra(b["s3_zusatzschluessel"]))   # (E4) langsam
     _say(f"Schlüsselbund geschrieben: {a.ausgabe} – Fingerabdruck {fp}. NICHT verschlüsselt: gut verwahren.")
+    if not privat:
+        from tropfen.data.fileio import OHNE_RECHTE
+        _say(OHNE_RECHTE)
     return 0
 
 
@@ -702,6 +719,7 @@ def cmd_reparieren(a):
     stamm, ext = os.path.splitext(a.datei)
     ziel = a.ziel or _free_name(f"{stamm} (repariert){ext}")
     if same_file(ziel, a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")
+    _nicht_da(ziel, a)
     r = _run(a, lambda: filecheck.reparieren(a.datei, ziel))
     _say(f"{r['repariert']} beschädigte Stellen repariert." if r["repariert"] else "Die Datei war heil – die Kopie ist es auch.")
     print(r["path"])

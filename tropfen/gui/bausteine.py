@@ -402,6 +402,18 @@ def oeffnen(pfad: str, eltern=None) -> bool:
         return False
 
 
+KOPIEREN_GEHT_NICHT = "Kopieren ging nicht: Ein anderes Programm hält die Zwischenablage gerade fest. Bitte noch einmal versuchen."
+
+
+def kopieren(w, text: str) -> bool:
+    """Text in die Zwischenablage. False, wenn ein anderes Programm sie auch nach mehreren Versuchen festhält."""
+    for i in range(6):
+        if i: time.sleep(0.05)
+        try: w.clipboard_clear(); w.clipboard_append(text); w.update(); return True
+        except tk.TclError: pass
+    return False
+
+
 def ordnerzeile(eltern, pfad: str, pady=(4, 10)):
     """Pfad eines Ordners zum Ablesen, darunter „Ordner öffnen“ und „Pfad kopieren“. Rückgabe: Zeile mit den Knöpfen."""
     v = tk.StringVar(value=pfad)
@@ -412,11 +424,10 @@ def ordnerzeile(eltern, pfad: str, pady=(4, 10)):
         if not oeffnen(pfad, eltern.winfo_toplevel()):
             messagebox.showinfo("Ordner", _t("Der Ordner ließ sich nicht öffnen.") + "\n\n" + pfad, parent=eltern.winfo_toplevel())
 
-    def kopieren():
-        eltern.clipboard_clear(); eltern.clipboard_append(pfad)
-        k.configure(text="Kopiert"); eltern.after(2000, lambda: k.winfo_exists() and k.configure(text="Pfad kopieren"))
+    def ablegen():
+        k.configure(text="Kopiert" if kopieren(eltern, pfad) else "Ging nicht"); eltern.after(2000, lambda: k.winfo_exists() and k.configure(text="Pfad kopieren"))
     z.dazu(ttk.Button(z, text="Ordner öffnen", command=auf))
-    k = z.dazu(ttk.Button(z, text="Pfad kopieren", command=kopieren))
+    k = z.dazu(ttk.Button(z, text="Pfad kopieren", command=ablegen))
     return z
 
 

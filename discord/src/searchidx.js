@@ -5,6 +5,7 @@
 // Ohne den passenden Schlüsselbund ist ein Fach unlesbar; wird der Schlüsselbund gelöscht oder geändert, verfällt sein Fach.
 import pako from "pako";
 import * as T from "./core.js";
+import { entpacken } from "./entpacken.js";
 import { b64, unb64 } from "./sync.js";
 
 export const MAX_ENTRIES = 20000, MAX_TEXT = 4000;
@@ -32,7 +33,7 @@ export function open(kr, box) {
     if (!box || box.v !== 1) return null;
     const pt = T.xcDec(unb64(box.c), aadFor(kr), unb64(box.n, 24), keyFor(kr));
     if (!pt) return null;
-    const e = JSON.parse(T.fromUtf8(pako.inflate(pt)));
+    const e = JSON.parse(T.fromUtf8(entpacken(pt, 64 << 20)));
     return Array.isArray(e) ? e.filter(x => Array.isArray(x) && x.length === 4 && typeof x[3] === "string") : null;
   } catch { return null; }
 }

@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                nachtMelden();
+                systemMelden();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -215,15 +215,16 @@ public class MainActivity extends Activity {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    /** Nachtmodus des Handys an die Seite melden (sie richtet sich danach, wenn in den Einstellungen „Wie das System“ steht). */
-    private void nachtMelden() {
-        if (web != null) web.evaluateJavascript("window.tkSystemDunkel && tkSystemDunkel(" + nacht() + ")", null);
+    /** Nachtmodus (gilt, wenn in Tropfen „Wie das System“ steht) und Schriftgröße aus den Einstellungen des Handys an die Seite melden. */
+    private void systemMelden() {
+        if (web != null) web.evaluateJavascript("window.tkSystemDunkel && (tkSystemDunkel(" + nacht() + "), tkSystemSchrift("
+                + getResources().getConfiguration().fontScale + "))", null);
     }
 
     @Override
     public void onConfigurationChanged(Configuration neu) {
         super.onConfigurationChanged(neu);
-        nachtMelden();
+        systemMelden();
     }
 
     // ------------------------------------------------------------------ Texte in der Sprache der App (für Meldungen von Android)
@@ -408,7 +409,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        nachtMelden();
+        systemMelden();
         if (web != null) web.evaluateJavascript("window.tkResume && tkResume()", null);
         PyObject m = pyMain;
         if (m != null) {

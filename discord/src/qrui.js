@@ -33,19 +33,19 @@ export function qrShow(ctx, kr) {
 }
 
 /** QR-Link übernehmen. ctx: {engine, used: string[], saveUsed(list), addKeyring(k), offen(), koppeln(paket)} ; codeEl: Eingabefeld (wird bei
-    Bedarf gezeigt). Rückgabe: {ok, k}, {gekoppelt: Ergebnis} oder {needCode: true} – Fehler werfen */
+    Bedarf gezeigt). Rückgabe: {ok, k}, {gekoppelt: Ergebnis}, {needCode: true} oder {warn, k, nehmen()} – Fehler werfen. Bei warn ist der QR noch
+    nicht verbraucht: erst nehmen() (nach dem „Ja“) vermerkt ihn und übernimmt den Schlüsselbund. */
 export async function qrTake(ctx, text, codeEl, name = "") {
   if (ctx.offen) await ctx.offen();                  // (3.9.7) gesperrte Schlüsselbunde: erst entsperren – sonst wäre der QR verbraucht und weg
   const head = await ctx.engine.call("qrPeek", text);
   if (head.needsCode && !(codeEl && codeEl.value.trim())) { if (codeEl) { codeEl.style.display = ""; codeEl.focus(); } return { needCode: true }; }
   const r = await ctx.engine.call("qrOpen", text, codeEl ? codeEl.value : "", ctx.used, name);
   if (r.koppeln && !ctx.koppeln) throw new Error("Dieser QR verbindet ein Gerät mit dem Geräte-Sync – das geht hier nicht.");
-  ctx.used.push(r.id); while (ctx.used.length > 500) ctx.used.shift();
-  await ctx.saveUsed(ctx.used);                    // (Grok C-22) wie Python: erst vermerken, dann übernehmen
-  if (r.koppeln) return { gekoppelt: await ctx.koppeln(r.koppeln) };
+  const vermerken = async () => { ctx.used.push(r.id); while (ctx.used.length > 500) ctx.used.shift(); await ctx.saveUsed(ctx.used); };   // (Grok C-22) wie Python: erst vermerken, dann übernehmen
+  if (r.koppeln) { await vermerken(); return { gekoppelt: await ctx.koppeln(r.koppeln) }; }
   if (!r.k.name) r.k.name = name || "Einmal-QR";
-  if (r.k.warn) return { warn: r.k.warn, k: r.k };  // (Grok C-30) verändert/beschädigt: erst nach Bestätigung (ctx.addKeyring)
-  const k = await ctx.addKeyring(r.k);
-  return { ok: true, k };
+  const nehmen = async () => { await vermerken(); return ctx.addKeyring(r.k); };
+  if (r.k.warn) return { warn: r.k.warn, k: r.k, nehmen };  // (Grok C-30) verändert/beschädigt: erst nach Bestätigung
+  return { ok: true, k: await nehmen() };
 }
 export { looksLike };

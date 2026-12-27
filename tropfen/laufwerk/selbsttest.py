@@ -11,15 +11,18 @@ Ablauf (alles im Ordner, Standard: Desktop\\Tropfen-Laufwerk-Selbsttest):
      (eine offene Datei, ein Explorer-Fenster – erkennen, Explorer-Fenster schließen, „Trotzdem übernehmen“ wie
      chkdsk /X), im Betrieb prüfen, mit dem Wiederherstellungsschlüssel (512 Zeichen) öffnen, Tropfen wieder entfernen,
      Dateien direkt prüfen
-  4. Partition und ganzen Datenträger neu einrichten (Test-VHD, alles darauf wird gelöscht), wiederfinden, entsperren
-  5. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
+  4. Zwei gleich große Test-Platten: eine auswählen, dann beide mit vertauschten Nummern wieder anschließen – verschlüsselt wird
+     trotzdem die gewählte, die andere bleibt, wie sie ist. Sperren, während ein fremdes Programm die Platte offen hält
+  5. Partition und ganzen Datenträger neu einrichten (Test-VHD, alles darauf wird gelöscht), wiederfinden, entsperren
+  6. Ordner wie BitLocker (auf einer Test-VHD): Ordner mit Testdateien an seinem Platz verschlüsseln, ist ein
      Bereitstellungspunkt, sperren (Ordner leer bis auf Hinweis, Schreiben verboten), entsperren, Ordnerschutz entfernen
-  6. Eine 24-TB-Platte (Test-VHD, belegt nur, was wirklich geschrieben wird) ganz umwandeln und zurück, mit Dateien über 2 und
+  7. Eine 24-TB-Platte (Test-VHD, belegt nur, was wirklich geschrieben wird) ganz umwandeln und zurück, mit Dateien über 2 und
      16 TiB hinweg – dort würden 32-Bit-Zahlen überlaufen
 Danach wird alles wieder entfernt (nur was der Test selbst angelegt hat). Protokoll: selbsttest-protokoll.txt"""
 import hashlib, os, platform, struct, subprocess, sys, time, traceback
 
 from tropfen.laufwerk import windows as W
+from tropfen.laufwerk.ablage import Ablage
 from tropfen.laufwerk.dienst import IQN_PREFIX, Verwaltung, cfg_laden, cfg_speichern
 from tropfen.version import VERSION
 
@@ -245,8 +248,7 @@ def test_neu(L: Lauf, v: Verwaltung):
             f.write("wird geloescht")
         for ganz, was in ((False, "Partition"), (True, "ganzer Datenträger")):
             t0 = time.time()
-            e, wh = v.neu_partition(d["Disk"], None if ganz else d["Part"], "TTEST-N", BUND, gruendlich=ganz, inventar=W.inventar(),
-                                    ganzer_datentraeger=ganz, fortschritt=L.log)
+            e, wh = v.neu_partition(_ken(d, ganz), "TTEST-N", BUND, gruendlich=ganz, fortschritt=L.log)
             root = e.buchstabe + ":\\"
             L.ok(bool(e.buchstabe) and os.path.isdir(root) and not os.path.exists(root + "alt.txt") and not os.path.exists(root + "daten"),
                  f"{was} neu eingerichtet, leer, als {e.buchstabe}: eingebunden ({time.time() - t0:.1f} s)")
@@ -349,7 +351,7 @@ def test_ordner(L: Lauf, v: Verwaltung):
         _vhd_weg(L, pfad)
 
 
-def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
+def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str):
     """(3.9.7) „Das Laufwerk wird benutzt“: eine offene Datei und ein Explorer-Fenster auf dem Laufwerk.
        1) Umwandeln ohne Erzwingen → LaufwerkBenutzt, nichts kaputt; 2) Explorer-Fenster wird erkannt und geschlossen;
        3) „Trotzdem übernehmen“ (wie chkdsk /X) mit der noch offenen Datei → klappt. Rückgabe wie umwandeln."""
@@ -364,7 +366,7 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
              f"gefunden, wer die Datei offen hat ({time.time() - t0:.1f} s): {[(x['name'], x['pid'], x['pfad'], x['anzahl']) for x in wer][:4]}")
         t0 = time.time()
         try:
-            v.umwandeln(d["Disk"], d["Part"], "TTEST-U", BUND, inventar=inv, fortschritt=L.log)
+            v.umwandeln(_ken(d), "TTEST-U", BUND, fortschritt=L.log)
             L.ok(False, "offene Datei: Umwandeln hätte „wird benutzt“ melden müssen")
         except W.LaufwerkBenutzt as ex:
             L.ok(ex.pfad.upper() == lw.upper(), f"offene Datei: „wird benutzt“ für {ex.pfad} nach {time.time() - t0:.1f} s")
@@ -391,8 +393,12 @@ def _benutzt_pruefen(L: Lauf, v: Verwaltung, d: dict, root: str, inv: dict):
         except Exception as ex:
             L.ok(False, f"Explorer-Fenster erkennen/schließen: {ex}")
         t0 = time.time()
-        e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-U", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True)
+        ab = Ablage("datei", os.path.join(L.ordner, "wiederherstellung.txt"), "TTEST-U")
+        e, wh = v.umwandeln(_ken(d), "TTEST-U", BUND, fortschritt=L.log, erzwingen=True, sichern=ab.sichern)
         L.ok(True, f"„Trotzdem übernehmen“ (wie chkdsk /X) trotz offener Datei: umgewandelt ({time.time() - t0:.1f} s)")
+        with open(ab.pfad, encoding="utf-8") as f:
+            L.ok(W.K.wh2_aus_text(f.read()) == W.K.wh2_lesen(wh), "der Wiederherstellungsschlüssel liegt als Datei am gewählten Ort")
+        ab.zurueck()
         L.ok("karte" in e.lw.kopf or not e.lw.wandelt, "… und auch dann ist bekannt, was belegt ist (Windows, Belegungstabelle und Dateitabelle)")
         return e, wh
     finally:
@@ -426,6 +432,12 @@ $p = Get-Partition -DiskNumber $d.Number | Where-Object { $_.Type -eq 'Basic' } 
     return d
 
 
+def _ken(d: dict, ganz: bool = False) -> dict:
+    """Kennung der Test-Partition (oder des ganzen Test-Datenträgers), wie das Fenster sie beim Auswählen bekommt."""
+    dk = next(x for x in W.inventar()["disks"] if x["Number"] == d["Disk"])
+    return W.kennung(dk, None if ganz else next(p for p in dk["Teile"] if p["Nr"] == d["Part"]))
+
+
 def _vhd_weg(L: Lauf, pfad: str):
     try:
         W.ps("Dismount-DiskImage -ImagePath $env:T_P | Out-Null", {"T_P": pfad})
@@ -450,8 +462,7 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         _soll_cache[root] = soll
         L.ok(_pruefen(os.path.join(root, "daten"), soll), "Testdateien (48 MiB) auf die normale NTFS-Partition geschrieben")
         time.sleep(3)                                   # Virenscanner die frischen Testdateien prüfen lassen
-        inv = W.inventar()
-        e, wh = _benutzt_pruefen(L, v, d, root, inv)
+        e, wh = _benutzt_pruefen(L, v, d, root)
         L.ok(e.buchstabe == d["Letter"] and e.lw.format == 3 and len("".join(wh.split())) == 512,
              f"umgewandelt (S1 → S2 → S3, Wiederherstellungsschlüssel 512 Zeichen) und sofort wieder da als {e.buchstabe}:")
         root = e.buchstabe + ":\\"
@@ -501,7 +512,7 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
             return schritt(lw, untergrenze)
         Laufwerk.schritt = langsam
         try:
-            e, _wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-H", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True)
+            e, _wh = v.umwandeln(_ken(d), "TTEST-H", BUND, fortschritt=L.log, erzwingen=True, gruendlich=True)
             e.pause.set()
             time.sleep(3)
         finally:
@@ -554,6 +565,75 @@ def test_umwandeln(L: Lauf, v: Verwaltung):
         _vhd_weg(L, pfad)
 
 
+_HALTER = r"""
+$k = Add-Type -PassThru -Name K -Namespace T -MemberDefinition '[DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
+  public static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr p, uint c, uint f, IntPtr t);'
+"griff " + $k::CreateFileW($env:T_D, [uint32]2147483648, 3, [IntPtr]::Zero, 3, 0, [IntPtr]::Zero)
+Start-Sleep 600
+"""
+
+
+def test_zwei_gleiche(L: Lauf, v: Verwaltung):
+    """(3.9.7) Das gewählte Laufwerk und nur das (24.12.2026 wurde einmal die falsche von zwei gleichen Festplatten gelöscht): zwei gleich
+       große Test-Platten, zwischen Auswählen und Anfangen bekommen sie vertauschte Nummern. Danach Sperren, während ein fremdes Programm die
+       Platte offen hält – das ging vorher erst nach drei Minuten und dann gar nicht."""
+    from tropfen.laufwerk import offen
+    pfade, e, halter = [os.path.join(L.ordner, f"selbsttest-zwei{i}.vhdx") for i in (1, 2)], None, None
+    try:
+        a, b = (_vhd(L, p, 200) for p in pfade)
+        soll = [_dateien(os.path.join(x["Letter"] + ":\\", "daten"), n=3, mib=9) for x in (a, b)]
+        ken = _ken(b)
+        L.ok(ken != _ken(a), f"zwei gleich große Platten ({a['Letter']}: Datenträger {a['Disk']}, {b['Letter']}: Datenträger {b['Disk']}) werden unterschieden")
+        for p in pfade:
+            W.ps("Dismount-DiskImage -ImagePath $env:T_P | Out-Null", {"T_P": p})
+        for p in reversed(pfade):                             # andersherum anschließen: jetzt haben sie die Nummern der anderen
+            W.ps("Mount-DiskImage -ImagePath $env:T_P | Out-Null", {"T_P": p})
+            time.sleep(2)
+        inv = W.inventar()
+        nr = {p.get("Letter"): dk["Number"] for dk in inv["disks"] for p in dk["Teile"]}
+        L.ok(nr.get(a["Letter"]) == b["Disk"] and nr.get(b["Letter"]) == a["Disk"],
+             f"Nummern vertauscht: {a['Letter']}: ist jetzt Datenträger {nr.get(a['Letter'])}, {b['Letter']}: Datenträger {nr.get(b['Letter'])}")
+        liste = {z["lw"]: z["grund"] for z in W.ziele(inv, "umwandeln", v.eintraege)}
+        L.ok(liste.get(a["Letter"] + ":") == liste.get(b["Letter"] + ":") == "" and liste.get("C:"), f"Liste „Wo?“: {liste}")
+        e, _wh = v.umwandeln(ken, "TTEST-Z", BUND, fortschritt=L.log, erzwingen=True)
+        L.ok(e.disk == a["Disk"] and e.buchstabe == b["Letter"] and _warten(e, "fertig") and _pruefen(os.path.join(e.buchstabe + ":\\", "daten"), soll[1]),
+             f"verschlüsselt wurde {b['Letter']}: (jetzt Datenträger {e.disk}), alle Dateien da")
+        typ = W.partition_info(b["Disk"], a["Part"])["typ"]
+        L.ok(typ.lower() == W.K.GPT_BASIC.lower() and _pruefen(os.path.join(a["Letter"] + ":\\", "daten"), soll[0]),
+             f"… und {a['Letter']}: ist nicht angefasst (normaler Partitionstyp, alle Dateien da)")
+        halter = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _HALTER], env=dict(os.environ, T_D=W.disk_pfad(e.vdisk)),
+                                  stdout=subprocess.PIPE, creationflags=W.CREATE_NO_WINDOW)      # ein Programm, das Festplatten überwacht
+        L.log("fremdes Programm: " + halter.stdout.readline().decode("ascii", "replace").strip())
+        t0 = time.time()
+        wer = offen.wer_haelt_platte(e.vdisk)
+        L.ok(any("powershell" in n.lower() for n in wer), f"gefunden, wer die Platte offen hält ({time.time() - t0:.1f} s): {wer}")
+        t0 = time.time()
+        v.trennen(e, erzwingen=True)
+        L.ok(time.time() - t0 < 40 and not e.eingebunden and not e.lw.offen and not os.path.exists(b["Letter"] + ":\\daten"),
+             f"trotzdem in {time.time() - t0:.1f} s gesperrt, das Laufwerk ist weg ({'Windows hält die Platte noch' if v.ruhend else 'Windows hat sie losgelassen'})")
+        t0 = time.time()
+        l2 = v.einbinden(e, BUND)
+        L.ok(l2 == b["Letter"] and _pruefen(os.path.join(l2 + ":\\", "daten"), soll[1]), f"… und gleich wieder entsperrt ({time.time() - t0:.1f} s), alle Dateien da")
+        v.trennen(e, erzwingen=True)
+        halter.kill()
+        t0 = time.time()
+        while v.ruhend and time.time() - t0 < 90:
+            time.sleep(1)
+        L.ok(not v.ruhend, f"Programm beendet: Windows hat die Platte losgelassen ({time.time() - t0:.0f} s)")
+    finally:
+        if halter is not None:
+            halter.kill()
+            halter.wait(30)
+        if e is not None:
+            try:
+                v.trennen(e, erzwingen=True)
+            except Exception as ex:
+                L.log(f"Aufräumen (trennen): {ex}")
+            e.schliessen()
+        for p in pfade:
+            _vhd_weg(L, p)
+
+
 def _schieben(lw: str, datei: str, byte: int):
     """Eine Datei auf dem Laufwerk an eine bestimmte Stelle schieben (FSCTL_MOVE_FILE – so arbeitet auch die Defragmentierung)."""
     from tropfen.laufwerk import traeger as T
@@ -594,7 +674,7 @@ def test_gross(L: Lauf, v: Verwaltung):
         x = v.dauer_schaetzen(dk, p)
         L.log(f"Schätzung: belegt {x['belegt'] / 1e9:.1f} GB, {x['schnell']:.0f} s – gründlich {x['gruendlich'] / 3600:.0f} h")
         t0 = time.time()
-        e, wh = v.umwandeln(d["Disk"], d["Part"], "TTEST-G", BUND, inventar=W.inventar(), fortschritt=L.log, erzwingen=True, gruendlich=False)
+        e, wh = v.umwandeln(_ken(d), "TTEST-G", BUND, fortschritt=L.log, erzwingen=True)
         karte = e.lw.karte
         L.ok(e.buchstabe == d["Letter"] and e.lw.kopf["v"] == 4 and karte is not None and karte.count(1) < 1000 and all(karte[w >> 24] for w in (2 * tib - 1, 2 * tib, 16 * tib - 1, 16 * tib)),
              f"umgewandelt und wieder da als {e.buchstabe}: ({time.time() - t0:.0f} s) – {karte.count(1) if karte else '?'} von {len(karte or b'')} Stücken belegt")
@@ -670,8 +750,8 @@ def main(argv=None) -> int:
     except W.WinFehler:
         iscsi_vorher = ""
     v = Verwaltung(log=L.log)
-    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln), ("Neu einrichten", test_neu),
-                     ("Container auf FAT32", test_fat32),
+    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln), ("Zwei gleiche Platten", test_zwei_gleiche),
+                     ("Neu einrichten", test_neu), ("Container auf FAT32", test_fat32),
                      ("Ordner wie BitLocker", test_ordner), ("Eine 24-TB-Platte", test_gross)):
         L.log(f"--- {name} ---")
         try:

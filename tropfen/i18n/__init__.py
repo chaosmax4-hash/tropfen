@@ -181,6 +181,15 @@ def set_language(code: str = "auto") -> str:
     return LANG
 
 
+def in_sprache(text: str, code: str) -> str:
+    """Ein fester Text in einer anderen Sprache als der laufenden (Frage beim Sprachwechsel: in der neuen Sprache)."""
+    code = (code or "auto").lower()
+    if code == "auto": code = system_lang()
+    if code == "de": return text
+    d = _laden(code) or _read(os.path.join(HERE, "en.json"))
+    return ergaenzt(d["texte"], code).get(text) or text if d else text
+
+
 def ergaenzt(texte: dict, code: str) -> dict:
     """(3.9.7) Texte einer Sprache; was ihr fehlt (neuere Meldung, eigene Sprachdatei mit nur einem Teil), kommt aus der
        englischen Datei. Wer Chinesisch oder Japanisch wählt, liest eher Englisch als Deutsch."""

@@ -18,7 +18,7 @@
 import argparse, calendar, getpass, glob, hashlib, os, platform, plistlib, re, shlex, shutil, stat, struct, subprocess, sys, tarfile, time, urllib.request, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from tropfen.version import STAND, VERSION                                                                  # noqa: E402
+from tropfen.version import STAND, VERSION, stand_text                                                                  # noqa: E402
 
 PY, PY_KURZ = "3.13.18", "3.13"
 _PBS = f"https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-{PY}%2B20261215-{{}}-install_only_stripped.tar.gz"
@@ -426,6 +426,8 @@ def windows_pruefen(prog: str, art: str):
         if maschine != WIN[art][1]: raise ValueError(f"{r} ist für einen anderen Prozessor")
         weg = [d for d in braucht if d not in eigene and not d.startswith(("api-ms-win-", "ext-ms-win-")) and d.removesuffix(".dll") not in WIN_SYSTEM]
         if weg: raise ValueError(f"{r} braucht {', '.join(weg)} – weder im Paket noch in Windows")
+    with open(da["Tropfen.exe"], "rb") as f: b = f.read()
+    if any(x.encode("utf-16-le") not in b for x in ("FileDescription", "Tropfen.exe", f"{VERSION} ({stand_text()})")): raise ValueError("Tropfen.exe nennt weder Namen noch Fassung")
     if art == "x86" and "_internal/tropfen/laufwerk/kern/lwkern.dll" in da: raise ValueError("lwkern.dll gibt es nur für 64 Bit")
     print(f"    geprüft: {len(da)} Dateien, {n} Programmdateien für {art}, alle DLLs da, nichts aus Wine")
 

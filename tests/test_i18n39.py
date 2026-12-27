@@ -25,7 +25,6 @@ ok(set(SPRACHEN) == {"en", "ja", "zh"} and all(d["format"] == "tropfen-sprache" 
    "eingebaut: " + ", ".join(f"{c} ({d['name']})" for c, d in SPRACHEN.items()))
 DEUTSCH = re.compile(r"[äöüÄÖÜß„]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|"
                      r"nur|alle|wie|als|bei|nach|Datei|Schlüssel|Fehler|Stufe|Ordner|Nachricht)\b")
-MEHRSPRACHIG = [k for k in EN["texte"] if "Restart Tropfen now" in k or "The language changes" in k]      # die Hinweise zum Sprachwechsel stehen absichtlich in allen Sprachen da
 GLEICH = {k for k, v in EN["texte"].items() if not re.search(r"[A-Za-z]{2}", re.sub(r"\{\d+\}|Tropfen|BitLocker|Gist|ID|kbit/s|Web|Anna|Bert|DELETE", "", v))}
 CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 for c in ("ja", "zh"):
@@ -34,7 +33,7 @@ for c in ("ja", "zh"):
     schlecht = [k for k, v in tx.items() if sorted(re.findall(r"\{\d+\}", k)) != sorted(re.findall(r"\{\d+\}", v)) or EN["texte"][k].count("\n") != v.count("\n")
                 or (EN["texte"][k][:1] == " ") != (v[:1] == " ") and v[:1] not in "（，、"]
     ok(not schlecht, f"{c}: gleiche Platzhalter, Zeilen und Leerzeichen am Anfang wie im Englischen {schlecht[:3]}")
-    rest = [v for k, v in tx.items() if k not in MEHRSPRACHIG and DEUTSCH.search(v)]
+    rest = [v for k, v in tx.items() if DEUTSCH.search(v)]
     ok(not rest, f"{c}: nichts Deutsches übrig {rest[:3]}")
     lat = [v for k, v in tx.items() if k not in GLEICH and not CJK.search(v)]
     ok(not lat, f"{c}: nichts nur Englisches übrig {lat[:3]}")

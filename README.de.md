@@ -47,6 +47,9 @@ Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy
 | Ton-Dateien und Kanaltest | ja | ja | – | – | – |
 | Laufwerke und Ordner wie mit BitLocker | Windows, Linux | – | – | – | – |
 
+* **Sehr große Dateien**: Die Apps für PC und Android arbeiten Stück für Stück, dort geht jede Größe. Browser und Discord brauchen die
+  ganze Datei im Arbeitsspeicher. Ein verschlüsselter Ordner kommt dort als ZIP-Datei zurück; in Chrome und Edge lässt er sich auch
+  gleich in einen Ordner auspacken.
 * **Discord im Browser** (discord.com): Dort startet die Browser-Erweiterung Tropfen von selbst, genau wie das Plugin.
 * **Laufwerke** brauchen direkten Zugriff auf Datenträger. Handys, Browser, Discord und macOS erlauben das Programmen nicht. Ganze
   Laufwerke und USB-Sticks verschlüsselt man unter Windows, sie gehen aber auch unter Linux auf; Container-Dateien und Ordner gehen

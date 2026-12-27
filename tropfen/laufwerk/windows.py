@@ -9,7 +9,7 @@ Was hier passiert:
     alte Größe bringen (IOCTL_DISK_GROW_PARTITION), Laufwerk sperren/abmelden, Partitionstyp „Tropfen“ setzen
   • BitLocker-Assistent für „BitLocker auf dem Tropfen-Laufwerk“ öffnen
 Alle Werte gehen über Umgebungsvariablen in PowerShell (nie in den Befehlstext) – kein Einschleusen möglich."""
-import base64, json, os, struct, subprocess, sys, time, uuid as _uuid
+import json, os, struct, subprocess, sys, time, uuid as _uuid
 
 from tropfen.laufwerk import kopf as K
 
@@ -20,6 +20,18 @@ CREATE_NO_WINDOW = 0x08000000
 
 class WinFehler(RuntimeError):
     pass
+
+
+class ZielWeg(WinFehler):
+    """(3.9.7) Das gewählte Laufwerk ist nicht mehr da oder nicht mehr dasselbe – dann wird nichts angefasst."""
+
+
+class Angefangen(WinFehler):
+    """(3.9.7) Danach ging etwas schief, aber es ist schon ein Tropfen-Laufwerk: Es steht in der Liste (eintrag) und macht beim Entsperren dort
+       weiter. Den Wiederherstellungsschlüssel muss das Fenster trotz des Fehlers zeigen."""
+    def __init__(self, text: str, eintrag=None):
+        super().__init__(text)
+        self.eintrag = eintrag
 
 
 class LaufwerkBenutzt(WinFehler):
@@ -81,15 +93,20 @@ def ps_voll(script: str) -> str:
             "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\nexit 0")
 
 
+# Das Skript steht im Klartext in der Befehlszeile. Als „-EncodedCommand“ mit „Bypass“ sah es für Virenscanner aus wie Schadsoftware, die
+# etwas verbirgt (24.12.2026: Windows Defender hat Tropfen mitten im Verschlüsseln beendet).
+PS_START = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-Command"]
+PS_MAX = 30000                                             # Windows erlaubt 32 767 Zeichen je Befehlszeile
+
+
 def ps(script: str, env: dict = None, timeout: int = 180) -> str:
     """Führt ein PowerShell-Skript aus. Werte nur über env (als $env:NAME lesen). Fehler → WinFehler mit Text."""
-    full = ps_voll(script)
-    enc = base64.b64encode(full.encode("utf-16-le")).decode("ascii")
     e = dict(os.environ)
     for k, v in (env or {}).items():
         e[k] = str(v)
-    r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                        "-EncodedCommand", enc], capture_output=True, env=e, timeout=timeout,
+    voll = ps_voll(script)
+    if len(subprocess.list2cmdline([voll])) > PS_MAX: raise WinFehler("PowerShell-Skript zu lang")
+    r = subprocess.run(PS_START + [voll], stdin=subprocess.DEVNULL, capture_output=True, env=e, timeout=timeout,
                        creationflags=CREATE_NO_WINDOW if WIN else 0)
     out = r.stdout.decode("utf-8", "replace")
     if r.returncode != 0:
@@ -111,6 +128,8 @@ MELDUNGEN = {
                            "iSCSI-Initiator-Dienst“ → Starttyp „Manuell“ → OK. Danach nochmal versuchen."),
     "MSISCSI_FEHLT": _m("Auf diesem PC fehlt der iSCSI-Initiator von Windows (Dienst MSiSCSI) – ohne ihn kann Tropfen "
                         "keine Laufwerke einbinden."),
+    "ZIEL_WEG": _m("Das gewählte Laufwerk ist nicht mehr da oder hat sich seit dem Auswählen geändert. Tropfen hat nichts angefasst. Bitte "
+                   "„Liste neu einlesen“ und noch einmal auswählen."),
 }
 # startet den iSCSI-Dienst von Windows (wenn nötig) oder wirft eine Kennung aus MELDUNGEN
 _DIENST = r"""
@@ -151,10 +170,11 @@ _INVENTAR = r"""
 $disks = @(Get-Disk | ForEach-Object { [pscustomobject]@{ Number=$_.Number; Name=[string]$_.FriendlyName;
   Serial=([string]$_.SerialNumber).Trim(); Bus=[string]$_.BusType; Stil=[string]$_.PartitionStyle; Size=[int64]$_.Size;
   LBS=[int]$_.LogicalSectorSize; PBS=[int]$_.PhysicalSectorSize; IsBoot=[bool]$_.IsBoot; IsSystem=[bool]$_.IsSystem;
-  Offline=[bool]$_.IsOffline; ReadOnly=[bool]$_.IsReadOnly } })
+  Offline=[bool]$_.IsOffline; ReadOnly=[bool]$_.IsReadOnly; Uid=([string]$_.UniqueId).Trim(); Guid=[string]$_.Guid;
+  Sig=[string]$_.Signature } })
 $parts = @(Get-Partition | ForEach-Object { [pscustomobject]@{ Disk=$_.DiskNumber; Nr=$_.PartitionNumber;
   Offset=[int64]$_.Offset; Size=[int64]$_.Size; Letter=[string]$_.DriveLetter; Gpt=[string]$_.GptType;
-  Mbr=[int]$_.MbrType; IsBoot=[bool]$_.IsBoot; IsSystem=[bool]$_.IsSystem; Typ=[string]$_.Type;
+  Mbr=[int]$_.MbrType; IsBoot=[bool]$_.IsBoot; IsSystem=[bool]$_.IsSystem; Typ=[string]$_.Type; Guid=[string]$_.Guid;
   Pfade=@($_.AccessPaths | ForEach-Object { [string]$_ }) } })
 $vols = @(Get-Volume | ForEach-Object { [pscustomobject]@{ Letter=[string]$_.DriveLetter; FS=[string]$_.FileSystem;
   Label=[string]$_.FileSystemLabel; Size=[int64]$_.Size; Frei=[int64]$_.SizeRemaining; Pfad=[string]$_.Path;
@@ -167,9 +187,10 @@ try {
         Umw=[int]$c.ConversionStatus; Prozent=[int]$c.EncryptionPercentage; Gesperrt=[int]$l.LockStatus } })
 } catch {}
 $bitlocker = [bool](Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue)
+$page = @(Get-CimInstance Win32_PageFileUsage -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.Name })
 $svc = Get-Service MSiSCSI -ErrorAction SilentlyContinue
 $iscsi = if (-not $svc) { 'Missing' } elseif ([string]$svc.StartType -eq 'Disabled') { 'Disabled' } else { [string]$svc.Status }
-[pscustomobject]@{disks=$disks; parts=$parts; vols=$vols; bl=$bl; bitlocker=$bitlocker; iscsi=$iscsi; sysdrive=$env:SystemDrive} |
+[pscustomobject]@{disks=$disks; parts=$parts; vols=$vols; bl=$bl; bitlocker=$bitlocker; page=$page; iscsi=$iscsi; sysdrive=$env:SystemDrive} |
   ConvertTo-Json -Depth 5 -Compress
 """
 
@@ -180,6 +201,7 @@ def inventar() -> dict:
     vols = {v["Pfad"].lower(): v for v in _liste(d.get("vols")) if v.get("Pfad")}
     bl = {b["Pfad"].lower(): b for b in _liste(d.get("bl")) if b.get("Pfad")}
     sysl = _l(d.get("sysdrive", "C"))
+    ausgelagert = {_l(x) for x in _liste(d.get("page"))}
     disks = []
     for dk in _liste(d.get("disks")):
         dk["Teile"] = []
@@ -196,14 +218,97 @@ def inventar() -> dict:
         gpt = (p.get("Gpt") or "").strip("{}").lower()
         p["Tropfen"] = gpt == K.GPT_TROPFEN or p.get("Mbr") == K.MBR_TROPFEN
         p["System"] = bool(p.get("IsBoot") or p.get("IsSystem") or (p["Letter"] and p["Letter"] == sysl))
+        p["Auslagerung"] = bool(p["Letter"]) and p["Letter"] in ausgelagert
         if p.get("Disk") in by_nr:
             by_nr[p["Disk"]]["Teile"].append(p)
     return {"disks": disks, "bitlocker": bool(d.get("bitlocker")), "iscsi": d.get("iscsi", ""), "sys": sysl}
 
 
+def kennung(dk: dict, p: dict = None) -> dict:
+    """Woran Tropfen genau dieses Laufwerk wiedererkennt – für die Auswahl und gleich noch einmal vor dem ersten Schreiben. Die Nummer des
+       Datenträgers gehört nicht dazu: Windows vergibt sie neu, sobald eine Platte dazukommt oder verschwindet. p None = der ganze Datenträger."""
+    teil = lambda x: (int(x.get("Offset") or 0), int(x.get("Size") or 0), (x.get("Guid") or "").lower(), (x.get("VolPfad") or "").lower(),
+                      (x.get("Letter") or "").upper())
+    return {"platte": (dk.get("Uid") or "", dk.get("Serial") or "", dk.get("Name") or "", int(dk.get("Size") or 0),
+                       (dk.get("Guid") or "").lower(), str(dk.get("Sig") or "")),
+            "teil": teil(p) if p is not None else None,
+            "teile": sorted(teil(x) for x in dk.get("Teile") or []) if p is None else None}
+
+
+def finden(ken: dict, inv: dict) -> tuple:
+    """(Datenträger, Partition) zu einer kennung() im frisch gelesenen Bestand. Passt nicht genau eines: ZielWeg, nichts wird angefasst."""
+    da = [(dk, p) for dk in inv["disks"] for p in ([None] if ken["teil"] is None else dk["Teile"]) if kennung(dk, p) == ken]
+    if len(da) != 1:
+        raise ZielWeg("Das gewählte Laufwerk ist nicht mehr da oder hat sich seit dem Auswählen geändert. Tropfen hat nichts angefasst. Bitte "
+                      "„Liste neu einlesen“ und noch einmal auswählen.")
+    return da[0]
+
+
+def eigene_laufwerke() -> set:
+    """Buchstaben, von denen Tropfen gerade selbst läuft (Programm, Python, Einstellungen, Zwischendateien): Verschwindet so ein Laufwerk
+       mitten in der Arbeit, stürzt Tropfen dabei ab."""
+    from tropfen.data.config import config_dir
+    import tempfile
+    return {p[0].upper() for p in (sys.executable, os.path.abspath(__file__), config_dir(), tempfile.gettempdir()) if p[1:2] == ":"}
+
+
+def ziele(inv: dict, art: str, eintraege=(), eigene: set = None) -> list:
+    """Alles, was der PC für „umwandeln“, „partition“ oder „datentraeger“ zur Auswahl hat – auch, was nicht geht, dann mit Grund. Sortiert nach
+       Buchstaben. Je Zeile: id, ken (kennung), disk, teil (None = ganzer Datenträger), lw („Y:“, leer = keiner), name, groesse, belegt, platte,
+       kurz und grund (beide "" = geht), container (eine Container-Datei darauf ginge), tropfen (ist schon eins)."""
+    import hashlib
+    eigene = eigene_laufwerke() if eigene is None else eigene
+    virtuell = {e.vdisk for e in eintraege if e.eingebunden and e.vdisk is not None} | \
+               {d["Number"] for d in inv["disks"] if (d.get("Name") or "").startswith("TROPFEN ")}       # (iscsi.py meldet diesen Namen)
+    offen = {(e.disk, e.part): e.name for e in eintraege if e.eingebunden and e.quelle == "partition"}
+    drin = {_l(e.pfad): e.name for e in eintraege if e.eingebunden and e.quelle == "container" and e.pfad[1:2] == ":"}
+    out = []
+
+    def zeile(ken, warum, **z):
+        out.append(dict(z, ken=ken, kurz=warum[0], grund=warum[1], id="z" + hashlib.sha256(repr(ken).encode()).hexdigest()[:16]))
+    geht = ("", "")
+    selbst = _m("nein, Tropfen selbst"), _m("von hier läuft Tropfen selbst")
+    zu = lambda name: (_m("nein, benutzt"), _m("hier liegt der offene Container „{0}“ – erst sperren").replace("{0}", name))
+    for d in inv["disks"]:
+        teile = [p for p in d["Teile"] if p.get("Letter") or p.get("Typ") not in ("Reserved", "Recovery", "System", "Unknown")]
+        platte = _m("{0} (Datenträger {1})").replace("{0}", d.get("Name") or "?").replace("{1}", str(d["Number"]))
+        if art == "datentraeger":
+            if d["Number"] in virtuell: continue
+            buchstaben = [p["Letter"] for p in teile if p.get("Letter")]
+            auf, dort = next((n for (nr, _p), n in offen.items() if nr == d["Number"]), ""), next((drin[b] for b in buchstaben if b in drin), "")
+            if d.get("IsBoot") or d.get("IsSystem") or any(p.get("System") for p in d["Teile"]): warum = _m("nein, Windows"), _m("darauf ist Windows")
+            elif auf: warum = _m("nein, benutzt"), _m("darauf ist das Tropfen-Laufwerk „{0}“ offen – erst sperren").replace("{0}", auf)
+            else: warum = zu(dort) if dort else selbst if eigene & set(buchstaben) else geht
+            zeile(kennung(d), warum, disk=d, teil=None, lw=", ".join(b + ":" for b in sorted(buchstaben)), platte=platte, groesse=int(d["Size"]),
+                  name=", ".join(p["Label"] for p in teile if p.get("Label")), container=False, tropfen=False,
+                  belegt=sum(int(p["Size"]) - int(p.get("Frei") or 0) for p in teile if p.get("FS")))
+            continue
+        for p in teile:
+            lw, fs, bl = p.get("Letter") or "", p.get("FS") or "", (p.get("BitLocker") or {}).get("an")
+            tropfen, container = bool(p.get("Tropfen")) or d["Number"] in virtuell, bool(lw and fs)
+            if tropfen:
+                if not lw: continue                                    # gesperrt: steht in der Liste des Hauptfensters
+                warum, container = (_m("schon Tropfen"), _m("ist schon ein Tropfen-Laufwerk")), False
+            elif p.get("System"): warum = _m("nein, Windows"), _m("Windows-Laufwerk – das kann nur BitLocker ganz verschlüsseln")
+            elif lw in eigene: warum = selbst
+            elif lw in drin: warum = zu(drin[lw])
+            elif p.get("Auslagerung"): warum = _m("nein, Windows"), _m("hier liegt die Auslagerungsdatei von Windows")
+            elif d.get("Offline") or d.get("ReadOnly"): warum, container = (_m("nein, gesperrt"), _m("schreibgeschützt oder in Windows ausgeschaltet")), False
+            elif art == "umwandeln" and bl: warum = _m("nein, BitLocker"), _m("mit BitLocker verschlüsselt")
+            elif art == "umwandeln" and not fs: warum = _m("nein, leer"), _m("ohne Dateisystem – dafür „Partition neu einrichten“ nehmen")
+            elif art == "umwandeln" and fs.upper() != "NTFS":
+                warum = _m("nein, {0}").replace("{0}", fs), _m("Dateisystem {0} – ohne Löschen geht es nur mit NTFS").replace("{0}", fs)
+            elif int(p["Size"]) < 2 * K.META + K.MIN_DATA: warum, container = (_m("nein, zu klein"), _m("zu klein")), False
+            else: warum = geht
+            zeile(kennung(d, p), warum, disk=d, teil=p, lw=lw and lw + ":", name=p.get("Label") or "", platte=platte, groesse=int(p["Size"]),
+                  belegt=int(p["Size"]) - int(p.get("Frei") or 0) if fs else 0, container=container, tropfen=tropfen)
+    return sorted(out, key=lambda z: (not z["lw"], z["lw"], z["disk"]["Number"], (z["teil"] or {}).get("Offset", 0)))
+
+
 # ======================================================================================================
 # Rohzugriff (DeviceIoControl)
 # ======================================================================================================
+IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x002D1080
 IOCTL_DISK_GET_PARTITION_INFO_EX = 0x00070048
 IOCTL_DISK_SET_PARTITION_INFO_EX = 0x0007C04C
 IOCTL_DISK_GROW_PARTITION = 0x0007C0D0
@@ -315,6 +420,13 @@ class Gesperrt:
                 pass
             self.T.k32.CloseHandle(self.h)
             self.h = None
+
+
+def geraet_von(h) -> tuple:
+    """(Datenträger, Partition), auf die dieser offene Griff wirklich zeigt – fragt den Treiber, nicht eine Liste von vorhin."""
+    from tropfen.laufwerk import traeger as T
+    _art, disk, part = struct.unpack_from("<III", T.ioctl(h, IOCTL_STORAGE_GET_DEVICE_NUMBER, outlen=12), 0)
+    return disk, part
 
 
 def partition_info(disk: int, part: int) -> dict:
@@ -549,12 +661,18 @@ def buchstabe_entfernen(disk: int, part: int, letter: str):
            "-AccessPath ($env:T_L + ':\\')", {"T_DISK": disk, "T_PART": part, "T_L": letter})
 
 
-def datentraeger_leeren(disk: int, stil: str = "GPT") -> int:
-    """Ganzen Datenträger löschen, neu einrichten, eine Partition anlegen. Gibt die Partitionsnummer zurück."""
-    out = ps("Clear-Disk -Number ([int]$env:T_DISK) -RemoveData -RemoveOEM -Confirm:$false -ErrorAction SilentlyContinue\n"
-             "Initialize-Disk -Number ([int]$env:T_DISK) -PartitionStyle $env:T_STIL -ErrorAction SilentlyContinue\n"
-             "$p = New-Partition -DiskNumber ([int]$env:T_DISK) -UseMaximumSize\n"
-             "[string]$p.PartitionNumber", {"T_DISK": disk, "T_STIL": stil}, timeout=600)
+def datentraeger_leeren(dk: dict, stil: str = "GPT") -> int:
+    """Genau diesen Datenträger löschen, neu einrichten, eine Partition anlegen. Gibt die Partitionsnummer zurück. Das Skript vergleicht Kennung,
+       Seriennummer und Größe noch einmal selbst und arbeitet dann nur mit dem gefundenen Datenträger, nicht mit seiner Nummer."""
+    out = ps(r"""
+$d = @(Get-Disk | Where-Object { $_.Number -eq [int]$env:T_DISK -and ([string]$_.UniqueId).Trim() -eq $env:T_UID -and
+  ([string]$_.SerialNumber).Trim() -eq $env:T_SER -and [int64]$_.Size -eq [int64]$env:T_GROSS -and -not $_.IsBoot -and -not $_.IsSystem })
+if ($d.Count -ne 1) { throw 'ZIEL_WEG' }
+$d[0] | Clear-Disk -RemoveData -RemoveOEM -Confirm:$false -ErrorAction SilentlyContinue
+$d[0] | Initialize-Disk -PartitionStyle $env:T_STIL -ErrorAction SilentlyContinue
+$p = $d[0] | New-Partition -UseMaximumSize
+[string]$p.PartitionNumber
+""", {"T_DISK": dk["Number"], "T_UID": dk.get("Uid") or "", "T_SER": dk.get("Serial") or "", "T_GROSS": int(dk["Size"]), "T_STIL": stil}, timeout=600)
     return int(out.strip().splitlines()[-1])
 
 
@@ -567,10 +685,12 @@ def datentraeger_leeren(disk: int, stil: str = "GPT") -> int:
 #   B  alle Sitzungen dieses Ziels (es gibt nur unsere)
 #   C  über das Ziel-Objekt (Disconnect-IscsiTarget nimmt in der Pipeline nur Ziele, keine Sitzungen)
 #   D  iscsicli.exe, ganz ohne die PowerShell-Bausteine
+# Hält irgendein Programm die Platte offen (Überwachungs-Programme von Festplatten tun das oft), sagt Windows bei jedem Weg nach
+# mehreren Sekunden dasselbe (0xefff0040). Dann ist nach dem ersten Schluss – vorher stand das Fenster dabei drei Minuten still.
 # Wichtig für alle Skripte hier: eine Funktion gibt ein Feld mit EINEM Element als einzelnes Objekt zurück, und in
 # Windows PowerShell 5.1 hat ein einzelnes CIM-Objekt kein .Count – deshalb beim Aufruf immer @(Funktion) schreiben.
 _ABMELDEN = r"""
-$script:fehler = @(); $script:trotzdem = @()
+$script:fehler = @(); $script:trotzdem = @(); $script:besetzt = $false
 function SitzungDa($id) { [bool]@(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { [string]$_.SessionIdentifier -eq $id }).Count }
 function Abmelden($s) {
   $id = [string]$s.SessionIdentifier; $ziel = [string]$s.TargetNodeAddress
@@ -584,66 +704,63 @@ function Abmelden($s) {
       if ($LASTEXITCODE -ne 0) { throw (($o -split "`n")[-1].Trim()) }
     }))
   foreach ($w in $wege) {
-    try { & $w[1]; return } catch { $m = ($_.Exception.Message -replace '\s+', ' ').Trim() }
+    try { & $w[1]; return } catch { $m = ($_.Exception.Message -replace '\s+', ' ').Trim(); $b = [string]$_.FullyQualifiedErrorId -match '0xefff0040' }
     Start-Sleep -Milliseconds 300
     if (-not (SitzungDa $id)) { $script:trotzdem += ($w[0] + ' ' + $m); return }
     $script:fehler += ($w[0] + ' ' + $m)
+    if ($b) { $script:besetzt = $true; return }
   }
 }
 """
 
 
-def verbinden(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, timeout: int = 60) -> int:
-    """Windows verbindet sich mit unserem Ziel. Gibt die Datenträgernummer der neuen Platte zurück."""
-    out = ps(_ABMELDEN + _DIENST + r"""
-Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
-try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
-catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
-Connect-IscsiTarget -NodeAddress $env:T_IQN -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) `
-  -AuthenticationType ONEWAYCHAP -ChapUsername $env:T_USER -ChapSecret $env:T_CHAP -IsPersistent $false | Out-Null
-$d = $null
-for ($i = 0; $i -lt [int]$env:T_WAIT * 2; $i++) {
-  $d = Get-Disk | Where-Object { ([string]$_.SerialNumber).Trim() -eq $env:T_SER } | Select-Object -First 1
-  if ($d) { break }
-  Start-Sleep -Milliseconds 500
-  if ($i % 6 -eq 5) { Update-HostStorageCache }
-}
-if (-not $d) { throw "Die Tropfen-Platte ist in Windows nicht erschienen." }
-if ($d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $false }
-if ($d.IsReadOnly) { Set-Disk -Number $d.Number -IsReadOnly $false }
-[string]$d.Number
-""", {"T_PORT": port, "T_IQN": iqn, "T_USER": chap_name, "T_CHAP": chap_geheimnis, "T_SER": seriennr,
-      "T_WAIT": timeout}, timeout=timeout + 60)
-    return int(out.strip().splitlines()[-1])
-
-
-def trennen(port: int, iqn: str, seriennr: str = "") -> str:
+def trennen(port: int, iqn: str, seriennr: str = "", zeit: int = 12) -> dict:
     """Tropfen-Platte sauber abmelden: Sitzung merken, Platte offline (Windows schreibt alles weg, nichts kann neu
        einhängen), Sitzung auf mehreren Wegen abmelden und prüfen, dass sie DAUERHAFT weg ist (Windows zeigt eine
-       Sitzung beim Offline-Setzen kurz nicht an). Wirft WinFehler, wenn Windows sie behält. Gibt einen Bericht zurück."""
-    out = ps(_ABMELDEN + r"""
+       Sitzung beim Offline-Setzen kurz nicht an). Rückgabe: {"weg": Sitzung beendet, "offline": die Platte ist (oder war) abgeschaltet,
+       "bericht": Text}. Nach zeit Sekunden ist Schluss: Hält ein Programm die Platte offen, hilft Warten nicht."""
+    d = ps_json(_ABMELDEN + r"""
 function Sitzungen { @(Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN }) }
+function Platte { Get-Disk -ErrorAction SilentlyContinue | Where-Object { ([string]$_.SerialNumber).Trim() -eq $env:T_SER } | Select-Object -First 1 }
+$uhr = [Diagnostics.Stopwatch]::StartNew()
 $vorher = @()
 for ($i = 0; $i -lt 10 -and -not $vorher.Count; $i++) { $vorher = @(Sitzungen); if (-not $vorher.Count) { Start-Sleep -Milliseconds 200 } }
+$offline = $true
 if ($env:T_SER) {
-  $d = Get-Disk | Where-Object { ([string]$_.SerialNumber).Trim() -eq $env:T_SER } | Select-Object -First 1
-  if ($d -and -not $d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $true }
+  $d = Platte
+  if ($d -and -not $d.IsOffline) {
+    try { Set-Disk -Number $d.Number -IsOffline $true } catch { $script:fehler += ($_.Exception.Message -replace '\s+', ' ').Trim() }
+    $d = Platte
+    $offline = -not $d -or [bool]$d.IsOffline
+  }
 }
-foreach ($s in $vorher) { Abmelden $s }
-$leer = 0
-for ($i = 0; $i -lt 50 -and $leer -lt 4; $i++) {
+if ($offline) { foreach ($s in $vorher) { Abmelden $s } }
+$leer = 0; $runde = 0
+while ($offline -and $leer -lt 4 -and ($leer -or $uhr.Elapsed.TotalSeconds -lt [int]$env:T_ZEIT)) {
   Start-Sleep -Milliseconds 400
-  $jetzt = @(Sitzungen)
-  if ($jetzt.Count) { $leer = 0; if ($i % 8 -eq 7) { foreach ($s in $jetzt) { Abmelden $s } } } else { $leer++ }
+  $jetzt = @(Sitzungen); $runde++
+  if ($jetzt.Count) { $leer = 0; if ($runde % 5 -eq 0) { foreach ($s in $jetzt) { Abmelden $s } } } else { $leer++ }
 }
-if ($leer -lt 4) { throw ("Windows hat die Tropfen-Platte nicht abgemeldet. " + ($script:fehler -join ' | ')) }
-Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
-  $_.TargetPortalPortNumber -eq [int]$env:T_PORT } | ForEach-Object {
-  try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) -Confirm:$false } catch { } }
-"$($vorher.Count)`t$($script:fehler -join ' | ')`t$($script:trotzdem -join ' | ')"
-""", {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr}, timeout=240)
-    n, fehler, trotzdem = ((out.strip().splitlines() or [""])[-1].split("\t") + ["", ""])[:3]
-    return "\n".join([f"abgemeldet (Sitzungen vorher: {n})"] + _wege_zeilen(fehler, trotzdem))
+$weg = $leer -ge 4
+if ($weg) {
+  Get-IscsiTargetPortal -ErrorAction SilentlyContinue | Where-Object { $_.TargetPortalAddress -eq '127.0.0.1' -and
+    $_.TargetPortalPortNumber -eq [int]$env:T_PORT } | ForEach-Object {
+    try { Remove-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) -Confirm:$false } catch { } }
+}
+[pscustomobject]@{ weg=$weg; offline=$offline; vorher=$vorher.Count; fehler=(@($script:fehler | Select-Object -Unique) -join ' | ');
+  trotzdem=(@($script:trotzdem | Select-Object -Unique) -join ' | ') } | ConvertTo-Json -Compress
+""", {"T_IQN": iqn, "T_PORT": port, "T_SER": seriennr, "T_ZEIT": int(zeit)}, timeout=zeit + 120) or {}
+    weg, n = bool(d.get("weg")), d.get("vorher", 0)
+    return {"weg": weg, "offline": bool(d.get("offline")), "bericht": "\n".join(
+        [f"abgemeldet (Sitzungen vorher: {n})" if weg else "Ein Programm hält die Tropfen-Platte noch offen, sie lässt sich noch nicht abmelden"]
+        + _wege_zeilen(str(d.get("fehler") or ""), str(d.get("trotzdem") or "")))}
+
+
+def platte_einschalten(disk: int):
+    """Trennen ging nicht: die abgeschaltete Tropfen-Platte wieder einschalten, damit das Laufwerk nicht verschwunden bleibt."""
+    ps("$d = Get-Disk -Number ([int]$env:T_DISK)\n"
+       "if ($d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $false }\n"
+       "if ($d.IsReadOnly) { Set-Disk -Number $d.Number -IsReadOnly $false }", {"T_DISK": disk}, timeout=60)
 
 
 def _wege_zeilen(fehler: str, trotzdem: str) -> list:
@@ -908,17 +1025,24 @@ def buchstabe_setzen(disk: int, part: int, wunsch: str = "") -> str:
 
 
 def einbinden_windows(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, wunsch: str = "",
-                      fs: str = "", label: str = "", timeout: int = 60, ordner: str = "") -> dict:
+                      fs: str = "", label: str = "", timeout: int = 60, ordner: str = "", wecken: bool = False) -> dict:
     """Alles in EINEM PowerShell-Lauf (schneller): Dienst starten, alte Sitzung weg, verbinden, Platte über die
        Sitzung finden, online schalten, Partition abwarten, auf Wunsch formatieren, Buchstaben setzen – oder (3.9.7,
-       Ordner wie BitLocker) im leeren NTFS-Ordner „ordner“ bereitstellen, ohne Buchstaben.
+       Ordner wie BitLocker) im leeren NTFS-Ordner „ordner“ bereitstellen, ohne Buchstaben. wecken: Windows hat die Platte seit dem
+       Sperren noch nicht losgelassen – dieselbe Sitzung weiterbenutzen (iscsi.Ziel.wecken), falls es sie noch gibt.
        Gibt {"Disk", "Part", "Letter", "FS", "Pfad"} zurück (Pfad = \\\\?\\Volume{…}\\ zum Sperren beim Trennen)."""
     d = ps_json(_ABMELDEN + _DIENST + r"""
-Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
-try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
-catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
-$sess = Connect-IscsiTarget -NodeAddress $env:T_IQN -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) `
-  -AuthenticationType ONEWAYCHAP -ChapUsername $env:T_USER -ChapSecret $env:T_CHAP -IsPersistent $false
+$sess = $null
+if ($env:T_WECKEN -eq '1') {
+  $sess = Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN -and $_.IsConnected } | Select-Object -First 1
+}
+if (-not $sess) {
+  Get-IscsiSession -ErrorAction SilentlyContinue | Where-Object { $_.TargetNodeAddress -eq $env:T_IQN } | ForEach-Object { Abmelden $_ }
+  try { New-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
+  catch { Update-IscsiTargetPortal -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) | Out-Null }
+  $sess = Connect-IscsiTarget -NodeAddress $env:T_IQN -TargetPortalAddress 127.0.0.1 -TargetPortalPortNumber ([int]$env:T_PORT) `
+    -AuthenticationType ONEWAYCHAP -ChapUsername $env:T_USER -ChapSecret $env:T_CHAP -IsPersistent $false
+}
 $d = $null
 for ($i = 0; $i -lt [int]$env:T_WAIT * 4 -and -not $d; $i++) {
   try { $d = Get-Disk -iSCSISession $sess -ErrorAction Stop | Select-Object -First 1 } catch { $d = $null }
@@ -950,7 +1074,7 @@ $v = $p | Get-Volume -ErrorAction SilentlyContinue
   Pfad=[string]$v.Path } | ConvertTo-Json -Compress
 """, {"T_PORT": port, "T_IQN": iqn, "T_USER": chap_name, "T_CHAP": chap_geheimnis, "T_SER": seriennr,
       "T_WAIT": timeout, "T_WUNSCH": (wunsch or "")[:1].upper(), "T_FS": fs, "T_LABEL": (label or "Tropfen")[:32],
-      "T_ORDNER": ordner},
+      "T_ORDNER": ordner, "T_WECKEN": "1" if wecken else "0"},
         timeout=timeout + (1800 if fs else 120))
     d = d or {}
     d["Letter"] = _l(d.get("Letter"))

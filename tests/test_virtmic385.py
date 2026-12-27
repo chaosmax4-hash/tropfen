@@ -85,6 +85,8 @@ ok(virtmic.check_signature("x.exe", ps("Valid", "CN=Vincent Burel, O=Vincent Bur
 ok(not virtmic.check_signature("x.exe", ps("HashMismatch", "CN=Vincent Burel"))[0], "veränderte Datei: abgelehnt")
 ok(not virtmic.check_signature("x.exe", ps("Valid", "CN=Jemand Anderes"))[0], "fremder Unterzeichner: abgelehnt")
 ok(not virtmic.check_signature("x.exe", ps("NotSigned", ""))[0], "unsigniert: abgelehnt")
+ok(not any(virtmic.check_signature("x.exe", ps("Valid", s))[0] for s in ("CN=Burelle GmbH, O=Burelle GmbH", "CN=Jemand, OU=wie Vincent Burel", "CN=Kein VB-Audio"))
+   and virtmic.check_signature("x.exe", ps("Valid", 'CN="VB-Audio Software", O=x'))[0], "ähnlich klingende Namen zählen nicht, nur der Inhaber des Zertifikats")
 
 # Ablauf Windows: Signatur falsch -> nie gestartet
 started = []

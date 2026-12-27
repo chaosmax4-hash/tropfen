@@ -47,6 +47,8 @@ All versions understand each other: what the PC encrypts opens on the phone, in 
 | Sound files and channel test | yes | yes | – | – | – |
 | Drives and folders like with BitLocker | Windows, Linux | – | – | – | – |
 
+* **Very large files**: the PC and Android apps work piece by piece, so any size is fine. Browsers and Discord need the whole file
+  in memory. An encrypted folder comes back there as a ZIP file; in Chrome and Edge it can also be unpacked straight into a folder.
 * **Discord in the browser** (discord.com): the browser extension starts Tropfen there by itself, just like the plugin.
 * **Drives** need direct access to disks. Phones, browsers, Discord and macOS do not allow that to programs. Whole drives and
   USB sticks are encrypted on Windows and open on Linux too; container files and folders work on both. The Windows drive C:

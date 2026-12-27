@@ -68,8 +68,8 @@ fs.writeFileSync(path.join(top, "a.txt"), "eins"); fs.writeFileSync(path.join(to
 }
 const p2 = await ctx.newPage(); await p2.goto(base + "#datei"); await p2.waitForSelector("nav button");
 await p2.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
-await p2.getByRole("button", { name: "Ordner verschlüsseln…" }).click();
-const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 }), p2.setInputFiles("input[webkitdirectory]", top)]);
+const [ordnerwahl] = await Promise.all([p2.waitForEvent("filechooser"), p2.getByRole("button", { name: "Ordner verschlüsseln…" }).click()]);
+const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 }), ordnerwahl.setFiles(top)]);
 await p2.close();
 fs.writeFileSync(path.join(od, "o.trpf"), fs.readFileSync(await dl2.path()));
 const outd = path.join(od, "aus"); fs.mkdirSync(outd);
@@ -78,6 +78,34 @@ from tropfen.core.filecrypt import decrypt_file; from tropfen.core.keys import p
 print(decrypt_file(sys.argv[1], sys.argv[2], ${JSON.stringify(ANNA.s2_master)}, ${JSON.stringify(ANNA.s3_master)}, parse_extra(${JSON.stringify(ANNA.s3_zusatzschluessel)}), master1=${JSON.stringify(ANNA.s1_master)})["path"])`, path.join(od, "o.trpf"), outd]);
 ok(fs.readFileSync(path.join(outd, "Fotos", "a.txt"), "utf8") === "eins" && fs.readFileSync(path.join(outd, "Fotos", "sub", "x".repeat(110), "bild.bin")).length === 70000,
   "Ordner im Browser verschlüsselt (lange Pfade) → die App packt ihn wieder als Ordner aus");
+{ // (3.9.7) … und der Browser macht selbst wieder einen Ordner daraus: ZIP von selbst, auf Wunsch gleich in einen gewählten Ordner
+  const p3 = await ctx.newPage(); await p3.goto(base + "#datei"); await p3.waitForSelector("nav button");
+  const [fc] = await Promise.all([p3.waitForEvent("filechooser"), p3.getByRole("button", { name: "Datei entschlüsseln…" }).click()]);
+  const [z] = await Promise.all([p3.waitForEvent("download", { timeout: 60000 }), fc.setFiles(path.join(od, "o.trpf"))]);
+  const inhalt = JSON.parse(execFileSync("python3", ["-c", "import sys,zipfile,json; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps([z.testzip(), {n: len(z.read(n)) for n in z.namelist() if not n.endswith('/')}]))", await z.path()]));
+  ok(z.suggestedFilename() === "Fotos.zip" && inhalt[0] === null && inhalt[1]["a.txt"] === 4 && inhalt[1][`sub/${"x".repeat(110)}/bild.bin`] === 70000, "Ordner im Browser entschlüsselt: Fotos.zip mit allen Unterordnern");
+  await p3.evaluate(() => { window.showDirectoryPicker = () => navigator.storage.getDirectory(); });      // statt des Auswahlfensters: der eigene Speicher der Seite
+  await p3.getByRole("button", { name: "In einen Ordner auspacken…" }).click(); await p3.getByText("Ausgepackt nach").waitFor({ timeout: 20000 });
+  const da = await p3.evaluate(async l => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle("Fotos"), u = await (await d.getDirectoryHandle("sub")).getDirectoryHandle("x".repeat(l));
+    return [await (await (await d.getFileHandle("a.txt")).getFile()).text(), (await (await u.getFileHandle("bild.bin")).getFile()).size]; }, 110);
+  ok(da[0] === "eins" && da[1] === 70000, "„In einen Ordner auspacken…“ schreibt den ganzen Ordner");
+  // Ordner-Auswahl abgebrochen: nichts bleibt hängen
+  const [ab] = await Promise.all([p3.waitForEvent("filechooser"), p3.getByRole("button", { name: "Ordner verschlüsseln…" }).click()]); void ab;
+  await p3.evaluate(() => document.querySelector("input[webkitdirectory]").dispatchEvent(new Event("cancel")));
+  ok(await p3.locator("input[webkitdirectory]").count() === 0, "Ordner-Auswahl abgebrochen: das unsichtbare Feld ist wieder weg");
+  // Text und Ergebnis bleiben beim Seitenwechsel; ein misslungener Versuch lässt kein altes Ergebnis stehen
+  const seite = n => p3.getByRole("button", { name: n, exact: true }).click(), feld = i => p3.locator("section textarea").nth(i), sagt = t => p3.waitForFunction(x => new RegExp(x).test(document.querySelector(".msg").textContent), t, { timeout: 60000 });
+  await seite("Nachricht"); await p3.locator("section select").nth(1).selectOption("2"); await feld(0).fill("Entwurf"); await p3.getByRole("button", { name: "Verschlüsseln", exact: true }).click(); await sagt("Verschlüsselt \\(");
+  const code = await feld(1).inputValue(); await seite("Dateien"); await seite("Nachricht");
+  ok(code.length > 20 && await feld(0).inputValue() === "Entwurf" && await feld(1).inputValue() === code, "Seitenwechsel: Text und Ergebnis stehen noch da");
+  await feld(0).fill(""); await p3.getByRole("button", { name: "Verschlüsseln", exact: true }).click(); await p3.waitForFunction(() => document.querySelector(".msg.bad"));
+  ok(await feld(1).inputValue() === "", "misslungener Versuch: das alte Ergebnis ist weg – " + await p3.locator(".msg").innerText());
+  await feld(0).fill("noch einmal"); await p3.getByRole("button", { name: "Verschlüsseln", exact: true }).click(); await sagt("Verschlüsselt \\(");
+  await p3.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("verboten")) }, configurable: true }));
+  await p3.getByRole("button", { name: "Kopieren", exact: true }).click(); await sagt("Kopieren nicht erlaubt");
+  ok(await p3.evaluate(() => { const t = document.querySelectorAll("section textarea")[1]; return t.selectionEnd - t.selectionStart === t.value.length; }), "Kopieren verboten: gesagt und der Text ist markiert");
+  await p3.close();
+}
 // Sync mit eigenem Server (CORS) – gleicher Tresor wie die App
 const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 19765 + Math.floor(Math.random() * 500);
 const sp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });

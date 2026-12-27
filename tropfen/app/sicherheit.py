@@ -65,9 +65,6 @@ def _updates(c: dict):
     wahl = c.get("updates", "auto")
     if wahl == "aus": return _punkt("warn", "Updates", "Ausgeschaltet. Sicherheits-Verbesserungen kommen so nicht bei dir an.", "updates")
     if wahl == "hinweis": return _punkt("ok", "Updates", "Tropfen sagt Bescheid; eingespielt wird erst, wenn du es willst.")
-    if c.get("update_unterschrieben") is not True:             # (Grok B-1) erst wer eine Unterschrift gesehen hat, besteht danach darauf
-        return _punkt("warn", "Updates", "Kommen von selbst, geprüft mit der Prüfsumme von GitHub. Sobald Tropfen die erste unterschriebene "
-                                         "Fassung gesehen hat, zählt nur noch die Unterschrift.")
     return _punkt("ok", "Updates", "Kommen von selbst, aber nur mit der echten Tropfen-Unterschrift.")
 
 

@@ -1,6 +1,7 @@
 // Einmal-QR mit Schlüsselbund (Punkt 34) – gleiches Format wie tropfen/data/qrbund.py der App (siehe dort).
 import pako from "pako";
 import * as T from "./core.js";
+import { entpacken } from "./entpacken.js";
 import { canon } from "./sync.js";
 
 export const URL_PREFIX = "https://chaosmax4-hash.github.io/tropfen/#qr1=", MARK = "#qr1=";
@@ -56,8 +57,7 @@ export function peek(text) {
   let body;
   try {
     const raw = unb64u(t); if (raw.length > 64 << 10) throw 0;
-    const out = pako.inflate(raw); if (out.length > 256 << 10) throw 0;
-    body = JSON.parse(T.fromUtf8(out));
+    body = JSON.parse(T.fromUtf8(entpacken(raw, 256 << 10)));
   } catch { throw new QRError("Tropfen-QR beschädigt oder unvollständig."); }
   if (body && body.v === 1) throw new QRError("Dieser QR kommt von einer älteren Tropfen-Version – beim Absender Tropfen aktualisieren und einen neuen QR zeigen lassen.");
   if (!body || body.v !== 2 || typeof body.id !== "string" || !Number.isInteger(body.exp) || !["s", "n", "c"].every(k => typeof body[k] === "string"))
@@ -78,7 +78,7 @@ export function open(text, code = "", used = [], now = Date.now() / 1000) {
     if (pt) pt = new T.S1Daten(k1, T.utf8("Tropfen/qr2")).entschluesseln(pt, nonce);                   // S1
   } catch (e) { if (e instanceof QRError) throw e; pt = null; }
   if (!pt) throw new QRError("Code falsch (oder der QR wurde verändert).", "code");
-  try { const raw = pako.inflate(pt); if (raw.length > 256 << 10) throw 0; b = JSON.parse(T.fromUtf8(raw)); } catch { throw new QRError("Tropfen-QR: Inhalt ungültig."); }
+  try { b = JSON.parse(T.fromUtf8(entpacken(pt, 256 << 10))); } catch { throw new QRError("Tropfen-QR: Inhalt ungültig."); }
   if (!b || typeof b !== "object" || Array.isArray(b)) throw new QRError("Tropfen-QR: Inhalt ungültig.");
   return { id: h.id, bund: b };
 }

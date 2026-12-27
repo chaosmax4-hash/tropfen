@@ -4,7 +4,7 @@
    Aufträge (Encodieren, Decodieren, Dateien, Funk) laufen in einem Hintergrund-Thread. Er bekommt ein Job-Objekt
    (resources.running(job)); tief im Code melden checkpoint()/stage()/progress() Fortschritt und prüfen den Abbruch.
    Ohne laufenden Job sind diese Aufrufe wirkungslos – derselbe Code läuft also auch in Tests und Skripten."""
-import contextlib, sys, threading, time
+import contextlib, sys, threading, time, zlib
 
 from tropfen.errors import Cancelled
 
@@ -25,6 +25,15 @@ LINK_CHUNK = 32 << 10              # Direktverbindung: Klartext je verschlüssel
 FILE_CHUNK = 1 << 20               # Datei-Container: Klartext je Block (1 MiB) – Dateien jeder Größe im Datenstrom
 MAX_FILE_META = 64 << 10           # verschlüsselte Metadaten eines Datei-Containers
 KDF_MEMORY = {"root": (125 + 128) << 20, "s3": (320 + 128) << 20}   # Spitzenbedarf der Ableitungen (Argon2id+scrypt)
+
+
+def entpacken(daten: bytes, grenze: int) -> bytes:
+    """zlib entpacken, aber höchstens grenze Byte: Ein paar KB können sonst zu vielen GB werden. ValueError, wenn es mehr wäre oder etwas fehlt."""
+    z = zlib.decompressobj()
+    try: aus = z.decompress(daten, grenze + 1)
+    except zlib.error as e: raise ValueError(str(e)) from None
+    if len(aus) > grenze or not z.eof: raise ValueError("entpackt zu groß oder unvollständig")
+    return aus
 
 
 # ---------- Abbruch und Fortschritt ----------

@@ -144,8 +144,8 @@ export async function retteDatei(b, kr) {
   if (erkennen(b)) b = abnehmen(b).inhalt;
   const k = dateiKopf(b), f = await passend(b, k, [kr]);
   if (!f) throw new Error("Dieser Schlüsselbund passt nicht zu der Datei – oder ihr Anfang ist beschädigt.");
-  const { d, meta } = f, soll = meta && Number.isSafeInteger(meta.size) && meta.size >= 0 ? meta.size : null, teile = []; let heil = 0, lang = 0;
-  const bis = n => { if (n > lang) { teile.push(new Uint8Array(n - lang)); lang = n; } };
+  const { d, meta } = f, soll = meta && Number.isSafeInteger(meta.size) && meta.size >= 0 ? meta.size : null, teile = [], luecken = []; let heil = 0, lang = 0;
+  const bis = n => { if (n > lang) { teile.push(new Uint8Array(n - lang)); luecken.push([lang, n]); lang = n; } };
   for await (const x of d.bloecke()) {
     if (x.i < 0) break;
     if (x.i === 0) continue;
@@ -156,5 +156,5 @@ export async function retteDatei(b, kr) {
   if (soll != null) bis(soll);
   if (!heil && soll !== 0) throw new Error("Es ist kein einziger heiler Block übrig – hier lässt sich nichts retten.");
   const n = sichererName(meta && meta.name, "gerettet.bin"), punkt = n.lastIndexOf(".");
-  return { name: punkt > 0 ? n.slice(0, punkt) + " (gerettet)" + n.slice(punkt) : n + " (gerettet)", data: cat(...teile), heil, verloren: lang - heil, ordner: !!(meta && meta.ordner), typ: String(meta && meta.typ || "") };
+  return { name: punkt > 0 ? n.slice(0, punkt) + " (gerettet)" + n.slice(punkt) : n + " (gerettet)", data: cat(...teile), heil, verloren: lang - heil, luecken, ordner: !!(meta && meta.ordner === true), typ: String(meta && meta.typ || "") };
 }

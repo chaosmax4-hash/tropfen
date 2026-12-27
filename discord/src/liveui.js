@@ -3,6 +3,7 @@
 import { Engine } from "./engine.js";
 import { VoiceRecorder, voiceName, isVoice, playVoice, MAX_VOICE_S, VOICE_FS } from "./voice.js";
 import { zahl, zitat } from "./i18n.js";
+import { dateiLesen } from "./helfer.js";
 
 const STUFEN = [["chat", "Discord / Sprach-Chat (Opus) – Standard"], ["fm", "Kabel ohne Codec (direkt, breit)"], ["walkie", "Walkie-Talkie"], ["frei", "frei (alle Stufen)"]];
 const LOOPBACK = /stereo ?mix|stereomix|what u hear|loopback|hi-?fi cable output|cable-[ab] output|voicemeeter out|aux output/i;
@@ -367,9 +368,8 @@ export function createLiveUI(ctx) {
     if (!running) return toast("Erst „Live starten“.", true);
     const i = h("input", { type: "file", style: "display:none", onchange: async () => {
       const f = i.files[0]; i.remove(); if (!f) return;
-      const data = new Uint8Array(await f.arrayBuffer());
       try {
-        const r = await engine.direct("live_file", f.name, data);
+        const data = await dateiLesen(f), r = await engine.direct("live_file", f.name, data);
         if (r) log(fill("Datei {0} ({1} Byte) wird über die Verbindung gesendet …", zit(f.name), data.length), "trpf-out");
         else { const b = await engine.direct("live_broadcast_file", f.name, data); log(fill("Datei {0} verschlüsselt ({1} Byte) – Live-Funk an alle …", zit(f.name), b.bytes), "trpf-out"); }
       } catch (e) { log("Achtung: " + e.message, "trpf-err"); }

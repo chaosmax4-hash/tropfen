@@ -220,7 +220,9 @@ implementation use rate 1 for files and folders, and no shell inside images (§9
 `tropfen/core/fehlerschutz.py` = `discord/src/fehlerschutz.js`; vectors: `tests/vectors/fehlerschutz.json`.
 
 **Folders (3.9):** the payload is a POSIX/PAX tar stream (UTF-8 names) of the folder; metadata `name` ends in `.tar` and
-`ordner` is `true`. Readers that do not support folders simply produce the `.tar` file.
+`ordner` is `true`. Readers that do not support folders simply produce the `.tar` file. Both implementations unpack it
+(`tropfen/core/folder.py`; `discord/src/ordner.js` as a ZIP or into a chosen folder) with the same rules: the first path component
+is the folder itself, absolute paths and `..` are rejected, links are skipped, a name that is already taken gets ` (2)`.
 
 ## 6. Keyring (`.json`)
 ```json
