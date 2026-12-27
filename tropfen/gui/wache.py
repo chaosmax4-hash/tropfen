@@ -184,7 +184,7 @@ def kein_foto(fenster, an: bool = True):
         name = str(fenster); RT.platform.kein_foto(name, an)
         if an: fenster.bind("<Destroy>", lambda _e: RT.platform.fenster_weg(name), add="+")
         return
-    if not sys.platform.startswith("win"): return
+    if not sys.platform.startswith("win") or not B.echt(): return
     fenster._ohne_foto = _affinitaet(fenster, an)
     uhr = getattr(fenster, "_foto_uhr", None)
     if uhr is not None: fenster.after_cancel(uhr)

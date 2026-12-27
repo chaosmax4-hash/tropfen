@@ -416,7 +416,7 @@ class Reiter(Fluss):
         super().__init__(eltern, luecke=4, zeile=4, **kw)
         self.seiten, self.knoepfe, self.offen = {}, {}, None
         self._vorher, self._nachher, self._stapel = vorher, beim_wechsel, echt()
-        self._laeuft, self._dann, self._masse, self._spaeter = False, None, {}, None
+        self._laeuft, self._dann, self._masse, self._spaeter, self._anlauf = False, None, {}, None, 0
         for name, aufschrift, seite in seiten:
             self.seiten[name] = seite
             self.knoepfe[name] = self.dazu(ttk.Button(self, text=aufschrift, style="Reiter.TButton", command=lambda n=name: self.zeige(n)))
@@ -468,7 +468,10 @@ class Reiter(Fluss):
             name = next((n for n in self.seiten if n != self.offen and self._masse.get(n) != mass_), None)
             if name is None: return
             self._laeuft = True
-            try: self._darunter(self.seiten[name], self.seiten[self.offen]); ruhig(self, 0.4); self.seiten[name].place_forget(); self._merken(name)
+            try:
+                self._darunter(self.seiten[name], self.seiten[self.offen]); fertig = ruhig(self, 0.3); self.seiten[name].place_forget()
+                self._anlauf += 1                                  # langsamer Rechner: lieber mehrmals kurz als einmal lange nicht erreichbar
+                if fertig or self._anlauf >= 8: self._anlauf = 0; self._merken(name)
             finally: self._laeuft = False
             self._bald(80); self._nachholen()
         except tk.TclError: pass                                   # Fenster geht gerade zu
