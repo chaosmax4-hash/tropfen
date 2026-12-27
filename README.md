@@ -100,6 +100,10 @@ things out. The complete help is inside the program – button “Help” or F1.
 
 Seven pages instead of one long window. Light and dark, sharp on high-resolution screens, with adjustable font size.
 
+| Drives | What, where and how much |
+|---|---|
+| ![The window “Drives”](docs/bilder/app-laufwerke-en.png) | ![Choosing the drive](docs/bilder/app-laufwerk-waehlen-en.png) |
+
 | Files | Keys |
 |---|---|
 | ![The page “Files”](docs/bilder/app-dateien-en.png) | ![The page “Keys”](docs/bilder/app-schluessel-en.png) |

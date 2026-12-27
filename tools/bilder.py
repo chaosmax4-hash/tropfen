@@ -59,6 +59,8 @@ def zusammen():
     o = lambda n: Image.open(os.path.join(OUT, n))
     for s, e in (("de", ""), ("en", "-en")):
         for n in ("nachricht", "dateien", "schluessel", "einstellungen", "hilfe"): save(o(f"app_{n}_{s}.png"), f"app-{n}{e}.png", 1280 if n == "nachricht" else 1000)
+        save(o(f"app_laufwerke_{s}.png"), f"app-laufwerke{e}.png", 1000)
+        save(o(f"app_laufwerk_waehlen_{s}.png").crop((0, 0, 1608, 1100)), f"app-laufwerk-waehlen{e}.png", 1000)    # nur Was, Wo und Wie viel
         phones([f"handy_{i}_{s}.png" for i in (1, 2, 3, 4)], f"android{e}.png", 1500)
         save(o(f"discord_chat_{s}.png"), f"discord-chat{e}.png", 1000); save(o(f"discord_panel_{s}.png"), f"discord-panel{e}.png", 1000)
         for n in ("pc", "demo"):
@@ -69,7 +71,7 @@ def zusammen():
 
 if __name__ == "__main__":
     if "zusammen" not in sys.argv:
-        run(["xvfb-run", "-a", "-s", "-screen 0 2600x2000x24", os.environ.get("TK_PYTHON", sys.executable), "tools/bilder_app.py", OUT])
+        for n in ("bilder_app", "bilder_laufwerke"): run(["xvfb-run", "-a", "-s", "-screen 0 2600x2000x24", os.environ.get("TK_PYTHON", sys.executable), f"tools/{n}.py", OUT])
         run([sys.executable, "android/devtools/bilder.py"])
         run(["node", "test/shots_discord.mjs", OUT], cwd=os.path.join(ROOT, "discord"))
         run(["node", "test/shots_web.mjs", OUT], cwd=os.path.join(ROOT, "discord"))

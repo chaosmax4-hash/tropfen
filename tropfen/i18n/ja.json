@@ -3083,7 +3083,7 @@
   "2 Minuten": "2 分",
   "{0} Minuten": "{0} 分",
   "{0} Sekunden": "{0} 秒",
-  "{0} bei {1} kbit/s": "{0}、{1} kbit/s",
+  "{0} bei {1} kbit/s": "{0}、速度 {1} kbit/s",
   "verteilt auf {0} Dateien": "{0} 個のファイルに分割",
   "Achtung: Viele Funkgeräte beenden das Senden nach 60 bis 180 Sekunden. Stelle „Höchstens je Datei“ ein.": "注意：多くの無線機は 60～180 秒で送信を止めます。「1 ファイルの最長」を設定してください。",
   "Höre die Aufnahme ab …": "録音を解析中 …",

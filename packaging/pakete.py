@@ -12,7 +12,7 @@
    python3 packaging/pakete.py summen <Zielordner>   SHA256SUMS.txt für alle fertigen Dateien im Ordner
 
    Quelltext ist immer src.zip (git archive --prefix=src/): die Datei neben dem ausgepackten Ordner „src“, sonst mit --quelle DATEI. So kommt
-   nichts hinein, was nicht im Repository steht. Die kleinen Pakete sind dadurch überall Byte für Byte gleich.
+   nichts hinein, was nicht im Repository steht. Der Inhalt der kleinen Pakete ist dadurch überall gleich (die gepackten Bytes hängen noch von zlib ab).
    Heruntergeladen wird nur mit fester Prüfsumme (Python, Werkzeuge) bzw. fester Fassung (Python-Pakete, packaging/pakete.txt), alles in den
    Arbeitsordner (--arbeit, sonst ~/.cache/tropfen-bau); installiert wird nichts."""
 import argparse, calendar, getpass, glob, hashlib, os, platform, plistlib, re, shlex, shutil, stat, struct, subprocess, sys, tarfile, time, urllib.request, zipfile

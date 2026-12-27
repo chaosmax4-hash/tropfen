@@ -103,6 +103,10 @@ Ausprobieren da. Die ganze Hilfe ist im Programm eingebaut – Knopf „Hilfe“
 
 Sieben Seiten statt eines langen Fensters. Hell und dunkel, scharf auf hochauflösenden Bildschirmen, mit einstellbarer Schriftgröße.
 
+| Laufwerke | Was, wo und wie viel |
+|---|---|
+| ![Das Fenster „Laufwerke“](docs/bilder/app-laufwerke.png) | ![Das Laufwerk auswählen](docs/bilder/app-laufwerk-waehlen.png) |
+
 | Dateien | Schlüssel |
 |---|---|
 | ![Die Seite „Dateien“](docs/bilder/app-dateien.png) | ![Die Seite „Schlüssel“](docs/bilder/app-schluessel.png) |
