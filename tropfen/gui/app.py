@@ -79,6 +79,7 @@ class App(_TkBase):
 
     def __init__(self):
         super().__init__()
+        B.hauptfenster(self)
         self._config = load_config()
         self._ui = {"mode": self._config.get("ui_modus", "system"), "scale": float(self._config.get("ui_scale", 1.0)),
                     "contrast": bool(self._config.get("ui_kontrast", False))}
@@ -141,24 +142,30 @@ class App(_TkBase):
         kopf = ttk.Frame(self, style="Seite.TFrame", padding=(14, 10, 14, 6)); kopf.pack(fill="x")
         fuss = ttk.Frame(self, style="Seite.TFrame", padding=(16, 8, 16, 10)); fuss.pack(side="bottom", fill="x")
         mitte = ttk.Frame(self); mitte.pack(fill="both", expand=True)
-        innen, self._canvas = B.roller(mitte, self, polster=(16, 14))
         B.rad_binden(self, self._on_wheel)
         self._fuss(fuss)
-        seiten = [(name, titel, ttk.Frame(innen), bau) for name, titel, bau in (
-            ("text", "Nachricht", self._seite_text), ("datei", "Dateien", self._seite_datei), ("laufwerke", "Laufwerke", self._seite_laufwerke),
-            ("schluessel", "Schlüssel", self._seite_schluessel), ("ton", "Ton", self._seite_ton), ("einstellungen", "Einstellungen", self._seite_einstellungen))]
-        for _n, _t_, rahmen, bau in seiten: bau(rahmen)
-        self.reiter = r = B.Reiter(kopf, [(n, t, f) for n, t, f, _b in seiten], beim_wechsel=self._seite_gewechselt, style="Seite.TFrame")
+        self._leinwaende, seiten = {}, []                          # am PC rollt jede Seite für sich, am Handy alle in derselben Fläche
+        if not B.echt(): innen, self._canvas = B.roller(mitte, self, polster=(16, 14))
+        for name, titel, bau in (
+                ("text", "Nachricht", self._seite_text), ("datei", "Dateien", self._seite_datei), ("laufwerke", "Laufwerke", self._seite_laufwerke),
+                ("schluessel", "Schlüssel", self._seite_schluessel), ("ton", "Ton", self._seite_ton), ("einstellungen", "Einstellungen", self._seite_einstellungen)):
+            if B.echt():
+                seite = ttk.Frame(mitte); inhalt, self._canvas = B.roller(seite, self, polster=(16, 14)); self._leinwaende[name] = self._canvas
+            else: seite = inhalt = ttk.Frame(innen)
+            bau(inhalt); seiten.append((name, titel, seite))
+        self.reiter = r = B.Reiter(kopf, seiten, beim_wechsel=self._foto_schutz, vorher=self._seite_vorher, style="Seite.TFrame")
         r.pack(fill="x")
         r.dazu(ttk.Button(r, text="Sperren", style="Reiter.TButton", command=lambda: self.wache.sperren()), rechts=True)
         r.dazu(ttk.Button(r, text="Hilfe", style="Reiter.TButton", command=self.show_help), rechts=True)
         r.zeige("text")
 
-    def _seite_gewechselt(self, name: str):
+    def _seite_vorher(self, name: str):
+        """Die Seite ist gleich zu sehen: nach oben rollen, Inhalt auffrischen, Schlüssel vor Bildschirmfotos schützen (danach macht es _foto_schutz)."""
+        self._canvas = self._leinwaende.get(name, self._canvas)
         try: self._canvas.yview_moveto(0.0)
         except Exception: pass
         if name == "einstellungen": self._sicherheit_zeigen()
-        self._foto_schutz(name)
+        if name == "schluessel": self._foto_schutz(name)
 
     def _foto_schutz(self, seite: str = None):
         """Hauptfenster auf Bildschirmfotos verbergen, solange darin Schlüssel lesbar sind (Seite „Schlüssel“)."""

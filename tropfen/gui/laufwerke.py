@@ -206,8 +206,8 @@ class Fenster:
         rahmen = ttk.Frame(f); rahmen.pack(fill="both", expand=True)
         cols = ("name", "ort", "groesse", "zustand", "laufwerk", "bitlocker")
         self.tree = ttk.Treeview(rahmen, columns=cols, show="headings", height=6, selectmode="browse")
-        for c, txt, wd in (("name", "Name", 126), ("ort", "Ort", 236), ("groesse", "Größe", 146), ("zustand", "Zustand", 220),
-                           ("laufwerk", "Laufwerk" if WIN else "Eingebunden in", 84 if WIN else 280), ("bitlocker", "Schichten", 178)):
+        for c, txt, wd in (("name", "Name", 126), ("ort", "Ort", 266), ("groesse", "Größe", 146), ("zustand", "Zustand", 220),
+                           ("laufwerk", "Laufwerk" if WIN else "Eingebunden in", 84 if WIN else 280), ("bitlocker", "Schichten", 150)):
             self.tree.heading(c, text=_t(txt), anchor="w")
             self.tree.column(c, width=mass.px(wd), anchor="w")
         if not WIN:
@@ -422,8 +422,10 @@ class Fenster:
                     continue
                 self.normale[z["id"]] = z
                 bl = (z["teil"].get("BitLocker") or {}).get("an")
+                # Nummer zuerst: Bei zwei gleichen Festplatten ist sie der einzige Unterschied und darf nicht abgeschnitten sein
+                ort = _t("Datenträger {0}").replace("{0}", str(z["disk"]["Number"])) + ": " + (z["disk"].get("Name") or "?")
                 self.tree.insert("", "end", iid=z["id"], tags=("normal",), values=(
-                    z["name"] or "–", _t(z["platte"]), groesse(z["groesse"]), _t("mit BitLocker verschlüsselt" if bl else "nicht verschlüsselt"),
+                    z["name"] or "–", ort, groesse(z["groesse"]), _t("mit BitLocker verschlüsselt" if bl else "nicht verschlüsselt"),
                     z["lw"] or "–", "BitLocker" if bl else "–"))
         if sel and self.tree.exists(sel[0]):
             self.tree.selection_set(sel[0])
@@ -2631,6 +2633,7 @@ def run(auto: bool = False):
     if auto and _update(["laufwerke", "--auto"]):                    # startet danach von selbst wieder
         return
     root = tk.Tk()
+    B.hauptfenster(root)
     from tropfen.data.config import load_config
     c = load_config()
     theme.start(root, c.get("ui_modus", "system"), float(c.get("ui_scale", 1.0)), bool(c.get("ui_kontrast", False)))

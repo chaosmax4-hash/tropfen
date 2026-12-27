@@ -15,7 +15,7 @@ from tropfen.gui.mass import px
 from tropfen.i18n import t as _t
 
 
-def _echt() -> bool:
+def echt() -> bool:
     """Echtes Tk (PC) – nicht Android und nicht der Nachbau der Prüfungen."""
     return tk is not None and hasattr(tk, "Misc") and not mass.web()
 
@@ -32,7 +32,7 @@ class Fluss(_Rahmen):
     def __init__(self, eltern, luecke=8, zeile=6, wunsch=420, **kw):
         super().__init__(eltern, **kw)
         self._teile, self._luecke, self._zeile, self._wunsch = [], luecke, zeile, wunsch
-        self._b, self._geplant, self._fluss = 0, None, _echt()
+        self._b, self._geplant, self._fluss = 0, None, echt()
         if self._fluss: self.bind("<Configure>", self._breite)
 
     def dazu(self, w, links=None, dehnen=False, rechts=False, mit=False):
@@ -112,7 +112,7 @@ class Fluss(_Rahmen):
 
 def umbruch(label, abzug: int = 6):
     """Text bricht immer an der wirklichen Breite um. Der Text muss mit fill="x" (bzw. sticky="we") eingesetzt sein."""
-    if _echt():
+    if echt():
         def neu(e):
             if e.width > px(60) and abs(getattr(label, "_tropfen_b", 0) - e.width) > 1:
                 label._tropfen_b = e.width
@@ -123,7 +123,7 @@ def umbruch(label, abzug: int = 6):
 
 def gleich_breit(namen):
     """Beschriftungen untereinander gleich breit machen, damit die Felder dahinter bündig stehen – auch nach einer anderen Schriftgröße."""
-    if not _echt(): return
+    if not echt(): return
 
     def neu():
         for n in namen: n.configure(padding="0")
@@ -175,7 +175,7 @@ def roller(oben, app=None, polster=0):
     leiste = ttk.Scrollbar(oben, orient="vertical", command=leinwand.yview)
     innen = ttk.Frame(leinwand, padding=polster)
     nr = leinwand.create_window((0, 0), window=innen, anchor="nw")
-    if _echt():
+    if echt():
         def stand(a, b):
             leiste.set(a, b)
             if float(a) <= 0.0 and float(b) >= 1.0: leiste.pack_forget()
@@ -187,6 +187,9 @@ def roller(oben, app=None, polster=0):
     leinwand.pack(side="left", fill="both", expand=True)
     innen.bind("<Configure>", lambda e: leinwand.configure(scrollregion=leinwand.bbox("all")))
     leinwand.bind("<Configure>", lambda e: leinwand.itemconfigure(nr, width=e.width))
+    # Beim Ausblenden nimmt die Fläche ihren Inhalt mit weg und holt ihn erst zurück, wenn sie wirklich gemalt wird. Liegt sie noch verdeckt unter
+    # einer anderen Seite (Reiter), wäre sie nach dem Umschalten zuerst leer: darum gleich beim Einblenden neu malen lassen.
+    if echt(): leinwand.bind("<Map>", lambda e: leinwand.itemconfigure(nr, anchor="nw"))
     try: app._scrollers[str(oben.winfo_toplevel())] = leinwand
     except (AttributeError, KeyError, TypeError): pass
     return innen, leinwand
@@ -195,7 +198,7 @@ def roller(oben, app=None, polster=0):
 def mit_leiste(w):
     """Liste oder Textfeld einsetzen, rechts daneben eine Rollleiste – nur, solange es etwas zu rollen gibt."""
     leiste = ttk.Scrollbar(w.master, orient="vertical", command=w.yview)
-    if _echt():
+    if echt():
         def stand(a, b):
             leiste.set(a, b)
             if float(a) <= 0.0 and float(b) >= 1.0: leiste.pack_forget()
@@ -254,8 +257,9 @@ class Fenster(tk.Toplevel if tk is not None else object):
     def __init__(self, eltern, titel: str, breite: int = None, hoehe: int = None, polster=16, rollen=False, mindest=None, app=None, spaeter=False,
                  geheim=False):
         super().__init__(eltern)
-        if geheim: self.after(1, self._kein_foto)
-        if _echt(): self.withdraw()
+        self.geheim = geheim
+        if echt(): self.withdraw()
+        elif geheim: self.after(1, self.schuetzen)                 # Handy: gilt für die ganze App, solange das Fenster offen ist
         self.title(titel)
         try: self.transient(eltern)
         except (tk.TclError, AttributeError): pass
@@ -267,7 +271,7 @@ class Fenster(tk.Toplevel if tk is not None else object):
         # nicht after_idle: Das liefe noch, während Tk das neue Fenster anlegt – dann lässt es sich weder zeigen noch messen
         if not spaeter: self.after(1, lambda: zeigen(self, *self._masse))
 
-    def _kein_foto(self):
+    def schuetzen(self):
         from tropfen.data.config import load_config
         from tropfen.gui import wache
         if load_config().get("kein_foto", True) and self.winfo_exists(): wache.kein_foto(self)
@@ -322,20 +326,46 @@ def _durchsicht(t, wert: float):
     except tk.TclError: pass                                       # kann nicht jeder Fenstermanager
 
 
-def _anordnen(t, innen):
-    """Fenster-Ereignisse abarbeiten, bis der Inhalt seinen Platz und jeder Text seinen Umbruch hat (höchstens eine halbe Sekunde)."""
+def ruhig(w, hoechstens: float = 0.6) -> bool:
+    """Fenster-Ereignisse abarbeiten, bis alles seinen Platz hat: Texte umgebrochen, Knopfzeilen geordnet, Leisten da. Zeitgeber warten so lange.
+       False: nach „hoechstens“ Sekunden bewegte sich immer noch etwas."""
     import _tkinter
-    alles, ende = _tkinter.WINDOW_EVENTS | _tkinter.IDLE_EVENTS | _tkinter.DONT_WAIT, time.monotonic() + 0.5
+    alles, ende = _tkinter.WINDOW_EVENTS | _tkinter.IDLE_EVENTS | _tkinter.DONT_WAIT, time.monotonic() + hoechstens
+    while w.tk.dooneevent(alles):
+        if time.monotonic() > ende: return False
+    return True
+
+
+def _anordnen(t, innen):
+    """Ein gerade gezeigtes Fenster fertig anordnen (höchstens eine halbe Sekunde; X11 zeigt es manchmal erst einen Augenblick später)."""
+    ende = time.monotonic() + 0.5
     while time.monotonic() < ende:
-        while t.tk.dooneevent(alles): pass
+        ruhig(t, ende - time.monotonic())
         if innen.winfo_width() > 1: break
         time.sleep(0.005)
     t.update_idletasks()
 
 
+def hauptfenster(root):
+    """Vor dem ersten Baustein eines Hauptfensters aufrufen: Es bleibt durchsichtig, bis alles seinen Platz hat, und erscheint dann in einem Zug.
+       Vorher sah man beim Start zu, wie sich die Seite aufbaut und verschiebt."""
+    if not echt(): return
+    _durchsicht(root, 0.0)
+
+    def zeigen_():
+        try:
+            if root.state() != "withdrawn": _anordnen(root, root); theme.titelleiste(root)
+        except tk.TclError: pass
+        finally: _durchsicht(root, 1.0)
+    root.after(1, zeigen_)                                         # der erste Zeitgeber: läuft, sobald alles gebaut ist und das Fenster erscheint
+
+
 def zeigen(t, eltern=None, breite=None, hoehe=None, mindest=None):
-    """Fertig gebautes Fenster zeigen (siehe fenster()). Ohne feste Höhe wird es genau so hoch wie sein Inhalt."""
-    if not _echt(): return
+    """Fertig gebautes Fenster zeigen (siehe fenster()). Ohne feste Höhe wird es genau so hoch wie sein Inhalt.
+       Solange ein Fenster noch nie zu sehen war, ordnet Tk seinen Inhalt nicht an: Die Texte kennen ihre Breite nicht, brechen nicht um, und die Höhe
+       kam zu klein heraus – die letzte Zeile lag unter den Knöpfen. Auch das Windows-Fenster mit Rahmen gibt es erst dann. Darum erst durchsichtig
+       zeigen, umbrechen lassen, messen, Titelleiste und Foto-Schutz setzen – und dann in einem Zug sichtbar machen."""
+    if not echt(): return
     try:
         if not t.winfo_exists(): return
         t.update_idletasks()
@@ -344,19 +374,18 @@ def zeigen(t, eltern=None, breite=None, hoehe=None, mindest=None):
         ueber = eltern.winfo_toplevel() if eltern is not None else None
         ueber = ueber if ueber is not None and ueber.winfo_viewable() else None
         rolle, b, h = getattr(t, "leinwand", None), breite or min(t.winfo_reqwidth(), ab) / f, hoehe
-        theme.titelleiste(t)
+        _durchsicht(t, 0.0)
+        mass.groesse(t, b, h or min(t.winfo_reqheight(), ah) / f, ueber=ueber)
+        t.deiconify(); _anordnen(t, getattr(t, "innen", None) or t)
         if not h:
-            # Solange ein Fenster noch nie zu sehen war, ordnet Tk seinen Inhalt nicht an: Die Texte kennen ihre Breite nicht, brechen nicht um,
-            # und die Höhe kam zu klein heraus – die letzte Zeile lag unter den Knöpfen. Darum erst durchsichtig zeigen, umbrechen lassen, messen.
-            _durchsicht(t, 0.0)
-            mass.groesse(t, b, min(t.winfo_reqheight(), ah) / f, ueber=ueber)
-            t.deiconify(); _anordnen(t, getattr(t, "innen", None) or t)
             if rolle is not None:                                  # rollbarer Inhalt: so hoch wie er selbst, wenn das auf den Bildschirm passt
                 rolle.configure(height=t.innen.winfo_reqheight(), width=t.innen.winfo_reqwidth()); t.update_idletasks()
             if not t.winfo_exists(): return                        # inzwischen geschlossen
             h = min(t.winfo_reqheight(), ah) / f
         mass.groesse(t, b, h, ueber=ueber, mindest=mindest)
-        t.deiconify(); t.update_idletasks(); _durchsicht(t, 1.0)
+        ruhig(t, 0.3); theme.titelleiste(t)
+        if getattr(t, "geheim", False): t.schuetzen()
+        _durchsicht(t, 1.0)
         t.lift(); t.focus_set()
     except tk.TclError:
         pass
@@ -365,7 +394,7 @@ def zeigen(t, eltern=None, breite=None, hoehe=None, mindest=None):
 def anpassen(t, nur_groesser: bool = False):
     """Der Inhalt hat sich geändert: Höhe neu nehmen, Breite behalten. Ragt das Fenster danach unten aus dem Bildschirm, rückt es hoch.
        nur_groesser: nie kleiner werden (sonst springen die Knöpfe beim Umschalten hin und her)."""
-    if not _echt() or not t.winfo_ismapped(): return
+    if not echt() or not t.winfo_ismapped(): return
     t.update_idletasks()
     if getattr(t, "leinwand", None) is not None:                   # rollbarer Inhalt: so hoch wie er selbst
         t.leinwand.configure(height=t.innen.winfo_reqheight()); t.update_idletasks()
@@ -378,22 +407,71 @@ def anpassen(t, nur_groesser: bool = False):
 
 
 class Reiter(Fluss):
-    """Reiter-Leiste: Reiter(eltern, [(name, Aufschrift, Seite), …]). zeige(name) wechselt; Seiten sind Rahmen im selben Eltern-Rahmen."""
+    """Reiter-Leiste: Reiter(eltern, [(name, Aufschrift, Seite), …]). zeige(name) wechselt; Seiten sind Rahmen im selben Eltern-Rahmen.
+       vorher(name): Inhalt der neuen Seite auffrischen, bevor sie zu sehen ist · beim_wechsel(name): danach.
+       Am PC liegen die Seiten übereinander: Die neue wird unter der alten fertig angeordnet und kommt dann in einem Zug nach vorn. Vorher baute sie
+       sich vor den Augen auf (Karten leer, dann Knöpfe, dann sprangen die Texte) – auf Windows über eine Sekunde lang."""
 
-    def __init__(self, eltern, seiten, beim_wechsel=None, **kw):
+    def __init__(self, eltern, seiten, beim_wechsel=None, vorher=None, **kw):
         super().__init__(eltern, luecke=4, zeile=4, **kw)
-        self.seiten, self.knoepfe, self.offen, self._nachher = {}, {}, None, beim_wechsel
+        self.seiten, self.knoepfe, self.offen = {}, {}, None
+        self._vorher, self._nachher, self._stapel = vorher, beim_wechsel, echt()
+        self._laeuft, self._dann, self._masse, self._spaeter = False, None, {}, None
         for name, aufschrift, seite in seiten:
             self.seiten[name] = seite
             self.knoepfe[name] = self.dazu(ttk.Button(self, text=aufschrift, style="Reiter.TButton", command=lambda n=name: self.zeige(n)))
+        if self._stapel and self.seiten: next(iter(self.seiten.values())).master.bind("<Configure>", lambda e: self._bald(600), add="+")
 
     def zeige(self, name: str):
-        if name == self.offen or name not in self.seiten: return
-        if self.offen is not None:
-            self.seiten[self.offen].pack_forget(); self.knoepfe[self.offen].configure(style="Reiter.TButton")
-        self.offen = name
-        self.seiten[name].pack(fill="both", expand=True); self.knoepfe[name].configure(style="ReiterAn.TButton")
-        if self._nachher is not None: self._nachher(name)
+        if name not in self.seiten: return
+        if self._laeuft: self._dann = name; return                 # während des Anordnens noch einmal geklickt: gleich danach
+        if name == self.offen: return
+        self._laeuft = True
+        try:
+            alt, self.offen = self.offen, name
+            if alt is not None: self.knoepfe[alt].configure(style="Reiter.TButton")
+            self.knoepfe[name].configure(style="ReiterAn.TButton")
+            if self._vorher is not None: self._vorher(name)
+            if self._stapel:
+                neu, unter = self.seiten[name], self.seiten.get(alt)
+                self._darunter(neu, unter)
+                if unter is not None: ruhig(neu, 1.5); neu.lift(); unter.place_forget(); ruhig(neu, 0.3)
+                self._merken(name)
+            else:
+                if alt is not None: self.seiten[alt].pack_forget()
+                self.seiten[name].pack(fill="both", expand=True)
+            if self._nachher is not None: self._nachher(name)
+        finally: self._laeuft = False
+        self._nachholen()
+
+    def _darunter(self, seite, oben):
+        if oben is not None: seite.lower(oben)
+        seite.place(x=0, y=0, relwidth=1, relheight=1)
+
+    def _merken(self, name):
+        m = self.seiten[name].master; self._masse[name] = (m.winfo_width(), m.winfo_height())
+
+    def _nachholen(self):
+        name, self._dann = self._dann, None
+        if name is not None: self.zeige(name)
+
+    def _bald(self, ms: int):
+        """Die übrigen Seiten im Hintergrund anordnen, eine nach der anderen – dann zeigt schon der erste Klick sofort die fertige Seite."""
+        if self._spaeter is not None: self.after_cancel(self._spaeter)
+        self._spaeter = self.after(ms, self._vorbereiten)
+
+    def _vorbereiten(self):
+        self._spaeter = None
+        try:
+            if self.offen is None or self._laeuft or not self.winfo_viewable(): return
+            m = self.seiten[self.offen].master; mass_ = (m.winfo_width(), m.winfo_height())
+            name = next((n for n in self.seiten if n != self.offen and self._masse.get(n) != mass_), None)
+            if name is None: return
+            self._laeuft = True
+            try: self._darunter(self.seiten[name], self.seiten[self.offen]); ruhig(self, 0.4); self.seiten[name].place_forget(); self._merken(name)
+            finally: self._laeuft = False
+            self._bald(80); self._nachholen()
+        except tk.TclError: pass                                   # Fenster geht gerade zu
 
 
 def oeffnen(pfad: str, eltern=None) -> bool:
@@ -445,7 +523,7 @@ def ordnerzeile(eltern, pfad: str, pady=(4, 10)):
 
 def leer(rahmen):
     """Rahmen, aus dem das letzte Teil herausgenommen wurde: Tk lässt ihm sonst die alte Höhe (Lücke im Fenster)."""
-    if _echt() and not rahmen.pack_slaves(): rahmen.configure(height=1)
+    if echt() and not rahmen.pack_slaves(): rahmen.configure(height=1)
 
 
 class Tipp:
@@ -485,7 +563,7 @@ class Tipp:
 
 
 def tipp(w, inhalt: str):
-    if _echt(): Tipp(w, inhalt)
+    if echt(): Tipp(w, inhalt)
     return w
 
 
