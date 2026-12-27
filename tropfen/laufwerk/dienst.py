@@ -13,6 +13,7 @@ Schichten mit BitLocker:
 import base64, collections, itertools, json, os, shutil, sys, threading, time
 
 from tropfen.laufwerk import kopf as K, traeger as T, iscsi as I
+from tropfen.resources import geduldig
 from tropfen.laufwerk.volume import Laufwerk
 
 WIN = sys.platform.startswith("win")
@@ -39,7 +40,7 @@ def cfg_speichern(d: dict):
     tmp = p + ".neu"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+    geduldig(os.replace, tmp, p)
 
 
 def _t(text: str) -> str:
@@ -369,7 +370,7 @@ class Verwaltung:
                 self.eintraege.remove(x)
             if nc(c) != nc(soll):
                 try:
-                    os.rename(c, soll)
+                    geduldig(os.rename, c, soll)
                 except OSError as ex:
                     raise O.OrdnerFehler(f"Der verschlüsselte Container zu diesem Ordner liegt noch hier: {c}. Bitte ihn neben den "
                                          "Ordner verschieben, dann nochmal versuchen.") from ex
@@ -403,6 +404,13 @@ class Verwaltung:
                 e.lw.slot_entfernen(a["sid"])
             except K.KopfFehler:
                 pass
+
+    @staticmethod
+    def auto_vergessen(uuid: str):
+        """Das Laufwerk ist wieder normal (oder sein Container gelöscht): Das gemerkte Geheimnis dazu braucht niemand mehr."""
+        cfg = cfg_laden()
+        if cfg.get("auto", {}).pop(uuid, None) is not None:
+            cfg_speichern(cfg)
 
     def auto_hat(self, e: Eintrag) -> bool:
         return e.uuid in cfg_laden().get("auto", {})
@@ -722,7 +730,7 @@ class Verwaltung:
         e.umbenannt = ""
         e.schliessen()
         try:
-            os.rename(alt, O.container_fuer(o))
+            geduldig(os.rename, alt, O.container_fuer(o))
             e.pfad = O.container_fuer(o)
             self.container_merken(alt, merken=False)
             self.container_merken(e.pfad)
@@ -1487,6 +1495,7 @@ class Verwaltung:
             self.trennen(e, erzwingen=True)
         p = e.pfad
         self.container_merken(p, merken=False)
+        self.auto_vergessen(e.uuid)
         e.schliessen()
         with self.lock:
             if e in self.eintraege:
@@ -1498,7 +1507,7 @@ class Verwaltung:
             except OSError:
                 pass
         try:
-            os.remove(p)
+            geduldig(os.remove, p)
         except OSError as ex:
             self.log(f"Container {p} bleibt liegen: {ex}")
 
@@ -1547,6 +1556,7 @@ class Verwaltung:
             raise K.KopfFehler("Entschlüsseln wurde nicht fertig")
         kopf = dict(e.lw.kopf)
         e.lw.verwaltung_loeschen()
+        self.auto_vergessen(e.uuid)
         self._umgezogen(e)
         e.schliessen()
         stil = kopf.get("orig_stil", "GPT")
