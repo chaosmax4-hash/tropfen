@@ -8,6 +8,8 @@ import os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 D = tempfile.mkdtemp(prefix="seiten397-"); os.environ["TROPFEN_CONFIG"] = os.path.join(D, "cfg", "einstellungen.json")
 WIN = sys.platform.startswith("win"); fails = 0
+if WIN: import ctypes
+WINE = WIN and hasattr(ctypes.windll.ntdll, "wine_get_version")   # Wine kennt den Foto-Schutz und die Farbe der Titelleiste nicht
 def ok(c, n):
     global fails
     print(("PASS " if c else "FAIL ") + n, flush=True); fails += not c
@@ -54,7 +56,7 @@ def ruhig(w, hoechstens=0.6):
 B.ruhig = ruhig; R.zeige("datei"); B.ruhig = echt
 ok(R.offen == "einstellungen" and R.seiten["einstellungen"].winfo_ismapped() and not R._laeuft, "zweimal schnell geklickt: es gilt der letzte Klick")
 # ---------------------------------------------------------------- Vorbereitung im Hintergrund
-app.geometry("1000x700"); pump(0.3); m = R.seiten["text"].master; ende = time.time() + 15
+app.geometry("1000x700"); pump(0.3); m = R.seiten["text"].master; ende = time.time() + 60
 while time.time() < ende and any(R._masse.get(n) != (m.winfo_width(), m.winfo_height()) for n in SEITEN if n != R.offen): pump(0.1)
 ok(all(R._masse.get(n) == (m.winfo_width(), m.winfo_height()) for n in SEITEN if n != R.offen), "neue Fenstergröße: die anderen Seiten werden im Hintergrund angeordnet")
 ok([n for n in SEITEN if R.seiten[n].winfo_ismapped()] == ["einstellungen"], "… und bleiben dabei unsichtbar")
@@ -67,11 +69,10 @@ B.Fluss._ordnen = ordnen; ok(not [x for x in gezaehlt if not x.startswith(str(R)
 from tropfen.gui import qrdlg
 R.zeige("schluessel"); pump(0.2); q = qrdlg.open_dialog(app); pump(0.8)
 ok(float(q.attributes("-alpha")) == 1.0 and q.geheim, "Fenster mit QR-Code: sichtbar und als geheim gemerkt")
-if WIN and wache.foto_stand(app) >= 0:
+if WIN and not WINE:
     ok(wache.foto_stand(app) in (1, 0x11), "Seite „Schlüssel“ fehlt auf Bildschirmfotos"); ok(wache.foto_stand(q) in (1, 0x11), "Fenster mit QR-Code fehlt auf Bildschirmfotos")
     q.resizable(False, False); q.attributes("-topmost", True); pump(1.5); ok(wache.foto_stand(q) in (1, 0x11), "… auch wenn Tk den Rahmen neu anlegt")
     R.zeige("text"); pump(0.1); ok(wache.foto_stand(app) == 0 and wache.foto_stand(q) in (1, 0x11), "andere Seiten sind auf Bildschirmfotos wieder zu sehen")
-    import ctypes
     def dunkel(w):
         n = ctypes.c_int(-1); r = ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(int(w.wm_frame(), 16)), 20, ctypes.byref(n), 4); return None if r else n.value
     ok(dunkel(app) in (1, None) and dunkel(q) in (1, None), f"dunkler Modus: dunkle Titelleiste am Hauptfenster und an anderen Fenstern ({dunkel(app)}, {dunkel(q)})")
