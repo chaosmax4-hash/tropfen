@@ -175,7 +175,7 @@ export function createTropfen(host) {
       const inhalt = h("div", {}, h("h2", {}, "Gespeicherte Schlüsselbunde entsperren"));
       const bg = modal(inhalt, () => { offenP = null; if (gut) res(); else rej(new TresorZu()); });
       inhalt.append(schutzUI().entsperren(() => { gut = true; bg.close(); }, () => bg.close()));
-      setTimeout(() => inhalt.querySelector("input")?.focus(), 30);
+      zumFeld(inhalt, "input");
     });
     return offenP;
   }
@@ -601,12 +601,17 @@ export function createTropfen(host) {
     bg.close = close;
     return bg;
   }
+  /** Cursor ins erste Feld, sobald das Fenster steht. Schreibt schon jemand in einem Feld, bleibt er dort: Auf einem trägen PC kommt der Sprung
+   *  spät, und ein getippter Schlüssel landete sonst lesbar im Namensfeld. */
+  function zumFeld(wurzel, wahl = "input[type=text],textarea") {
+    setTimeout(() => { const da = document.activeElement; if (!(da && wurzel.contains(da) && da.matches("input,textarea,select"))) wurzel.querySelector(wahl)?.focus(); }, 30);
+  }
   function openPanel(cid, hint, view) {
     document.querySelectorAll(".trpf-bg").forEach(b => b.close ? b.close() : b.remove());
     const root = h("div", {});
     const bg = modal(root);
     buildPanel(root, cid, hint, () => bg.close(), view);
-    setTimeout(() => root.querySelector("input[type=text],textarea")?.focus(), 30);
+    zumFeld(root);
   }
   const strip = k => ({ name: k.name, s1_master: k.s1_master, s2_master: k.s2_master, s3_master: k.s3_master, s3_zusatzschluessel: k.s3_zusatzschluessel || "", kalender: k.kalender || null });
   const safeFile = n => (n || "bund").replace(/[<>:"/\\|?*\x00-\x1f]+/g, "_").slice(0, 60);
@@ -725,7 +730,7 @@ export function createTropfen(host) {
     shield(root);
     let view = startView || { name: cid ? "main" : "bunde" };
     const entwurf = { text: "", ergebnis: "" };            // Seite „Nachricht“: bleibt beim Seitenwechsel stehen, solange das Fenster offen ist
-    const go = v => { view = v; draw(); setTimeout(() => root.querySelector("input[type=text],textarea")?.focus(), 30); };
+    const go = v => { view = v; draw(); zumFeld(root); };
     const zurueck = (name = "bunde") => h("div", { style: "text-align:right" }, h("button", { onclick: () => go({ name }) }, "← Zurück"));
     const status = h("div", { role: "status" });
     const say = (text, bad) => { status.className = bad ? "trpf-warn" : "trpf-note"; status.textContent = T(text); };

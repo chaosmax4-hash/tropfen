@@ -53,7 +53,10 @@ await page.waitForFunction(() => plug.t._idx.size > 0, null, { timeout: 20000 })
 // sperren von Hand
 await page.evaluate(() => document.querySelectorAll(".trpf-bg").forEach(b => b.close())); await page.evaluate(() => plug.t._openPanel(null, null, { name: "schutz" })); await knopf("Jetzt sperren").click(); await wartet("Passwort eingeben");
 ok(!(await page.locator("#chat, main, body").first().innerText()).includes("Hallo von Anna"), "„Jetzt sperren“: schon Entschlüsseltes verschwindet vom Bildschirm");
-await page.evaluate(() => plug.t._openPanel(null, null, { name: "edit", k: null })); const inp = panel().locator("input"); for (const [i, v] of ["Bert", "b1", "b2", "b3", "b4"].entries()) await inp.nth(i).fill(v);
+const steht = nr => page.waitForTimeout(150).then(() => page.evaluate(n => document.activeElement === [...document.querySelectorAll(".trpf-bg")].at(-1).querySelectorAll("input")[n], nr));
+await page.evaluate(() => { plug.t._openPanel(null, null, { name: "edit", k: null }); [...document.querySelectorAll(".trpf-bg")].at(-1).querySelectorAll("input")[1].focus(); });
+ok(await steht(1), "wer schon in einem Feld schreibt, bleibt dort (sonst landet ein Schlüssel im Namensfeld)");
+await page.evaluate(() => plug.t._openPanel(null, null, { name: "edit", k: null })); ok(await steht(0), "sonst steht der Cursor im ersten Feld"); const inp = panel().locator("input"); for (const [i, v] of ["Bert", "b1", "b2", "b3", "b4"].entries()) await inp.nth(i).fill(v);
 await knopf("Speichern").click(); await page.waitForFunction(() => document.querySelectorAll(".trpf-bg").length === 2, null, { timeout: 10000 }); await panel().locator("input[type=password]").fill(PW); await knopf("Entsperren").click();
 ok(await page.waitForFunction(() => plug.t._keyrings.map(k => k.name).join() === "Anna,Bert", null, { timeout: 60000 }).then(() => true, () => false), "neuer Schlüsselbund im gesperrten Zustand: erst entsperren, dann gespeichert – nichts verloren");
 // gelöschter Schlüsselbund im verschlüsselnden Kanal
