@@ -1,13 +1,13 @@
 // (3.9.7) Seite „Ton“ in Web-App, Browser-Erweiterung und Discord: Nachrichten und kleine Dateien als Ton-Datei (WAV), Aufnahmen lesen, Kanaltest.
 // Gerechnet wird im Rechen-Thread (funk/ton.js), die Töne sind dieselben wie in der App.
 import { HAND_STUFEN, handText } from "./funk/presets.js";
-import { dateiLesen, kopieren } from "./helfer.js";
+import { dateiLesen, kopieren, kopiertSatz } from "./helfer.js";
 
 const RATEN = ["1/2 (Standard)", "2/3", "3/4", "5/6", "1/3 (am robustesten)"], LAENGEN = [[0, "beliebig lang"], [30, "30 Sekunden"], [60, "60 Sekunden"], [120, "2 Minuten"]];
 export const TON_STANDARD = { stufe: 6, rate: 0, level_db: 0, max_wav_s: 0 };
 
 /** ctx: {h, T, fill, say(text, schlecht), karte(titel, …), note(text), rufe(aufgabe, …) → Promise, kr(), stufe(), wahl, merken(wahl), entwurf: {ton}, download, pick,
-    fmtSize, zahl(x), nachricht(code) → {plain, stage, kr}, datei(trpf) → entschlüsselte Datei, zeigeDatei(datei) → Element, bund(k) → gespeicherter Schlüsselbund} */
+    fmtSize, zahl(x), nachricht(code) → {plain, stage, kr, unterschrift}, wer(Unterschrift) → Element (signaturen.js), ich() → eigene Unterschrift oder null, datei(trpf) → entschlüsselte Datei, zeigeDatei(datei) → Element, bund(k) → gespeicherter Schlüsselbund} */
 export function tonSeite(ctx) {
   const { h, T, fill, say, karte, note, rufe, download, entwurf } = ctx, roh = s => document.createTextNode(String(s)), wahl = () => ({ ...TON_STANDARD, ...ctx.wahl });
   const dez = s => (T.dez === "." ? s.replace(/(\d),(\d)/g, "$1.$2") : s);      // „4,1 kbit/s“ kommt fertig aus dem Rechenteil
@@ -40,7 +40,7 @@ export function tonSeite(ctx) {
     for (const n of r.nachrichten) {
       try {
         const d = await ctx.nachricht(n.code), feld = h("textarea", { rows: 3, readOnly: true, value: d.plain }); gut++;
-        gelesen.append(h("label", {}, roh(fill("Nachricht (S{0}, „{1}“):", d.stage, d.kr)), feld)); dazu(h("button", { onclick: async () => { if (await kopieren(d.plain, feld)) say("Ergebnis kopiert."); else say("Kopieren nicht erlaubt – der Text ist markiert (Strg+C).", true); } }, "Kopieren"));
+        gelesen.append(h("label", {}, roh(fill("Nachricht (S{0}, „{1}“):", d.stage, d.kr)), feld)); if (d.unterschrift) gelesen.append(ctx.wer(d.unterschrift)); dazu(h("button", { onclick: async () => { const r = await kopieren(d.plain, feld, true); if (r) say(kopiertSatz(r, T, fill)); else say("Kopieren nicht erlaubt – der Text ist markiert (Strg+C).", true); } }, "Kopieren"));
       } catch (e) { probleme.push(T(e.message)); }
     }
     for (const trpf of r.dateien) { try { gelesen.append(ctx.zeigeDatei(await ctx.datei(trpf))); gut++; } catch (e) { probleme.push(T(e.message)); } }
@@ -76,11 +76,11 @@ export function tonSeite(ctx) {
       h("div", { class: "row" },
         h("button", { class: "pri", onclick: versuche("Verschlüssele und mache Töne daraus …", async () => {
           if (!text.value) throw new Error("Erst Text eingeben.");
-          const r = await rufe("ton_text", text.value, ctx.kr(), ctx.stufe(), wahl()); hin(ton, r.wavs, "Tropfen_Nachricht"); say(T("Ton-Datei gespeichert und zur Probe gelesen:") + " " + satz(r));
+          const r = await rufe("ton_text", text.value, ctx.kr(), ctx.stufe(), wahl(), ctx.zusatz(), ctx.ich()); hin(ton, r.wavs, "Tropfen_Nachricht"); say(T("Ton-Datei gespeichert und zur Probe gelesen:") + " " + satz(r));
         }) }, "Text als Ton-Datei…"),
         h("button", { onclick: versuche("", async () => {
           const [f] = await ctx.pick("*/*"); if (!f) return; say("Verschlüssele und mache Töne daraus …");
-          const r = await rufe("ton_datei", await dateiLesen(f), f.name, ctx.kr(), wahl()); hin(ton, r.wavs, f.name.replace(/\.[^.]*$/, "") + "_funk"); say(T("Ton-Datei gespeichert und zur Probe gelesen:") + " " + satz(r));
+          const r = await rufe("ton_datei", await dateiLesen(f), f.name, ctx.kr(), wahl(), ctx.zusatz(), ctx.ich()); hin(ton, r.wavs, f.name.replace(/\.[^.]*$/, "") + "_funk"); say(T("Ton-Datei gespeichert und zur Probe gelesen:") + " " + satz(r));
         }) }, "Datei als Ton-Datei…"),
         h("button", { onclick: versuche("Mache Nachschub …", async () => { const r = await rufe("ton_nachschub", 0); hin(ton, r.wavs, "Tropfen_Nachschub"); say(fill("Nachschub gespeichert: {0} neue Pakete. Jedes hilft, egal welche unterwegs verloren gingen.", r.pakete)); }) }, "Nachschub…")),
       note("Langsamer ist sicherer. Dateien gehen bis 4 MB, je kleiner, desto besser. Meldet die Gegenstelle fehlende Pakete, hilft „Nachschub“."), ton),

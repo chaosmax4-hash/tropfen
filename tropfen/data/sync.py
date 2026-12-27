@@ -15,6 +15,7 @@
      ct = XChaCha20-Poly1305(k2, nonce, S1-Daten(k1)(zlib(Inhalt), Abschnitt = nonce), AAD = kanonisches JSON der
           Kopffelder ohne nonce/ct)  – wie überall zuerst S1, dann S2 (seit 22.12.; Version 1 ohne S1 wird noch gelesen)
      Inhalt = {"items": {ID: {"k":"bund","name":…,"bund":{Schlüsselbund-JSON},"t":ms,"dev":Gerät,"del":false}}}
+              dazu {"k":"unterschrift","name":…,"wert":{"geheim","seit"} oder {"pk","verglichen"},"t","dev","del"} – data/signaturen.py
    Zusammenführen: je Eintrag gewinnt die jüngere Änderung (t, bei Gleichstand die größere Geräte-ID) – auch
    Löschungen („del“: true) wandern so mit. Dasselbe Verfahren steckt im Discord-Plugin (src/sync.js)."""
 import base64, hashlib, json, os, re, secrets, time, unicodedata, urllib.error, urllib.request, zlib
@@ -24,9 +25,9 @@ from tropfen import resources
 from tropfen.core.backends import _argon2id_raw, _xdec, _xenc
 from tropfen.core.primitives import hkdf_sha512
 from tropfen.core.s1daten import S1Daten
-from tropfen.data import kontakte, tresor
+from tropfen.data import kontakte, papierkorb, signaturen, tresor
 from tropfen.data.bundle import bundle_parse, bundle_to_json
-from tropfen.data.fileio import write_private_file
+from tropfen.data.fileio import same_file, write_private_file
 from tropfen.errors import klartext
 from tropfen.i18n import t as _t
 
@@ -146,16 +147,64 @@ def content_hash(bund: dict) -> str:
     return hashlib.sha256(canon({k: v for k, v in bund.items() if k not in SKIP_FIELDS})).hexdigest()[:16]
 
 
+U_ICH = "unterschrift:ich"
+
+
+def _u_id(pk: str) -> str: return "unterschrift:" + hashlib.sha256(pk.encode("ascii")).hexdigest()[:16]
+
+
+def _u_wert(iid: str, name: str, w):
+    """Geprüfter Wert eines Unterschrift-Eintrags – None, wenn er keinen Sinn ergibt."""
+    try:
+        if iid == U_ICH:
+            if len(base64.b64decode(w["geheim"], validate=True)) != 32 or type(w["seit"]) is not int or not 0 <= w["seit"] <= T_MAX: return None
+            return {"geheim": w["geheim"], "seit": w["seit"]}
+        if not re.fullmatch(r"[0-9a-f]{64}", w["pk"]) or _u_id(w["pk"]) != iid or kontakte.clean_name(name) != name or type(w["verglichen"]) is not bool: return None
+        return {"pk": w["pk"], "verglichen": w["verglichen"]}
+    except (KeyError, TypeError, ValueError): return None
+
+
+def _u_eintraege(folder) -> dict:
+    """{ID: {"name","wert"}} der Unterschriften dieses Geräts. ValueError, wenn die Datei unlesbar ist – dann gilt nichts davon als gelöscht."""
+    d = signaturen.laden(folder)
+    aus = {_u_id(pk): {"name": x["name"], "wert": {"pk": pk, "verglichen": x["verglichen"]}} for pk, x in d["bekannt"].items()}
+    if d["ich"]: aus[U_ICH] = {"name": "ich", "wert": {"geheim": _b64(d["ich"]["geheim"]), "seit": d["ich"]["seit"]}}
+    return aus
+
+
+def _u_anwenden(state: dict, dev: dict, folder) -> None:
+    neu = {iid: it for iid, it in state["items"].items() if it["k"] == "unterschrift"}
+    if not neu: return
+    try: d = signaturen.laden(folder)
+    except tresor.TresorZu: raise
+    except (OSError, ValueError): return                  # unlesbar: nichts überschreiben
+    vorher = json.dumps(d, default=_b64, sort_keys=True)
+    for iid, it in neu.items():
+        if iid == U_ICH: d["ich"] = None if it["del"] else {"geheim": _unb64(it["wert"]["geheim"], 32), "seit": it["wert"]["seit"]}
+        elif it["del"]: d["bekannt"] = {pk: x for pk, x in d["bekannt"].items() if _u_id(pk) != iid}
+        else: d["bekannt"][it["wert"]["pk"]] = {"name": it["name"], "verglichen": it["wert"]["verglichen"]}
+        dev["known"][iid] = {"t": it["t"], "dev": it["dev"], "h": None if it["del"] else _u_hash(it), "name": it["name"], "del": bool(it["del"])}
+    if json.dumps(d, default=_b64, sort_keys=True) != vorher: signaturen.speichern(d, folder)
+
+
+def _u_hash(it: dict) -> str: return hashlib.sha256(canon({"name": it["name"], "wert": it["wert"]})).hexdigest()[:16]
+
+
 def check_state(state) -> dict:
     if not isinstance(state, dict) or not isinstance(state.get("items"), dict): raise SyncError("Sync-Inhalt ungültig.")
     out = {}
     for iid, it in state["items"].items():
-        if not (isinstance(iid, str) and isinstance(it, dict) and it.get("k") == "bund"): continue      # unbekannt: weglassen
+        if not (isinstance(iid, str) and isinstance(it, dict) and it.get("k") in ("bund", "unterschrift")): continue      # unbekannt: weglassen
+        if (it["k"] == "unterschrift") != iid.startswith("unterschrift:"): continue
         t = it.get("t")                                   # (C-30) ganze Zahl (nicht true/false – wie JS), Jahr 1970 … 9999
         if not (isinstance(t, int) and not isinstance(t, bool) and 0 <= t <= T_MAX): continue
         if not (isinstance(it.get("dev"), str) and isinstance(it.get("name"), str)): continue
         if it.get("del") is True:
-            out[iid] = {"k": "bund", "name": it["name"], "t": it["t"], "dev": it["dev"], "del": True}
+            out[iid] = {"k": it["k"], "name": it["name"], "t": it["t"], "dev": it["dev"], "del": True}
+            continue
+        if it["k"] == "unterschrift":
+            w = _u_wert(iid, it["name"], it.get("wert"))
+            if w: out[iid] = {"k": "unterschrift", "name": it["name"], "wert": w, "t": it["t"], "dev": it["dev"], "del": False}
             continue
         try:
             bundle_parse(it.get("bund"))
@@ -247,8 +296,20 @@ def local_state(dev: dict, folder: str = None, now: int = None) -> dict:
             items[iid] = {"k": "bund", "name": name, "bund": obj, "t": k["t"], "dev": k["dev"], "del": False}
         else:
             items[iid] = {"k": "bund", "name": name, "bund": obj, "t": _zeit_nach(now, k), "dev": dev["dev"], "del": False}
+    try: unter = _u_eintraege(folder)
+    except tresor.TresorZu: raise
+    except (OSError, ValueError): unter = None            # unlesbar: weder melden noch als gelöscht melden
+    for iid, x in (unter or {}).items():
+        k = dev["known"].get(iid)
+        gleich = k and not k.get("del") and k.get("h") == _u_hash(x)
+        items[iid] = dict({"k": "unterschrift", **x}, t=k["t"] if gleich else _zeit_nach(now, k), dev=k["dev"] if gleich else dev["dev"], **{"del": False})
+        seen.add(iid)
     for iid, k in dev["known"].items():
         if iid in seen: continue
+        if iid.startswith("unterschrift:"):
+            if unter is None: continue
+            items[iid] = {"k": "unterschrift", "name": k.get("name", "?"), "t": k["t"] if k.get("del") else _zeit_nach(now, k), "dev": k["dev"] if k.get("del") else dev["dev"], "del": True}
+            continue
         if k.get("del"):
             items[iid] = {"k": "bund", "name": k.get("name", "?"), "t": k["t"], "dev": k["dev"], "del": True}
         elif iid in kaputt or _datei_da(k.get("name"), folder):
@@ -267,33 +328,36 @@ def _datei_da(name, folder) -> bool:
 
 
 def apply_state(state: dict, dev: dict, folder: str = None) -> dict:
-    """Zusammengeführten Zustand auf dieses Gerät schreiben. Rückgabe: {"neu": n, "geaendert": n, "geloescht": n}."""
+    """Zusammengeführten Zustand auf dieses Gerät schreiben. Was dabei gelöscht oder ersetzt wird, kommt hier in den Papierkorb.
+       Rückgabe: {"neu": n, "geaendert": n, "geloescht": n}."""
     have = {item_id(n): (n, p) for n, _fp, p in kontakte.list_all(folder)}
     stats = {"neu": 0, "geaendert": 0, "geloescht": 0}
+    _u_anwenden(state, dev, folder)
     for iid, it in state["items"].items():
+        if it["k"] != "bund": continue
         cur = have.get(iid)
         if it["del"]:
             if cur:
-                kontakte.delete(cur[0], folder); stats["geloescht"] += 1
+                kontakte.delete(cur[0], folder, "sync"); stats["geloescht"] += 1
         else:
             obj = dict(it["bund"], name=kontakte.clean_name(it["name"]))
             h = content_hash(obj)
             if cur:
-                try:
-                    old = dict(json.loads(kontakte.text_lesen(cur[1])), name=cur[0])
-                    if content_hash(old) == h and cur[0] == obj["name"]:
+                try: old = dict(json.loads(kontakte.text_lesen(cur[1])), name=cur[0])
+                except (OSError, ValueError): old = None
+                if old is not None and content_hash(old) == h:
+                    if cur[0] == obj["name"]:
                         dev["known"][iid] = {"t": it["t"], "dev": it["dev"], "h": h, "name": it["name"]}
                         continue
-                except (OSError, ValueError):
-                    pass
-                if cur[0] != obj["name"]: kontakte.delete(cur[0], folder)
+                elif old is not None: papierkorb.hinein(old, "sync-ersetzt", folder)
             body = {k: v for k, v in obj.items() if k != "pruefsumme"}
             p = kontakte._file_for(obj["name"], folder)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             if not cur and os.path.exists(p):              # (3.9.7) nicht lesbare eigene Datei: aufheben, nicht überschreiben
                 stats["gesichert"] = stats.get("gesichert", 0) + 1
                 os.replace(p, p + time.strftime(".beschaedigt-%Y%m%d-%H%M%S-") + secrets.token_hex(2))
-            kontakte.schreiben(p, bundle_to_json(body))
+            p = kontakte.schreiben(p, bundle_to_json(body))
+            if cur and os.path.exists(cur[1]) and not same_file(cur[1], p): resources.geduldig(os.remove, cur[1])     # lag unter einem anderen Dateinamen
             stats["geaendert" if cur else "neu"] += 1
             h = content_hash(dict(body))
         dev["known"][iid] = {"t": it["t"], "dev": it["dev"], "h": None if it["del"] else h, "name": it["name"],
@@ -453,18 +517,79 @@ def target_from_config(z: dict):
     raise SyncError(f"Unbekannter Sync-Ort {k!r}.")
 
 
+# ---------------------------------------------------------------- ältere Fassungen
+FASSUNGEN, FASSUNGEN_MAX = "sync-fassungen", 5
+
+
+def fassungen(folder: str = None) -> list:
+    """(3.9.7) Die letzten 5 Tresore, die dieses Gerät am Ablageort überschrieben hat, neueste zuerst: [{id, zeit (ms), pfad}]. Sie liegen genau so
+       verschlüsselt da wie am Ablageort (Sync-Passwort)."""
+    d, aus = os.path.join(os.path.dirname(kontakte.store_dir(folder)), FASSUNGEN), []
+    try: namen = os.listdir(d)
+    except OSError: return []
+    for n in namen:
+        m = re.fullmatch(r"(\d{13,15})-([0-9a-f]{16})\.trps", n)
+        if m: aus.append({"id": n[:-5], "zeit": int(m[1]), "pfad": os.path.join(d, n)})
+    return sorted(aus, key=lambda x: x["id"], reverse=True)
+
+
+def fassung_merken(blob: bytes, folder: str = None, now: int = None) -> None:
+    """Vor dem Überschreiben aufheben – jede Fassung nur einmal, die ältesten über 5 hinaus verschwinden."""
+    h, da = hashlib.sha256(blob).hexdigest()[:16], fassungen(folder)
+    if any(x["id"].endswith(h) for x in da): return
+    d = os.path.join(os.path.dirname(kontakte.store_dir(folder)), FASSUNGEN); os.makedirs(d, exist_ok=True)
+    write_private_file(os.path.join(d, f"{now or _now_ms()}-{h}.trps"), blob)
+    for x in fassungen(folder)[FASSUNGEN_MAX:]:
+        try: os.remove(x["pfad"])
+        except OSError: pass
+
+
+def fassung_vergleich(kennung: str, password: str, folder: str = None) -> dict:
+    """Was brächte diese Fassung zurück? {"fehlt": [Namen], "anders": [Namen], "gleich": n}. SyncError bei falschem Passwort."""
+    return _fassung(kennung, password, folder, False)
+
+
+def fassung_zurueck(kennung: str, password: str, folder: str = None) -> dict:
+    """Fehlende und geänderte Schlüsselbunde aus dieser Fassung zurückholen (die jetzigen kommen in den Papierkorb, neuere bleiben). Beim nächsten
+       Abgleich gelten sie als Änderung von heute und wandern zu allen Geräten."""
+    return _fassung(kennung, password, folder, True)
+
+
+def _fassung(kennung: str, password: str, folder, holen: bool) -> dict:
+    x = next((x for x in fassungen(folder) if x["id"] == kennung), None)
+    if not x: raise SyncError("Diese Fassung gibt es nicht mehr.")
+    with open(x["pfad"], "rb") as f: st = unseal(f.read(MAX_BLOB + 1), password)
+    if tresor.zustand(os.path.dirname(kontakte.store_dir(folder))) == "zu": raise tresor.TresorZu()
+    hier, aus = {item_id(n): p for n, _pw, p in kontakte.list_all(folder)}, {"fehlt": [], "anders": [], "gleich": 0}
+    for iid, it in sorted(st["items"].items(), key=lambda kv: kv[1]["name"].casefold()):
+        if it["del"] or it["k"] != "bund": continue
+        b, name = {k: v for k, v in it["bund"].items() if k != "pruefsumme"}, kontakte.clean_name(it["name"])
+        if iid in hier and content_hash(json.loads(kontakte.text_lesen(hier[iid]))) == content_hash(b): aus["gleich"] += 1; continue
+        aus["anders" if iid in hier else "fehlt"].append(name)
+        if not holen: continue
+        if iid in hier: kontakte.delete(name, folder, "ersetzt")
+        ziel = kontakte._file_for(name, folder); os.makedirs(os.path.dirname(ziel), exist_ok=True)
+        kontakte.schreiben(ziel, bundle_to_json(dict(b, name=name)))
+    return aus
+
+
 # ---------------------------------------------------------------- ein Abgleich
 def sync_once(target, password: str, folder: str = None, log: Callable[[str], None] = None, tries: int = 3) -> dict:
     """Liest den Tresor am Ablageort, führt ihn mit diesem Gerät zusammen, schreibt beides zurück."""
     log = log or (lambda s: None)
     dev = load_device(folder)
     for attempt in range(tries):
-        remote = [unseal(b, password) for b in target.read()]
+        roh = target.read(); remote = [unseal(b, password) for b in roh]
         if not remote: check_new_password(password)          # (3.9.7) hier entsteht ein neuer Tresor
         local = local_state(dev, folder)
-        merged = merge(local, *remote)
+        merged = merge(*remote, local)                       # gleich alt: die Fassung vom Ablageort bleibt (App und Browser schreiben Nebenfelder
+                                                             # wie die Prüfsumme verschieden – sonst lüden zwei Geräte abwechselnd immer wieder hoch)
         stats = apply_state(merged, dev, folder)
         changed_remote = not remote or any(canon(r) != canon(merged) for r in remote) or len(remote) > 1
+        if changed_remote:                                   # (3.9.7) die letzten 5 Fassungen aufheben
+            for b in roh:
+                try: fassung_merken(b, folder)
+                except OSError as e: log(f"Die bisherige Fassung ließ sich nicht aufheben: {klartext(e)}")
         try:
             if changed_remote: target.write(seal(merged, password))
         except ConflictError:
@@ -475,7 +600,7 @@ def sync_once(target, password: str, folder: str = None, log: Callable[[str], No
             stats["gist_id"] = target.gist_id
         save_device(dev, folder)
         stats["hochgeladen"] = bool(changed_remote)
-        stats["eintraege"] = sum(1 for it in merged["items"].values() if not it["del"])
+        stats["eintraege"] = sum(1 for it in merged["items"].values() if it["k"] == "bund" and not it["del"])
         log(f"Sync fertig: {stats['neu']} neu, {stats['geaendert']} geändert, {stats['geloescht']} gelöscht, "
             f"{stats['eintraege']} Schlüsselbunde insgesamt.")
         return stats

@@ -14,12 +14,12 @@ let reihe = Promise.resolve();
 const abgleich = (gleich = false) => reihe = reihe.then(async () => {
   const matches = await erlaubt(), da = await chrome.scripting.getRegisteredContentScripts({ ids: [SEITEN] });
   if (!matches.length) { if (da.length) await chrome.scripting.unregisterContentScripts({ ids: [SEITEN] }); return; }
-  const s = { id: SEITEN, matches, excludeMatches: AUS, js: ["content.js"], runAt: "document_idle", allFrames: false };
+  const s = { id: SEITEN, matches, excludeMatches: AUS, js: ["content.js", "chats.js"], runAt: "document_idle", allFrames: false };
   await (da.length ? chrome.scripting.updateContentScripts([s]) : chrome.scripting.registerContentScripts([{ ...s, persistAcrossSessions: true }]));
   if (!gleich) return;                                       // gerade erlaubt: auch schon offene Tabs, ohne neu zu laden
   for (const t of await chrome.tabs.query({ url: matches })) if (!EIGEN.test(t.url || "")) await einbauen(t.id).catch(() => {});
 }).catch(e => console.warn("[Tropfen] Websites:", e));
-const einbauen = tabId => chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });      // (doppelt schadet nicht)
+const einbauen = tabId => chrome.scripting.executeScript({ target: { tabId }, files: ["content.js", "chats.js"] });      // (doppelt schadet nicht)
 
 chrome.permissions.onAdded.addListener(() => abgleich(true));
 chrome.permissions.onRemoved.addListener(() => abgleich());
@@ -40,11 +40,27 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 // nur im selben Tab und nur einmal. Fremde Seiten kennen keine gültige Marke; ihr Fenster bleibt leer.
 chrome.runtime.onMessage.addListener((m, von, antwort) => {
   if (von.id !== chrome.runtime.id || !m || typeof m.tropfen !== "string" || !von.tab) return;
-  const tab = von.tab.id, S = chrome.storage.session, fenster = String(von.url || "").startsWith(chrome.runtime.getURL("panel.html"));
-  if (m.tropfen === "neu" && !fenster) { S.set({ ["marke_" + m.marke]: { tab, text: String(m.text || ""), feld: !!m.feld } }).then(() => antwort(true), () => antwort(false)); return true; }
+  const tab = von.tab.id, S = chrome.storage.session, woher = String(von.url || ""), fenster = ["panel.html", "chat.html"].some(x => woher.startsWith(chrome.runtime.getURL(x)));
+  if (m.tropfen === "neu" && !fenster) { S.set({ ["marke_" + m.marke]: { ...m.daten, tab } }).then(() => antwort(true), () => antwort(false)); return true; }
   if (m.tropfen === "hole" && fenster) {
     const k = "marke_" + m.marke;
     S.get(k).then(async x => { const d = x[k]; if (d) await S.remove(k); antwort(d && d.tab === tab ? d : null); }, () => antwort(null)); return true;
   }
-  if ((m.tropfen === "einsetzen" || m.tropfen === "zu") && fenster) { chrome.tabs.sendMessage(tab, { tropfen: m.tropfen, text: m.text }).then(() => antwort(true), () => antwort(false)); return true; }
+  // aus einem Fenster an das Skript derselben Seite: Ergebnis einsetzen, schließen; aus Messengern (chats.js) Höhe, Senden, Datei
+  if (["einsetzen", "zu", "hoehe", "ergebnis", "senden", "datei"].includes(m.tropfen) && fenster) { chrome.tabs.sendMessage(tab, m).then(a => antwort(a === undefined ? true : a), () => antwort(false)); return true; }
 });
+
+// ---- (3.9.7) Von selbst sperren: Der Browser sagt, ob jemand am Rechner ist (chrome.idle, dafür fragt er nichts). Gesperrt wird, indem der
+// Tresor-Schlüssel aus dem Arbeitsspeicher verschwindet – alle Tropfen-Fenster und discord.com merken das und machen zu (ablage.js beobachten).
+const WANN = ["tropfen.sperren", "tropfen.dc.settings"];
+async function sperrWunsch() {
+  const v = await chrome.storage.local.get(WANN), a = v[WANN[0]] || {}, b = v[WANN[1]] || {}, nach = [a.nach, b.sperrenNach].filter(n => n > 0);
+  return { nach: nach.length ? Math.min(...nach) : 0, bildschirm: !!(a.bildschirm || b.sperrenBildschirm) };
+}
+const uhrStellen = async () => { const w = await sperrWunsch(); chrome.idle.setDetectionInterval(60 * (w.nach || 60)); };
+chrome.idle.onStateChanged.addListener(async z => {
+  const w = await sperrWunsch();
+  if (z === "locked" && w.bildschirm || z === "idle" && w.nach) await chrome.storage.session.remove("tropfen.tresor_sitzung");
+});
+chrome.storage.onChanged.addListener((ch, bereich) => { if (bereich === "local" && WANN.some(k => ch[k])) uhrStellen(); });
+uhrStellen();

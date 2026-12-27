@@ -85,14 +85,14 @@ function fertig(nutz, itype, o) {
   return { wavs, sekunden: sigs.reduce((s, x) => s + x.length, 0) / RATE, laengste: Math.max(...sigs.map(x => x.length)) / RATE, bytes: nutz.length,
     kbps: ofdmNetBps(o.pid, o.b, o.ri) / 1000, pakete: sess ? sess.nextEsi : 1, noetig: sess ? sess.K : 1, sitzung: !!sess };
 }
-export async function textTon(text, kr, stufe, wahl) {
-  const code = await encodeText(text, kr, stufe), o = einstellung(wahl);
+export async function textTon(text, kr, stufe, wahl, zusatz = 0, ich = null) {
+  const code = await encodeText(text, kr, stufe, zusatz, ich), o = einstellung(wahl);
   return { code, ...fertig(stufe >= 2 ? b32Decode(code) : utf8(code), stufe >= 2 ? ITYPE_RAW : ITYPE_TEXT, o) };
 }
-export async function dateiTon(data, name, kr, wahl) {
+export async function dateiTon(data, name, kr, wahl, zusatz = 0, ich = null) {
   const g = "Datei zu groß für den Funk (Grenze 4 MiB) – lieber als .trpf-Datei verschlüsseln und anders weitergeben.";
   if (data.length > MAX_SESSION_BYTES) throw new Error(g);
-  const trpf = await encryptFile(data, name, kr, {}); if (trpf.length > MAX_SESSION_BYTES) throw new Error(g);
+  const trpf = await encryptFile(data, name, kr, { zusatz, unterschrift: ich }); if (trpf.length > MAX_SESSION_BYTES) throw new Error(g);
   return fertig(trpf, ITYPE_FILE, einstellung(wahl));
 }
 /** Weitere Pakete der letzten Sitzung: jedes neue hilft, egal welche unterwegs verloren gingen */

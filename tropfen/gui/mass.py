@@ -6,7 +6,7 @@ Bildschirms. Schriften (Punkt) rechnet Tk selbst um, Pixel nicht. Darum gilt üb
   • padx, pady, ipadx, ipady, padding, wraplength und length schreibt man wie für 100 % – sie werden hier von selbst umgerechnet,
   • alles andere in Pixeln (Fenstergröße, Spaltenbreiten, Zeichenflächen, Bilder) geht durch px() bzw. groesse().
 Linux: der Faktor kommt aus Xft.dpi (so stellen ihn GNOME, KDE und Xfce ein). macOS und Android skalieren selbst: Faktor 1."""
-import os, shutil, subprocess, sys
+import os, re, shutil, subprocess, sys
 
 try:
     import tkinter as tk
@@ -129,3 +129,62 @@ def groesse(win, b: int, h: int, ueber=None, mindest=None):
         if mindest: win.minsize(min(px(mindest[0]), w_), min(px(mindest[1]), h_))
     except (tk.TclError, TypeError, ValueError):                   # Prüfungen mit nachgebautem Tk
         pass
+
+
+# ---------------------------------------------------------------- Größe und Lage merken
+def _maximiert(win) -> bool:
+    try: return bool(win.attributes("-zoomed")) if sys.platform.startswith("linux") else win.state() == "zoomed"
+    except (tk.TclError, AttributeError): return False
+
+
+def beobachten(win):
+    """Letzte Größe und Lage außerhalb von „maximiert“ mitschreiben – im maximierten Zustand kennt Tk sie nicht mehr."""
+    if web() or not hasattr(win, "winfo_screenwidth"): return
+
+    def merken_(e):
+        if e.widget is win and win.state() == "normal" and not _maximiert(win): win._mass = (win.winfo_width(), win.winfo_height(), win.winfo_x(), win.winfo_y())
+    try: win.bind("<Configure>", merken_, add="+")
+    except (tk.TclError, TypeError, AttributeError): pass
+
+
+def merken(win) -> str:
+    """Größe (für 100 %) und Lage als Text für die Einstellungen: „1120x880+80+40“, am Ende „!“ = maximiert. „“ = unbekannt."""
+    m = getattr(win, "_mass", None)
+    if not isinstance(m, tuple): return ""
+    return f"{round(m[0] / _F)}x{round(m[1] / _F)}{m[2]:+d}{m[3]:+d}" + ("!" if _maximiert(win) else "")
+
+
+def _schirm(win, x: int, y: int):
+    """Nutzbare Fläche (x, y, Breite, Höhe) des Bildschirms, auf dem dieser Punkt liegt – None, wenn dort keiner (mehr) ist."""
+    if sys.platform.startswith("win"):
+        import ctypes
+        from ctypes import wintypes as W
+
+        class Info(ctypes.Structure): _fields_ = [("n", W.DWORD), ("ganz", W.RECT), ("frei", W.RECT), ("art", W.DWORD)]
+        u = ctypes.WinDLL("user32"); u.MonitorFromPoint.argtypes, u.MonitorFromPoint.restype = [W.POINT, W.DWORD], W.HANDLE
+        u.GetMonitorInfoW.argtypes = [W.HANDLE, ctypes.POINTER(Info)]
+        h, i = u.MonitorFromPoint(W.POINT(x, y), 0), Info(n=ctypes.sizeof(Info))
+        if not h or not u.GetMonitorInfoW(h, ctypes.byref(i)): return None
+        r = i.frei; return r.left, r.top, r.right - r.left, r.bottom - r.top
+    a = arbeitsflaeche(win)
+    return a if a[0] <= x < a[0] + a[2] and a[1] <= y < a[1] + a[3] else None
+
+
+def wieder(win, text: str) -> bool:
+    """Gemerkte Größe und Lage einsetzen (nach groesse()). Der Bildschirm fehlt oder ist kleiner geworden: Die Größe passt sich an, und das Fenster
+       bleibt in der Mitte. Rückgabe: Wurde etwas eingesetzt?"""
+    m = re.fullmatch(r"(\d{2,5})x(\d{2,5})([+-]\d{1,5})([+-]\d{1,5})(!?)", text or "")
+    if not m or web() or not hasattr(win, "winfo_screenwidth"): return False
+    try:
+        b, h, x, y = px(int(m[1])), px(int(m[2])), int(m[3]), int(m[4]); rand = px(38)
+        frei = _schirm(win, x + b // 2, y + px(12)); fl = frei or arbeitsflaeche(win)
+        kb, kh = win.minsize()
+        b, h = max(kb, min(b, fl[2])), max(kh, min(h, fl[3] - rand))
+        if not frei: x, y = fl[0] + (fl[2] - b) // 2, fl[1] + (fl[3] - rand - h) // 2
+        x, y = max(fl[0] - px(8), min(x, fl[0] + fl[2] - b + px(8))), max(fl[1], min(y, fl[1] + fl[3] - rand - h))
+        win.geometry(f"{b}x{h}{x:+d}{y:+d}")
+        if m[5]:
+            if sys.platform.startswith("linux"): win.attributes("-zoomed", True)
+            else: win.state("zoomed")
+        return True
+    except (tk.TclError, TypeError, ValueError, AttributeError): return False

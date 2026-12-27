@@ -18,11 +18,12 @@
     const r = field.getBoundingClientRect();
     btn.style.top = Math.max(0, r.top + 4) + "px"; btn.style.left = Math.max(0, r.right - 30) + "px";
   }
+  const zufall = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
   /** Fenster öffnen; feld = Textfeld, in das das Ergebnis kommt (oder null) */
   async function openPanel(text, feld) {
     closePanel();
-    const marke = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
-    if (!(await chrome.runtime.sendMessage({ tropfen: "neu", marke, text, feld: !!feld }))) return;
+    const marke = zufall();
+    if (!(await chrome.runtime.sendMessage({ tropfen: "neu", marke, daten: { text, feld: !!feld } }))) return;
     ziel = feld;
     overlay = document.createElement("div");
     overlay.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647";
@@ -59,6 +60,7 @@
   document.addEventListener("focusout", () => setTimeout(() => { if (btn && document.activeElement !== field) btn.style.display = "none"; }, 200), true);
   addEventListener("scroll", place, true); addEventListener("resize", place);
   // Tropfen-Geheimtext auf der Seite (z. B. WhatsApp Web, Telegram Web, Mail): beim Überfahren ein Knopf zum Entschlüsseln (abschaltbar)
+  window.__tropfenCS = { setText, getText, editable, zufall, schloss };        // für chats.js (dieselbe, für die Seite unsichtbare Umgebung)
   const Q32 = /[qwertzuiopasdfghjklyxcvbnm234567]{80,}/i;
   let hov = null, hovText = "";
   document.addEventListener("mouseover", e => {

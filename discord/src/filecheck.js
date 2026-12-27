@@ -1,6 +1,7 @@
 // (3.9.7) .trpf-Dateien prüfen und retten – ohne etwas zu verändern. Dieselbe Prüfung wie tropfen/core/filecheck.py: Jeder Block ist
 // einzeln verschlüsselt und geprüft, darum lässt sich genau sagen, WO etwas kaputt ist (abgebrochener Download, defekter USB-Stick).
-import { cat, eq, u64be, dateiKopf, dateiSchluessel, dateiBlock, dateiMac, entpacken, sichererName, fromUtf8 } from "./core.js";
+import { cat, eq, u64be, dateiKopf, dateiSchluessel, dateiBlock, dateiMac, entpacken, sichererName, fromUtf8, Sha512, siegelPruefen } from "./core.js";
+import { istSiegel } from "./signatur.js";
 import { abnehmen, erkennen, schuetzen } from "./fehlerschutz.js";
 
 class Datei {
@@ -80,6 +81,8 @@ class Datei {
       pos = x.pos; i = x.i;
     }
   }
+  /** Ist dieser gerade geöffnete Block die Unterschrift am Ende? Sie gehört nicht zum Inhalt. */
+  siegel(p) { return this.letzter && istSiegel(p); }
   /** Klartext eines Datenblocks (gepackte Dateien: entpackt) – null, wenn er sich nicht entpacken lässt */
   async auspacken(p) { return this.gepackt ? entpacken(p, this.k.chunk).catch(() => null) : p; }
 }
@@ -88,17 +91,23 @@ async function passend(b, k, bunde) {
   for (const kr of bunde) {
     let K; try { K = dateiSchluessel(k, kr); } catch { continue; }
     const d = new Datei(b, k, K), s = d.satz(k.hl), p = s && await d.auf(0, s.ct, s.letzter);
-    if (p) { try { return { kr, d, meta: JSON.parse(fromUtf8(p)) }; } catch { continue; } }       // Versionen 1/2: S2 passt, S1 nicht
+    if (p) { try { return { kr, d, meta: JSON.parse(fromUtf8(p)), roh: p }; } catch { continue; } }       // Versionen 1/2: S2 passt, S1 nicht
     if (s) { const t = d.satz(k.hl + 4 + s.n); if (t && await d.auf(1, t.ct, t.letzter)) return { kr, d, meta: null }; }   // Metadaten kaputt
   }
   return null;
 }
 
+/** (3.9.7) Welcher Schlüsselbund passt? Seine Stelle in bunde oder -1 */
+export async function welcherBund(b, bunde) {
+  if (erkennen(b)) b = abnehmen(b).inhalt;
+  const f = await passend(b, dateiKopf(b), bunde); return f ? bunde.indexOf(f.kr) : -1;
+}
+
 /** Prüfen. bunde: Schlüsselbunde (mit name/id). Rückgabe: zustand „ok“ | „reparierbar“ (der Fehlerschutz stellt alles wieder her) | „beschaedigt“ |
  *  „abgeschnitten“ | „schluessel“ (keiner passt) | „keine“ (keine Tropfen-Datei), bund (Name), kr (id), name, groesse, stufe, ordner, bloecke,
- *  verloren (Bytes), schutz (Stufe, 0 = ohne), repariert (so viele kaputte Teile stellt er wieder her), grund */
+ *  verloren (Bytes), schutz (Stufe, 0 = ohne), repariert (so viele kaputte Teile stellt er wieder her), grund, unterschrift ({pk, zeit, ok}|null – nur wenn alles heil ist) */
 export async function pruefeDatei(b, bunde) {
-  const aus = { zustand: "keine", bund: null, kr: null, name: null, groesse: null, stufe: null, ordner: false, bloecke: 0, verloren: 0, grund: "", dateigroesse: b.length, schutz: 0, repariert: 0, offen: 0 };
+  const aus = { zustand: "keine", bund: null, kr: null, name: null, groesse: null, stufe: null, ordner: false, bloecke: 0, verloren: 0, grund: "", dateigroesse: b.length, schutz: 0, repariert: 0, offen: 0, unterschrift: null };
   if (erkennen(b)) {
     let h; try { h = abnehmen(b); } catch (e) { aus.grund = e.message; return aus; }
     b = h.inhalt; aus.schutz = h.stufe; aus.repariert = h.repariert; aus.offen = h.offen;
@@ -109,11 +118,12 @@ export async function pruefeDatei(b, bunde) {
   if (!f) { aus.grund = "Kein Schlüsselbund passt – oder der Anfang der Datei ist beschädigt."; return aus; }
   const { d, meta } = f; aus.bund = f.kr.name || ""; aus.kr = f.kr.id || null;
   if (meta) { aus.name = String(meta.name || ""); aus.groesse = Number(meta.size) || 0; aus.ordner = meta.ordner === true; }
-  let heil = 0, stand = "ende", letzter = 0, hinten = 0; const kaputt = [];
+  let heil = 0, stand = "ende", letzter = 0, hinten = 0, siegel = null; const kaputt = [], summe = new Sha512();
   for await (const x of d.bloecke()) {
     if (x.i < 0) { stand = x.p; hinten = x.pos; break; }
-    letzter = aus.bloecke = x.i;
-    let p = x.p; if (p && x.i > 0) { p = await d.auspacken(p); if (p) heil += p.length; }
+    letzter = x.i; if (x.i > 0 && d.siegel(x.p)) { siegel = x.p; continue; }
+    aus.bloecke = x.i;
+    let p = x.p; if (p && x.i > 0) { p = await d.auspacken(p); if (p) { heil += p.length; summe.update(p); } }
     if (!p) kaputt.push(x.i);
   }
   aus.verloren = aus.groesse != null ? Math.max(0, aus.groesse - heil) : kaputt.filter(i => i > 0).length * k.chunk;
@@ -126,6 +136,9 @@ export async function pruefeDatei(b, bunde) {
       const m = dateiMac(d.K, k).update(b.subarray(k.hl, d.ende)).update(u64be(letzter + 1)).digest().subarray(0, 32), tag = b.subarray(d.ende, d.ende + 32);
       if (tag.length !== 32 || !eq(m, tag)) { aus.zustand = "beschaedigt"; aus.grund = "Nur die Gesamt-Prüfsumme am Ende ist beschädigt, der Inhalt ist heil."; }
     }
+  }
+  if (meta && meta.unterschrift === 1 && aus.zustand === "ok") {
+    if (siegel) aus.unterschrift = siegelPruefen(d.K, siegel, f.roh, summe); else { aus.zustand = "beschaedigt"; aus.grund = "Die Unterschrift am Ende fehlt, der Inhalt ist heil."; }
   }
   if (aus.zustand === "ok" && aus.repariert) { aus.zustand = "reparierbar"; aus.grund = "Die Datei hat kaputte Stellen, aber der Fehlerschutz stellt alles wieder her."; }
   return aus;
@@ -148,7 +161,7 @@ export async function retteDatei(b, kr) {
   const bis = n => { if (n > lang) { teile.push(new Uint8Array(n - lang)); luecken.push([lang, n]); lang = n; } };
   for await (const x of d.bloecke()) {
     if (x.i < 0) break;
-    if (x.i === 0) continue;
+    if (x.i === 0 || d.siegel(x.p)) continue;
     const start = (x.i - 1) * k.chunk, p = x.p && await d.auspacken(x.p);
     if (!p) { bis(soll == null ? start + k.chunk : Math.min(soll, start + k.chunk)); continue; }
     bis(start); teile.push(p); lang += p.length; heil += p.length;

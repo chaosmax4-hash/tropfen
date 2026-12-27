@@ -150,14 +150,30 @@ def checkpoint():
     if j is not None: j.check()
 
 
+@contextlib.contextmanager
+def teil(von: float, bis: float, name: str = ""):
+    """Ein Stück eines größeren Auftrags (eine von vielen Dateien): Was darin Abschnitte und Fortschritt meldet, rückt den Balken nur zwischen
+       von und bis weiter. name steht vor dem Text („3 von 10: Foto.jpg – Datei verschlüsseln“). Ein Stück im Stück zählt innerhalb des äußeren
+       und behält dessen Namen."""
+    from tropfen.i18n import t as _t                       # erst hier: resources liegt ganz unten und lädt sonst nichts
+    vorher = getattr(_tls, "teil", None); a, b, satz = vorher or (0.0, 1.0, lambda text: text)
+    _tls.teil = (a + von * (b - a), a + bis * (b - a), (lambda text: f"{name} – {_t(text)}") if name else satz)
+    try: yield
+    finally: _tls.teil = vorher
+
+
 def stage(key: str, text: str = None, expected: float = None):
-    j = current_job()
-    if j is not None: j.stage(key, text, expected)
+    j, t = current_job(), getattr(_tls, "teil", None)
+    if j is None: return
+    if t: j.progress(max(t[0], min(j.frac or 0.0, t[1])), t[2](text or key))
+    else: j.stage(key, text, expected)
 
 
 def progress(frac: float, text: str = None):
-    j = current_job()
-    if j is not None: j.progress(frac, text)
+    j, t = current_job(), getattr(_tls, "teil", None)
+    if j is None: return
+    if t: j.progress(t[0] + min(max(float(frac), 0.0), 1.0) * (t[1] - t[0]), t[2](text) if text else None)
+    else: j.progress(frac, text)
 
 
 def fmt_eta(seconds) -> str:
@@ -229,3 +245,17 @@ def kdf_slot(kind: str, key: str, text: str, mem: int):
         KDF_TIMES[kind] = 0.7 * KDF_TIMES.get(kind, dt) + 0.3 * dt
     finally:
         KDF_LOCK.release()
+
+
+# ---------------------------------------------------------------- Dateien, die jemand für einen Augenblick festhält
+GEDULDIG = sys.platform.startswith("win")
+GEDULD = (0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5)                                   # s zwischen den Versuchen, zusammen rund 3 s
+
+
+def geduldig(tun, *pfade):
+    """tun(*pfade) – os.replace, os.rename oder os.remove. Unter Windows halten Virenscanner und Suchdienst eine neue Datei oft für einen Augenblick
+       fest, und Umbenennen oder Löschen scheitert mit „Zugriff verweigert“. Ein paar Versuche später geht es; sonst kommt der Fehler wie immer."""
+    for warte in GEDULD if GEDULDIG else ():
+        try: return tun(*pfade)
+        except PermissionError: time.sleep(warte)
+    return tun(*pfade)

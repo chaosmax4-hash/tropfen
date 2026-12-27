@@ -1,15 +1,18 @@
 // Rechen-Teil: läuft im Web Worker (oder ersatzweise im Hauptthread). Nachrichten: {id, op, args} -> {id, ok, r|err}
 import * as T from "./core.js";
+import * as SIG from "./signatur.js";
+import * as AT from "./aufteilen.js";
 import { LiveRunnerW } from "./funk/runner.js";
 import * as SY from "./sync.js";
 import * as IX from "./searchidx.js";
 import * as QB from "./qrbund.js";
 import * as ST from "./stego.js";
 import { RECHNEN } from "./tresor.js";
-import { pruefeDatei, repariereDatei, retteDatei } from "./filecheck.js";
+import { pruefeDatei, repariereDatei, retteDatei, welcherBund } from "./filecheck.js";
 import * as KO from "./koppeln.js";
 import { ZU_GROSS } from "./helfer.js";
 import * as TON from "./funk/ton.js";
+import { teilen, zusammensetzen } from "./teile.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -21,8 +24,8 @@ function kern() {
   return o;
 }
 
-function splitParts(text, kr, until, limit) {
-  const len = t => T.outLength(T.s1Only(t, kr), until);
+function splitParts(text, kr, until, limit, mit) {
+  const len = t => T.outLength(T.s1Only(t, kr), until, mit);
   const cps = Array.from(text);
   if (len(text) <= limit) return [text];
   const parts = [];
@@ -49,15 +52,31 @@ export const OPS = {
   qrKoppeln(paket, minutes, code) { return QB.make(paket, minutes, code); },        // (3.9.7) weiteres Gerät in den Geräte-Sync holen
   qrPeek(text) { const h = QB.peek(text); return { id: h.id, exp: h.exp, needsCode: h.needsCode }; },
   qrOpen(text, code, used, name) { const r = QB.open(text, code, used || []); if (KO.istPaket(r.bund)) return { id: r.id, koppeln: KO.lesen(r.bund) }; return { id: r.id, k: T.bundleParse(JSON.stringify(r.bund), name || r.bund.name || "", true) }; },
-  async encode(text, kr, until) { return T.encodeText(text, kr, until); },
-  async encodeParts(text, kr, until, limit) {
-    const parts = splitParts(text, kr, until, limit), out = [];
-    for (const p of parts) out.push({ plain: p, code: await T.encodeText(p, kr, until) });
+  // ich: geheimer Teil der eigenen Unterschrift (Base64), null = ohne (signatur.js)
+  async encode(text, kr, until, zusatz, ich) { return T.encodeText(text, kr, until, zusatz, ich); },
+  async encodeParts(text, kr, until, limit, zusatz, ich) {
+    const parts = splitParts(text, kr, until, limit, !!ich), out = [];
+    for (const p of parts) out.push({ plain: p, code: await T.encodeText(p, kr, until, zusatz, ich) });
     return out;
   },
+  // Schlüsselbund aufteilen („3 von 5“) und wieder zusammensetzen (aufteilen.js)
+  bundTeilen(kr, k, n) { const teile = AT.aufteilen(JSON.stringify(SY.bundOf(kr)), k, n); return { teile, kennung: AT.kennungText(AT.lesen(teile[0])[0]) }; },
+  teileStand(text) { const l = AT.lesen(text); return { stand: AT.stand(l), fehler: (l.find(t => t.fehler) || {}).fehler || "" }; },
+  bundAusTeilen(text) { const s = AT.zusammensetzen(AT.lesen(text)), b = JSON.parse(s); return T.bundleParse(s, typeof b.name === "string" ? b.name : "", true); },
+  sigNeu() { const g = T.randomBytes(32); let s = ""; for (const x of g) s += String.fromCharCode(x); return { geheim: btoa(s), pk: SIG.oeffentlich(g) }; },
+  sigInfo(geheim, pks) { return { ich: geheim ? SIG.oeffentlich(geheim) : null, kennungen: Object.fromEntries([...(pks || []), ...(geheim ? [SIG.oeffentlich(geheim)] : [])].map(p => [p, SIG.kennung(p)])) }; },
   async decode(s, kr, allowS1) { return T.decodeText(s, kr, allowS1); },
   async encryptFile(data, name, kr, opts) { return T.encryptFile(data, name, kr, opts || {}); },
   async decryptFile(data, kr) { return T.decryptFile(data, kr); },
+  // (3.9.7) aufteilen, zusammensetzen, auf einen anderen Schlüsselbund umstellen (der Klartext bleibt dabei hier im Rechen-Thread)
+  async teilen(data, groesse) { return teilen(data, groesse); },
+  async zusammensetzen(dateien) { return zusammensetzen(dateien); },
+  /** neu: der neue Schlüsselbund, andere: alle, mit denen sie vielleicht noch verschlüsselt ist -> {data, weg} oder null (hat ihn schon) */
+  async umschluesseln(data, neu, andere, zusatz, ich) {
+    const i = await welcherBund(data, [neu, ...andere]);
+    if (i < 0) throw new Error("Kein gespeicherter Schlüsselbund passt.");
+    return i === 0 ? null : T.umschluesseln(data, andere[i - 1], neu, zusatz, ich);
+  },
   async fileCheck(data, bunde) { return pruefeDatei(data, bunde); },     // (3.9.7) heil? welcher Schlüsselbund?
   async fileRescue(data, kr) { return retteDatei(data, kr); },
   fileRepair(data) { return repariereDatei(data); },
@@ -81,8 +100,8 @@ export const OPS = {
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },
   // (3.9.7) Ton-Dateien und Kanaltest (Seite „Ton“)
-  async ton_text(text, kr, until, wahl) { return TON.textTon(text, kr, until, wahl); },
-  async ton_datei(data, name, kr, wahl) { return TON.dateiTon(data, name, kr, wahl); },
+  async ton_text(text, kr, until, wahl, zusatz, ich) { return TON.textTon(text, kr, until, wahl, zusatz, ich); },
+  async ton_datei(data, name, kr, wahl, zusatz, ich) { return TON.dateiTon(data, name, kr, wahl, zusatz, ich); },
   ton_nachschub(n) { return TON.nachschub(n); },
   ton_lesen(aufnahmen) { return TON.tonLesen(aufnahmen); },
   ton_test() { return TON.testTon(); },
@@ -95,20 +114,22 @@ export const OPS = {
   },
   tarBuild(files, dirs) { return T.tarBuild(files, dirs); },
   // Geräte-Sync (Argon2id 256 MiB + Zusammenführen im Rechen-Thread)
-  sync_run(keyrings, dev, blobs, pw) {
+  // sig: Unterschriften dieses Geräts (signaturen.js) – kommen zusammengeführt zurück
+  sync_run(keyrings, dev, blobs, pw, sig) {
     dev = dev && dev.dev ? dev : SY.newDevice();
     const remote = blobs.map(b => SY.unseal(b, pw));
     if (!remote.length) SY.checkNewPassword(pw);            // (3.9.7) hier entsteht ein neuer Tresor
-    const merged = SY.merge(SY.localState(keyrings, dev), ...remote);
-    const r = SY.applyState(merged, keyrings, dev);
+    const merged = SY.merge(...remote, SY.localState(keyrings, dev, Date.now(), sig));      // gleich alt: die Fassung vom Ablageort bleibt (sync.py)
+    const r = SY.applyState(merged, keyrings, dev, undefined, sig);
     const upload = !remote.length || remote.length > 1 || remote.some(x => !SY.sameState(x, merged)) ? SY.seal(merged, pw) : null;
-    const count = Object.values(merged.items).filter(it => !it.del).length;
-    return { keyrings: r.keyrings, stats: { ...r.stats, eintraege: count }, dev, upload };
+    const count = Object.values(merged.items).filter(it => it.k === "bund" && !it.del).length;
+    return { keyrings: r.keyrings, sig: r.sig, stats: { ...r.stats, eintraege: count }, dev, upload };
   },
-  sync_export(keyrings, dev, pw) {
+  sync_fassung(keyrings, blob, pw) { return SY.fassung(SY.unseal(blob, pw), keyrings); },      // (3.9.7) ältere Fassung des Tresors ansehen
+  sync_export(keyrings, dev, pw, sig) {
     SY.checkNewPassword(pw);                                 // (3.9.7) ein neuer Tresor
     dev = dev && dev.dev ? dev : SY.newDevice();
-    const st = SY.localState(keyrings, dev); SY.applyState(st, keyrings, dev);
+    const st = SY.localState(keyrings, dev, Date.now(), sig); SY.applyState(st, keyrings, dev, undefined, sig);
     return { blob: SY.seal(st, pw), dev };
   },
 };

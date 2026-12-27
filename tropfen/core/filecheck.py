@@ -11,11 +11,15 @@
    Was nicht geht: ohne den richtigen Schlüsselbund lesen – und eine Datei retten, deren Kopf (die ersten rund 100 Byte: Nonces und
    Salt) beschädigt ist; ohne ihn entstehen andere Schlüssel. Das ist Absicht (sonst könnte es ein Angreifer auch)."""
 import contextlib, hashlib, hmac, json, os, re, struct, tarfile, time, zlib
+from collections import namedtuple
 
 from tropfen import resources
 from tropfen.core import fehlerschutz, filecrypt as F
 from tropfen.core.folder import FolderError, _frei, _name_fuer_hier, _teile
 from tropfen.errors import CryptoError, DecodeError
+
+
+_Meta = namedtuple("_Meta", "roh werte")
 
 
 class _Datei:
@@ -127,6 +131,10 @@ class _Datei:
             for j in range(i, nxt[1]): yield j, None, nxt[0]
             pos, i = nxt[0], nxt[1]
 
+    def siegel(self, p) -> bool:
+        """Ist dieser gerade geöffnete Block die Unterschrift am Ende (core/filecrypt.py)? Sie gehört nicht zum Inhalt."""
+        return bool(p is not None and self.letzter and len(p) == F._SIEGEL_LEN and p.startswith(F.SIEGEL))
+
     def auspacken(self, p: bytes):
         """Klartext eines Datenblocks (bei gepackten Dateien entpackt) – None, wenn er sich nicht entpacken lässt."""
         if not self.gepackt: return p
@@ -137,16 +145,16 @@ class _Datei:
 
 
 def _passend(f, pfad: str, kopf, bunde, melden):
-    """Den Schlüsselbund finden, mit dem sich die Datei öffnen lässt: (Name, _Datei, Metadaten|None) oder None."""
+    """Den Schlüsselbund finden, mit dem sich die Datei öffnen lässt: (Name, _Datei, Metadaten (Bytes, gelesen)|None) oder None."""
     for nr, (name, m1, m2, m3, extra) in enumerate(bunde):
         if melden: melden(nr, len(bunde), name)
-        try: K = F._Keys(kopf.stage, m2, m3, extra, kopf.n2, kopf.salt3, kopf.n3, master1=m1, n1=kopf.n1, ver=kopf.ver)
+        try: K = F._Keys(kopf.stage, m2, m3, extra, kopf.n2, kopf.salt3, kopf.n3, master1=m1, n1=kopf.n1, ver=kopf.ver, satz=kopf.satz)
         except (ValueError, CryptoError): continue
         d = _Datei(f, pfad, kopf, K)
         s = d._satz(len(kopf.head))
         p = d.auf(0, s[1], s[2]) if s else None
         if p is not None:
-            try: return name, d, json.loads(p.decode("utf-8"))
+            try: return name, d, _Meta(p, json.loads(p.decode("utf-8")))
             except (ValueError, UnicodeDecodeError): continue       # Versionen 1/2: S2 passt, S1 nicht
         if s:                                                       # Metadaten kaputt? Dann muss wenigstens Block 1 passen
             t = d._satz(len(kopf.head) + 4 + s[0])
@@ -165,15 +173,19 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
     """Datei prüfen. bunde: [(Name, Master S1, S2, S3, Zusatz-Bytes|None), …]. melden(nr, anzahl, name): für die Anzeige.
        Rückgabe: zustand „ok“ | „reparierbar“ (der Fehlerschutz stellt alles wieder her) | „beschaedigt“ | „abgeschnitten“ |
        „schluessel“ (keiner passt) | „keine“ (keine Tropfen-Datei), bund, name, groesse, stufe, ordner, bloecke, kaputt [(erster, letzter)],
-       verloren (Bytes), schutz (Stufe des Fehlerschutzes, 0 = ohne), repariert (so viele kaputte Teile stellt er wieder her)."""
+       verloren (Bytes), schutz (Stufe des Fehlerschutzes, 0 = ohne), repariert (so viele kaputte Teile stellt er wieder her),
+       unterschrift ({pk, zeit, ok} – nur wenn alles heil ist, sonst None)."""
     aus = dict(pfad=pfad, zustand="keine", bund=None, name=None, groesse=None, stufe=None, ordner=False, bloecke=0, kaputt=[], verloren=0,
-               grund="", dateigroesse=os.path.getsize(pfad), schutz=0, repariert=0)
+               grund="", dateigroesse=os.path.getsize(pfad), schutz=0, repariert=0, teile=0, teile_fehlend=[], teile_kaputt=[], unterschrift=None)
     with contextlib.ExitStack() as offen:
         try:
-            f = offen.enter_context(F.lesen(pfad))
+            f = offen.enter_context(F.lesen(pfad, luecken=True)); t = F.teile_von(f)
+            if t: aus.update(dateigroesse=t.laenge, teile=t.anzahl, teile_fehlend=t.fehlend, teile_kaputt=t.kaputte(False))
             aus.update(F.schutz_von(f)); kopf = F.read_header(f)
         except DecodeError as e:
-            aus["grund"] = str(e); return aus
+            aus["grund"] = str(e)
+            if aus["teile_fehlend"]: aus["zustand"], aus["grund"] = "abgeschnitten", _teile_grund(aus)      # der Anfang steckt in einem fehlenden Teil
+            return aus
         aus.update(stufe=kopf.stage, version=kopf.ver, zustand="schluessel")
         fund = _passend(f, pfad, kopf, bunde, melden)
         if fund is None:
@@ -181,17 +193,19 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
             if aus["schutz"]:                                      # der Fehlerschutz lässt sich auch ohne Schlüssel ganz prüfen
                 f.alles_pruefen(); aus.update(F.schutz_von(f))
             return aus
-        name, d, meta = fund
+        name, d, meta = fund; meta_roh, meta = meta or (None, None)
         aus["bund"] = name
         resources.stage("pruefen|" + pfad, f"Datei prüfen: {os.path.basename(pfad)}", max(0.2, d.gesamt / 60e6 * (2 if kopf.stage == 3 else 1)))
         if meta: aus.update(name=str(meta.get("name") or ""), groesse=int(meta.get("size") or 0), ordner=meta.get("ordner") is True, meta=meta)
-        fertig, stand, letzte = 0, "ende", 0
+        fertig, stand, letzte, summe, siegel = 0, "ende", 0, hashlib.sha512(), None
         for i, p, pos in d.bloecke():
             if i < 0: stand = p; break
-            letzte = i; aus["bloecke"] = i
+            letzte = i
+            if i > 0 and d.siegel(p): siegel = p; continue
+            aus["bloecke"] = i
             if p is not None and i > 0:
                 p = d.auspacken(p)
-                if p is not None: fertig += len(p)
+                if p is not None: fertig += len(p); summe.update(p)
             if p is None:
                 if aus["kaputt"] and aus["kaputt"][-1][1] == i - 1: aus["kaputt"][-1] = (aus["kaputt"][-1][0], i)
                 else: aus["kaputt"].append((i, i))
@@ -212,15 +226,25 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
             elif kopf.stage == 3 and not _hmac_stimmt(f, d, letzte):
                 aus["zustand"], aus["grund"] = "beschaedigt", "Nur die Gesamt-Prüfsumme am Ende ist beschädigt, der Inhalt ist heil."
         aus.update(F.schutz_von(f))
+        if meta and meta.get("unterschrift") == 1 and not aus["kaputt"] and aus["zustand"] == "ok":
+            if siegel: aus["unterschrift"] = F.siegel_pruefen(d.K, siegel, meta_roh, summe)
+            else: aus["zustand"], aus["grund"] = "beschaedigt", "Die Unterschrift am Ende fehlt, der Inhalt ist heil."
         if aus["zustand"] == "ok" and aus["repariert"]:
             aus["zustand"], aus["grund"] = "reparierbar", "Die Datei hat kaputte Stellen, aber der Fehlerschutz stellt alles wieder her."
+        elif aus["zustand"] != "ok" and (aus["teile_fehlend"] or aus["teile_kaputt"]):
+            aus["grund"] = _teile_grund(aus)
     return aus
+
+
+def _teile_grund(aus: dict) -> str:
+    weg = [f"{nr} fehlt" for nr in aus["teile_fehlend"][:8]] + [f"{nr} ist beschädigt" for nr in aus["teile_kaputt"][:8]]
+    return f"Aufgeteilt in {aus['teile']} Teile: Teil " + ", Teil ".join(weg) + "."
 
 
 def reparieren(pfad: str, ziel: str) -> dict:
     """Aus einer beschädigten Datei mit Fehlerschutz wieder eine heile machen (neue Datei, gleiche Stufe). Braucht keinen Schlüssel.
        Rückgabe: path, repariert. DecodeError, wenn die Datei keinen Fehlerschutz hat oder zu viel kaputt ist."""
-    with F.lesen(pfad) as f:
+    with F.lesen(pfad, luecken=True) as f:
         if not isinstance(f, fehlerschutz.Leser): raise DecodeError("Diese Datei hat keinen Fehlerschutz – hier hilft nur „Retten“.")
         resources.stage("reparieren", "Datei reparieren", max(0.2, f.laenge / 60e6))
         tmp, out = F._temp_beside(ziel); ok = False
@@ -258,12 +282,12 @@ def _name_gerettet(ordner: str, name: str) -> str:
 def retten(pfad: str, ordner: str, bund) -> dict:
     """Alles Heile retten. bund: (Name, Master S1, S2, S3, Zusatz|None) – der aus pruefen(). ordner: Ziel.
        Rückgabe: path, heil, verloren (Bytes), luecken [(von, bis)] und bei Ordnern dateien/fehlend."""
-    with F.lesen(pfad) as f:
+    with F.lesen(pfad, luecken=True) as f:
         kopf = F.read_header(f)
         fund = _passend(f, pfad, kopf, [bund], None)
         if fund is None: raise DecodeError("Dieser Schlüsselbund passt nicht zu der Datei – oder ihr Anfang ist beschädigt.")
         _n, d, meta = fund
-        meta = meta or {}
+        meta = meta.werte if meta else {}
         name = "".join(c if c not in '<>:"/\\|?*\0' and ord(c) >= 32 else "_" for c in os.path.basename(str(meta.get("name") or "")))
         name = _name_fuer_hier(name).strip() or os.path.splitext(os.path.basename(pfad))[0] or "gerettet.bin"
         soll = int(meta["size"]) if str(meta.get("size", "")).isdigit() else None
@@ -275,7 +299,7 @@ def retten(pfad: str, ordner: str, bund) -> dict:
         try:
             for i, p, pos in d.bloecke():
                 if i < 0: break
-                if i == 0: continue
+                if i == 0 or d.siegel(p): continue
                 start = (i - 1) * kopf.chunk
                 if p is not None: p = d.auspacken(p)
                 if p is None:

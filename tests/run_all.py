@@ -9,6 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SLOW = {"test_core31.py", "test_gui31.py", "test_gui33.py", "test_gui34.py", "test_gui36.py", "test_gross36.py", "test_live34.py", "test_link36.py", "test_link38.py"}
 LANG = SLOW | {"fuzz39.py", "test_laufwerk397.py", "test_radio34.py", "test_ofdm33.py"}   # gemessen die längsten
 args = sys.argv[1:]
+fremd = [a for i, a in enumerate(args) if a not in ("--schnell", "--langsam", "--jobs") and args[max(0, i - 1):i] != ["--jobs"]]
+if fremd: print(__doc__); sys.exit(0 if fremd[0] in ("-h", "--help", "--hilfe") else 2)
 jobs = max(1, int(args[args.index("--jobs") + 1])) if "--jobs" in args else 1
 files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py")) + ["fuzz39.py"]
 if "--schnell" in args: files = [f for f in files if f not in SLOW]

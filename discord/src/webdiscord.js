@@ -109,7 +109,8 @@ export const host = {
   },
   navigate: path => { const r = byKeys("transitionTo", "replaceWith"); if (!r) return false; r.transitionTo(path); },
   locale: () => store("LocaleStore")?.locale,
-  upload: (file, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), file, cid),
+  upload: (files, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), files, cid),
+  boost: cid => store("GuildStore")?.getGuild(store("ChannelStore")?.getChannel(cid)?.guild_id)?.premiumTier || 0,
 };
 
 /** Warten, bis Discord geladen ist (Nachrichten-Modul + Stores), höchstens 2 Minuten – danach trotzdem starten. */

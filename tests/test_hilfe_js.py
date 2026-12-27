@@ -56,4 +56,12 @@ for k, zeilen in HILFE.items():
         if len(q) >= (2 if k in ("zh", "ja") else 3) and any(stueck.search(x) for x in APP[k]): continue
         unbekannt.append(q)
     check(not unbekannt, f"{k}: alle genannten Knöpfe und Meldungen gibt es wirklich", unbekannt)
+# Kapitel 3 nennt jedes Tastenkürzel mit genau den Wörtern der App (tropfen/gui/tasten.py)
+from tropfen import i18n
+from tropfen.gui import tasten
+for k, zeilen in HILFE.items():
+    i18n.set_language(k); tafel = {re.split(r"\s{2,}", z.strip(" |"), maxsplit=1)[0]: re.split(r"\s{2,}", z.strip(" |"), maxsplit=1)[-1] for z in zeilen if art(z) == "code"}
+    soll = {i18n.t(a): re.split("[:：]", i18n.t(b))[0] for a, b in tasten.zeilen()}
+    check(all(tafel.get(a) == b for a, b in soll.items()), f"{k}: alle {len(soll)} Tastenkürzel stehen in der Hilfe", [a for a, b in soll.items() if tafel.get(a) != b])
+i18n.set_language("de")
 print("\nHILFE:", "ALLES OK" if not fails else f"{fails} FEHLER"); sys.exit(1 if fails else 0)

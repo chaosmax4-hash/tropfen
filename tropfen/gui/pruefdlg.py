@@ -6,8 +6,9 @@ from tkinter import filedialog, ttk
 
 from tropfen import resources
 from tropfen.core import filecheck
+from tropfen.core.teile import nur_erste
 from tropfen.core.filecrypt import FILE_EXT
-from tropfen.data import kontakte
+from tropfen.data import kontakte, signaturen
 from tropfen.data.filetypes import human_size
 from tropfen.gui import bausteine as B, mass, theme
 from tropfen.i18n import t as _t, zitat
@@ -27,7 +28,7 @@ def _alle(pfade) -> list:
                 aus += [os.path.join(w, n) for n in sorted(namen) if n.lower().endswith(FILE_EXT)]
                 if len(aus) >= MAX_DATEIEN: return aus[:MAX_DATEIEN]
         elif os.path.isfile(p): aus.append(p)
-    return aus
+    return nur_erste(aus)                                  # eine aufgeteilte Datei zählt einmal
 
 
 class PruefDialog(B.Fenster):
@@ -118,6 +119,7 @@ class PruefDialog(B.Fenster):
 
     def _zeile(self, b):
         name, rolle = ZUSTAND[b["zustand"]]
+        if b.get("unterschrift") and not b["unterschrift"]["ok"]: name, rolle = "Unterschrift falsch", "err"
         inhalt = (b["name"] or "") + (f" · {human_size(b['groesse'])}" if b["groesse"] is not None else "")
         i = self.tab.insert("", "end", values=(os.path.basename(b["pfad"]), _t(name), b["bund"] or "–", inhalt or "–"), tags=(rolle,))
         self.befunde[i] = b
@@ -135,7 +137,8 @@ class PruefDialog(B.Fenster):
         self.auf_btn.configure(state="normal" if b is not None and b["zustand"] in ("ok", "reparierbar") else "disabled")
         if b is None: self.genau.set(""); return
         z = [b["pfad"]]
-        if b["zustand"] == "ok": z.append(_t("Die Datei ist vollständig und unverändert."))
+        if b["zustand"] == "ok":
+            z.append(_t("Die Datei ist vollständig und unverändert.") + (" " + _t(f"Sie ist in {b['teile']} Teile aufgeteilt, alle sind da.") if b.get("teile") else ""))
         elif b["zustand"] == "schluessel":
             z.append(_t("Kein Schlüsselbund passt. Wähle auf der Seite „Schlüssel“ den richtigen – oder der Anfang der Datei ist beschädigt; dann hilft "
                         "nur eine Kopie."))
@@ -143,6 +146,7 @@ class PruefDialog(B.Fenster):
         if kaputt:
             z.append(_t(f"Verloren: {human_size(b['verloren'])}. Noch heil: {human_size(b.get('heil', 0))}.") if b["verloren"] else
                      _t("Vom Inhalt fehlt nichts – „Retten“ macht wieder eine heile Datei daraus."))
+        if b.get("unterschrift"): z.append(signaturen.zeile(b["unterschrift"], self.ordner)[0])
         if ganz: z.append(_t("„Reparieren“ schreibt daraus eine heile Kopie. Einen Schlüssel braucht das nicht."))
         self.genau.set("\n".join(z))
 

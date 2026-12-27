@@ -43,7 +43,7 @@ class QRDialog(B.Fenster):
     """inhalt=None: der Schlüsselbund im Hauptfenster. Sonst eine Funktion, die den Inhalt liefert (Gerät koppeln)."""
 
     def __init__(self, app, inhalt=None):
-        super().__init__(app, "Weiteres Gerät koppeln" if inhalt else "Einmal-QR – Schlüsselbund auf ein anderes Gerät bringen", 560)
+        super().__init__(app, "Weiteres Gerät koppeln" if inhalt else "Einmal-QR – Schlüsselbund auf ein anderes Gerät bringen", 560, geheim=True)
         self.app, self.after_id, self.exp, self.inhalt = app, None, 0, inhalt
         f = self.innen
         k = B.karte(f, "Auf ein anderes Gerät bringen")
@@ -74,7 +74,7 @@ class QRDialog(B.Fenster):
         self.protocol("WM_DELETE_WINDOW", self.close)
 
     def kopieren(self):
-        if B.kopieren(self.app, self.text): self.app._set_status("QR-Link kopiert. Den Code schickst du besser auf einem anderen Weg.", "ok")
+        if B.kopieren(self.app, self.text, geheim=True): self.app._set_status("QR-Link kopiert. Den Code schickst du besser auf einem anderen Weg.", "ok")
         else: self.app._set_status(B.KOPIEREN_GEHT_NICHT, "err")
 
     def _bund(self) -> dict:

@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
-const WEB_VERSION = "1.0.13";
+const WEB_VERSION = "1.0.14";
 uebernehmen(D);
 const PLUGIN_VERSION = (fs.readFileSync(`${D}/build.mjs`, "utf8").match(/const VERSION = "([\d.]+)"/) || [])[1] || "0";
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
@@ -32,7 +32,9 @@ const ext = `${OUT}/browser-extension`; fs.mkdirSync(ext, { recursive: true });
 await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt], define: WASM,
   outfile: `${ext}/panel.js`, legalComments: "none", charset: "utf8", minify: true, banner });
 await esbuild.build({ entryPoints: [`${D}/ext-src/engine-frame.js`], bundle: true, format: "iife", target: "es2020", outfile: `${ext}/engine-frame.js`, legalComments: "none", charset: "utf8" });
-for (const f of ["panel.html", "content.js", "background.js", "discord-bridge.js", "engine.html"]) fs.copyFileSync(`${D}/ext-src/${f}`, `${ext}/${f}`);
+await esbuild.build({ entryPoints: [`${D}/ext-src/chat-frame.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt], define: WASM,
+  outfile: `${ext}/chat-frame.js`, legalComments: "none", charset: "utf8", minify: true, banner });
+for (const f of ["panel.html", "chat.html", "content.js", "chats.js", "background.js", "discord-bridge.js", "engine.html"]) fs.copyFileSync(`${D}/ext-src/${f}`, `${ext}/${f}`);
 fs.rmSync(`${ext}/_locales`, { recursive: true, force: true }); fs.cpSync(`${D}/ext-src/_locales`, `${ext}/_locales`, { recursive: true });   // Name, Beschreibung, Rechtsklick, Schloss
 // (3.9.6) Discord im Browser: Tropfen-Plugin als Seiten-Skript + Rechen-Thread als eigene Datei (Erweiterungs-Regeln erlauben kein blob:)
 await esbuild.build({ entryPoints: [`${D}/ext-src/discord-main.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt],

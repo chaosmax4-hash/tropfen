@@ -49,6 +49,8 @@ class _Runtime:
         self.error_hook = None             # Android: Fehler zusätzlich protokollieren
         self.on_hello = None               # Android: Rückmeldung, dass die Seite verbunden ist
         self.on_call = None                # Rückmeldungen der Seite (t = "call")
+        self.on_weg = None                 # Android: Die App ist nicht mehr vorn
+        self.zuletzt = time.time()         # letzte Eingabe auf der Seite (Tippen, Rollen, Tasten)
         self.stats = {"sent": 0, "batches": 0}
         self.aussehen = {}                 # Nachrichten, die jede (neue) Seite zuerst bekommt: „thema“ und „texte“
         self.tr = None                     # Übersetzer der Anwendung: fn(deutscher Text) -> Text
@@ -201,6 +203,7 @@ def run_until(cond, timeout: float = None) -> None:
 def _handle(raw):
     msg = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
     t = msg.get("t")
+    if t in ("ev", "dialog", "fs", "wach"): RT.zuletzt = time.time()         # da ist jemand
     if t == "hello":
         RT.client = msg; RT.ready = True
         send_snapshot()

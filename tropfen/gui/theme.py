@@ -380,15 +380,13 @@ def apply(root, mode: str = "system", scale: float = 1.0, contrast: bool = False
 
 
 def bind_keys(app):
-    """Tastenkürzel: Strg+Plus/Minus/0 Schriftgröße, F1 Hilfe, Strg+Eingabe verschlüsseln, Strg+Umschalt+Eingabe
-       entschlüsseln (Tab-Reihenfolge der ttk-Widgets bleibt Standard)."""
+    """Tastenkürzel: Strg+Plus/Minus/0 Schriftgröße, alle anderen: gui/tasten.py (Tab-Reihenfolge der ttk-Widgets bleibt Standard)."""
     if not _is_real_tk(app): return
     def zoom(d):
         app._ui_set(scale=1.0 if d == 0 else max(0.8, min(2.5, round(app._ui["scale"] + d, 2))))
         return "break"
-    for seq, d in (("<Control-plus>", 0.1), ("<Control-equal>", 0.1), ("<Control-KP_Add>", 0.1), ("<Control-minus>", -0.1),
-                   ("<Control-KP_Subtract>", -0.1), ("<Control-0>", 0)):
-        app.bind_all(seq, lambda e, d=d: zoom(d))
-    app.bind_all("<F1>", lambda e: app.show_help())
-    app.bind_all("<Control-Return>", lambda e: (app.on_encode(), "break")[1])
-    app.bind_all("<Control-Shift-Return>", lambda e: (app.on_decode(), "break")[1])
+    strg = "Command" if sys.platform == "darwin" else "Control"
+    for taste, d in (("plus", 0.1), ("equal", 0.1), ("KP_Add", 0.1), ("minus", -0.1), ("KP_Subtract", -0.1), ("0", 0), ("KP_0", 0)):
+        app.bind_all(f"<{strg}-Key-{taste}>", lambda e, d=d: zoom(d))
+    from tropfen.gui import tasten
+    app.taste = tasten.binden(app)

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "Tropfen",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "__MSG_beschreibung__",
   "icons": {
     "16": "icon16.png",
@@ -24,7 +24,8 @@
     "storage",
     "unlimitedStorage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "idle"
   ],
   "content_scripts": [
     {
@@ -56,7 +57,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "panel.html"
+        "panel.html",
+        "chat.html"
       ],
       "matches": [
         "https://*/*",

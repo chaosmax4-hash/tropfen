@@ -78,8 +78,8 @@ ok(K.list_all(kd) == [] and all("gesperrt" in fehler(f) for f in (lambda: K.load
    lambda: S.load_device(kd), lambda: S.local_state(dev, kd))), "gesperrt: überall „bitte erst entsperren“, der Sync hält nichts für gelöscht")
 ok("Neu" not in "".join(dateien(d)) and T.zustand(d) == "zu", "gesperrt wird nichts lesbar danebengelegt")
 T.oeffnen("anderes-langes-passwort-77", d); n = T.ausschalten(d)
-ok(n == 5 and T.zustand(d) == "aus" and K.load("Anna Müller", kd)[0] == vorher["Anna Müller"] and A.auto_load(d)[0]["s1_master"] == "a1-eins"
-   and not [f for f in dateien(d) if f.endswith(".trpk") or "tresor" in f], "ausschalten: alles wieder wie vorher")
+ok(n == 7 and T.zustand(d) == "aus" and K.load("Anna Müller", kd)[0] == vorher["Anna Müller"] and A.auto_load(d)[0]["s1_master"] == "a1-eins"
+   and not [f for f in dateien(d) if f.endswith(".trpk") or "tresor" in f], "ausschalten: alles wieder wie vorher (auch die zwei im Papierkorb)")
 
 
 # ---------------------------------------------------------------- 3. Stromausfall an jeder Stelle

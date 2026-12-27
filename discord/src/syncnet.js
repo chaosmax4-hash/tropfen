@@ -78,12 +78,14 @@ export function target(http, z) {
   throw new Error("Bitte einen Ablageort wählen.");
 }
 
-/** ein Abgleich: lesen -> (Worker) entschlüsseln+zusammenführen -> schreiben; bei Konflikt bis zu 3 Versuche */
-export async function syncOnce({ http, engine, cfg, keyrings, dev, pw }) {
+/** ein Abgleich: lesen -> (Worker) entschlüsseln+zusammenführen -> schreiben; bei Konflikt bis zu 3 Versuche.
+ *  merken(blobs): hebt vor dem Überschreiben auf, was bisher am Ablageort lag (papierkorb.js, die letzten 5 Fassungen) */
+export async function syncOnce({ http, engine, cfg, keyrings, dev, pw, merken = null, sig = null }) {
   const t = target(http, cfg);
   for (let i = 0; i < 3; i++) {
     const blobs = await t.read();
-    const r = await engine.call("sync_run", keyrings, dev, blobs, pw);
+    const r = await engine.call("sync_run", keyrings, dev, blobs, pw, sig);
+    if (r.upload && merken) { try { await merken(blobs); } catch (e) { console.warn("[Tropfen] ältere Fassung nicht aufgehoben:", e); } }
     try { if (r.upload) await t.write(r.upload); }
     catch (e) { if (e instanceof Conflict && i < 2) continue; throw e; }
     return { ...r, gist_id: t.kind === "gist" ? t.id : undefined, uploaded: !!r.upload };

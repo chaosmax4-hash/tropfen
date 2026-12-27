@@ -242,7 +242,7 @@ export function createLiveUI(ctx) {
       engine.onLive = onLive;
       audio = new LiveAudio(blk => engine.post("live_audio", [blk], [blk.buffer]));
       const fs = await audio.start(sel.inId, sel.outId);
-      const r = await engine.direct("live_start", { fs, kr: strip(kr), krs: ctx.allKeyrings().map(strip), public: kr.id === "std", kex: sel.kex, stufen: sel.stufen, duplex: false, stage: ctx.stage(), txCr: sel.cr || "auto", rxCr: sel.cr || "auto" });
+      const r = await engine.direct("live_start", { fs, kr: strip(kr), krs: ctx.allKeyrings().map(strip), public: kr.id === "std", kex: sel.kex, stufen: sel.stufen, duplex: false, stage: ctx.stage(), zusatz: +!!S.zusatz, txCr: sel.cr || "auto", rxCr: sel.cr || "auto" });
       kennung = r.kennung; running = true; st = { zustand: "frei" };
       if (!WEB && S.liveAutoDiscord !== false) setupDiscord(true);
       log(fill("Live an – {0} Hz, Schlüsselbund „{1}“ (Fingerabdruck {2}). Andere Seite: auch Live an, dann „Verbinden“.", fs, kr.name, kennung), "trpf-ok");

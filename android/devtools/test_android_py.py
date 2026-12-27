@@ -151,6 +151,9 @@ class FakeActivity:
     def toJs(self, text): self.js.append(text)
     def setClipboard(self, t): self.clip = t
     def getClipboard(self): return self.clip
+    def setClipboardGeheim(self, t, sekunden): self.clip = t; self.geheim = (t, sekunden)
+    def leereClipboard(self): self.clip = "" if self.clip == getattr(self, "geheim", ("",))[0] else self.clip
+    def setSecure(self, an): self.secure = getattr(self, "secure", []) + [an]
     def hasAllFilesAccess(self): return True
     def requestAllFilesAccess(self): pass
     def openFile(self, p): return True
@@ -227,6 +230,11 @@ pf = AndroidPlatform({"storage": home, "download": os.path.join(home, "Download"
 ok(pf.default_dir().endswith("Download") and not pf.is_visible("/data/user/0/de.tropfen.app/files/x")
    and [r[0] for r in pf.roots()][:1] == ["Download"], f"Orte: {[r[0] for r in pf.roots()]}")
 pf.clipboard_set("hallo"); ok(act.clip == "hallo" and pf.clipboard_get() == "hallo", "Zwischenablage über die Activity")
+pf.clipboard_geheim("streng geheim", 40); ok(act.geheim == ("streng geheim", 40) and act.clip == "streng geheim", "Geheimes in der Zwischenablage: mit Frist")
+pf.clipboard_leeren(); ok(act.clip == "" and pf.clipboard_get() == "", "… und beim Sperren sofort weg")
+pf.clipboard_geheim("a", 40); act.clip = "etwas anderes"; pf.clipboard_leeren(); ok(act.clip == "etwas anderes", "… aber nie etwas, das man inzwischen selbst kopiert hat")
+pf.kein_foto(".a", True); pf.kein_foto(".b", True); pf.kein_foto(".a", False); pf.fenster_weg(".b"); pf.fenster_weg(".b")
+ok(act.secure == [True, False], f"Bildschirmfotos sind gesperrt, solange irgendein Fenster Schlüssel zeigt: {act.secure}")
 ok(main._is_local("192.168.1.5") and not main._is_local("127.0.0.1") and not main._is_local("8.8.8.8"),
    "lokales Netz erkannt (Android 17: ACCESS_LOCAL_NETWORK)")
 

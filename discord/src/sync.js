@@ -97,14 +97,23 @@ export function contentHash(bund) {
   const o = {}; for (const k of Object.keys(bund)) if (!SKIP.has(k)) o[k] = bund[k];
   return T.hex(T.sha256(canonB(o))).slice(0, 16);
 }
+// Unterschriften (signaturen.js) als eigene Art von Einträgen, wie sync.py: „unterschrift:ich“ und je bekannter eine
+const U_ICH = "unterschrift:ich", uId = pk => "unterschrift:" + T.hex(T.sha256(T.utf8(pk))).slice(0, 16), uHash = it => T.hex(T.sha256(canonB({ name: it.name, wert: it.wert }))).slice(0, 16);
+function uWert(id, name, w) {
+  if (!w || typeof w !== "object") return null;
+  if (id === U_ICH) return /^[A-Za-z0-9+/]{43}=$/.test(w.geheim) && Number.isInteger(w.seit) && w.seit >= 0 && w.seit <= T_MAX ? { geheim: w.geheim, seit: w.seit } : null;
+  let rein; try { rein = cleanName(name); } catch { return null; }
+  return /^[0-9a-f]{64}$/.test(w.pk) && uId(w.pk) === id && rein === name && typeof w.verglichen === "boolean" ? { pk: w.pk, verglichen: w.verglichen } : null;
+}
 function validBund(b) { try { T.bundleParse(JSON.stringify(b)); return true; } catch { return false; } }
 
 export function checkState(st) {
   if (!st || typeof st !== "object" || !st.items || typeof st.items !== "object") throw new SyncError("Sync-Inhalt ungültig.");
   const out = {};
   for (const [id, it] of Object.entries(st.items)) {
-    if (!it || it.k !== "bund" || !Number.isInteger(it.t) || it.t < 0 || it.t > T_MAX || typeof it.dev !== "string" || typeof it.name !== "string") continue;
-    if (it.del === true) { out[id] = { k: "bund", name: it.name, t: it.t, dev: it.dev, del: true }; continue; }
+    if (!it || (it.k !== "bund" && it.k !== "unterschrift") || (it.k === "unterschrift") !== id.startsWith("unterschrift:") || !Number.isInteger(it.t) || it.t < 0 || it.t > T_MAX || typeof it.dev !== "string" || typeof it.name !== "string") continue;
+    if (it.del === true) { out[id] = { k: it.k, name: it.name, t: it.t, dev: it.dev, del: true }; continue; }
+    if (it.k === "unterschrift") { const wert = uWert(id, it.name, it.wert); if (wert) out[id] = { k: "unterschrift", name: it.name, wert, t: it.t, dev: it.dev, del: false }; continue; }
     if (!validBund(it.bund)) continue;
     out[id] = { k: "bund", name: it.name, bund: it.bund, t: it.t, dev: it.dev, del: false };
   }
@@ -136,7 +145,8 @@ export function bundOf(kr) {
   return b;
 }
 
-export function localState(keyrings, dev, now = Date.now()) {
+/** sig: {ich, bekannt} aus signaturen.js; null = dieses Gerät kann sie gerade nicht lesen, dann gilt nichts davon als gelöscht */
+export function localState(keyrings, dev, now = Date.now(), sig = null) {
   const items = {}, seen = new Set();
   for (const kr of keyrings) {
     let name; try { name = cleanName(kr.name); } catch { continue; }
@@ -145,20 +155,55 @@ export function localState(keyrings, dev, now = Date.now()) {
     items[id] = k && k.h === h && !k.del ? { k: "bund", name, bund: b, t: k.t, dev: k.dev, del: false }
                                          : { k: "bund", name, bund: b, t: zeitNach(now, k), dev: dev.dev, del: false };
   }
+  if (sig) {
+    const alle = Object.entries(sig.bekannt).map(([pk, x]) => [uId(pk), { name: x.name, wert: { pk, verglichen: x.verglichen } }]);
+    if (sig.ich) alle.push([U_ICH, { name: "ich", wert: { geheim: sig.ich.geheim, seit: sig.ich.seit } }]);
+    for (const [id, x] of alle) {
+      const k = dev.known[id], gleich = k && !k.del && k.h === uHash(x); seen.add(id);
+      items[id] = { k: "unterschrift", ...x, t: gleich ? k.t : zeitNach(now, k), dev: gleich ? k.dev : dev.dev, del: false };
+    }
+  }
   for (const [id, k] of Object.entries(dev.known)) {
     if (seen.has(id)) continue;
+    if (id.startsWith("unterschrift:")) { if (sig) items[id] = { k: "unterschrift", name: k.name || "?", t: k.del ? k.t : zeitNach(now, k), dev: k.del ? k.dev : dev.dev, del: true }; continue; }
     items[id] = k.del ? { k: "bund", name: k.name || "?", t: k.t, dev: k.dev, del: true }
                       : { k: "bund", name: k.name || "?", t: zeitNach(now, k), dev: dev.dev, del: true };
   }
   return { items };
 }
 
-/** Zusammengeführten Zustand auf die Plugin-Schlüsselbunde anwenden -> {keyrings, stats} (dev.known wird aktualisiert) */
-export function applyState(state, keyrings, dev, newId = () => T.hex(T.randomBytes(6))) {
+/** Schlüsselbund-JSON (mit name) -> Plugin-Bund; cur: der bisherige mit diesem Namen (Kennung bleibt, Fingerabdruck, wenn er noch gilt) */
+function krAusBund(b, cur, newId) {
+  const kr = T.bundleParse(JSON.stringify(b), b.name); delete kr.warn;
+  kr.id = cur ? cur.id : newId(); kr._bund = b; kr._bundPw = T.pruefwert(kr);
+  if (cur && cur.fpv === T.FP_VERSION && T.pruefwert(cur) === kr._bundPw) { kr.fingerabdruck = cur.fingerabdruck; kr.fpv = cur.fpv; }
+  return kr;
+}
+const neueId = () => T.hex(T.randomBytes(6));
+
+/** (3.9.7) Was brächte eine ältere Fassung des Tresors zurück? {fehlt: [Schlüsselbund], anders: [Schlüsselbund mit der jetzigen Kennung], gleich: n} */
+export function fassung(state, keyrings) {
+  const hier = new Map(), aus = { fehlt: [], anders: [], gleich: 0 }; for (const kr of keyrings) { try { hier.set(itemId(kr.name), kr); } catch {} }
+  for (const [id, it] of Object.entries(state.items)) {
+    if (it.del || it.k !== "bund") continue;
+    const b = { ...it.bund, name: cleanName(it.name) }, cur = hier.get(id); delete b.pruefsumme;
+    if (cur && contentHash(bundOf(cur)) === contentHash(b)) aus.gleich++; else aus[cur ? "anders" : "fehlt"].push(krAusBund(b, cur, neueId));
+  }
+  return aus;
+}
+
+/** Zusammengeführten Zustand auf die Plugin-Schlüsselbunde anwenden -> {keyrings, sig, stats} (dev.known wird aktualisiert) */
+export function applyState(state, keyrings, dev, newId = neueId, sig = null) {
   const byId = new Map(); for (const kr of keyrings) { try { byId.set(itemId(kr.name), kr); } catch {} }
   const stats = { neu: 0, geaendert: 0, geloescht: 0 };
-  let out = keyrings.slice();
+  let out = keyrings.slice(); const us = sig && { ich: sig.ich, bekannt: { ...sig.bekannt } };
   for (const [id, it] of Object.entries(state.items)) {
+    if (it.k === "unterschrift") {
+      if (!us) continue;
+      if (id === U_ICH) us.ich = it.del ? null : { geheim: it.wert.geheim, seit: it.wert.seit };
+      else if (it.del) { for (const pk of Object.keys(us.bekannt)) if (uId(pk) === id) delete us.bekannt[pk]; } else us.bekannt[it.wert.pk] = { name: it.name, verglichen: it.wert.verglichen };
+      dev.known[id] = { t: it.t, dev: it.dev, h: it.del ? null : uHash(it), name: it.name, del: !!it.del }; continue;
+    }
     const cur = byId.get(id);
     if (it.del) {
       if (cur) { out = out.filter(x => x !== cur); stats.geloescht++; }
@@ -167,16 +212,13 @@ export function applyState(state, keyrings, dev, newId = () => T.hex(T.randomByt
     }
     const b = { ...it.bund, name: cleanName(it.name) }, h = contentHash(b);
     if (!(cur && contentHash(bundOf(cur)) === h && cur.name === b.name)) {
-      const kr = T.bundleParse(JSON.stringify(b), b.name);
-      delete kr.warn;
-      kr.id = cur ? cur.id : newId(); kr._bund = b; kr._bundPw = T.pruefwert(kr);
-      if (cur && cur.fpv === T.FP_VERSION && T.pruefwert(cur) === kr._bundPw) { kr.fingerabdruck = cur.fingerabdruck; kr.fpv = cur.fpv; }
+      const kr = krAusBund(b, cur, newId);
       out = cur ? out.map(x => x === cur ? kr : x) : out.concat(kr);
       stats[cur ? "geaendert" : "neu"]++;
     }
     dev.known[id] = { t: it.t, dev: it.dev, h, name: it.name, del: false };
   }
-  return { keyrings: out, stats };
+  return { keyrings: out, sig: us, stats };
 }
 
 export function sameState(a, b) { return canon(a) === canon(b); }

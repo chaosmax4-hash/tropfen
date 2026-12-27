@@ -2,7 +2,7 @@
 // Erweiterungs-Fenster („Auf dieser Website: aus – hier erlauben“) und Liste unter „Einstellungen“.
 const ALLE = ["https://*/*", "http://*/*"], K = "tropfen.seiten", EIGEN = /^https:\/\/([\w-]+\.)*(discord\.com|discordapp\.(com|net))\//;
 const S = chrome.storage.local;
-export async function einstellungen() { return { schloss: true, suche: true, discord: true, ...((await S.get(K))[K] || {}) }; }
+export async function einstellungen() { return { schloss: true, suche: true, chat: true, discord: true, ...((await S.get(K))[K] || {}) }; }
 const setzen = async x => S.set({ [K]: { ...await einstellungen(), ...x } });
 const erlaubte = async () => ((await chrome.permissions.getAll()).origins || []).filter(o => !EIGEN.test(o));
 const istAlle = l => l.some(o => /^(\*|https):\/\/\*\/\*$/.test(o) || o === "<all_urls>");
@@ -30,5 +30,6 @@ export async function abschnitt({ h, zeichnen }) {
       h("button", { class: "bad", onclick: async () => { await chrome.permissions.remove({ origins: [o] }); zeichnen(); } }, "Entfernen")))) : h("li", {}, "noch keine – die Website öffnen und dieses Fenster aufrufen: „Auf dieser Website erlauben“")),
     h("div", { class: "row" }, alle ? h("button", { onclick: async () => { await chrome.permissions.remove({ origins: liste }); zeichnen(); } }, "Nicht mehr auf allen Websites")
       : h("button", { onclick: async () => { if (await chrome.permissions.request({ origins: ALLE })) zeichnen(); } }, "Auf allen Websites erlauben")),
-    cb("schloss", "Schloss an Textfeldern zeigen"), cb("suche", "Geheimtext auf der Seite erkennen (Knopf beim Überfahren)"), cb("discord", "Auf discord.com von selbst starten (gilt nach dem Neuladen von Discord)"));
+    cb("schloss", "Schloss an Textfeldern zeigen"), cb("suche", "Geheimtext auf der Seite erkennen (Knopf beim Überfahren)"),
+    cb("chat", "In Messengern (WhatsApp Web, Telegram Web, Slack, Teams …): Nachrichten von selbst entschlüsseln, Schreibzeile am Eingabefeld"), cb("discord", "Auf discord.com von selbst starten (gilt nach dem Neuladen von Discord)"));
 }

@@ -1,0 +1,22 @@
+// (3.9.7) Tastenkürzel in Web-App, Erweiterung und Discord-Fenster – dieselben Handgriffe wie in der App (tropfen/gui/tasten.py). Seiten und Sperren
+// liegen hier auf Alt statt Strg: Strg + 1, L, N … gehören dem Browser.
+export const TASTEN = [["Strg + Eingabe", "Nachricht verschlüsseln"], ["Strg + Umschalt + Eingabe", "Nachricht entschlüsseln"], ["Alt + 1 bis 9", "Seite wechseln"], ["Alt + L", "Tropfen sperren"]];
+const mac = () => /Mac|iPhone|iPad/.test(globalThis.navigator && navigator.platform || "");
+
+/** wo: das Element (oder window), das die Tasten hört; seite(i) öffnet die Seite Nummer i (ab 0), sperren(). Die Knöpfe der Seite „Nachricht“ tragen
+ *  data-taste="zu" und "auf". Rückgabe: abmelden */
+export function tastenHoeren(wo, { seite, sperren }) {
+  const f = e => {
+    if (e.defaultPrevented || e.isComposing || e.repeat) return;
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = (wo.querySelector ? wo : document).querySelector(`[data-taste="${e.shiftKey ? "auf" : "zu"}"]`);
+      if (k && !k.disabled) { e.preventDefault(); k.click(); }
+      return;
+    }
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;                       // AltGr meldet sich als Strg + Alt: gehört zum Schreiben
+    if (mac() && e.target && (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable)) return;      // dort schreibt Alt Sonderzeichen
+    const i = /^Digit([1-9])$/.exec(e.code || "");
+    if (i) { if (seite(+i[1] - 1)) e.preventDefault(); } else if (e.code === "KeyL") { e.preventDefault(); sperren(); }
+  };
+  wo.addEventListener("keydown", f); return () => wo.removeEventListener("keydown", f);
+}

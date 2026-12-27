@@ -1,5 +1,6 @@
 /* Tropfen-Kern für Discord (WebAssembly): SHA-256/512, HMAC, HKDF, SHAKE256, XChaCha20-Poly1305,
-   Argon2id (v1.3, RFC 9106), scrypt (RFC 7914). Ohne libc; Speicher = einfacher Stapel-Allokator. */
+   Argon2id (v1.3, RFC 9106), scrypt (RFC 7914), Ed25519 (RFC 8032), Zusatz-Schichten (Kalyna, Kuznyechik, SM4, ARIA; zusatz.h).
+   Ohne libc; Speicher = einfacher Stapel-Allokator. */
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef unsigned long long u64;
@@ -185,6 +186,10 @@ static void sha512_final(sha512_ctx *c, u8 *out) {
 __attribute__((export_name("sha512"))) void sha512(const u8 *in, size_t n, u8 *out) {
     sha512_ctx c; sha512_init(&c); sha512_update(&c, in, n); sha512_final(&c, out);
 }
+__attribute__((export_name("sha512_size"))) size_t sha512_size(void) { return sizeof(sha512_ctx); }
+__attribute__((export_name("sha512_start"))) void sha512_start(sha512_ctx *c) { sha512_init(c); }
+__attribute__((export_name("sha512_weiter"))) void sha512_weiter(sha512_ctx *c, const u8 *p, size_t n) { sha512_update(c, p, n); }
+__attribute__((export_name("sha512_ende"))) void sha512_ende(sha512_ctx *c, u8 *out) { sha512_final(c, out); wipe(c, sizeof *c); }
 typedef struct { sha512_ctx i, o; } hmac512_ctx;
 __attribute__((export_name("hmac512_size"))) size_t hmac512_size(void) { return sizeof(hmac512_ctx); }
 __attribute__((export_name("hmac512_init"))) void hmac512_init(hmac512_ctx *h, const u8 *key, size_t kn) {
@@ -606,4 +611,125 @@ __attribute__((export_name("scrypt"))) int scrypt(const u8 *pw, size_t pn, const
     wipe(B, bl * p); wipe(V, bl * N); wipe(X, bl); wipe(Y, bl);
     treset(mark);
     return 0;
+}
+
+/* ================= Ed25519 (RFC 8032) – Unterschriften (core/signatur.py) =================
+   Feld-Elemente wie in TweetNaCl (gemeinfrei): 16 Stellen zu 16 Bit. Klein und ohne Verzweigung nach Geheimem; für eine Unterschrift je Nachricht
+   oder Datei ist das schnell genug. Beim Prüfen gelten dieselben strengen Regeln wie in libsodium (PC-App): S < L, kanonischer
+   Schlüssel, kein Punkt kleiner Ordnung. */
+typedef long long i64; typedef i64 gf[16];
+static const gf ED_D = {0x78a3,0x1359,0x4dca,0x75eb,0xd8ab,0x4141,0xa4d,0x70,0xe898,0x7779,0x4079,0x8cc7,0xfe73,0x2b6f,0x6cee,0x5203}, ED_D2 = {0xf159,0x26b2,0x9b94,0xebd6,0xb156,0x8283,0x149a,0xe0,0xd130,0xeef3,0x80f2,0x198e,0xfce7,0x56df,0xd9dc,0x2406},
+    ED_X = {0xd51a,0x8f25,0x2d60,0xc956,0xa7b2,0x9525,0xc760,0x692c,0xdc5c,0xfdd6,0xe231,0xc0a4,0x53fe,0xcd6e,0x36d3,0x2169}, ED_Y = {0x6658,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666,0x6666},
+    ED_I = {0xa0b0,0x4a0e,0x1b27,0xc4ee,0xe478,0xad2f,0x1806,0x2f43,0xd7a7,0x3dfb,0x99,0x2b4d,0xdf0b,0x4fc1,0x2480,0x2b83};
+static const i64 ED_L[32] = {0xed,0xd3,0xf5,0x5c,0x1a,0x63,0x12,0x58,0xd6,0x9c,0xf7,0xa2,0xde,0xf9,0xde,0x14,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x10};
+#define GF(i) for (int i = 0; i < 16; i++)
+static void g_ist(gf r, const gf a) { GF(i) r[i] = a[i]; }
+static void g_zahl(gf r, i64 a) { GF(i) r[i] = 0; r[0] = a; }
+static void g_plus(gf o, const gf a, const gf b) { GF(i) o[i] = a[i] + b[i]; }
+static void g_minus(gf o, const gf a, const gf b) { GF(i) o[i] = a[i] - b[i]; }
+static void g_tragen(gf o) { GF(i) { o[i] += 65536; i64 c = o[i] >> 16; if (i < 15) o[i + 1] += c - 1; else o[0] += 38 * (c - 1); o[i] -= c * 65536; } }
+static void g_mal(gf o, const gf a, const gf b) {
+    i64 t[31]; for (int i = 0; i < 31; i++) t[i] = 0;
+    GF(i) GF(j) t[i + j] += a[i] * b[j];
+    for (int i = 0; i < 15; i++) t[i] += 38 * t[i + 16];
+    GF(i) o[i] = t[i];
+    g_tragen(o); g_tragen(o);
+}
+static void g_tausch(gf p, gf q, i64 b) { GF(i) { i64 t = -b & (p[i] ^ q[i]); p[i] ^= t; q[i] ^= t; } }
+static void g_packen(u8 *o, const gf n) {
+    gf m, t; g_ist(t, n); g_tragen(t); g_tragen(t); g_tragen(t);
+    for (int j = 0; j < 2; j++) {                               /* zweimal p abziehen, wenn es geht */
+        m[0] = t[0] - 0xffed;
+        for (int i = 1; i < 15; i++) { m[i] = t[i] - 0xffff - ((m[i-1] >> 16) & 1); m[i-1] &= 0xffff; }
+        m[15] = t[15] - 0x7fff - ((m[14] >> 16) & 1); i64 b = (m[15] >> 16) & 1; m[14] &= 0xffff;
+        g_tausch(t, m, 1 - b);
+    }
+    GF(i) { o[2 * i] = (u8)t[i]; o[2 * i + 1] = (u8)(t[i] >> 8); }
+}
+static void g_lesen(gf o, const u8 *n) { GF(i) o[i] = n[2 * i] + ((i64)n[2 * i + 1] << 8); o[15] &= 0x7fff; }
+static int gleich32(const u8 *a, const u8 *b) { u8 d = 0; for (int i = 0; i < 32; i++) d |= a[i] ^ b[i]; return d == 0; }
+static int g_ungleich(const gf a, const gf b) { u8 c[32], d[32]; g_packen(c, a); g_packen(d, b); return !gleich32(c, d); }
+static int g_ungerade(const gf a) { u8 d[32]; g_packen(d, a); return d[0] & 1; }
+static void g_kehrwert(gf o, const gf a) { gf c; g_ist(c, a); for (int i = 253; i >= 0; i--) { g_mal(c, c, c); if (i != 2 && i != 4) g_mal(c, c, a); } g_ist(o, c); }
+static void g_hoch(gf o, const gf a) { gf c; g_ist(c, a); for (int i = 250; i >= 0; i--) { g_mal(c, c, c); if (i != 1) g_mal(c, c, a); } g_ist(o, c); }      /* (p-5)/8 */
+static void p_plus(gf p[4], gf q[4]) {
+    gf a, b, c, d, t, e, f, g, h;
+    g_minus(a, p[1], p[0]); g_minus(t, q[1], q[0]); g_mal(a, a, t); g_plus(b, p[0], p[1]); g_plus(t, q[0], q[1]); g_mal(b, b, t);
+    g_mal(c, p[3], q[3]); g_mal(c, c, ED_D2); g_mal(d, p[2], q[2]); g_plus(d, d, d);
+    g_minus(e, b, a); g_minus(f, d, c); g_plus(g, d, c); g_plus(h, b, a);
+    g_mal(p[0], e, f); g_mal(p[1], h, g); g_mal(p[2], g, f); g_mal(p[3], e, h);
+}
+static void p_packen(u8 *r, gf p[4]) { gf x, y, z; g_kehrwert(z, p[2]); g_mal(x, p[0], z); g_mal(y, p[1], z); g_packen(r, y); r[31] ^= (u8)(g_ungerade(x) << 7); }
+static void p_mal(gf p[4], gf q[4], const u8 *s) {                 /* p = s * q, immer gleich viele Schritte */
+    g_zahl(p[0], 0); g_zahl(p[1], 1); g_zahl(p[2], 1); g_zahl(p[3], 0);
+    for (int i = 255; i >= 0; i--) {
+        i64 b = (s[i / 8] >> (i & 7)) & 1;
+        for (int j = 0; j < 4; j++) g_tausch(p[j], q[j], b);
+        p_plus(q, p); p_plus(p, p);
+        for (int j = 0; j < 4; j++) g_tausch(p[j], q[j], b);
+    }
+}
+static void p_basis(gf p[4], const u8 *s) { gf q[4]; g_ist(q[0], ED_X); g_ist(q[1], ED_Y); g_zahl(q[2], 1); g_mal(q[3], ED_X, ED_Y); p_mal(p, q, s); }
+static int p_lesen_neg(gf r[4], const u8 *p) {                      /* Punkt lesen und umkehren; 0 = kein (kanonischer) Punkt */
+    gf t, chk, num, den, den2, den4; u8 b[32];
+    g_zahl(r[2], 1); g_lesen(r[1], p); g_packen(b, r[1]); b[31] |= p[31] & 0x80; if (!gleich32(b, p)) return 0;
+    g_mal(num, r[1], r[1]); g_mal(den, num, ED_D); g_minus(num, num, r[2]); g_plus(den, r[2], den);
+    g_mal(den2, den, den); g_mal(den4, den2, den2); g_mal(t, den4, den2); g_mal(t, t, num); g_mal(t, t, den); g_hoch(t, t);
+    g_mal(t, t, num); g_mal(t, t, den); g_mal(t, t, den); g_mal(r[0], t, den);
+    g_mal(chk, r[0], r[0]); g_mal(chk, chk, den); if (g_ungleich(chk, num)) g_mal(r[0], r[0], ED_I);
+    g_mal(chk, r[0], r[0]); g_mal(chk, chk, den); if (g_ungleich(chk, num)) return 0;
+    if (g_ungerade(r[0]) == (p[31] >> 7)) { g_zahl(t, 0); g_minus(r[0], t, r[0]); }
+    g_mal(r[3], r[0], r[1]); return 1;
+}
+static int p_klein(gf q[4]) {                                       /* 8 * q = Null? */
+    static const u8 null[32] = {1}; gf p[4]; u8 b[32]; for (int j = 0; j < 4; j++) g_ist(p[j], q[j]);
+    p_plus(p, p); p_plus(p, p); p_plus(p, p); p_packen(b, p); return gleich32(b, null);
+}
+static void z_modL(u8 *r, i64 x[64]) {                              /* 64 Stellen zu 8 Bit modulo der Gruppenordnung L */
+    i64 c; int i, j;
+    for (i = 63; i >= 32; i--) {
+        c = 0;
+        for (j = i - 32; j < i - 12; j++) { x[j] += c - 16 * x[i] * ED_L[j - (i - 32)]; c = (x[j] + 128) >> 8; x[j] -= c * 256; }
+        x[j] += c; x[i] = 0;
+    }
+    c = 0;
+    for (j = 0; j < 32; j++) { x[j] += c - (x[31] >> 4) * ED_L[j]; c = x[j] >> 8; x[j] &= 255; }
+    for (j = 0; j < 32; j++) x[j] -= c * ED_L[j];
+    for (i = 0; i < 32; i++) { x[i + 1] += x[i] >> 8; r[i] = (u8)x[i]; }
+}
+static void z_kuerzen(u8 *r) { i64 x[64]; for (int i = 0; i < 64; i++) x[i] = r[i]; for (int i = 0; i < 64; i++) r[i] = 0; z_modL(r, x); }
+static void ed_schluessel(const u8 *geheim, u8 *d) { sha512(geheim, 32, d); d[0] &= 248; d[31] &= 127; d[31] |= 64; }
+static void ed_hash(u8 *aus, const u8 *a, const u8 *b, const u8 *m, size_t n) {
+    sha512_ctx c; sha512_init(&c); sha512_update(&c, a, 32); if (b) sha512_update(&c, b, 32); sha512_update(&c, m, n); sha512_final(&c, aus); wipe(&c, sizeof c);
+}
+__attribute__((export_name("ed25519_pk"))) void ed25519_pk(const u8 *geheim, u8 *pk) { u8 d[64]; gf p[4]; ed_schluessel(geheim, d); p_basis(p, d); p_packen(pk, p); wipe(d, 64); }
+__attribute__((export_name("ed25519_sign"))) void ed25519_sign(const u8 *m, size_t n, const u8 *geheim, u8 *sig) {
+    u8 d[64], r[64], h[64], pk[32]; i64 x[64]; gf p[4]; int i, j;
+    ed_schluessel(geheim, d); p_basis(p, d); p_packen(pk, p);
+    ed_hash(r, d + 32, 0, m, n); z_kuerzen(r); p_basis(p, r); p_packen(sig, p);
+    ed_hash(h, sig, pk, m, n); z_kuerzen(h);
+    for (i = 0; i < 64; i++) x[i] = i < 32 ? r[i] : 0;
+    for (i = 0; i < 32; i++) for (j = 0; j < 32; j++) x[i + j] += (i64)h[i] * d[j];
+    z_modL(sig + 32, x); wipe(d, 64); wipe(r, 64); wipe(x, sizeof x); wipe(p, sizeof p);
+}
+/* 1 = richtig, 0 = falsch */
+__attribute__((export_name("ed25519_verify"))) int ed25519_verify(const u8 *m, size_t n, const u8 *pk, const u8 *sig) {
+    u8 h[64], t[32]; gf p[4], q[4], r[4]; int i;
+    for (i = 31; i >= 0 && sig[32 + i] == ED_L[i]; i--) ;
+    if (i < 0 || sig[32 + i] > ED_L[i]) return 0;                    /* S muss kleiner als L sein */
+    if (!p_lesen_neg(q, pk) || p_klein(q) || !p_lesen_neg(r, sig) || p_klein(r)) return 0;
+    ed_hash(h, sig, pk, m, n); z_kuerzen(h);
+    p_mal(p, q, h); p_basis(q, sig + 32); p_plus(p, q); p_packen(t, p);
+    return gleich32(t, sig);
+}
+
+/* ---------- Zusatz-Schichten über S3: dieselbe Datei wie in der Laufwerks-Bibliothek der App ---------- */
+#define IMMER static inline __attribute__((always_inline))
+#include "../../tropfen/laufwerk/kern/zusatz.h"
+
+/* mat: 192 Byte Schlüssel und Zähler-Anfänge; zaehler in zwei Hälften (JavaScript-Zahlen gehen nur bis 2^53); rechnet auf der Stelle */
+__attribute__((export_name("zusatz_auflegen"))) void zusatz_auflegen(const u8 *mat, u32 zaehler_hoch, u32 zaehler_tief, u8 *daten, size_t n) {
+    static int da = 0;
+    if (!da) { zusatz_tabellen(); da = 1; }
+    zusatz(mat, (u64)zaehler_hoch << 32 | zaehler_tief, daten, 0, n);
 }

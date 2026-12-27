@@ -11,6 +11,7 @@ from tropfen.audio.bits import apply_bit_ops, bits_as_text, clean_bits, looks_li
 from tropfen.audio.channeltest import ofdm_test_rx
 from tropfen.audio.ofdm import PTYPE_TEST, ofdm_rx
 from tropfen.audio.wavio import read_wav_mono, read_wav_np
+from tropfen.core import zusatz as Z
 from tropfen.core.backends import _AES_BACKEND, _HAS_SCRYPT, _NPUBBYTES, _need_argon2, _need_x, _scrypt
 from tropfen.core.codec import _MAP32_DEC, b32_qwertz_decode, b32_qwertz_encode
 from tropfen.core.kdf import kdf_root, kdf_root2
@@ -18,8 +19,9 @@ from tropfen.core.keys import s3_secret
 from tropfen.core.primitives import clear_secret_caches
 from tropfen.core.s1 import S1Keys, cal_day, s1_decode, s1_encode, s1_keys
 from tropfen.core.primitives import ohne_ersatzzeichen
-from tropfen.core.s2 import s2_neu, s2_open, s2_open3, s2_seal
-from tropfen.core.s3 import S3_SALT_DIFF_MAX, s3_format, s3_open, s3_salt, s3_seal
+from tropfen.core import signatur
+from tropfen.core.s2 import s2_neu, s2_oeffnen, s2_open3, s2_seal
+from tropfen.core.s3 import S3_SALT_DIFF_MAX, s3_format, s3_oeffnen, s3_salt, s3_seal
 from tropfen.errors import CryptoError, DecodeError, IntegrityError, OFDMNotFound
 from tropfen.legacy.legacy2x import (ALT_S6V1_SALT_LEN, ALT_S6V2_SALT_LEN, alt_derive_s14_seeds, alt_derive_s5_seed,
     alt_s14_decode, alt_s5_key, alt_s5_open, alt_s6_open, alt_s6_secret)
@@ -125,15 +127,15 @@ def kdf_plan(until: int, extra=()) -> list:
     return plan + list(extra)
 
 
-def file_plan(stage: int, size: int, verb: str) -> list:
-    """Plan für Datei-Aufträge (verb: "enc" | "dec")."""
+def file_plan(stage: int, size: int, verb: str, zusatz: int = 0) -> list:
+    """Plan für Datei-Aufträge (verb: "enc" | "dec"). zusatz: mit Zusatz-Schichten (core/zusatz.py)"""
     T = resources.KDF_TIMES
     # (3.9.7) S1 kommt immer zuerst – seine Ableitung gehört in den Plan; sonst kam sie als ungeplanter Schritt dazu,
     # die Summe wuchs und der Balken sprang zurück
     plan = [("file-kdf", 0.05, "Schlüssel berechnen"), ("kdf:S1", T["chain_root"], "Schlüssel berechnen (S1)"),
             ("kdf:S2", T["chain_root"], "Schlüssel berechnen (S2)")]
     if stage == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüssel berechnen (S3)"))
-    plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1)), "Datei verschlüsseln" if verb == "enc" else "Datei entschlüsseln"))
+    plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1) + (Z.dauer(size) if zusatz else 0)), "Datei verschlüsseln" if verb == "enc" else "Datei entschlüsseln"))
     return plan
 
 
@@ -187,9 +189,11 @@ def _encode_job(p: dict) -> dict:
         raise RuntimeError("Selbsttest S1 fehlgeschlagen – der Text wäre nicht exakt wiederherstellbar.")
     if u >= 2:
         root2 = kdf_root2(p["master2"], p["master1"])
-        raw2 = s2_seal(code, root2)
-        if s2_open(raw2, root2) != code: raise RuntimeError("Selbsttest S2 fehlgeschlagen.")
-        raw_out = s3_seal(raw2, s3_secret(p.get("master3", ""), p.get("extra3"))) if u == 3 else raw2
+        geheim3 = s3_secret(p.get("master3", ""), p.get("extra3")) if u == 3 else None
+        mit = signatur.in_nachricht(p["unterschrift"], code, kdf_root("S1", p["master1"]), signatur.bindung(root2, geheim3)) if p.get("unterschrift") else b""
+        raw2 = s2_seal(code, root2, mit)
+        if s2_oeffnen(raw2, root2) != (code, mit): raise RuntimeError("Selbsttest S2 fehlgeschlagen.")
+        raw_out = s3_seal(raw2, geheim3, p.get("zusatz", 0)) if u == 3 else raw2
         code = b32_qwertz_encode(raw_out)
     hinweise = lang_hinweis(len(text), len(code))
     bits = apply_bit_ops(to_binary(code), p["inv"], p["rev"])
@@ -238,6 +242,8 @@ class DecodeContext:
         self._alt_seeds = self._alt_key5 = None
         self._alt_tried = set()
         self._salts = set()
+        self.zusatz = 0                                       # Zusatz-Schichten der zuletzt geöffneten S3-Nachricht
+        self.unterschrift = b""                               # aus dem S2-Umschlag, noch durch S1 verschlüsselt
 
     # ---- Schlüssel ----
     def K1(self) -> S1Keys:
@@ -285,7 +291,8 @@ class DecodeContext:
                 raise DecodeError("S3: Auto-Suche – Rechenbudget für weitere Salt-Varianten erschöpft.")
             self._salts.add(salt)
         if fmt == 3:
-            return s3_open(raw, s3_secret(self.p.get("master3", ""), self.p.get("extra3"))), 3
+            innen, self.zusatz = s3_oeffnen(raw, s3_secret(self.p.get("master3", ""), self.p.get("extra3")))
+            return innen, 3
         try:
             return alt_s6_open(raw, alt_s6_secret(self.p.get("master3", ""), self.p.get("extra3"))), fmt
         except CryptoError:
@@ -300,8 +307,9 @@ class DecodeContext:
         neu = s2_neu(raw2)
 
         def v4():
-            try: return s2_open(raw2, self.root2()), 4
+            try: c1, self.unterschrift = s2_oeffnen(raw2, self.root2())
             except CryptoError: return None
+            return c1, 4
 
         def v3():
             try: return s2_open3(raw2, self.root2_alt()), 3
@@ -441,7 +449,7 @@ def _decode_job(p: dict) -> dict:
     cal_day(p["cal_active"], p["cal_ts"])                        # Kalenderfehler sofort melden
     ctx = DecodeContext(p)
     cands = (p.get("wav_cands") or [("Eingabe", clean_bits(raw), None)]) if is_bits else None
-    res = {"bits": clean_bits(raw) if is_bits else None, "info": ""}
+    res = {"bits": clean_bits(raw) if is_bits else None, "info": "", "unterschrift": None}
     path = []; how = ""
 
     if u >= 2:
@@ -450,7 +458,10 @@ def _decode_job(p: dict) -> dict:
         def attempt(data, auto=True):
             s_ = data.decode("latin1") if isinstance(data, (bytes, bytearray)) else data
             roh_ = b32_qwertz_decode(s_.lower(), strip_foreign=True)
-            err3, inner, fmt = None, None, s3_format(len(roh_))
+            err3, inner, fmt, s2_fehler = None, None, s3_format(len(roh_)), None
+            if fmt in (1, 2) and s2_neu(roh_):              # (27.12.) Die Länge passt zufällig zum Altformat, das Kennzeichen sagt aber S2:
+                try: return None, ctx.open_s2(data)         # gleich S2 öffnen, statt erst die langsamen alten Schlüssel zu rechnen
+                except DecodeError as e: s2_fehler = e
             if fmt is not None:
                 try:
                     inner, f3 = ctx.open_s3(data, auto=auto)
@@ -458,6 +469,7 @@ def _decode_job(p: dict) -> dict:
                     # (3.9.7, Grok C-31) drei gleiche Salt-Kopien = Kennzeichen des neuen S3 (Zufall läge bei ≈384
                     # abweichenden Bits): sicher S3 v3 – weder S2 noch das Altformat kommen in Frage
                     if fmt == 3 and s3_salt(roh_)[1] <= S3_SALT_DIFF_MAX: raise
+                    if s2_fehler: raise s2_fehler from None
                     err3 = e
                 if inner is not None:                       # S3-Prüfsumme stimmt: innen S2 derselben Generation
                     return f3, ctx.open_s2_raw(inner, nur=3 if f3 == 3 else 2)
@@ -478,12 +490,16 @@ def _decode_job(p: dict) -> dict:
                     raise DecodeError(str(e) + (S1_HINT if looks_like_s1_text(raw) else "")) from None
         except DecodeError as e:
             raise DecodeError(str(e) + _audio_hint(p)) from None
+        if ctx.zusatz: path.append("Zusatz-Schichten")
         if f3 is not None: path.append(_S3_NAMES[f3])
         path.append(_S2_NAMES[f2])
         found = 3 if f3 is not None else 2
         if p.get("auto_stage"): path.insert(0, f"Stufe {found}")
         elif found != u: path.insert(0, f"Stufe {found} erkannt (gewählt war {u})")
         plain, f1 = ctx.decode_s1(c1, hint=f2, after_mac=True)
+        if f2 == 4 and ctx.unterschrift:
+            bind = signatur.bindung(ctx.root2(), s3_secret(p.get("master3", ""), p.get("extra3")) if f3 == 3 else None)
+            res["unterschrift"] = signatur.aus_nachricht(ctx.unterschrift, c1, kdf_root("S1", p["master1"]), bind)
     else:
         if is_bits:
             text, how, _ok = pick_s1_text(cands, p["inv"], p["rev"], p.get("auto_fix", True), validate=ctx.validate_s1)
@@ -496,6 +512,7 @@ def _decode_job(p: dict) -> dict:
         if p.get("auto_stage"): path.insert(0, "Stufe 1 (nur getarnt)")
     path.append(_S1_NAMES[f1])
     res["plain"] = plain
+    res["zusatz"] = ctx.zusatz
     res["stufe"] = found if u >= 2 else 1                        # was wirklich darin steckte (für die Anzeige)
     res["info"] = " → ".join(path) + (f"; Bits: {how}" if how else "")
     res["legacy"] = any("Altformat" in x for x in path)

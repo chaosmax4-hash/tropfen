@@ -255,7 +255,7 @@ def erkennen(f) -> bool:
     try:
         f.seek(0); kopf = f.read(KOPF)
         if kopf[:5] == MAGIC + bytes([VERSION]): return True
-        if kopf[:4] == MAGIC and len(kopf) > 4 and kopf[4] in (1, 2, 3): return False
+        if kopf[:4] == MAGIC and len(kopf) > 4 and kopf[4] in (1, 2, 3, 5): return False
         n = f.seek(0, 2)
         for ab in [n - KOPF] + [abschnitt_groesse(VOLL, s) + v for s in STUFEN for v in (0, -KOPF)]:
             if 0 <= ab <= n - KOPF:

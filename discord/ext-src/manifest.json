@@ -22,7 +22,8 @@
     "storage",
     "unlimitedStorage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "idle"
   ],
   "content_scripts": [
     {
@@ -54,7 +55,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "panel.html"
+        "panel.html",
+        "chat.html"
       ],
       "matches": [
         "https://*/*",

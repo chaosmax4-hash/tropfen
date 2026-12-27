@@ -14,7 +14,7 @@ export class LiveRunnerW {
   constructor(post) { this.post = post; this.eng = null; this.kr = null; this.krs = []; }
   ev(kind, data) { this.post(["ev", kind, data]); }
   start(cfg) {
-    this.kr = cfg.kr; this.krs = cfg.krs || [cfg.kr];
+    this.kr = cfg.kr; this.zusatz = cfg.zusatz || 0; this.krs = cfg.krs || [cfg.kr];
     const keys = new LinkKeys(cfg.kr, !!cfg.public);
     this.eng = new LinkEngine(cfg.fs, keys, { kex: !!cfg.kex, duplex: !!cfg.duplex, stufen: cfg.stufen || "chat", leadS: cfg.leadS ?? 0.5,
       levelDb: cfg.levelDb ?? 0, txFix: cfg.txFix ?? "auto", rxFix: cfg.rxFix ?? "auto", txCr: cfg.txCr ?? "auto", rxCr: cfg.rxCr ?? "auto" });
@@ -98,13 +98,13 @@ export class LiveRunnerW {
   sendFile(name, data) { if (!this.eng.connected) return null; return { tid: this.eng.sendFile(name, data, "", true), via: "link" }; }
   /** Live-Funk ohne Verbindung (wie die App): Nachricht verschlüsselt als Sitzung an alle, die zuhören */
   async broadcast(text, stage) {
-    const code = await encodeText(text, this.kr, stage);
+    const code = await encodeText(text, this.kr, stage, this.zusatz);
     const [payload, itype] = stage >= 2 ? [b32Decode(code), ITYPE_RAW] : [new TextEncoder().encode(code), ITYPE_TEXT];
     this.eng.startSender(new LiveSender(this.eng, payload, itype, { mode: [0, 2, 0, "leistung"], probe: true, extraPct: 15, frameS: 8 }));
     return { via: "funk", bytes: payload.length };
   }
   async broadcastFile(name, data) {
-    const enc = await encryptFile(data, name, this.kr);
+    const enc = await encryptFile(data, name, this.kr, { zusatz: this.zusatz });
     if (enc.length > (4 << 20)) throw new Error("Datei zu groß für Live-Funk (Grenze 4 MiB).");
     this.eng.startSender(new LiveSender(this.eng, enc, ITYPE_FILE, { mode: [0, 2, 0, "leistung"], probe: true, extraPct: 15, frameS: 8 }));
     return { via: "funk", bytes: enc.length };

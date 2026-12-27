@@ -24,12 +24,16 @@ message, as a file, hidden in a photo, as sound, or live over a radio, an audio 
 | **Files and folders** | any type and size, always with all three layers; name, size and date are encrypted too |
 | **Error protection** | files carry extra data, so Tropfen repairs broken places by itself – on an old USB stick or after an interrupted download |
 | **Check and rescue** | tells you whether encrypted files are still intact and gets out what is not broken |
+| **In parts** | big files split for Discord, email or old USB sticks; one click on any part opens them |
 | **Drives and folders, like with BitLocker** | USB sticks, hard disks, single folders or container files; existing data stays (Windows, Linux) |
 | **Hide in a photo** | the encrypted file is inside a picture that looks completely normal |
 | **Keyrings** | one per person or group, with a fingerprint to compare; pass them on by one-time QR, device sync or file |
+| **For emergencies** | split a keyring among several people, for example so that 3 of 5 can restore it; deleted ones stay in the bin for 30 days |
+| **Signature** | shows who, of all those with the same keyring, wrote something |
 | **Live radio** | two devices connect by sound – over a radio, a cable or a voice chat: chat, files and voice messages |
 | **Sound files** | messages and small files as sound (WAV) for radios, with a channel test |
 | **Discord** | plugin for BetterDiscord and Vencord: messages are encrypted and decrypted automatically |
+| **Messengers in the browser** | the extension reads and writes encrypted right in the chat of WhatsApp Web, Telegram Web, Slack, Teams and others |
 | **Languages** | English, German, Simplified Chinese (简体中文) and Japanese (日本語) – including the whole help |
 
 All versions understand each other: what the PC encrypts opens on the phone, in the plugin and in the browser too.
@@ -41,10 +45,13 @@ All versions understand each other: what the PC encrypts opens on the phone, in 
 | Messages, files, folders | yes | yes | yes | yes | yes |
 | Error protection, check and rescue files, hide in a photo | yes | yes | yes | yes | yes |
 | Keyrings, one-time QR, device sync, pairing | yes | yes | yes | yes | yes |
+| Signatures, files in parts, changing and splitting keyrings, bin | yes | yes | yes | yes | yes |
+| Extra layers, locking by itself, clearing the clipboard | yes | yes | yes | yes | yes |
 | Live radio with chat, files and voice messages | yes | yes | yes | yes | yes |
 | Security overview, help, four languages | yes | yes | yes | yes | yes |
 | Automatic updates | yes | yes | yes (Vencord: a note) | yes | yes, through the PC app |
 | Sound files and channel test | yes | yes | yes | yes | yes |
+| Reading and writing right in the chat | – | – | Discord | – | Discord and other messengers |
 | Drives and folders like with BitLocker | Windows, Linux | – | – | – | – |
 
 * **Very large files**: the PC and Android apps work piece by piece, so any size is fine. Browsers and Discord need the whole file
@@ -155,6 +162,10 @@ lock on the text fields there, and a button that decrypts codes on the page. The
 * Your keys stay on your device. “Protect…” encrypts them there, with your user account or a password.
 * Quantum computers: messages, files, drives and sync only use symmetric methods with 256-bit keys. The key exchange when
   connecting live combines X25519 with ML-KEM-1024.
+* Extra layers: if you like, four more methods from four countries – Kalyna, Kuznyechik, SM4 and ARIA – lie on top of S3, each with its
+  own key. If one of them had a backdoor, the others would still protect.
+* The signature (Ed25519) sits inside the encryption and cannot be seen from outside. It would not withstand a large quantum computer.
+  But such a computer could forge it only with your keyring, and it still could not read anything.
 * All formats are described openly, with test values: [docs/SPEC.md](docs/SPEC.md).
 * Honestly: Tropfen is checked against official test values and between all versions, but **not by independent experts**. No
   encryption helps against malware on your own device.

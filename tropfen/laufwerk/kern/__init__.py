@@ -2,11 +2,12 @@
 
 Das Verfahren ist genau dasselbe (xts.Kaskade); die Bibliothek (lwkern.dll/lwkern.so.1 neben dieser Datei) baut
 tools/kern_bauen.py. Fehlt sie, passt sie nicht zum Rechner oder weicht sie bei der Probe von Python ab, rechnet Python – alles
-geht dann genauso, nur langsamer. Große Anfragen laufen auf mehreren Prozessorkernen (die C-Aufrufe geben den GIL frei)."""
+geht dann genauso, nur langsamer. Große Anfragen laufen auf mehreren Prozessorkernen (die C-Aufrufe geben den GIL frei).
+Dieselbe Bibliothek rechnet auch die Zusatz-Schichten für Nachrichten und Dateien (zusatz.h; in Python core/zusatz.py)."""
 import ctypes, os, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 
-ABI, AES, AVX2 = 1, 1, 2
+ABI, AES, AVX2 = 2, 1, 2
 NAME = "lwkern.dll" if sys.platform.startswith("win") else "lwkern.so.1"        # nicht „.so“: das hielte Python für ein Modul
 STUECK = 128 << 10                        # kleinster Teil, den ein eigener Faden bekommt
 FAEDEN = max(1, min(8, (os.cpu_count() or 1) - 1))        # einer bleibt für alles andere frei
@@ -36,6 +37,8 @@ def _laden():
         if d.lwk_abi() != ABI:
             GRUND = "andere Fassung"
             return None
+        d.lwk_zusatz.argtypes, d.lwk_zusatz.restype = [ctypes.c_char_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64], None
+        d.lwk_zusatz_tabellen()
         d.kann = d.lwk_kann()
         if not d.kann & AES:
             GRUND = "Prozessor ohne AES-Befehle"
@@ -57,6 +60,10 @@ def _probe(d):
         geheim = py.encrypt(daten, erster)
         if c.rechnen(daten, erster, False) != geheim or c.rechnen(geheim, erster, True) != daten or py.decrypt(geheim, erster) != daten:
             raise ValueError("rechnet anders als Python")
+    from tropfen.core import zusatz as Z
+    mat, daten, ab = os.urandom(Z.LAENGE), os.urandom(77), int.from_bytes(os.urandom(8), "big")
+    if zusatz(d, mat, ab, daten) != Z.mit_python(mat, ab, daten):
+        raise ValueError("Zusatz-Schichten rechnen anders als Python")
 
 
 def bibliothek():
@@ -120,3 +127,16 @@ def fuer(s1, xts: bytes, bs: int):
     """Kern für dieses Laufwerk oder None (dann rechnet Python)."""
     d = bibliothek()
     return Kern(d, s1, xts, bs) if d is not None and bs % 128 == 0 and 512 <= bs <= 4096 else None
+
+
+def zusatz(d, mat: bytes, zaehler: int, daten: bytes) -> bytes:
+    """Zusatz-Schichten (core/zusatz.py: auflegen), große Mengen auf mehreren Kernen."""
+    n, aus = len(daten), bytearray(daten)
+    puffer = (ctypes.c_char * n).from_buffer(aus)
+    ort = ctypes.addressof(puffer)
+    je = max(STUECK, -(-n // FAEDEN) + 31 & ~31)             # jeder Teil fängt bei einem Vielfachen von 32 Byte an
+    if n <= je:
+        d.lwk_zusatz(mat, zaehler, ort, 0, n)
+    else:
+        for x in [_pool().submit(d.lwk_zusatz, mat, zaehler, ort, a, min(a + je, n)) for a in range(0, n, je)]: x.result()
+    return bytes(aus)

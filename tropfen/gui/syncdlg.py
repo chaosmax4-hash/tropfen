@@ -60,7 +60,7 @@ class SyncDialog:
         B.text(f, textvariable=self.status, art="fett").pack(fill="x", pady=(10, 0))
         B.knopfzeile(f, ("Jetzt abgleichen", self.run, "haupt"), ("Weiteres Gerät koppeln (QR)…", self.koppeln), ("Schließen", self.close, "rechts"), pady=(8, 0))
         B.hinweis(f, "Ohne Ablageort geht es auch: den Tresor als Datei speichern, von Hand hinüberbringen und dort laden.", pady=(12, 4))
-        B.knopfzeile(f, ("Tresor in Datei speichern…", self.export), ("Tresor aus Datei laden…", self.import_), pady=(0, 0))
+        B.knopfzeile(f, ("Tresor in Datei speichern…", self.export), ("Tresor aus Datei laden…", self.import_), ("Ältere Fassungen…", self.fassungen), pady=(0, 0))
         self._show()
         t.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -175,6 +175,11 @@ class SyncDialog:
         def work():
             with open(p, "rb") as fh: return sync.import_blob(fh.read(), pw, self.folder)
         self.app._run_bg("Lade Tresor …", work, self._done, sonst=self._nichts)
+
+    def fassungen(self):
+        """(3.9.7) die letzten fünf überschriebenen Tresore"""
+        from tropfen.gui import korbdlg
+        return korbdlg.FassungenDialog(self.app, self.folder, self.pw.get())
 
     def close(self):
         try: self._wahl_merken()

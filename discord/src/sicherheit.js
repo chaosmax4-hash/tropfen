@@ -1,6 +1,6 @@
 // (3.9.7) Sicherheits-Übersicht für Discord-Plugin, Web-App und Browser-Erweiterung – dieselben Punkte und Texte wie in der App
 // (tropfen/app/sicherheit.py): schaut nur nach, ändert nichts und geht nicht ins Internet.
-import { DEFAULT_KEYS } from "./core.js";
+import { DEFAULT_KEYS, eq, nfkc } from "./core.js";
 import { MITTEL, SCHWACH, estimateBits, ganz, s3Bits } from "./staerke.js";
 import { HAS_KEM } from "./funk/linkkeys.js";
 
@@ -15,6 +15,23 @@ function schluessel(kr, T) {
   if (bit < SCHWACH) return punkt("err", "Schlüssel", T(`${name} ist leicht zu erraten (≈ ${n} Bit). Würfeln ist viel besser als Ausdenken.`), "schluessel");
   if (bit < MITTEL) return punkt("warn", "Schlüssel", T(`${name} könnte stärker sein (≈ ${n} Bit). Am besten würfeln.`), "schluessel");
   return punkt("ok", "Schlüssel", T(`Stark – der schwächste hat ≈ ${n} Bit.`));
+}
+const MASTER = ["Master S1", "Master S2", "Master S3"], werte = k => [k.s1_master, k.s2_master, k.s3_master].map(x => { try { return x ? nfkc(x) : null; } catch { return null; } }), gleich = (a, b) => !!a && !!b && eq(a, b);
+/** Steht derselbe Schlüssel in zwei Feldern? Satz oder „“ (wie sicherheit.py) */
+export function gleichInSich(kr, T = s => s) {
+  const w = werte(kr), g = MASTER.filter((_, i) => w.some((x, j) => j !== i && gleich(x, w[i])));
+  return g.length ? T(`${g.length === 3 ? "Master S1, S2 und S3" : g.join(" und ")} sind gleich. Jede Schicht braucht ihren eigenen Schlüssel – am besten würfeln.`) : "";
+}
+/** Derselbe Schlüssel an zwei Stellen: Wird er an einer bekannt, ist auch die andere offen. null = alles verschieden */
+function gleiche(kr, bunde, T) {
+  const satz = gleichInSich(kr, T), t = "Gleiche Schlüssel"; if (satz) return punkt("warn", t, satz, "schluessel");
+  const alle = bunde.map(k => [k.name, werte(k), k.s3_zusatzschluessel || ""]), paare = [];
+  alle.forEach(([a, x, zx], i) => alle.slice(i + 1).forEach(([b, y, zy]) => {
+    const g = MASTER.filter((_, j) => gleich(x[j], y[j]));
+    if (g.length === 3 && zx === zy) paare.push(T(`„${a}“ und „${b}“ sind derselbe Schlüsselbund.`));
+    else if (g.length) paare.push(T(`„${a}“ und „${b}“ haben denselben ${g[0]}. Wer den einen Schlüsselbund bekommt, kennt damit einen Teil des anderen.`));
+  }));
+  return paare.length ? punkt("warn", t, paare[0] + (paare.length > 1 ? " " + T(`Dazu ${paare.length - 1} weitere.`) : ""), "schluessel") : null;
 }
 const stufe = s => (s === 1 ? punkt("err", "Schutz", "Eingestellt ist nur S1. Das tarnt, verschlüsselt aber nicht wirklich.", "stufe3")
   : s === 2 ? punkt("ok", "Schutz", "S1 + S2: sicher verschlüsselt. Noch stärker wäre S3.", "stufe3") : punkt("ok", "Schutz", "S1 + S2 + S3: die höchste Stufe."));
@@ -34,8 +51,8 @@ function geraeteSync(cfg, geschuetzt) {
 }
 
 /** Alle Prüfpunkte. kr: der Schlüsselbund, mit dem gerade verschlüsselt wird; tresor: {zustand, fehler}; sync: Einstellungen;
- *  updates: „auto“ | „hinweis“ | „aus“ | „seite“ (Web-App: lädt immer die neueste Fassung); bausteine: rechnet der Rechenkern (WebAssembly)? */
-export function punkte({ kr, stage, anzahl, tresor, sync, updates, bausteine = true, T = s => s }) {
+ *  bunde: alle gespeicherten Schlüsselbunde; updates: „auto“ | „hinweis“ | „aus“ | „seite“ (Web-App: lädt immer die neueste Fassung); bausteine: rechnet der Rechenkern (WebAssembly)? */
+export function punkte({ kr, stage, anzahl, bunde = [], tresor, sync, updates, bausteine = true, T = s => s }) {
   const upd = updates === "aus" ? punkt("warn", "Updates", "Ausgeschaltet. Sicherheits-Verbesserungen kommen so nicht bei dir an.", "updates")
     : updates === "seite" ? punkt("ok", "Updates", "Der Browser lädt immer die neueste Fassung.")
     : updates === "hinweis" ? punkt("ok", "Updates", "Tropfen sagt Bescheid; eingespielt wird erst, wenn du es willst.")
@@ -43,7 +60,7 @@ export function punkte({ kr, stage, anzahl, tresor, sync, updates, bausteine = t
   const V = "Verschlüsselungs-Bausteine", kern = !bausteine ? punkt("err", V, "Der Rechenkern startet hier nicht (WebAssembly fehlt oder ist gesperrt) – so lässt sich nichts verschlüsseln.")
     : !HAS_KEM ? punkt("warn", V, "Alles da – nur der quantensichere Teil des Schlüsseltauschs (ML-KEM) fehlt auf diesem Gerät.")
     : punkt("ok", V, "Alles da, auch der quantensichere Schlüsseltausch für die Direktverbindung.");
-  return [schluessel(kr, T), stufe(stage), gespeicherte(tresor.zustand, tresor.fehler, anzahl), geraeteSync(sync, tresor.zustand !== "aus"), upd, kern].map(p => ({ ...p, titel: T(p.titel), text: T(p.text) }));
+  return [schluessel(kr, T), gleiche(kr, bunde, T), stufe(stage), gespeicherte(tresor.zustand, tresor.fehler, anzahl), geraeteSync(sync, tresor.zustand !== "aus"), upd, kern].filter(Boolean).map(p => ({ ...p, titel: T(p.titel), text: T(p.text) }));
 }
 /** [Stufe, Satz] über alle Punkte */
 export function fazit(liste, T = s => s) {

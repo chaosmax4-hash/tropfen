@@ -104,7 +104,7 @@ def wav_names(path: str, n: int) -> list:
 
 
 # ---------- Dateien ----------
-def file_radio_payload(src: str, master1: str, master2: str, master3: str, extra) -> tuple:
+def file_radio_payload(src: str, master1: str, master2: str, master3: str, extra, zusatz: int = 0, unterschrift: bytes = None) -> tuple:
     """Datei für den Funk: als .trpf-Container verschlüsseln (S1 → S2 → S3) und die Bytes liefern."""
     size = os.path.getsize(src)
     if size > resources.MAX_SESSION_BYTES:
@@ -114,7 +114,7 @@ def file_radio_payload(src: str, master1: str, master2: str, master3: str, extra
     d = tempfile.mkdtemp(prefix="tropfen_")
     q = os.path.join(d, "funk" + FILE_EXT)
     try:
-        info = encrypt_file(src, q, master1, master2, master3, extra, file_type=kind)
+        info = encrypt_file(src, q, master1, master2, master3, extra, file_type=kind, zusatz=zusatz, unterschrift=unterschrift)
         with open(q, "rb") as f: data = f.read()
     finally:
         try: os.remove(q)
@@ -134,7 +134,7 @@ def save_received_file(data: bytes, out_dir: str, master2: str, master3: str, ex
     if not decrypt:
         from tropfen.core.filecrypt import _free_name
         dst = _free_name(os.path.join(out_dir, "Funk-Datei" + FILE_EXT))
-        os.replace(tmp, dst)
+        resources.geduldig(os.replace, tmp, dst)
         return {"path": dst, "name": os.path.basename(dst), "size": len(data), "encrypted": True}
     try:
         return decrypt_file(tmp, out_dir, master2, master3, extra, master1=master1)

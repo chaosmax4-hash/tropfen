@@ -163,7 +163,7 @@ def programm(ordner, text, nummer="1.0.0.0"):
 def stand():
     """'ALT' oder 'NEU', wenn ALLE Teile zusammenpassen – sonst eine Beschreibung der Mischung"""
     p = prog[0]
-    try: exe = subprocess.run([os.path.join(p, "Tropfen.exe"), "sag"], capture_output=True, text=True, timeout=20).stdout
+    try: exe = subprocess.run([os.path.join(p, "Tropfen.exe"), "sag"], capture_output=True, text=True, timeout=120).stdout
     except OSError as e: exe = type(e).__name__
     try: dll = "NEU" if "NEU".encode("utf-16-le") in open(os.path.join(p, "_internal", "lib.dll"), "rb").read() else "ALT"
     except OSError: dll = "fehlt"

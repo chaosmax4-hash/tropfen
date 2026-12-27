@@ -1,6 +1,8 @@
 """Daten-Schicht: sicheres (atomares, privates) Schreiben von Dateien."""
 import os, re, secrets, subprocess, sys
 
+from tropfen.resources import geduldig
+
 WIN = sys.platform.startswith("win")
 CREATE_NO_WINDOW = 0x08000000
 PRIVAT_MARKE = "zugriff-nur-du.txt"           # (3.9.7) Windows: Ordnerrechte sind schon gesetzt (siehe ordner_privat)
@@ -25,7 +27,7 @@ def write_private_file(path: str, data: bytes) -> bool:
         with os.fdopen(fd, "wb") as f:
             fd = None
             f.write(data); f.flush(); os.fsync(f.fileno())
-        os.replace(tmp, path)
+        geduldig(os.replace, tmp, path)
         return privat
     except BaseException:
         if fd is not None:

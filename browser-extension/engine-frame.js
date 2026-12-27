@@ -2,7 +2,15 @@
   // ext-src/ablage.js
   var S = chrome.storage.local;
   var SITZUNG = "tropfen.tresor_sitzung";
-  var GEMEINSAM = { keyrings: "tropfen.keyrings", keyrings_beschaedigt: "tropfen.keyrings_beschaedigt", tresor: "tropfen.tresor" };
+  var GEMEINSAM = {
+    keyrings: "tropfen.keyrings",
+    keyrings_beschaedigt: "tropfen.keyrings_beschaedigt",
+    papierkorb: "tropfen.papierkorb",
+    papierkorb_beschaedigt: "tropfen.papierkorb_beschaedigt",
+    unterschriften: "tropfen.unterschriften",
+    unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt",
+    tresor: "tropfen.tresor"
+  };
   var PANEL = { ...GEMEINSAM, sync: "tropfen.sync", sync_beschaedigt: "tropfen.sync_beschaedigt", dc_sync: "tropfen.dc.sync" };
   var sauber = (k) => "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_");
   var name = (seite, k) => seite === "panel" ? PANEL[k] || "tropfen." + k : k === "panel_sync" ? PANEL.sync : GEMEINSAM[k] || sauber(k);

@@ -8,6 +8,7 @@ from tropfen.app.jobs import DEFAULT_EXTRA3, DEFAULT_MASTER1, DEFAULT_MASTER2, D
 from tropfen.core.backends import _AES_BACKEND, _HAS_ARGON2, _HAS_SCRYPT, _HAS_X
 from tropfen.core.keys import MITTEL, SCHWACH, estimate_bits, s3_bits
 from tropfen.core.linkkeys import HAS_KEM
+from tropfen.core.primitives import nfkc
 from tropfen.data import kontakte, sync, tresor
 from tropfen.i18n import t as _t
 
@@ -28,6 +29,52 @@ def _schluessel(m1, m2, m3, extra, gewuerfelt=frozenset()):
     if bit < SCHWACH: return _punkt("err", "Schlüssel", _t(f"{name} ist leicht zu erraten (≈ {bit:.0f} Bit). Würfeln ist viel besser als Ausdenken."), "schluessel")
     if bit < MITTEL: return _punkt("warn", "Schlüssel", _t(f"{name} könnte stärker sein (≈ {bit:.0f} Bit). Am besten würfeln."), "schluessel")
     return _punkt("ok", "Schlüssel", _t(f"Stark – der schwächste hat ≈ {bit:.0f} Bit."))
+
+
+_MASTER = ("Master S1", "Master S2", "Master S3")
+
+
+def _werte(*master) -> list:
+    """Wie Tropfen sie benutzt (Unicode-Regel NFKC); None = leer oder unbrauchbar (halbe Zeichen)."""
+    aus = []
+    for x in master:
+        try: aus.append(nfkc(x) if x else None)
+        except ValueError: aus.append(None)
+    return aus
+
+
+def gleich_in_sich(m1: str, m2: str, m3: str) -> str:
+    """Steht derselbe Schlüssel in zwei Feldern? Satz oder „“."""
+    w = _werte(m1, m2, m3)
+    gleiche = [n for i, n in enumerate(_MASTER) if w[i] is not None and w.count(w[i]) > 1]
+    if not gleiche: return ""
+    namen = "Master S1, S2 und S3" if len(gleiche) == 3 else " und ".join(gleiche)
+    return _t(f"{namen} sind gleich. Jede Schicht braucht ihren eigenen Schlüssel – am besten würfeln.")
+
+
+def _gleiche(m1: str, m2: str, m3: str, bunde: list):
+    """Derselbe Schlüssel an zwei Stellen: Wird er an einer bekannt, ist auch die andere offen. bunde: [(Name, S1, S2, S3, Zusatz)]. None = alles
+       verschieden (dann braucht die Übersicht dafür keine Zeile)."""
+    satz = gleich_in_sich(m1, m2, m3)
+    if satz: return _punkt("warn", "Gleiche Schlüssel", satz, "schluessel")
+    werte, paare = [(b[0], _werte(*b[1:4]) + [b[4] or ""]) for b in bunde], []
+    for i, (a, x) in enumerate(werte):
+        for b, y in werte[i + 1:]:
+            gemeinsam = [n for n, u, v in zip(_MASTER, x, y) if u is not None and u == v]
+            if len(gemeinsam) == 3 and x[3] == y[3]: paare.append(_t(f"„{a}“ und „{b}“ sind derselbe Schlüsselbund."))
+            elif gemeinsam: paare.append(_t(f"„{a}“ und „{b}“ haben denselben {gemeinsam[0]}. Wer den einen Schlüsselbund bekommt, kennt damit einen Teil des anderen."))
+    if not paare: return None
+    return _punkt("warn", "Gleiche Schlüssel", paare[0] + (" " + _t(f"Dazu {len(paare) - 1} weitere.") if len(paare) > 1 else ""), "schluessel")
+
+
+def _alle(kontakt_ordner: str) -> list:
+    aus = []
+    try: namen = kontakte.list_all(kontakt_ordner)
+    except (OSError, ValueError): return aus
+    for name, _pw, _p in namen:
+        try: d, _w = kontakte.load(name, kontakt_ordner); aus.append((name, d["s1_master"], d["s2_master"], d["s3_master"], d["extra_text"]))
+        except (KeyError, ValueError, OSError): pass
+    return aus
 
 
 def _stufe(until: int):
@@ -82,8 +129,8 @@ def punkte(m1: str, m2: str, m3: str, extra: str, until: int, einstellungen: dic
     kd = os.path.join(ordner, kontakte.DIR_NAME)
     try: geschuetzt = tresor.zustand(ordner) != "aus"
     except ValueError: geschuetzt = False
-    return [_schluessel(m1, m2, m3, extra, gewuerfelt), _stufe(until), _gespeicherte(ordner, kd), _sync(kd, geschuetzt),
-            _updates(einstellungen), _bausteine()]
+    return [p for p in (_schluessel(m1, m2, m3, extra, gewuerfelt), _gleiche(m1, m2, m3, _alle(kd)), _stufe(until), _gespeicherte(ordner, kd),
+                        _sync(kd, geschuetzt), _updates(einstellungen), _bausteine()) if p]
 
 
 def fazit(liste: list) -> tuple:

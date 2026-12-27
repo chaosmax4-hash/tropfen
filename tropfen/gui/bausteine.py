@@ -248,10 +248,13 @@ def rad(canvas, e):
 class Fenster(tk.Toplevel if tk is not None else object):
     """Neues Fenster, das erst gezeigt wird, wenn es fertig gebaut ist: richtige Farben, mittig, nie größer als der Bildschirm.
        .innen = Rahmen für den Inhalt. Ohne breite/hoehe: so groß wie der Inhalt. rollen=True: Inhalt rollbar. Esc schließt.
-       spaeter=True: erst modal() zeigt es (Fragen, auf deren Antwort gewartet wird)."""
+       spaeter=True: erst modal() zeigt es (Fragen, auf deren Antwort gewartet wird). geheim=True: Es zeigt Schlüssel und fehlt darum auf
+       Bildschirmfotos (abschaltbar)."""
 
-    def __init__(self, eltern, titel: str, breite: int = None, hoehe: int = None, polster=16, rollen=False, mindest=None, app=None, spaeter=False):
+    def __init__(self, eltern, titel: str, breite: int = None, hoehe: int = None, polster=16, rollen=False, mindest=None, app=None, spaeter=False,
+                 geheim=False):
         super().__init__(eltern)
+        if geheim: self.after(1, self._kein_foto)
         if _echt(): self.withdraw()
         self.title(titel)
         try: self.transient(eltern)
@@ -263,6 +266,11 @@ class Fenster(tk.Toplevel if tk is not None else object):
         self._masse = (eltern, breite, hoehe, mindest)
         # nicht after_idle: Das liefe noch, während Tk das neue Fenster anlegt – dann lässt es sich weder zeigen noch messen
         if not spaeter: self.after(1, lambda: zeigen(self, *self._masse))
+
+    def _kein_foto(self):
+        from tropfen.data.config import load_config
+        from tropfen.gui import wache
+        if load_config().get("kein_foto", True) and self.winfo_exists(): wache.kein_foto(self)
 
     def modal(self, fokus=None):
         """Zeigen, Eingaben der anderen Fenster sperren. Danach wartet der Aufrufer mit warten()."""
@@ -405,8 +413,12 @@ def oeffnen(pfad: str, eltern=None) -> bool:
 KOPIEREN_GEHT_NICHT = "Kopieren ging nicht: Ein anderes Programm hält die Zwischenablage gerade fest. Bitte noch einmal versuchen."
 
 
-def kopieren(w, text: str) -> bool:
-    """Text in die Zwischenablage. False, wenn ein anderes Programm sie auch nach mehreren Versuchen festhält."""
+def kopieren(w, text: str, geheim: bool = False) -> bool:
+    """Text in die Zwischenablage. False, wenn ein anderes Programm sie auch nach mehreren Versuchen festhält. geheim: Klartext oder
+       Schlüssel – verschwindet nach einer Zeit wieder daraus (gui/ablage.py)."""
+    from tropfen.gui import ablage
+    if geheim: return ablage.geheim(w, text)
+    ablage.vergessen()
     for i in range(6):
         if i: time.sleep(0.05)
         try: w.clipboard_clear(); w.clipboard_append(text); w.update(); return True

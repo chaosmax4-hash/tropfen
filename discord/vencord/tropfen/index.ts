@@ -14,6 +14,7 @@ const MessageStore = findByPropsLazy("getMessage", "getMessages");
 const ChannelStore = findByPropsLazy("getChannel", "getDMFromUserId");
 const SelectedChannelStore = findByPropsLazy("getChannelId", "getVoiceChannelId");
 const UserStore = findByPropsLazy("getCurrentUser", "getUser");
+const GuildStore = findByPropsLazy("getGuild", "getGuildCount");
 const UploadHandler = findByPropsLazy("promptToUpload");
 const AudioActions = findByPropsLazy("setInputDevice", "setEchoCancellation");
 const MediaEngineStore = findByPropsLazy("getInputDevices", "getOutputDevices");
@@ -67,7 +68,8 @@ export default definePlugin({
                 return { status: r.status, headers: r.headers, body: new Uint8Array(r.body) };
             },
             navigate: (path: string) => { NavigationRouter.transitionTo(path); },
-            upload: (file: File, cid: string) => uploadVia(UploadHandler, ChannelStore, file, cid),
+            upload: (files: File[], cid: string) => uploadVia(UploadHandler, ChannelStore, files, cid),
+            boost: (cid: string) => GuildStore.getGuild(ChannelStore.getChannel(cid)?.guild_id)?.premiumTier || 0,
         });
         t.start().catch((e: any) => console.error("[Tropfen]", e));
     },

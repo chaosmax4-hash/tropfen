@@ -5,8 +5,11 @@
    wird nichts Neues erfunden. laufwerk/kern.py vergleicht beide bei jedem Start und nimmt bei der kleinsten Abweichung Python;
    tests/test_lwkern397.py vergleicht sie gründlich. Fehlt diese Bibliothek, geht alles auch ohne - nur langsamer.
 
-   Keine fremden Bibliotheken, kein Speicher vom System, keine Dateien, keine globalen Variablen: Jeder Aufruf arbeitet nur auf den
-   übergebenen Puffern und darf deshalb gleichzeitig aus mehreren Fäden kommen. Nur 64-Bit-Intel/AMD (dort gibt es Tropfen-Laufwerke).
+   Dazu die Zusatz-Schichten für Nachrichten und Dateien (zusatz.h, in Python core/zusatz.py).
+
+   Keine fremden Bibliotheken, kein Speicher vom System, keine Dateien: Jeder Aufruf arbeitet nur auf den übergebenen Puffern und darf
+   deshalb gleichzeitig aus mehreren Fäden kommen. Einzige Ausnahme sind die Tabellen der Zusatz-Schichten: lwk_zusatz_tabellen() rechnet
+   sie einmal beim Laden aus, danach liest sie jeder nur noch. Nur 64-Bit-Intel/AMD (dort gibt es Tropfen-Laufwerke).
    Bauen: python tools/kern_bauen.py */
 #include <cpuid.h>
 #include <immintrin.h>
@@ -27,7 +30,7 @@ typedef u64 v4 __attribute__((vector_size(32)));       /* vier Keccak-Zustände 
 #define AVX2 __attribute__((target("avx2")))
 #define AESNI __attribute__((target("aes,sse4.1")))
 
-enum { ABI = 1, KANN_AES = 1, KANN_AVX2 = 2 };
+enum { ABI = 2, KANN_AES = 1, KANN_AVX2 = 2 };
 enum { RATE = 136, STUECK = 272, MIN_SPALTEN = 5, MAX_SPALTEN = 12, MAX_BS = 4096, VIER = 4 };
 enum { E_BS = -1, E_AES = -2, E_LAENGE = -3 };
 
@@ -346,3 +349,12 @@ EXPORT int lwk_sektoren(const u8 *tab, const u8 *xts, int schichten, u64 erster,
     }
     return 0;
 }
+
+/* ---------------------------------------------------------------- Zusatz-Schichten über S3 (core/zusatz.py) */
+#include "zusatz.h"
+
+/* Einmal gleich nach dem Laden, bevor ein zweiter Faden lwk_zusatz benutzt. */
+EXPORT void lwk_zusatz_tabellen(void) { zusatz_tabellen(); }
+
+/* mat: 192 Byte Schlüssel und Zähler-Anfänge; rechnet daten[von … bis) auf der Stelle (Ver- und Entschlüsseln sind dasselbe). */
+EXPORT void lwk_zusatz(const u8 *mat, u64 zaehler, u8 *daten, u64 von, u64 bis) { zusatz(mat, zaehler, daten, (size_t)von, (size_t)bis); }

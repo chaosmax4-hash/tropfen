@@ -28,6 +28,7 @@ import hashlib, json, os, platform, re, secrets, shutil, stat, subprocess, sys, 
 from typing import Optional
 
 from tropfen.data import unterschrift
+from tropfen.resources import geduldig
 from tropfen.version import STAND, VERSION
 
 REPO = "chaosmax4-hash/tropfen"
@@ -271,7 +272,7 @@ def download(info: dict, get=None, folder: Optional[str] = None) -> str:
             with open(p + ".part", "wb") as f: f.write(data)
             sha = hashlib.sha256(data).hexdigest()
         if sha != info["sha256"]: raise ValueError("Update: Prüfsumme stimmt nicht – nicht installiert.")
-        os.replace(p + ".part", p)
+        geduldig(os.replace, p + ".part", p)
     except BaseException:
         try: os.remove(p + ".part")
         except OSError: pass
@@ -551,14 +552,14 @@ def _tauschen(neu_ordner: str, dest: str, namen) -> None:
         for ziel, neu in vorbereitet:
             alt = None
             if os.path.lexists(ziel):
-                alt = f"{ziel}.alt-{stamp}"; os.replace(ziel, alt)
+                alt = f"{ziel}.alt-{stamp}"; geduldig(os.replace, ziel, alt)
             getauscht.append((ziel, alt))
-            os.replace(neu, ziel)
+            geduldig(os.replace, neu, ziel)
     except BaseException:
         for ziel, alt in reversed(getauscht):                 # zurück auf den alten Stand
             try:
                 if os.path.lexists(ziel) and alt: shutil.rmtree(ziel, ignore_errors=True) if os.path.isdir(ziel) else _weg(ziel)
-                if alt: os.replace(alt, ziel)
+                if alt: geduldig(os.replace, alt, ziel)
             except OSError:
                 pass
         for _ziel, neu in vorbereitet:
@@ -654,11 +655,11 @@ def sync_extension(rel: Optional[dict], folder: Optional[str] = None, get=_get) 
         # Dateien darin fest (Windows), bleibt die alte Fassung ganz erhalten – beim nächsten Mal wieder versuchen.
         alt = None
         if os.path.lexists(folder):
-            alt = os.path.join(tmp, "alt"); os.replace(folder, alt)
+            alt = os.path.join(tmp, "alt"); geduldig(os.replace, folder, alt)
         try:
-            os.replace(new, folder)
+            geduldig(os.replace, new, folder)
         except BaseException:
-            if alt: os.replace(alt, folder)
+            if alt: geduldig(os.replace, alt, folder)
             raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
