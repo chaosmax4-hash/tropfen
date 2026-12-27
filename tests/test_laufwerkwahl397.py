@@ -277,7 +277,9 @@ def warte(bis=lambda: not w.busy, s=20):
         if bis(): root.update(); return True
     return False
 warte(lambda: not w.busy and w.normale)
-def auftrag(art, ziel=""): G.auftrag_zurueck({"art": art, "ziel": ziel, "zeit": time.time()}); w._auftrag_pruefen(); root.update()      # wie vom Explorer
+def auftrag(art, ziel=""):                                                  # wie vom Explorer; den Ordner legt sonst auftrag_geben an
+    os.makedirs(os.path.dirname(G._auftrag_pfad()), exist_ok=True)
+    G.auftrag_zurueck({"art": art, "ziel": ziel, "zeit": time.time()}); w._auftrag_pruefen(); root.update()
 zeile = lambda baum, lw: next(i for i in baum.get_children() if lw in baum.item(i, "values"))
 ok({z["lw"] for z in w.normale.values()} == {"D:", "Y:"} and "nicht verschlüsselt" in str(w.tree.item(zeile(w.tree, "D:"), "values")), "Hauptfenster: D: und Y: stehen in der Liste, noch nicht verschlüsselt")
 ok(w.btn["neu"].cget("text") == "Neu verschlüsseln…", "nichts gewählt: der Knopf nennt kein Laufwerk")
