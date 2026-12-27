@@ -40,4 +40,20 @@ const small = T.randomBytes(200000);
 const FIDF = (await import('os')).tmpdir() + '/tropfen-fid.bin'; fs.writeFileSync(FIDF, small);
 const pyFid = execFileSync('python3', ['-c', "import sys;sys.path.insert(0,'" + ROOT + "')\nsys.path.insert(1,'" + ROOT + "/tests/stubs_full')\nfrom tropfen.audio.link import file_fid\nd=open('" + FIDF + "','rb').read();print(file_fid('a b.bin',len(d),data=d))"]).toString().trim();
 ok(pyFid === L.fileFid('a b.bin', small.length, small), 'gleiche Datei-Kennung wie die App');
+// (3.9.7) nur in der Mitte geändert: andere Kennung; gefälschte Kennungen werden nicht aufgehoben; Speichergrenze für alle zusammen
+const mitte = small.slice(); mitte[100000] ^= 1;
+ok(L.fileFid('a b.bin', small.length, small) !== L.fileFid('a b.bin', small.length, mitte), 'eine Änderung in der Mitte ändert die Kennung');
+for (const boese of ['../../x', '__proto__', '', 'A'.repeat(32), 7, null]) {
+  const e2 = { parked: null }, t = new L.InTransfer(e2, 1, new L.Layout(L.Layout.totalFor(10, 100000), 10).total, 10, 2); t.meta = { fid: boese }; t.cdone.fill(1); t.cleanup(true);
+  if (e2.parked && e2.parked.size) ok(false, `Kennung ${boese} aufgehoben`);
+}
+const voll = { inc: new Map(), parked: null };
+for (let i = 0; i < 6; i++) voll.inc.set(i, new L.InTransfer(voll, i, L.Layout.totalFor(100, 20 << 20), 100, 2));
+ok([...voll.inc.values()].filter(t => t.mem).length === 3, 'sechs Dateien zu 20 MiB auf einmal: höchstens 64 MiB belegt');
+// zlib-Bombe: aus 60 KB würden 60 MB – es hört auf, bevor so viel Speicher belegt ist
+const { entpacken } = await import('../src/entpacken.js'); const pako = (await import('pako')).default;
+const bombe = pako.deflate(new Uint8Array(60 << 20), { level: 9 }); let grund = '';
+try { entpacken(bombe, 1 << 20); } catch (e) { grund = e.message; }
+ok(grund === 'entpackt zu groß' && entpacken(pako.deflate(small), 1 << 20).length === small.length, `zlib-Bombe (${bombe.length >> 10} KB statt 60 MB): abgebrochen`);
+try { entpacken(pako.deflate(small).subarray(0, 100000), 1 << 20); ok(false, 'abgeschnittene Daten'); } catch (e) { ok(e.message === 'unlesbar', 'abgeschnittene Daten: Fehler statt halbem Inhalt'); }
 console.log(fails ? `${fails} FEHLER` : 'ALLES OK'); process.exit(fails ? 1 : 0);

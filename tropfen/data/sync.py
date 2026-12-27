@@ -20,6 +20,7 @@
 import base64, hashlib, json, os, re, secrets, time, unicodedata, urllib.error, urllib.request, zlib
 from typing import Callable, List
 
+from tropfen import resources
 from tropfen.core.backends import _argon2id_raw, _xdec, _xenc
 from tropfen.core.primitives import hkdf_sha512
 from tropfen.core.s1daten import S1Daten
@@ -124,8 +125,8 @@ def unseal(blob: bytes, password: str) -> dict:
         raw = None
     if raw is None: raise SyncError("Falsches Sync-Passwort (oder die Sync-Datei wurde verändert).")
     try:
-        state = json.loads(zlib.decompress(raw, bufsize=1 << 16).decode("utf-8"))
-    except (zlib.error, UnicodeDecodeError, ValueError):
+        state = json.loads(resources.entpacken(raw, 8 * MAX_BLOB).decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
         raise SyncError("Sync-Inhalt beschädigt.") from None
     return check_state(state)
 
@@ -318,8 +319,9 @@ class FolderTarget:
         for fn in sorted(names):
             if fn.lower().startswith("tropfen-sync") and fn.lower().endswith(".trps"):
                 p = os.path.join(self.folder, fn)
-                if os.path.getsize(p) > MAX_BLOB: continue
-                with open(p, "rb") as f: out.append(f.read())
+                with open(p, "rb") as f: b = f.read(MAX_BLOB + 1)
+                if len(b) > MAX_BLOB: continue
+                out.append(b)
                 if fn != FILE_NAME: self._extra.append(p)
         return out
 

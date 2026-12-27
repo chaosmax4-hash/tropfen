@@ -31,7 +31,7 @@ from tropfen.data.fileio import write_private_file
 FORMAT, VERSION, NAME, ENDUNG = "tropfen-tresor", 1, "tresor.json", ".trpk"
 MAGIC = b"TRPK\x01"
 KDF_T, KDF_M, KDF_P = 3, 256 << 10, 1                     # Argon2id wie beim Sync-Tresor
-KDF_MAX_T, KDF_MAX_M, KDF_MAX_P = 6, 512 << 10, 4         # Obergrenzen, geprüft VOR dem Rechnen
+KDF_MAX_T, KDF_MAX_M, KDF_MAX_P, KDF_MAX_ARBEIT = 6, 512 << 10, 4, 3 * (256 << 10)      # Obergrenzen, geprüft VOR dem Rechnen
 MIN_BITS = 50
 MAX_DATEI = 8 << 20
 DIENST = "Tropfen-Tresor"
@@ -143,7 +143,7 @@ def _schloss_neu(art: str, geheim: str, tid: str, k: bytes) -> dict:
 def _schloss_auf(s: dict, geheim: str, tid: str) -> bytes:
     t, m, p = s.get("t"), s.get("m"), s.get("p")
     if s.get("kdf") != "argon2id" or not all(type(x) is int for x in (t, m, p)) \
-            or not (1 <= t <= KDF_MAX_T and 8192 <= m <= KDF_MAX_M and 1 <= p <= KDF_MAX_P):
+            or not (1 <= t <= KDF_MAX_T and 8192 <= m <= KDF_MAX_M and 1 <= p <= KDF_MAX_P and t * m <= KDF_MAX_ARBEIT):
         raise TresorFehler("Die Schutz-Datei „tresor.json“ ist beschädigt.")    # vor dem Rechnen: eine Datei darf keine Riesen-Rechnung erzwingen
     salt, nonce, ct = _unb64(s.get("salt"), 16), _unb64(s.get("nonce"), 24), _unb64(s.get("ct"), 48)
     kek = _kek(s["art"], geheim, salt, t, m, p)
@@ -181,8 +181,9 @@ def _lesen(ordner: str = None):
     except (OSError, ValueError, RecursionError) as e: raise TresorFehler(f"Die Schutz-Datei „tresor.json“ ist nicht lesbar ({e}).") from None
     if not isinstance(o, dict) or o.get("format") != FORMAT: raise TresorFehler("Die Schutz-Datei „tresor.json“ ist beschädigt.")
     if o.get("v") != VERSION: raise TresorFehler(f"Die Schutz-Datei „tresor.json“ hat Version {o.get('v')!r} – bitte Tropfen aktualisieren.")
-    if not re.fullmatch(r"[0-9a-f]{32}", str(o.get("id"))) or not re.fullmatch(r"[0-9a-f]{32}", str(o.get("probe"))) \
-            or not isinstance(o.get("schloesser"), list) or not all(isinstance(s, dict) and isinstance(s.get("art"), str) for s in o["schloesser"]):
+    s = o.get("schloesser")                                # höchstens eines je Art – sonst ließe sich mit vielen Schlössern endlos rechnen lassen
+    if not re.fullmatch(r"[0-9a-f]{32}", str(o.get("id"))) or not re.fullmatch(r"[0-9a-f]{32}", str(o.get("probe"))) or not isinstance(s, list) \
+            or not all(isinstance(x, dict) and isinstance(x.get("art"), str) for x in s) or len({x["art"] for x in s}) != len(s):
         raise TresorFehler("Die Schutz-Datei „tresor.json“ ist beschädigt.")
     return o
 

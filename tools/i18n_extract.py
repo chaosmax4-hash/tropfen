@@ -36,17 +36,18 @@ PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t", "_t"), "tropfen/lau
            "tropfen/resources.py": ("_t",), "tropfen/audio/live.py": ("_t",), "tropfen/audio/link.py": ("_t",),
            "tropfen/gui/posixshell.py": ("t",),
            # Protokoll des Laufwerke-Fensters: Meldungen des iSCSI-Ziels und des Trägers
-           "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",), "tropfen/laufwerk/linux.py": ("log",)}
+           "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",), "tropfen/laufwerk/linux.py": ("log",),
+           "tropfen/laufwerk/ablage.py": ("_t",)}
 PY_ERR = ["android/app/src/main/python/sounddevice.py", "android/app/src/main/python/serial/__init__.py", "tropfen/gui/posixshell.py", "tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/src/engine.js", "discord/src/webdiscord.js", "discord/src/selfupdate.js", "discord/src/unterschrift.js", "discord/src/worker.js", "discord/src/muster.js", "discord/src/qr.js",
-      "discord/src/tresor.js", "discord/src/tresorui.js", "discord/src/sicherheit.js", "discord/src/filecheck.js", "discord/src/fehlerschutz.js", "discord/src/koppeln.js", "discord/src/wuerfeln.js",
+      "discord/src/tresor.js", "discord/src/tresorui.js", "discord/src/sicherheit.js", "discord/src/filecheck.js", "discord/src/fehlerschutz.js", "discord/src/koppeln.js", "discord/src/wuerfeln.js", "discord/src/ordner.js", "discord/src/helfer.js", "discord/src/tonui.js", "discord/src/funk/ton.js",
       "discord/src/funk/linkkeys.js", "discord/src/funk/session.js", "discord/src/funk/channeltest.js",
       "discord/ext-src/discord-bridge.js", "discord/ext-src/discord-main.js", "discord/ext-src/engine-frame.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
       "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js", "discord/ext-src/seiten.js"]
 # JavaScript-Dateien ohne eigene Oberflächentexte. Jede andere neue Datei muss oben in JS stehen – sonst schlägt „fehlend“ an.
-JS_OHNE = {"discord/src/hilfe_text.js", "discord/src/staerke_listen.js", "discord/src/i18n.js", "discord/src/icons.js", "discord/src/staerke.js",
+JS_OHNE = {"discord/src/hilfe_text.js", "discord/src/entpacken.js", "discord/src/staerke_listen.js", "discord/src/i18n.js", "discord/src/icons.js", "discord/src/staerke.js",
            "discord/src/bd.js", "discord/src/searchidx.js", "discord/src/funk/fft.js", "discord/src/funk/ldpc.js", "discord/src/funk/ofdm.js",
            "discord/src/funk/presets.js", "discord/web-src/entry.js", "discord/web-src/sw.js", "discord/ext-src/engine.html", "discord/ext-src/ablage.js"}
 JS_ORDNER = ("discord/src", "discord/src/funk", "discord/web-src", "discord/ext-src")
@@ -60,13 +61,13 @@ TECHNIK = re.compile(
     r"^(Software|Directory|Drive|Local|HKEY_\w+)\\|\\shell\\|^@start |--[a-z]+(-[a-z]+)* ?\"?%|^--[a-z]"     # Registrierung, Befehle
     r"|^trpf-|^(text|image|audio|video|application)/|^text-align|^[a-z-]+:[\w# ]+;|\[(class|role|type|data-)[*^$~|]?=|^(input|form|div)\["   # CSS/HTML
     r"|^Tropfen[\d.]*/|\|\{\d\}\||^\*\.\w+|^[\w{}.-]+\.(part|wav|pyw|cmd|txt|json|png)$|\(\\d\+\)"                       # Kennungen, Dateien, Muster
-    r"|^TROPFEN(-UI)?: |^\[Tropfen\] |^T?(Label|Button|Entry|Frame|Combobox|Checkbutton|Labelframe|Notebook|Scrollbar)\."
+    r"|\[ScriptBlock\]|\(\?:|^TROPFEN(-UI)?: |^\[Tropfen\] |^T?(Label|Button|Entry|Frame|Combobox|Checkbutton|Labelframe|Notebook|Scrollbar)\."
     r"|^\w+\.(T[A-Z][a-z]+|flaeche|unten|label|padding|Heading)$|^\*Text\.pad|^\((prefers|pointer)-?[\w-]*: ?\w+\)$|^var\(--|^xft\.dpi:$")   # Aussehen
 TECHNIK_WORTE = frozenset("""Toplevel|Item|Cell|Treeview|Treeview.Item|Treeview.Cell|Listbox|Canvas|Tk|Frame|Vertical.TScrollbar|Horizontal.TScrollbar|TLabelframe.Label
 Segoe UI|Segoe UI Emoji|Consolas|Icon|Microsoft|Windows|Python|Explorer|Downloads|Tropfen.Datei|Tropfen.Laufwerk
 User-Agent|Bearer |not found|Escape|Enter|#text|vincent burel|cable input|cable output|/im|ÖLLERS55
-Running|Stopped|Disabled|Missing|System|Number|Letter|Nr|Reserved|Recovery|Label|Size|Bus|Teile
-nicht abgemeldet|alte Tropfen-Sitzungen: 0,|kein lesbares BFSK|Achtung|background:|Unbekannter Laufwerks-Auftrag: |bund:|datei:|Sprachnachricht-
+Running|Stopped|Disabled|Missing|System|Number|Letter|Nr|Reserved|Recovery|Label|Size|Bus|Teile|Serial|Angefangen
+lässt die Tropfen-Platte nicht los|alte Tropfen-Sitzungen: 0,|kein lesbares BFSK|Achtung|background:|Unbekannter Laufwerks-Auftrag: |bund:|datei:|Sprachnachricht-
 Tropfen-Direktschluessel|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fingerabdruck|Tropfen-Schutz|Tropfen-Tresor
 .txt,text/plain|msg bad|note|msg|row note
 Vertical|Horizontal|Checkbutton|Radiobutton|Menu|Misc|Tropfen.App|lucida console|color:|row trpf-row| / Language|Exception in Tkinter callback
@@ -263,8 +264,8 @@ def collect(root=ROOT):
 
 
 def veraltet(texte: dict, gesammelt: set, root=ROOT) -> list:
-    """Einträge, die weder gesammelt werden noch (alle festen Teile, ab 3 Zeichen) irgendwo im Quelltext stehen. Viele
-       Texte entstehen erst im Programm (Tabellen, zusammengesetzte Sätze) – die sammelt niemand, gebraucht werden sie doch."""
+    """Einträge, die weder gesammelt werden noch (alle festen Teile, ab 3 Zeichen, ohne Satzzeichen am Rand) irgendwo im Quelltext
+       stehen. Viele Texte entstehen erst im Programm (Tabellen, zusammengesetzte Sätze) – die sammelt niemand, gebraucht werden sie doch."""
     quellen = []
     for d in ("tropfen", "discord/src", "discord/web-src", "discord/ext-src", "android/app/src/main/python", "Tropfen.pyw"):
         p = os.path.join(root, d)
@@ -277,8 +278,8 @@ def veraltet(texte: dict, gesammelt: set, root=ROOT) -> list:
                 except SyntaxError: pass
             else: quellen.append("\n".join(x for x in _js_strings(f) if x))
     alles = "\n".join(quellen)
-    return [k for k in texte if k not in gesammelt
-            and not all(t.strip() in alles for t in re.split(r"\{\d+\}", k) if len(t.strip()) >= 3)]
+    teile = lambda k: [t.strip(" ·:–(),.;…!?\n") for t in re.split(r"\{\d+\}|\n| – | · |: | \(|\) ", k)]
+    return [k for k in texte if k not in gesammelt and not all(t in alles for t in teile(k) if len(t) >= 3)]
 
 
 def main(argv):

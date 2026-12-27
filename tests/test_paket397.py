@@ -91,10 +91,11 @@ def pe(maschine, dlls, wein=False):                     # kleinste Windows-Datei
     o = bytearray(opt); struct.pack_into("<H", o, 0, 0x20B if lang else 0x10B); struct.pack_into("<2I", o, ordner + 8, va, len(tab) + 20)
     return (kopf + b"PE\0\0" + struct.pack("<2H3I2H", maschine, 1, 0, 0, 0, opt, 0) + bytes(o) + struct.pack("<8s4I16x", b".idata", len(inhalt), va, len(inhalt), stelle)).ljust(stelle, b"\0") + inhalt
 ok(P.pe_lesen(pe(0x8664, ["KERNEL32.dll", "ucrtbase.dll"])) == (0x8664, ["kernel32.dll", "ucrtbase.dll"]) and P.pe_lesen(pe(0x14C, [])) == (0x14C, []), "Windows-Datei: Prozessor und benötigte DLLs werden gelesen")
+ANGABEN = f"FileDescription\0Tropfen\0Tropfen.exe\0{P.VERSION} ({P.stand_text()})\0".encode("utf-16-le")
 def programm(art, **mehr):
     o = tempfile.mkdtemp(dir=T); m = P.WIN[art][1]
     da = {**{n: b"x" for n in P.WIN_MUSS}, f"_internal/tkinterdnd2/tkdnd/win-{art}/pkgIndex.tcl": b"x", f"_internal/_sounddevice_data/portaudio-binaries/libportaudio{'64' if art == 'x64' else '32'}bit.dll": b"x",
-          "Tropfen.exe": pe(m, ["KERNEL32.dll", "python313.dll", "api-ms-win-crt-heap-l1-1-0.dll"]), "_internal/python313.dll": pe(m, ["ADVAPI32.dll"])}
+          "Tropfen.exe": pe(m, ["KERNEL32.dll", "python313.dll", "api-ms-win-crt-heap-l1-1-0.dll"]) + ANGABEN, "_internal/python313.dll": pe(m, ["ADVAPI32.dll"])}
     if art == "x64": da["_internal/tropfen/laufwerk/kern/lwkern.dll"] = pe(m, ["KERNEL32.dll"])
     for n, b in {**da, **{k.replace("__", "/"): v for k, v in mehr.items()}}.items():
         if b is not None: p = os.path.join(o, n); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(b)
@@ -103,6 +104,7 @@ def programm(art, **mehr):
     except ValueError as e: return str(e)
     finally: sys.stdout = aus
 ok(programm("x64") == "" and programm("x86") == "", "vollständiges Windows-Programm, 64 und 32 Bit: gut")
+ok("Fassung" in programm("x64", **{"Tropfen.exe": pe(0x8664, [])}), "Tropfen.exe ohne Namen und Fassung: abgelehnt")
 ok("msvcp140.dll" in programm("x86", **{"_internal__rechnen.pyd": pe(0x14C, ["MSVCP140.dll"])}) and "Prozessor" in programm("x64", **{"_internal__falsch.pyd": pe(0x14C, [])})
    and "stammt aus Wine" in programm("x64", **{"_internal__nachbau.dll": pe(0x8664, [], True)}) and "fehlt im Paket" in programm("x64", **{"_internal__tropfen__laufwerk__kern__lwkern.dll": None}),
    "fehlende DLL, falscher Prozessor, DLL aus Wine, fehlende Datei: Es entsteht kein Paket")

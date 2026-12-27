@@ -5,7 +5,7 @@ Jeder kann aus dem Quelltext dieselben Dateien bauen wie im Release und so prüf
 | Paket | Byte für Byte gleich? | So prüfst du es |
 |---|---|---|
 | Discord-Plugin, Web-App, Browser-Erweiterung | ja | neu bauen (unten); GitHub prüft das bei jeder Änderung mit dem Ablauf **Reproduzierbar** |
-| `Tropfen_….zip`, `TropfenDiscord_….zip`, `Tropfen-Web-….zip`, `Tropfen-Browser-Erweiterung-….zip` | ja: feste Uhrzeit (der Stand), sortiert | `python3 packaging/pakete.py klein <Ordner>` |
+| `Tropfen_….zip`, `TropfenDiscord_….zip`, `Tropfen-Web-….zip`, `Tropfen-Browser-Erweiterung-….zip` | Inhalt ja: sortiert, feste Uhrzeit (der Stand). Die gepackten Bytes sind nur mit derselben Fassung von zlib gleich (im Release die von Ubuntu 22.04) | `python3 packaging/pakete.py klein <Ordner>`, beide Zips auspacken und mit `diff -r` vergleichen |
 | macOS (`Tropfen.app`) | Inhalt ja: feste Fassungen aller Teile, mit Prüfsummen geladen | `python3 packaging/pakete.py mac <Ordner>` |
 | Linux, Windows (PyInstaller) | nein, PyInstaller schreibt Uhrzeiten hinein | Inhalt vergleichen |
 | Android-APK | teilweise: feste Reihenfolge und Uhrzeit in den Archiven | ohne Unterschrift vergleichen: `apksigcopier compare` |

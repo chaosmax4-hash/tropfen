@@ -44,9 +44,11 @@ All versions understand each other: what the PC encrypts opens on the phone, in 
 | Live radio with chat, files and voice messages | yes | yes | yes | yes | yes |
 | Security overview, help, four languages | yes | yes | yes | yes | yes |
 | Automatic updates | yes | yes | yes (Vencord: a note) | yes | yes, through the PC app |
-| Sound files and channel test | yes | yes | – | – | – |
+| Sound files and channel test | yes | yes | yes | yes | yes |
 | Drives and folders like with BitLocker | Windows, Linux | – | – | – | – |
 
+* **Very large files**: the PC and Android apps work piece by piece, so any size is fine. Browsers and Discord need the whole file
+  in memory. An encrypted folder comes back there as a ZIP file; in Chrome and Edge it can also be unpacked straight into a folder.
 * **Discord in the browser** (discord.com): the browser extension starts Tropfen there by itself, just like the plugin.
 * **Drives** need direct access to disks. Phones, browsers, Discord and macOS do not allow that to programs. Whole drives and
   USB sticks are encrypted on Windows and open on Linux too; container files and folders work on both. The Windows drive C:
@@ -97,6 +99,10 @@ things out. The complete help is inside the program – button “Help” or F1.
 ### PC
 
 Seven pages instead of one long window. Light and dark, sharp on high-resolution screens, with adjustable font size.
+
+| Drives | What, where and how much |
+|---|---|
+| ![The window “Drives”](docs/bilder/app-laufwerke-en.png) | ![Choosing the drive](docs/bilder/app-laufwerk-waehlen-en.png) |
 
 | Files | Keys |
 |---|---|

@@ -44,9 +44,12 @@ Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy
 | Live-Funk mit Chat, Dateien und Sprachnachrichten | ja | ja | ja | ja | ja |
 | Sicherheits-Übersicht, Hilfe, vier Sprachen | ja | ja | ja | ja | ja |
 | Automatische Updates | ja | ja | ja (Vencord: Hinweis) | ja | ja, über die PC-App |
-| Ton-Dateien und Kanaltest | ja | ja | – | – | – |
+| Ton-Dateien und Kanaltest | ja | ja | ja | ja | ja |
 | Laufwerke und Ordner wie mit BitLocker | Windows, Linux | – | – | – | – |
 
+* **Sehr große Dateien**: Die Apps für PC und Android arbeiten Stück für Stück, dort geht jede Größe. Browser und Discord brauchen die
+  ganze Datei im Arbeitsspeicher. Ein verschlüsselter Ordner kommt dort als ZIP-Datei zurück; in Chrome und Edge lässt er sich auch
+  gleich in einen Ordner auspacken.
 * **Discord im Browser** (discord.com): Dort startet die Browser-Erweiterung Tropfen von selbst, genau wie das Plugin.
 * **Laufwerke** brauchen direkten Zugriff auf Datenträger. Handys, Browser, Discord und macOS erlauben das Programmen nicht. Ganze
   Laufwerke und USB-Sticks verschlüsselt man unter Windows, sie gehen aber auch unter Linux auf; Container-Dateien und Ordner gehen
@@ -99,6 +102,10 @@ Ausprobieren da. Die ganze Hilfe ist im Programm eingebaut – Knopf „Hilfe“
 ### PC
 
 Sieben Seiten statt eines langen Fensters. Hell und dunkel, scharf auf hochauflösenden Bildschirmen, mit einstellbarer Schriftgröße.
+
+| Laufwerke | Was, wo und wie viel |
+|---|---|
+| ![Das Fenster „Laufwerke“](docs/bilder/app-laufwerke.png) | ![Das Laufwerk auswählen](docs/bilder/app-laufwerk-waehlen.png) |
 
 | Dateien | Schlüssel |
 |---|---|

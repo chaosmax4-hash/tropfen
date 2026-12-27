@@ -1,6 +1,7 @@
 // Kanaltest, Steuerrahmen, Transinformation (MIESM) und Empfehlung wie tropfen/audio/channeltest.py
 import pako from "pako";
 import { shake256, utf8 } from "../core.js";
+import { entpacken } from "../entpacken.js";
 import {
   LDPC_N, OFDM_MODS, OFDM_PEAK, OFDM_PROFILE_DEFS, OFDM_RATES, PTYPE_CTRL, PTYPE_TEST, OFDMError, ofdmNetBps, ofdmProfile,
   resampleFft, ofdmTx, _frameSymbols, _streams, _candidates, _parabolic, _readHeader, _sync, _frameDemod, _missingTail, _dataMask,
@@ -50,16 +51,10 @@ export function makeCtrl(obj) {
   if (raw.length > MAX_CTRL_BYTES) throw new Error("Steuerrahmen zu groß");
   return raw;
 }
-export function inflateLimited(b, limit) {
-  let out;
-  try { out = pako.inflate(b); } catch { throw new Error("unlesbar"); }
-  if (!out || out.length > limit) throw new Error("zu groß");
-  return out;
-}
 export function parseCtrl(p) {
   if (p.length > MAX_CTRL_BYTES || p[0] !== 0x54 || p[1] !== 0x43 || p[2] !== 1) throw new Error("kein Steuerrahmen");
   let obj;
-  try { obj = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(inflateLimited(p.subarray(3), 64 << 10))); }
+  try { obj = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(entpacken(p.subarray(3), 64 << 10))); }
   catch { throw new Error("Steuerrahmen unlesbar"); }
   if (!obj || typeof obj !== "object" || Array.isArray(obj) || !CTRL_TYPES.includes(obj.typ)) throw new Error("Steuerrahmen: unbekannter Typ");
   return obj;

@@ -1069,7 +1069,7 @@ export async function decryptFile(b, kr, opts = {}) {
   }
   if (pos !== b.length) throw new TropfenError("Tropfen-Datei: Daten nach dem Ende (verändert oder zusammengeklebt).");
   if (done !== meta.size) throw new TropfenError("Tropfen-Datei: Größe stimmt nicht (abgeschnitten oder verändert).");
-  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, version: ver, schutz, repariert, data: cat(...parts) };
+  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, version: ver, schutz, repariert, ordner: meta.ordner === true, data: cat(...parts) };
 }
 
 

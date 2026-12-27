@@ -23,14 +23,16 @@ def import_text(app, text: str) -> bool:
             if not code: return False
         b = qrbund.open_qr(text, code, qrbund.load_used())
         paket = koppeln.lesen(b) if koppeln.ist_paket(b) else None
-        if paket is None: d, warn = bundle_parse(b)
+        if paket is None:
+            d, warn = bundle_parse(b)
+            if not app._trotzdem(warn): return False    # (C-30) „Nein“: nichts übernehmen – der QR gilt dann weiter
         qrbund.mark_used(head["id"])               # (Grok C-22) erst vermerken – geht das nicht, nicht übernehmen
     except (qrbund.QRError, ValueError) as e:
         app._fail("Einmal-QR", e); return False
     if paket is not None:                          # (3.9.7) kein Schlüsselbund, sondern: dieses Gerät mit dem Geräte-Sync verbinden
         from tropfen.gui import syncdlg
         return syncdlg.koppeln_annehmen(app, paket)
-    if not app._apply_bundle(d, warn, "Einmal-QR"): return False      # (C-30) „Nein“: nichts übernehmen, nichts speichern
+    app._apply_bundle(d, warn, "Einmal-QR", gefragt=True)
     name = simpledialog.askstring("Einmal-QR", "Schlüsselbund übernommen. Unter welchem Namen speichern?",
                                   initialvalue=str(b.get("name") or ""), parent=app)
     if name: app.kontakt_save(name)
@@ -72,8 +74,8 @@ class QRDialog(B.Fenster):
         self.protocol("WM_DELETE_WINDOW", self.close)
 
     def kopieren(self):
-        self.app.clipboard_clear(); self.app.clipboard_append(self.text)
-        self.app._set_status("QR-Link kopiert. Den Code schickst du besser auf einem anderen Weg.", "ok")
+        if B.kopieren(self.app, self.text): self.app._set_status("QR-Link kopiert. Den Code schickst du besser auf einem anderen Weg.", "ok")
+        else: self.app._set_status(B.KOPIEREN_GEHT_NICHT, "err")
 
     def _bund(self) -> dict:
         a = self.app

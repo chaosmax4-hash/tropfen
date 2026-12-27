@@ -11,8 +11,8 @@ def main() -> int:
         from tropfen.laufwerk import windows as W
         r = W.trennen(1, "iqn.2026-12.de.tropfen:ciprobe", "")
         print(r)
-        if not r.startswith("abgemeldet (Sitzungen vorher: 0)"):
-            raise AssertionError("trennen: " + r)
+        if not (r["weg"] and r["offline"] and r["bericht"].startswith("abgemeldet (Sitzungen vorher: 0)")):
+            raise AssertionError(f"trennen: {r}")
         a = W.aufraeumen(nur_tote=True)
         print(a)
         if not a.startswith("alte Tropfen-Sitzungen: 0,"):

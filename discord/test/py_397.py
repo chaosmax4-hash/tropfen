@@ -37,6 +37,6 @@ for j in json.load(sys.stdin):
     elif j["op"] == "sicherheit":
         o = tempfile.mkdtemp(dir=D); k = j["kr"]
         for i in range(j["anzahl"]): kontakte.save(f"P{i}", "a", "b", "c", "", folder=os.path.join(o, kontakte.DIR_NAME))
-        l = sicherheit.punkte(k["s1_master"], k["s2_master"], k["s3_master"], k["s3_zusatzschluessel"], j["stufe"], {"updates": j["updates"], "update_unterschrieben": j.get("unterschrieben", False)}, o)
+        l = sicherheit.punkte(k["s1_master"], k["s2_master"], k["s3_master"], k["s3_zusatzschluessel"], j["stufe"], {"updates": j["updates"]}, o)
         out.append([[x["stufe"], x["titel"], x["text"], x["tat"]] for x in l] + [list(sicherheit.fazit(l))])
 json.dump(out, sys.stdout)

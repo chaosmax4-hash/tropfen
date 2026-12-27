@@ -83,7 +83,7 @@ public class Unterschreiben {
     static String summe(Path datei) throws Exception {
         MessageDigest d = MessageDigest.getInstance("SHA-256");
         try (InputStream in = Files.newInputStream(datei)) { byte[] b = new byte[1 << 20]; for (int n; (n = in.read(b)) > 0; ) d.update(b, 0, n); }
-        return HexFormat.of().formatHex(d.digest());
+        return String.format("%064x", new BigInteger(1, d.digest()));      // geht auch mit Java 11
     }
 
     static String zipKommentar(Path zip) throws IOException { try (var z = new java.util.zip.ZipFile(zip.toFile())) { return z.getComment(); } }

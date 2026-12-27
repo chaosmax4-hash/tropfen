@@ -127,7 +127,7 @@ class Lw:
 def lw_sehen(f, info, vor, **werte):
     config.save_config(dict({"updates": "auto", "update_geprueft": time.time() - vor * 3600, "sprache": "de"}, **werte)); U.verwerfen() if info == "leer" else None
     geladen = []
-    def check(st, force=False): st.update(angebot=info["sha256"], geprueft=time.time(), unterschrieben=True); return info
+    def check(st, force=False): st.update(angebot=info["sha256"], geprueft=time.time()); return info
     def fertig(p, k): d = tempfile.mkdtemp(prefix="tropfen-update-"); leg("neu", d, "neu", "Tropfen.pyw"); return os.path.join(d, "neu")
     alt = {n: getattr(U, n) for n in ("check", "download", "prepare", "kind")}
     U.check, U.download, U.prepare, U.kind = check, lambda i, folder=None: geladen.append(1) or "zip", fertig, lambda: "quelle"
@@ -138,7 +138,7 @@ def lw_sehen(f, info, vor, **werte):
 prog[0] = tempfile.mkdtemp(prefix="Tropfen Python ", dir=TMP); f = Lw()
 ok(lw_sehen(f, NEU, 1) == [] and not f.sagt, "Laufwerke-Fenster: das Hauptfenster hat vor einer Stunde nachgesehen – nichts zu tun")
 ok(lw_sehen(f, NEU, 7, update_paket="a" * 64 + " 1") == [1] and U.bereit() and "sobald auch das Fenster „Laufwerke“ zu ist" in f.sagt[0], "… nach sechs Stunden sieht es selbst nach und lädt")
-c = config.load_config(); ok(time.time() - c["update_geprueft"] < 60 and c["update_unterschrieben"] is True and c["update_paket"] == "0" * 64 + " 1", "… und schreibt es in die Einstellungen")
+c = config.load_config(); ok(time.time() - c["update_geprueft"] < 60 and c["update_paket"] == "0" * 64 + " 1", "… und schreibt es in die Einstellungen")
 ok(lw_sehen(f, NEU, 7) == [], "… nicht zweimal dasselbe"); ok(lw_sehen(Lw(), NEU, 7, updates="aus") == [] and lw_sehen(Lw(), NEU, 7, updates="hinweis") == [], "… nur mit der Einstellung „auto“")
 U.verwerfen(); os.remove(os.environ["TROPFEN_CONFIG"])
 ok(not os.listdir(tempfile.tempdir), f"nichts bleibt im Temp-Ordner liegen {os.listdir(tempfile.tempdir)}")

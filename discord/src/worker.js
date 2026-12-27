@@ -8,6 +8,8 @@ import * as ST from "./stego.js";
 import { RECHNEN } from "./tresor.js";
 import { pruefeDatei, repariereDatei, retteDatei } from "./filecheck.js";
 import * as KO from "./koppeln.js";
+import { ZU_GROSS } from "./helfer.js";
+import * as TON from "./funk/ton.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -78,7 +80,14 @@ export const OPS = {
   live_options(o) { LIVE.setOptions(o); return true; },
   live_keyring(kr, pub) { LIVE.setKeyring(kr, pub); return true; },
   live_cancel() { LIVE.cancelBroadcast(); return true; },
-  forget() { T.forgetKeys(); return true; },
+  // (3.9.7) Ton-Dateien und Kanaltest (Seite „Ton“)
+  async ton_text(text, kr, until, wahl) { return TON.textTon(text, kr, until, wahl); },
+  async ton_datei(data, name, kr, wahl) { return TON.dateiTon(data, name, kr, wahl); },
+  ton_nachschub(n) { return TON.nachschub(n); },
+  ton_lesen(aufnahmen) { return TON.tonLesen(aufnahmen); },
+  ton_test() { return TON.testTon(); },
+  ton_antwort(bericht, gegentest) { return TON.testAntwort(bericht, gegentest); },
+  forget() { T.forgetKeys(); TON.vergessen(); return true; },
   tresor(was, ...a) {                                        // (3.9.7) Schlüsselbunde auf dem Gerät verschlüsselt (tresor.js)
     const f = TRESOR.get(was);
     if (typeof f !== "function") throw new Error(`unbekannte Aufgabe: ${was}`);
@@ -121,7 +130,8 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && s
       const r = await runOp(op, args);
       self.postMessage({ id, ok: true, r }, r && r.data instanceof Uint8Array ? [r.data.buffer] : r instanceof Uint8Array ? [r.buffer] : []);
     } catch (e) {
-      self.postMessage({ id, ok: false, err: e && e.message || String(e), kind: e && e.kind || "error" });
+      const voll = e instanceof RangeError && /alloc|array (buffer )?length|out of memory/i.test(e.message);
+      self.postMessage({ id, ok: false, err: voll ? ZU_GROSS : e && e.message || String(e), kind: e && e.kind || "error" });
     }
   };
 }

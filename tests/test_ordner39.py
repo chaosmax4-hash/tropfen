@@ -53,6 +53,33 @@ d1 = filecrypt.decrypt_file(os.path.join(eo, "a", "bild.jpg.trpf"), tempfile.mkd
 ok(open(d1["path"], "rb").read() == open(os.path.join(src, "a", "bild.jpg"), "rb").read(), "einzeln: Datei wieder lesbar")
 try: folder.encrypt_folder_each(src, os.path.join(src, "x"), "m1", "m2", "m3"); ok(False, "Ziel im Quellordner")
 except folder.FolderError: ok(True, "Ziel im Quellordner wird abgelehnt")
+# (3.9.7, GPT-CODE-14/06) … auch über eine Verknüpfung; und in einen Ordner, in dem schon etwas liegt, wird nichts geschrieben
+try:
+    os.symlink(src, os.path.join(T, "verweis")); wo = os.path.join(T, "verweis", "y")
+except OSError: wo = None                                      # Windows ohne das Recht dazu
+if wo:
+    try: folder.encrypt_folder_each(src, wo, "m1", "m2", "m3"); ok(False, "Ziel über eine Verknüpfung im Quellordner")
+    except folder.FolderError: ok(not os.path.exists(os.path.join(src, "y")), "Ziel liegt über eine Verknüpfung doch im Quellordner: abgelehnt")
+voll = tree(eo)
+try: folder.encrypt_folder_each(src, eo, "m1", "m2", "m3"); ok(False, "Ziel nicht leer")
+except folder.FolderError as e: ok("liegt schon etwas" in str(e) and tree(eo) == voll, "im Zielordner liegt schon etwas: nichts überschrieben")
+# (GPT-CODE-09) ein Programm schreibt weiter in eine Datei: Der Ordner wird fertig, aber es steht da, dass das Neueste fehlt
+wach = os.path.join(T, "wach"); os.makedirs(wach); open(os.path.join(wach, "log.txt"), "wb").write(b"alt" * 1000); open(os.path.join(wach, "ruhig.txt"), "wb").write(b"r")
+geplant = folder.plan(wach)
+with open(os.path.join(wach, "log.txt"), "ab") as f: f.write(b"neu")
+r = folder.encrypt_folder(wach, os.path.join(T, "wach.trpf"), "m1", "m2", "m3", geplant=geplant)
+w = filecrypt.decrypt_file(os.path.join(T, "wach.trpf"), tempfile.mkdtemp(), "m2", "m3", master1="m1")["path"]
+ok(r["geaendert"] == ["wach/log.txt"] and open(os.path.join(w, "log.txt"), "rb").read() == b"alt" * 1000, "währenddessen gewachsene Datei: gemeldet, der Rest stimmt")
+# viele kleine Dateien: Zusammensetzen kostet nicht quadratisch viel (vorher rund 10 MB/s)
+klein = os.path.join(T, "klein"); os.makedirs(klein)
+for i in range(4000): open(os.path.join(klein, f"{i}.txt"), "wb").write(b"x" * 700)
+import time as _zeit
+s = folder.TarStream(klein); t0 = _zeit.time(); n = 0
+while b := s.read(1 << 20): n += len(b)
+ok(n == s.size and _zeit.time() - t0 < 3, f"4000 kleine Dateien gelesen: {_zeit.time() - t0:.2f} s, {n >> 20} MiB")
+if os.name != "nt":                                            # (GPT-CODE-13) solange nicht alles geprüft ist, sieht niemand sonst hinein
+    sink = folder.FolderSink(os.path.join(T, "ziel")); m1 = os.stat(sink.tmp).st_mode & 0o777; sink.write(b"\0" * 1024); sink.finish(True)
+    ok(m1 == 0o700 and os.stat(os.path.join(T, "ziel")).st_mode & 0o777 == os.stat(T + "/klein").st_mode & 0o777, "beim Entpacken nur für dich lesbar, danach wie jeder andere Ordner")
 # Pfad-Ausbruch im tar wird abgelehnt
 import tarfile, io
 evil = io.BytesIO(); 

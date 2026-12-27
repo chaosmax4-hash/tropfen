@@ -1,4 +1,5 @@
 """Anwendungs-Schicht: Encodieren/Decodieren als Aufträge (ohne GUI, testbar)."""
+import array
 from typing import Optional, Tuple
 from tropfen import deps
 from tropfen.deps import NUMPY_HINT
@@ -29,6 +30,7 @@ def load_audio_message(path: str, auto: bool, bps: int, f0: float, f1: float):
     """WAV fürs Decodieren laden: zuerst OFDM (wenn numpy da ist), sonst BFSK.
        Rückgabe ("ofdm", Ergebnis) | ("test", Kanaltest-Messung) | ("bfsk", (Kandidaten, Info, Bericht)).
        Ist ein OFDM-Kopf lesbar, die Nutzdaten aber nicht, kommt OFDMError (BFSK zu probieren wäre sinnlos)."""
+    quelle = path
     if deps.HAS_NP:
         x, sr = read_wav_np(path)
         try:
@@ -37,8 +39,9 @@ def load_audio_message(path: str, auto: bool, bps: int, f0: float, f1: float):
             r = None
         if r is not None:
             return ("test", ofdm_test_rx(x, sr)) if r["ptype"] == PTYPE_TEST else ("ofdm", r)
+        quelle = array.array("d", x.tobytes()), sr; del x         # große Aufnahmen nicht noch einmal lesen und umrechnen
     try:
-        cands, info, rep = wav_load(path, auto, bps, f0, f1)
+        cands, info, rep = wav_load(quelle, auto, bps, f0, f1)
     except ValueError as e:
         if not deps.HAS_NP:
             raise ValueError(f"{e} – Falls die WAV mit dem OFDM-Funkmodem erstellt wurde: {NUMPY_HINT}") from None

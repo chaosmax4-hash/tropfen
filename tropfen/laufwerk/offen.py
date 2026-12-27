@@ -25,7 +25,8 @@ def _api():
     k.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
     k.QueryDosDeviceW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
     nt.NtQuerySystemInformation.argtypes = [wt.ULONG, ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG)]
-    nt.NtQuerySystemInformation.restype = wt.ULONG
+    nt.NtQuerySystemInformation.restype = nt.NtQueryObject.restype = wt.ULONG
+    nt.NtQueryObject.argtypes = [wt.HANDLE, wt.ULONG, ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG)]
     adv.OpenProcessToken.argtypes = [wt.HANDLE, wt.DWORD, ctypes.POINTER(wt.HANDLE)]
     adv.LookupPrivilegeValueW.argtypes = [wt.LPCWSTR, wt.LPCWSTR, ctypes.c_void_p]
     adv.AdjustTokenPrivileges.argtypes = [wt.HANDLE, wt.BOOL, ctypes.c_void_p, wt.DWORD, ctypes.c_void_p, ctypes.c_void_p]
@@ -61,16 +62,9 @@ def _griffe(ctypes, wt, nt) -> list:
     return [(e[1], e[2], e[5]) for e in s.iter_unpack(memoryview(buf)[ab:ab + zahl * s.size])]
 
 
-def offene_dateien(laufwerk: str, zeit: float = 15.0) -> list:
-    """[{art: „offen“, name, pid, pfad (Beispiel), anzahl}] für ein Laufwerk wie „Y:“, die meisten zuerst."""
-    lw = (laufwerk or "").strip()[:2].upper()
-    if not WIN or len(lw) != 2 or lw[1] != ":":
-        return []
-    ctypes, wt, k, nt, adv = _api()
-    buf = ctypes.create_unicode_buffer(1024)
-    if not k.QueryDosDeviceW(lw, buf, 1024):
-        return []
-    geraet = buf.value.lower()                                    # \device\harddiskvolume7
+def _durchsuchen(ist, zeit: float) -> list:
+    """[(Prozess, Programm, Zahl, längster Pfad)]: Prozesse mit offenen Griffen, zu denen ist(api, Griff-Kopie, Textpuffer) einen Pfad nennt."""
+    api = ctypes, wt, k, nt, adv = _api()
     _debugrecht(ctypes, wt, k, adv)
     selbst = k.GetCurrentProcess()
     with open("NUL", "rb") as f:                                  # welche Nummer hat die Art „Datei“? Am eigenen Griff ablesen
@@ -99,9 +93,8 @@ def offene_dateien(laufwerk: str, zeit: float = 15.0) -> list:
                 h, kopie = prozess(pid), wt.HANDLE()
                 if h and k.DuplicateHandle(h, griff, selbst, ctypes.byref(kopie), 0, False, 2):
                     if k.GetFileType(kopie) == 1:                       # Datenträger (keine Leitung, keine Konsole)
-                        n = k.GetFinalPathNameByHandleW(kopie, text, 4096, 2)
-                        p = text.value if 0 < n < 4096 else ""
-                        if p.lower() == geraet or p.lower().startswith(geraet + "\\"):
+                        p = ist(api, kopie, text)
+                        if p:
                             e = funde.setdefault(pid, [0, ""])
                             e[0] += 1
                             if len(p) > len(e[1]):
@@ -122,9 +115,45 @@ def offene_dateien(laufwerk: str, zeit: float = 15.0) -> list:
     for pid, (n, p) in funde.items():
         text, laenge = ctypes.create_unicode_buffer(4096), wt.DWORD(4096)
         name = os.path.basename(text.value) if prozesse.get(pid) and k.QueryFullProcessImageNameW(prozesse[pid], 0, text, ctypes.byref(laenge)) else ""
-        out.append({"art": "offen", "name": name or "?", "pid": pid, "pfad": lw + p[len(geraet):], "anzahl": n})
+        out.append((pid, name or "?", n, p))
     if not faden.is_alive():
         for h in prozesse.values():
             if h:
                 k.CloseHandle(h)
-    return sorted(out, key=lambda x: -x["anzahl"])
+    return sorted(out, key=lambda x: -x[2])
+
+
+def offene_dateien(laufwerk: str, zeit: float = 15.0) -> list:
+    """[{art: „offen“, name, pid, pfad (Beispiel), anzahl}] für ein Laufwerk wie „Y:“, die meisten zuerst."""
+    lw = (laufwerk or "").strip()[:2].upper()
+    if not WIN or len(lw) != 2 or lw[1] != ":":
+        return []
+    ctypes, _wt, k, _nt, _adv = _api()
+    buf = ctypes.create_unicode_buffer(1024)
+    if not k.QueryDosDeviceW(lw, buf, 1024):
+        return []
+    geraet = buf.value.lower()                                    # \device\harddiskvolume7
+
+    def ist(api, griff, text):
+        n = api[2].GetFinalPathNameByHandleW(griff, text, 4096, 2)
+        p = text.value if 0 < n < 4096 else ""
+        return p if p.lower() == geraet or p.lower().startswith(geraet + "\\") else ""
+    return [{"art": "offen", "name": name, "pid": pid, "pfad": lw + p[len(geraet):], "anzahl": n} for pid, name, n, p in _durchsuchen(ist, zeit)]
+
+
+def wer_haelt_platte(nr: int, zeit: float = 8.0) -> list:
+    """Namen der Programme, die den Datenträger selbst offen halten (\\\\.\\PhysicalDriveN), nicht nur Dateien darauf. So eine Platte kann Windows
+       nicht abmelden. Meistens sind es Programme, die Festplatten überwachen."""
+    if not WIN:
+        return []
+    ordner = f"\\device\\harddisk{int(nr)}\\"
+
+    def ist(api, griff, _text):
+        ctypes, wt, _k, nt, _adv = api
+        buf, n = ctypes.create_string_buffer(2048), wt.ULONG(0)
+        if nt.NtQueryObject(griff, 1, buf, len(buf), ctypes.byref(n)):          # 1 = Name des Objekts
+            return ""
+        kopf = 2 * ctypes.sizeof(ctypes.c_void_p)                               # UNICODE_STRING: Länge, Platz, Zeiger, dann der Text
+        p = buf.raw[kopf:kopf + struct.unpack_from("<H", buf, 0)[0]].decode("utf-16-le", "replace")
+        return p if p.lower().startswith(ordner) else ""
+    return [name for _pid, name, _n, _p in _durchsuchen(ist, zeit)]

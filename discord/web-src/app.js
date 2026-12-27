@@ -18,6 +18,9 @@ import * as UPD from "../src/selfupdate.js";
 import { Tresor, TresorZu } from "../src/tresor.js";
 import { tresorUI } from "../src/tresorui.js";
 import { genSecret, neueSchluessel, FELDER } from "../src/wuerfeln.js";
+import { ordnerWaehlen, einsammeln, auspacken, ordnerAnsicht } from "../src/ordner.js";
+import { dateiLesen as inhalt, kopieren, mimeOf, vorschau } from "../src/helfer.js";
+import { tonSeite } from "../src/tonui.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 // (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
@@ -64,7 +67,6 @@ function download(bytes, name, type = "application/octet-stream") {
 }
 const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } }); document.body.append(i); i.click(); });
 const fmtSize = n => n >= 1 << 20 ? zahl(T, n / 1048576) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
-const inhalt = async f => new Uint8Array(await f.arrayBuffer());
 
 /** Farben und Schriftgröße (style.css: data-modus, --skala) */
 function aussehen(s) {
@@ -216,7 +218,7 @@ export async function startApp(root, opts = {}) {
         if (r.warn) {                                  // (Grok C-30) verändert/beschädigt: nur nach Bestätigung
           qrPending = "";
           if (!trotzdem(r.k.name, r.warn)) return say(fill("„{0}“ nicht übernommen.", r.k.name), true);
-          k = await addKeyring(r.k);
+          k = await r.nehmen();
         }
         qrPending = ""; settings.kr = k.id; saveSettings(); draw(); say(fill("Schlüsselbund „{0}“ übernommen ({1}).", k.name, k.fingerabdruck));
       } catch (e) { say(e.message, true); }
@@ -227,7 +229,7 @@ export async function startApp(root, opts = {}) {
   }
   const ALT = { info: "einstellungen" };                  // alte Adressen (#info) gehen weiter
   let tab = opts.tab || location.hash.slice(1) || "text", editK = null; if (Object.hasOwn(ALT, tab)) tab = ALT[tab];
-  const tabs = [["text", "Nachricht"], ["datei", "Dateien"], ["live", "Live-Funk"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
+  const tabs = [["text", "Nachricht"], ["datei", "Dateien"], ["live", "Live-Funk"], ["ton", "Ton"], ["bunde", "Schlüssel"], ["sync", "Geräte-Sync"], ["einstellungen", "Einstellungen"], ["hilfe", "Hilfe"]];
   if (!tabs.some(([k]) => k === tab)) tab = "text";
   const zeige = k => { tab = k; editK = null; if (!opts.embedded) location.hash = k; draw(); };
   // (3.9.2) Live-Link (Ton) und Hilfe wie in App und Discord-Plugin – alle Plattformen haben alles
@@ -252,27 +254,38 @@ export async function startApp(root, opts = {}) {
     nachher: async () => { await geheimLaden(); fpFill(); if (ladeFehler) say(ladeFehler, true); if (syncReady()) runSync(true).catch(() => {}); } });
   const schutzKarte = weg => karte("Gespeicherte Schlüsselbunde entsperren", schutzUI().entsperren(draw, weg));
 
+  /** Entschlüsselte Datei: Vorschau und „Speichern“ – ein Ordner mit „Als ZIP speichern“ und „In einen Ordner auspacken…“ */
+  function dateiAnsicht(r, satz, gleich = false) {
+    if (r.ordner) return ordnerAnsicht({ h, T, fill, download, fmtSize, satz }, auspacken(r), gleich);
+    const typ = mimeOf(r.name), url = /^(image|video|audio)\//.test(typ) ? vorschau(r.data, typ) : "";
+    return h("div", {}, h("p", {}, roh(satz + " "), dragOut(h("a", { href: URL.createObjectURL(new Blob([r.data])), download: r.name }, "Speichern"), r.name, typ, r.data)),
+      /^image\//.test(typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
+        : /^audio\//.test(typ) ? h("audio", { src: url, controls: true }) : /^text\//.test(typ) && r.data.length < 200000 ? h("pre", {}, roh(new TextDecoder().decode(r.data))) : "");
+  }
+  const ALLE_BUNDE = () => (keyrings.length ? note("Zum Entschlüsseln probiert Tropfen auch alle anderen Schlüsselbunde. Du musst nicht suchen, welcher passt.") : null);
+
   // ------------------------------------------------------------------------------------------------ Seiten
   const SEITEN = {
     // ---- Nachricht
     text() {
-      const w = wahl(), inp = h("textarea", { rows: 6, value: opts.text || "" }), out = h("textarea", { rows: 6, readOnly: true });
+      const w = wahl(), inp = h("textarea", { rows: 6, value: opts.text || "" }), out = h("textarea", { rows: 6, readOnly: true, value: opts.ergebnis || "" });
       inp.addEventListener("input", () => { opts.text = inp.value; });
+      const zeig = t => { out.value = opts.ergebnis = t; };          // Text und Ergebnis bleiben beim Seitenwechsel stehen (nur im Speicher dieser Seite)
       const ein = h("div", {});
       const auf = async () => {
-        say("Entschlüssele …");
+        say("Entschlüssele …"); zeig("");
         try {
-          const r = await probieren("decode", inp.value, true), hw = []; out.value = EXT.afterDecrypt(exts, r.plain, hw);
+          const r = await probieren("decode", inp.value, true), hw = []; zeig(EXT.afterDecrypt(exts, r.plain, hw));
           say(fill("Entschlüsselt, alle Prüfungen in Ordnung (S{0}, Schlüsselbund „{1}“).", r.stage, r.kr) + hw.map(x => " – " + T(x)).join(""), hw.length > 0);
-        } catch (e) { out.value = ""; say(e.message, true); }
+        } catch (e) { say(e.message, true); }
       };
       return karte("", opts.hinweis ? h("div", { class: opts.hinweis.startsWith("Achtung") ? "warnung" : "note" }, opts.hinweis) : null, w.el,
         h("label", {}, "Dein Text – oder ein Tropfen-Code, den du entschlüsseln willst:", inp), ein,
         h("div", { class: "row" },
           h("button", { class: "pri", onclick: async () => {
-            say("Verschlüssele und prüfe …"); ein.replaceChildren();
+            say("Verschlüssele und prüfe …"); ein.replaceChildren(); zeig("");
             try {
-              const kr = w.kr(), st = stufe(), hw = []; out.value = await engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr, st);
+              const kr = w.kr(), st = stufe(), hw = []; zeig(await engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr, st));
               const lang = langHinweis(inp.value.length, out.value.length);
               say(fill("Verschlüsselt (Stufe {0}) und zur Probe wieder entschlüsselt – alles in Ordnung.", st) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : "")
                 + [...hw, ...lang].map(x => " – " + T(x)).join(""), kr === STD || hw.length > 0);
@@ -289,12 +302,12 @@ export async function startApp(root, opts = {}) {
             if (looksLikeQR(inp.value)) { qrPending = inp.value.trim(); inp.value = opts.text = ""; return zeige("bunde"); }
             await auf();
           } }, "Einfügen und entschlüsseln"),
-          h("button", { class: "still", onclick: () => { inp.value = out.value = opts.text = ""; ein.replaceChildren(); say("Eingabe und Ergebnis geleert."); } }, "Leeren")),
-        h("label", {}, "Ergebnis:", out),
+          h("button", { class: "still", onclick: () => { inp.value = opts.text = ""; zeig(""); ein.replaceChildren(); say("Eingabe und Ergebnis geleert."); } }, "Leeren")),
+        ALLE_BUNDE(), h("label", {}, "Ergebnis:", out),
         h("div", { class: "row" },
           h("button", { onclick: async () => {
             if (!out.value) return say("Es gibt noch kein Ergebnis zum Kopieren.", true);
-            try { await navigator.clipboard.writeText(out.value); say("Ergebnis kopiert."); } catch { out.select(); say("Kopieren nicht erlaubt – der Text ist markiert (Strg+C).", true); }
+            if (await kopieren(out.value, out)) say("Ergebnis kopiert."); else say("Kopieren nicht erlaubt – der Text ist markiert (Strg+C).", true);
           } }, "Kopieren"),
           h("button", { onclick: () => { if (!out.value) return say("Es gibt noch kein Ergebnis zum Speichern.", true); download(new TextEncoder().encode(out.value), "Tropfen.txt", "text/plain;charset=utf-8"); say("Gespeichert."); } }, "Speichern…")));
     },
@@ -307,9 +320,10 @@ export async function startApp(root, opts = {}) {
         let kr; try { kr = w.kr(); } catch (e) { return say(e.message, true); }
         const salt3 = crypto.getRandomValues(new Uint8Array(32));       // ein Auftrag, ein Salz: die langsame Ableitung läuft nur einmal
         for (const f of files) {
-          say(fill("Verschlüssele {0} ({1}) …", f.name, fmtSize(f.size)));
           try {
-            const enc = await engine.call("encryptFile", await inhalt(f), f.name, kr, { salt3, schutz: schutz() }); download(enc, f.name + ".trpf");
+            say(fill("Lese {0} ({1}) …", f.name, fmtSize(f.size))); const b = await inhalt(f);
+            say(fill("Verschlüssele {0} ({1}) …", f.name, fmtSize(f.size)));
+            const enc = await engine.call("encryptFile", b, f.name, kr, { salt3, schutz: schutz() }); download(enc, f.name + ".trpf");
             say(fill("Datei verschlüsselt: {0} → {1} ({2}).", f.name, f.name + ".trpf", fmtSize(enc.length)) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD);
           } catch (e) { say(e.message, true); return; }
         }
@@ -318,30 +332,23 @@ export async function startApp(root, opts = {}) {
         if (!files.length) return;
         let kr; try { kr = w.kr(); } catch (e) { return say(e.message, true); }
         const top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || T("Ordner");
-        say(fill("{0}: {1} Dateien packen …", top, files.length));
         try {
-          const dirs = new Set(); for (const f of files) { const p = (f.webkitRelativePath || f.name).split("/"); for (let i = 1; i < p.length; i++) dirs.add(p.slice(0, i).join("/")); }
-          const list = []; for (const f of files) list.push({ path: f.webkitRelativePath || f.name, data: await inhalt(f), mtime: f.lastModified / 1000 });
-          const tar = await engine.call("tarBuild", list, [...dirs].sort().map(p => ({ path: p })));
+          const { liste: l, ordner } = await einsammeln(files, (f, i) => say(fill("Lese Datei {0} von {1} …", i, files.length)));
+          say(fill("{0}: {1} Dateien packen …", top, files.length)); const tar = await engine.call("tarBuild", l, ordner); l.length = 0;
           say(fill("Verschlüssele {0} ({1}) …", top, fmtSize(tar.length)));
           const enc = await engine.call("encryptFile", tar, top + ".tar", kr, { schutz: schutz(), compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
-          download(enc, top + ".trpf"); say(fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Die Tropfen-App packt ihn beim Entschlüsseln wieder aus.", top, top, files.length, fmtSize(enc.length)));
+          download(enc, top + ".trpf"); say(fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Beim Entschlüsseln wird wieder ein Ordner daraus.", top, top, files.length, fmtSize(enc.length)) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD);
         } catch (e) { say(e.message, true); }
       };
-      const ergebnis = (name, typ, data, satz) => {
-        const url = URL.createObjectURL(new Blob([data], { type: typ || "application/octet-stream" }));
-        res.replaceChildren(h("p", {}, roh(satz + " "), dragOut(h("a", { href: url, download: name }, "Speichern"), name, typ, data)),
-          /^image\//.test(typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
-            : /^audio\//.test(typ) ? h("audio", { src: url, controls: true }) : /^text\//.test(typ) && data.length < 200000 ? h("pre", {}, roh(new TextDecoder().decode(data))) : "");
-      };
       const aufDatei = async f => {
-        say(fill("Entschlüssele {0} …", f.name));
+        say(fill("Lese {0} ({1}) …", f.name, fmtSize(f.size))); res.replaceChildren();
         try {
-          let bytes = await inhalt(f);
+          let bytes = await inhalt(f); say(fill("Entschlüssele {0} …", f.name));
           if (Stego.isPng(bytes)) { const hid = await engine.call("stegoExtract", bytes); if (!hid) throw new Error("In diesem Bild ist keine Tropfen-Datei versteckt."); bytes = hid; }   // (32)
-          const r = await probieren("decryptFile", bytes);
-          ergebnis(r.name, r.typ, r.data, fill("Entschlüsselt: {0} ({1}, S{2}, „{3}“)", r.name, fmtSize(r.data.length), r.stage, r.kr));
-          download(r.data, r.name, r.typ || undefined); say(fill("Datei entschlüsselt und vollständig geprüft: {0} liegt bei deinen Downloads.", r.name) + (r.repariert ? " " + fill("{0} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).", r.repariert) : ""), !!r.repariert);
+          const r = await probieren("decryptFile", bytes), geflickt = r.repariert ? " " + fill("{0} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).", r.repariert) : "";
+          if (r.ordner) { res.replaceChildren(dateiAnsicht(r, fill("Entschlüsselt und vollständig geprüft (S{0}, „{1}“).", r.stage, r.kr), true)); return say(T("Ordner entschlüsselt und vollständig geprüft.") + geflickt, !!geflickt); }
+          res.replaceChildren(dateiAnsicht(r, fill("Entschlüsselt: {0} ({1}, S{2}, „{3}“)", r.name, fmtSize(r.data.length), r.stage, r.kr)));
+          download(r.data, r.name); say(fill("Datei entschlüsselt und vollständig geprüft: {0} liegt bei deinen Downloads.", r.name) + geflickt, !!geflickt);
         } catch (e) { say(e.message, true); }
       };
       const pruefen = async files => {
@@ -359,8 +366,8 @@ export async function startApp(root, opts = {}) {
             } }, "Reparieren…") : rettbar ? h("button", { onclick: async () => {
               say(fill("Rette {0} …", f.name));
               try {
-                const r = await engine.call("fileRescue", b, reihe().find(k => k.id === x.kr) || gewaehlt()); download(r.data, r.name, r.typ || undefined);
-                say(fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren)) + (r.ordner ? " " + T("Es ist ein Ordner-Archiv (.tar): Die Tropfen-App holt daraus alle heilen Dateien einzeln.") : ""));
+                const r = await engine.call("fileRescue", b, reihe().find(k => k.id === x.kr) || gewaehlt()); say(fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren)));
+                if (r.ordner) return res.replaceChildren(dateiAnsicht(r, "", true)); download(r.data, r.name);
               } catch (e) { say(e.message, true); }
             } }, "Retten…") : null)));
         }
@@ -372,8 +379,9 @@ export async function startApp(root, opts = {}) {
         karte("", w.el),
         karte("Verschlüsseln", h("div", { class: "row" },
             h("button", { class: "pri", onclick: async () => { const fs = await pick("*/*", true); if (fs.length) await zuDateien(fs); } }, "Datei verschlüsseln…"),
-            h("button", { onclick: async () => zuOrdner(await new Promise(res2 => { const i = h("input", { type: "file", webkitdirectory: true, multiple: true, style: "position:fixed;left:-9999px;top:0", onchange: () => { res2([...i.files]); i.remove(); } }); document.body.append(i); i.click(); })) }, "Ordner verschlüsseln…")),
-          h("p", { class: "note" }, "Jede Art von Datei. Heraus kommt eine Datei mit der Endung .trpf; Name, Größe und Datum stecken verschlüsselt mit darin.", matchMedia("(pointer: coarse)").matches ? null : roh(" " + T("Noch schneller: Dateien auf diese Seite ziehen."))),
+            h("button", { onclick: async () => zuOrdner(await ordnerWaehlen(h)) }, "Ordner verschlüsseln…")),
+          h("p", { class: "note" }, "Jede Art von Datei. Heraus kommt eine Datei mit der Endung .trpf; Name, Größe und Datum stecken verschlüsselt mit darin.", matchMedia("(pointer: coarse)").matches ? null : roh(" " + T("Noch schneller: Dateien auf diese Seite ziehen.")),
+            roh(" " + T("Hier muss alles in den Arbeitsspeicher passen; Dateien von vielen Gigabyte verschlüsselt die Tropfen-App (PC, Handy)."))),
           h("div", { class: "row" }, h("label", {}, "Fehlerschutz:", " ", schutzWahl)),
           note("Mit Fehlerschutz repariert Tropfen kaputte Stellen beim Öffnen von selbst, zum Beispiel nach einem abgebrochenen Download oder auf einem alten USB-Stick. Die Datei wird dafür größer.")),
         karte("Entschlüsseln", h("div", { class: "row" },
@@ -413,6 +421,15 @@ export async function startApp(root, opts = {}) {
       const box = h("section", {}); live.mount(box); return box;
     },
 
+    // ---- Ton
+    ton() {
+      const w = wahl();
+      return [karte("", w.el), ...tonSeite({ h, T, fill, say, karte, note, download, pick, fmtSize, zahl: x => zahl(T, x), entwurf: opts, kr: () => w.kr(), stufe, rufe: (op, ...a) => engine.call(op, ...a),
+        get wahl() { return settings.ton; }, merken: x => { settings.ton = x; saveSettings(); }, nachricht: code => probieren("decode", code, true), datei: trpf => probieren("decryptFile", trpf),
+        zeigeDatei: r => dateiAnsicht(r, fill("Entschlüsselt: {0} ({1}, S{2}, „{3}“)", r.name, fmtSize(r.data.length), r.stage, r.kr)),
+        bund: k => addKeyring(k) })];
+    },
+
     // ---- Schlüssel
     bunde() {
       if (gesperrt()) return schutzKarte();
@@ -448,7 +465,8 @@ export async function startApp(root, opts = {}) {
             h("button", { onclick: () => { editK = { qr: k }; draw(); } }, "Einmal-QR…"),
             h("button", { onclick: async () => { download(new TextEncoder().encode(await engine.call("bundleToJson", k)), (k.name || "bund").replace(/[^\w.-]+/g, "_") + ".json", "application/json"); say("Schlüsselbund gespeichert. Die Datei ist NICHT verschlüsselt: wer sie hat, kann alles lesen."); } }, "In Datei speichern…"),
             h("button", { class: "bad", onclick: () => { if (!confirm(fill("„{0}“ endgültig löschen?\nNachrichten, die damit verschlüsselt wurden, sind danach nur noch mit einer Kopie des Schlüsselbunds lesbar.", k.name))) return; keyrings = keyrings.filter(x => x !== k); save(); syncSoon(); draw(); say(fill("Schlüsselbund „{0}“ gelöscht.", k.name)); } }, "Löschen…"))))),
-        note("Der Fingerabdruck ist bei beiden gleich, wenn alle Schlüssel stimmen – am besten vorlesen und vergleichen.")),
+        note("Der Fingerabdruck ist bei beiden gleich, wenn alle Schlüssel stimmen – am besten vorlesen und vergleichen."),
+        keyrings.length ? note("„In Datei speichern…“ schreibt alle Schlüssel lesbar in eine Datei: Wer sie bekommt, kann alles lesen. Sicherer sind „Einmal-QR…“ und der Geräte-Sync.") : null),
       karte("Einmal-QR empfangen", note("Den Link aus der Handy-Kamera hier einfügen:"), qrBox()),
       karte("Schutz auf diesem Gerät", h("div", { class: "row" }, h("button", { onclick: () => { editK = { schutz: true }; draw(); } }, "Schützen…"), h("span", { class: "note" }, schutzUI().zustandText())))];
     },
@@ -532,7 +550,8 @@ export async function startApp(root, opts = {}) {
         karte("Erweiterungen", h("ul", { class: "list" }, exts.map(e => h("li", {}, h("b", {}, roh(e.name + (e.version ? " " + e.version : ""))), h("span", { class: "fpw" }, roh(e.beschreibung || "")),
             h("button", { class: "bad", onclick: () => { extRaw = extRaw.filter(x => x.id !== e.id); store.set("erweiterungen", extRaw); loadExts(); draw(); } }, "Entfernen")))),
           h("div", { class: "row" }, h("button", { onclick: () => extFile.click() }, "Erweiterung laden…"), extFile)),
-        karte("Über Tropfen", h("p", {}, "Alles läuft in deinem Browser. Nichts wird an einen Server geschickt – nur der Geräte-Sync legt seinen verschlüsselten Tresor dort ab, wo du es willst. Einmal geladen, geht die Seite auch ohne Internet; „Zum Startbildschirm hinzufügen“ macht eine App daraus."),
+        karte("Über Tropfen", isExt ? h("p", {}, "Tropfen verschlüsselt und entschlüsselt hier in deinem Browser und schickt nichts an einen eigenen Server. Was du auf einer Website oder in Discord abschickst, geht verschlüsselt über deren Server. Dort sieht man, dass du etwas schickst, wann und wie viel – nicht, was darin steht.")
+            : h("p", {}, "Alles läuft in deinem Browser. Nichts wird an einen Server geschickt – nur der Geräte-Sync legt seinen verschlüsselten Tresor dort ab, wo du es willst. Einmal geladen, geht die Seite auch ohne Internet; „Zum Startbildschirm hinzufügen“ macht eine App daraus."),
           isExt ? h("p", {}, "Auf discord.com startet Tropfen mit dieser Erweiterung von selbst: Schloss neben dem Chat-Feld, Nachrichten und Anhänge werden automatisch entschlüsselt. Die Schlüsselbunde hier gelten auch dort.") : null,
           h("p", {}, "Ganze Laufwerke, USB-Sticks und Ordner verschlüsselt die Tropfen-App am PC (Windows und Linux, wie BitLocker). Browser und Discord dürfen keine Laufwerke einbinden – mehr dazu in der Hilfe."),
           note("Die Verschlüsselung ist gegen amtliche Testwerte geprüft, aber nicht von unabhängigen Fachleuten. Tropfen kommt ohne Gewähr (MIT-Lizenz)."),

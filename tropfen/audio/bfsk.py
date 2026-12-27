@@ -69,7 +69,7 @@ def _goertzel_power(win, freq: float, sr: int) -> float:
         s0 = v + coeff*s1 - s2; s2 = s1; s1 = s0
     return (s1*s1 + s2*s2 - coeff*s1*s2) / N
 
-def wav_to_binary_settings(path: str, bps: int, f0: float, f1: float) -> str:
+def wav_to_binary_settings(path, bps: int, f0: float, f1: float) -> str:
     """Liest genau mit den eingestellten Werten (Rahmung wie binary_to_wav: 0,1 s Stille vorn/hinten)."""
     x, sr = read_wav_mono(path)
     bit_samples = check_audio_params(sr, bps, f0, f1)
@@ -283,7 +283,7 @@ def _energy_region(bl, bh, Wact):
     if not idx: return None
     return cs[idx[0]] - half, cs[idx[-1]] + half
 
-def wav_auto_candidates(path: str, hint_f0: Optional[float] = None, hint_f1: Optional[float] = None):
+def wav_auto_candidates(path, hint_f0: Optional[float] = None, hint_f1: Optional[float] = None):
     """Misst Abtastrate, Töne, Bitrate, Takt/Versatz/Tempo direkt aus der Datei.
        Gibt (Kandidaten, Bericht) zurück; Kandidat = (Label, Bits, Konfidenzliste)."""
     x, sr = read_wav_mono(path)
@@ -367,9 +367,10 @@ def wav_report_text(rep: dict) -> str:
     return (f'Auto: sr={rep["sr"]}, {rep["bps"]:.1f} bps, Töne {rep["f_lo"]:.0f}/{rep["f_hi"]:.0f} Hz, '
             f'{rep["bits"]} Bits, Qualität {rep["quality"]:.2f}')
 
-def wav_load(path: str, auto: bool, bps: int, f0: float, f1: float):
+def wav_load(path, auto: bool, bps: int, f0: float, f1: float):
     """Gibt (Kandidaten, Info, Bericht|None) zurück. Kandidat = (Label, Bits, Konfidenz|None).
        auto=True: gemessene Werte + zusätzlich die Einstellungen als Kandidat; auto=False: nur Einstellungen."""
+    path = read_wav_mono(path)                                    # nur einmal lesen und umrechnen
     if not auto:
         return [("Einstellungen", wav_to_binary_settings(path, bps, f0, f1), None)], "Einstellungen (ohne Auto)", None
     try:

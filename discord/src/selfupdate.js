@@ -1,7 +1,6 @@
-// (3.9.4) Immer aktuell: neueste Version aus dem GitHub-Release holen – nur mit passender Prüfsumme (SHA256SUMS.txt
-// desselben Releases bzw. die von GitHub gemeldete sha256 der Datei). Gemeinsam für Discord-Plugin, Web-App, Erweiterung.
-// (3.9.7) Mit UNTERSCHRIFT.txt (unterschrift.js) zählen nur die dort unterschriebenen Prüfsummen; wer einmal eine gültige
-// gesehen hat, übernimmt nichts ohne Unterschrift mehr (gleiche Regel wie tropfen/data/update.py, angaben).
+// (3.9.4) Immer aktuell: neueste Version aus dem GitHub-Release holen. Gemeinsam für Discord-Plugin, Web-App, Erweiterung.
+// (3.9.7) Es zählen nur die Prüfsummen, die in UNTERSCHRIFT.txt (unterschrift.js) unterschrieben sind (gleiche Regel wie
+// tropfen/data/update.py, angaben).
 import { NAME as UNTERSCHRIFT, unterschriftLesen } from "./unterschrift.js";
 export const API = "https://api.github.com/repos/chaosmax4-hash/tropfen/releases/latest";
 export const RELEASES = "https://github.com/chaosmax4-hash/tropfen/releases/latest";
@@ -37,26 +36,15 @@ export async function latestRelease(http) {
 export const assetOf = (rel, name) => (rel.assets || []).find(a => a && a.name === name) || null;
 export const assetLike = (rel, rx) => (rel.assets || []).find(a => a && rx.test(a.name || "")) || null;
 
-/** Datei aus dem Release laden und prüfen → Uint8Array (wirft bei fehlender oder falscher Prüfsumme oder Unterschrift).
-    merk: {unterschrieben: bool} – hat diese Installation schon einmal eine gültige Unterschrift gesehen? (wird hier gesetzt) */
-export async function fetchVerified(http, rel, name, merk = {}, n) {
+/** Datei aus dem Release laden und prüfen → Uint8Array (wirft bei fehlender oder falscher Unterschrift oder Prüfsumme). */
+export async function fetchVerified(http, rel, name, n) {
   const a = assetOf(rel, name);
   if (!a || !ALLOWED.test(a.browser_download_url || "")) throw new Error(`${name} fehlt im Release`);
   const laden = async x => { const r = await http("GET", x.browser_download_url, {}); if (r.status !== 200) throw new Error(`Download fehlgeschlagen (${r.status})`); return r.body; };
   const u = assetOf(rel, UNTERSCHRIFT);
-  let want = null;
-  if (u && ALLOWED.test(u.browser_download_url || "")) {
-    const liste = await unterschriftLesen(await laden(u), String(rel.tag_name).replace(/^v/, ""), n);
-    merk.unterschrieben = true;
-    want = liste.get(name)?.[0] || null;
-  } else if (!merk.unterschrieben) {
-    want = /^sha256:([0-9a-f]{64})$/i.exec(a.digest || "")?.[1]?.toLowerCase() || null;
-    const s = want ? null : assetOf(rel, "SHA256SUMS.txt");
-    if (s && ALLOWED.test(s.browser_download_url || "")) {
-      for (const line of dec(await laden(s)).split(/\r?\n/)) { const p = line.trim().split(/\s+/); if (p.length === 2 && p[1].replace(/^\*/, "") === name) want = p[0].toLowerCase(); }
-    }
-  }
-  if (!want) throw new Error(merk.unterschrieben ? `${name} ist noch nicht unterschrieben – nicht übernommen` : `keine Prüfsumme für ${name}`);
+  const liste = u && ALLOWED.test(u.browser_download_url || "") ? await unterschriftLesen(await laden(u), String(rel.tag_name).replace(/^v/, ""), n) : new Map();
+  const want = liste.get(name)?.[0];
+  if (!want) throw new Error(`${name} ist noch nicht unterschrieben – nicht übernommen`);
   const body = await laden(a);
   if ((await sha256hex(body)) !== want) throw new Error("Prüfsumme stimmt nicht – nicht übernommen");
   return body;

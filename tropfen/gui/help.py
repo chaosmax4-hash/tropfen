@@ -61,7 +61,7 @@ TEIL A – LOSLEGEN
    • Browser-Erweiterung: für alle Websites, die du erlaubst; auf discord.com startet sie von selbst.
    Alle verstehen sich: Was am PC verschlüsselt wurde, öffnen auch das Handy, das Plugin und der Browser.
    Das Wichtigste in einem Satz: Beide Seiten brauchen denselben Schlüsselbund.
-   Tropfen ist kein Messenger und kein Cloud-Dienst. Es schickt deine Texte und Dateien an keinen Server; verschickt wird über den Weg, den du wählst.
+   Tropfen ist kein Messenger und kein Cloud-Dienst. Es schickt deine Texte und Dateien an keinen eigenen Server; verschickt wird über den Weg, den du wählst. Dort kommt nur Verschlüsseltes an: Discord zum Beispiel sieht, wann und wie viel du schickst, aber nicht, was.
 
 2. In fünf Minuten startklar
    1) Schlüsselbund anlegen: Seite „Schlüssel“ → „Neuer Schlüsselbund…“ → einen Namen eingeben, zum Beispiel „Anna“. Tropfen würfelt alle vier Schlüssel und speichert sie.
@@ -110,7 +110,8 @@ TEIL B – SO GEHT'S
 
 6. Dateien, Ordner und Bilder
    „Datei verschlüsseln…“ nimmt jede Art und Größe. Heraus kommt eine Datei mit der Endung .trpf. Name, Größe, Datum und Art stecken verschlüsselt mit darin; von außen sieht man nur, wie groß sie ungefähr ist. Jede Datei geht durch alle drei Schichten: erst S1, dann S2, dann S3.
-   „Ordner verschlüsseln…“ packt einen ganzen Ordner in eine .trpf-Datei; auf Wunsch wird jede Datei einzeln verschlüsselt. Beim Entschlüsseln entsteht der Ordner wieder, mit allen Unterordnern.
+   „Ordner verschlüsseln…“ packt einen ganzen Ordner in eine .trpf-Datei; auf Wunsch wird jede Datei einzeln verschlüsselt. Beim Entschlüsseln entsteht der Ordner wieder, mit allen Unterordnern. Im Browser und in Discord bekommst du ihn als ZIP-Datei; in Chrome und Edge geht auch „In einen Ordner auspacken…“.
+   Browser und Discord brauchen die ganze Datei im Arbeitsspeicher. Für viele Gigabyte nimm die Tropfen-App am PC oder auf dem Handy.
    „Datei entschlüsseln…“ prüft erst alles und legt die Datei dann mit ihrem alten Namen an. Bei einem Fehler entsteht nie eine halbe Datei. Gibt es den Namen schon, bleibt die vorhandene Datei unangetastet.
    „Fehlerschutz“ auf der Seite „Dateien“ legt Zusatzdaten mit in die Datei, wie beim Ton. Geht unterwegs oder auf einem alten USB-Stick etwas kaputt, repariert Tropfen es beim Öffnen von selbst. Voreingestellt ist 5/6: Die Datei wird 20 % größer, und in jedem Abschnitt von knapp 8 MB darf bis zu einem Sechstel zerstört sein. 1/3 macht sie dreimal so groß, dafür dürfen zwei Drittel fehlen. Für das Verstecken im Bild, Ton-Dateien und Dateien im Discord-Chat gilt er nicht.
    Schneller geht es so:
@@ -137,13 +138,14 @@ TEIL B – SO GEHT'S
 
 8. Laufwerke und Ordner wie mit BitLocker
    Das geht am PC mit Windows und Linux. Handys und macOS lassen Programme keine eigenen Laufwerke einbinden. Seite „Laufwerke“ → „Laufwerke öffnen…“ zeigt ein eigenes Fenster; Windows fragt dabei nach Administratorrechten.
-   „Neu verschlüsseln…“ bietet:
+   Die Liste zeigt alle Laufwerke des PCs. Klicke auf das richtige und dann auf „… verschlüsseln…“. Tropfen wählt nie selbst eines aus. „Neu verschlüsseln…“ bietet:
    • Laufwerk: Alle Daten bleiben erhalten. Tropfen verschlüsselt im Hintergrund, du kannst dabei weiterarbeiten, anhalten und auch den PC ausschalten.
    • Ordner: Er bleibt an seinem Platz. Entsperrt benutzt du ihn wie immer, gesperrt ist er leer.
    • Container-Datei: eine Datei (.tlw), die sich wie ein USB-Stick benutzen lässt – auch auf C: und auf BitLocker-Laufwerken.
    • Partition oder ganzer Datenträger neu: zum Beispiel ein USB-Stick. Alles darauf wird gelöscht.
    Jeder Sektor geht durch S1 → S2 → S3. Zum Öffnen braucht man den ganzen Schlüsselbund, alle vier Schlüssel. Die öffentlichen Standard-Schlüssel nimmt Tropfen hier nicht an.
-   Wiederherstellungsschlüssel: 512 Zeichen aus allen Alphabeten, die Tropfen kennt. Speichere ihn als Datei woanders, zum Beispiel auf einem USB-Stick. Ohne Schlüsselbund und ohne diesen Schlüssel sind die Daten für immer weg. Du kannst auch keinen anlegen.
+   Wie viel? Normal verschlüsselt Tropfen nur, was belegt ist, und alles, was neu dazukommt. „Auch den leeren Platz“ braucht nur, wer dort früher Geheimes gelöscht hat; auf großen Platten dauert das Tage. Beide Zeiten stehen vorher da.
+   Wiederherstellungsschlüssel: 512 Zeichen aus allen Alphabeten, die Tropfen kennt. Du bestimmst, wohin er kommt: als Datei an einen Ort deiner Wahl, nur auf den Bildschirm, oder gar keiner. Am besten liegt er auf einem USB-Stick, der nicht beim PC ist. Tropfen speichert ihn, bevor es etwas verschlüsselt; geht das nicht, bleibt alles, wie es war. Ohne Schlüsselbund und ohne diesen Schlüssel sind die Daten für immer weg.
    Im Alltag:
    • „Entsperren…“ öffnet das Laufwerk, „Sperren“ schließt es. Auf Wunsch entsperrt sich ein Laufwerk an diesem PC von selbst. Das schützt, wenn die Platte ausgebaut wird – aber nicht vor Programmen, die unter deinem Konto laufen.
    • Lass das Fenster offen, solange etwas entsperrt ist; verkleinert reicht. Beim Schließen und beim Herunterfahren sperrt Tropfen alles ordentlich.
@@ -152,7 +154,8 @@ TEIL B – SO GEHT'S
    • Im Explorer: Rechtsklick auf ein Laufwerk oder einen Ordner → „Tropfen“. Unter Windows 11 steht es unter „Weitere Optionen anzeigen“; auf Wunsch zeigt Windows das ganze Menü gleich.
    Gut zu wissen:
    • „Wird gerade benutzt“: Tropfen zeigt, welche Programme das Laufwerk offen halten. Schließe sie und versuche es noch einmal. Mit „Trotzdem trennen“ gehen ungespeicherte Änderungen in diesen Programmen verloren.
-   • Beim Umwandeln verschlüsselt Tropfen den belegten Platz. „Gründlich“ überschreibt auch den freien Platz, damit Reste gelöschter Dateien verschwinden; das dauert länger. Wie lange, steht vorher da.
+   • Vor dem Start zeigt Tropfen Buchstabe, Namen, Größe und Seriennummer. Soll etwas gelöscht werden, tippst du den Buchstaben und LÖSCHEN ein. Danach arbeitet es nur mit genau dieser Festplatte, auch wenn Windows die Platten inzwischen anders nummeriert.
+   • Hält ein Programm die Platte beim Sperren fest (oft eines, das Festplatten überwacht), ist das Laufwerk trotzdem sofort zu. Tropfen läuft dann kurz weiter, bis Windows die Platte loslässt.
    • Beim Verschlüsseln eines Ordners werden die Originale erst gelöscht, wenn jede Datei verglichen ist. Der gesperrte Ordner darf umbenannt und verschoben werden, auch auf einen USB-Stick.
    • Schlechte Stellen auf der Platte und Stromausfälle übersteht die Umwandlung; sie macht dort weiter, wo sie war. Eine Sicherungskopie ist vorher trotzdem Pflicht.
    Zusammen mit BitLocker: Beides geht, eine Container-Datei auf einem BitLocker-Laufwerk oder BitLocker auf dem Tropfen-Laufwerk. Das Windows-Laufwerk C: selbst kann nur BitLocker verschlüsseln.
@@ -185,7 +188,7 @@ TEIL B – SO GEHT'S
    Ablageorte:
    • ein Ordner, den dein Cloud-Programm abgleicht (OneDrive, Dropbox, Google Drive …), oder ein USB-Stick – nur in der App.
    • ein privater GitHub-Gist oder ein privates GitHub-Repository.
-   • ein eigener kleiner Server (tools/sync_server.py). Gib ihm immer ein Token; ohne hört er nur auf seinem eigenen Rechner.
+   • ein eigener kleiner Server (tools/sync_server.py). Gib ihm immer ein Token; ohne hört er nur auf seinem eigenen Rechner. Über http:// kann jemand im selben Netz das Token mitlesen, den Tresor aber nicht öffnen; außerhalb deines Heimnetzes nimm https://.
    • nur als Datei: „Tresor in Datei speichern…“ und „Tresor aus Datei laden…“.
    Weiteres Gerät koppeln: „Weiteres Gerät koppeln (QR)…“ zeigt einen QR-Code mit allen Angaben. Das andere Gerät scannt ihn, du gibst den Code ein, fertig. Token und Passwort musst du dort nicht abtippen. Genau deshalb gilt: Wer QR-Code und Code zusammen hat, kommt an deinen Geräte-Sync. Hat jemand beides gesehen, ändere das Sync-Passwort und erzeuge das Token neu.
    Änderungen und Löschungen wandern mit; je Schlüsselbund gewinnt die jüngste Änderung. Mit „von selbst abgleichen“ geschieht das beim Start und nach jeder Änderung.
@@ -218,6 +221,7 @@ TEIL B – SO GEHT'S
 14. Ton-Dateien und Kanaltest
    Statt live zu senden, kannst du Töne speichern und selbst abspielen: Seite „Nachricht“ → „Verschlüsseln als: Ton-Datei (WAV)“ → „Verschlüsseln“. Kleine Dateien macht „Als Ton-Datei für Funk…“ auf der Seite „Dateien“ zu Tönen.
    Die Gegenstelle nimmt die Töne als WAV auf (nicht als MP3) und öffnet die Aufnahme mit „Laden…“. Lange Sendungen verteilt Tropfen auf mehrere Dateien; fehlt etwas, schickt „Nachschub-WAV…“ den Rest nach.
+   In der Web-App, der Browser-Erweiterung und in Discord steht alles zusammen auf der Seite „Ton“.
    Auf der Seite „Ton“ stellst du Tempo und Fehlerschutz ein. OFDM ist schnell und robust, BFSK einfach und langsam (etwa 1 kbit/s).
    Kanaltest – so findest du das richtige Tempo ohne Live-Funk:
    1) „Kanaltest-WAV erzeugen…“ und über die Funkstrecke abspielen, mit genau der Lautstärke, die du später benutzt.
@@ -239,6 +243,7 @@ TEIL B – SO GEHT'S
    • Klick auf das Schloss neben dem Eingabefeld: Ab dann gehen deine Nachrichten in diesem Kanal verschlüsselt raus. Empfangene Nachrichten und .trpf-Anhänge werden automatisch entschlüsselt, nur für dich sichtbar.
    • Rechtsklick auf das Schloss öffnet das Fenster mit denselben Seiten wie in der App, dazu „Dieser Kanal“ und „Suchen“.
    • Der Knopf mit den Funkwellen öffnet den Live-Funk über den Sprachkanal.
+   • Das Plugin läuft in Discord selbst. Verschickt wird nur der verschlüsselte Text. Technisch könnten Discord oder ein anderes Plugin aber mitlesen, was du im Chat-Feld tippst oder entschlüsselt siehst. Sehr Geheimes schreibst du besser in der Tropfen-App und fügst in Discord nur den Tropfen-Code ein.
    • Discord erlaubt veränderte Programme offiziell nicht.
    Web-App (chaosmax4-hash.github.io/tropfen):
    • Läuft ganz im Browser, einmal geladen auch ohne Internet. „Zum Startbildschirm hinzufügen“ macht eine App daraus.
@@ -249,8 +254,8 @@ TEIL B – SO GEHT'S
    • Einsetzen: In der App am PC unter „Einstellungen“ → „Browser-Erweiterung…“ stehen der Ordner und jeder Schritt für Chrome, Edge und Firefox. Die App hält den Ordner aktuell.
    • Ohne die App: die Zip von GitHub entpacken und in Chrome oder Edge unter „Erweiterungen“ den „Entwicklermodus“ einschalten, dann „Entpackte Erweiterung laden“.
    Was gibt es wo?
-   • Überall: Nachrichten, Dateien und Ordner, Prüfen und Retten, Verstecken in Bildern, Schlüsselbunde, Einmal-QR, Geräte-Sync und Live-Funk.
-   • Nur in der App, am PC und am Handy: Ton-Dateien und Kanaltest.
+   • Überall: Nachrichten, Dateien und Ordner, Prüfen und Retten, Verstecken in Bildern, Schlüsselbunde, Einmal-QR, Geräte-Sync, Live-Funk, Ton-Dateien und Kanaltest.
+   • Nur in der App, am PC und am Handy: BFSK, Bits und die Einzelwerte für Fachleute.
    • Nur am PC mit Windows oder Linux: Laufwerke.
 
 17. Einstellungen, Updates, Sprachen und Erweiterungen
@@ -258,7 +263,7 @@ TEIL B – SO GEHT'S
    Aussehen: hell, dunkel oder wie das System; Schriftgröße und hoher Kontrast.
    Sprachen: Deutsch, Englisch, Chinesisch und Japanisch. Weitere kann jeder als Datei hinzufügen (docs/ERWEITERUNGEN.md). Nach dem Wechsel startet Tropfen neu.
    Updates: Tropfen sieht beim Start und alle 6 Stunden nach neuen Versionen, lädt sie im Hintergrund und prüft Prüfsumme und Unterschrift. Eingespielt wird beim Beenden, am Handy beim nächsten Start. „Jetzt nach Updates suchen“ prüft sofort. Du kannst auf „nur Bescheid sagen“ oder „aus“ stellen. Offene Laufwerke werden für ein Update nie getrennt.
-   Die Unterschrift kommt vom eigenen PC des Autors. Selbst wer das GitHub-Konto übernimmt, kann dir nichts unterschieben. Das gilt, sobald dein Tropfen die erste unterschriebene Fassung gesehen hat – die Übersicht unter „Sicherheit“ zeigt es an. Am Handy prüft zusätzlich Android, dass jedes Update vom selben Autor kommt.
+   Die Unterschrift kommt vom eigenen PC des Autors. Selbst wer das GitHub-Konto übernimmt, kann dir nichts unterschieben. Am Handy prüft zusätzlich Android, dass jedes Update vom selben Autor kommt.
    Erweiterungen: kleine JSON-Dateien ohne Programmcode, zum Beispiel mit Textbausteinen (aus „:gruss“ wird dein Gruß), mit Ersetzungen vor dem Verschlüsseln und nach dem Entschlüsseln oder mit weiteren Sprachen.
 
 18. Kommandozeile
@@ -348,7 +353,9 @@ TEIL E – WAS IST NEU
 
 25. Neu in 3.9.7
    • Neue Oberfläche auf allen Geräten: übersichtliche Seiten statt eines langen Fensters, hell und dunkel, scharf auf hochauflösenden Bildschirmen, alle Texte neu geschrieben.
-   • Laufwerke, USB-Sticks, einzelne Ordner und Container-Dateien verschlüsseln wie mit BitLocker, auf Windows und Linux.
+   • Laufwerke, USB-Sticks, einzelne Ordner und Container-Dateien verschlüsseln wie mit BitLocker, auf Windows und Linux. Du wählst das Laufwerk aus einer Liste, verschlüsselt wird der belegte Platz und alles Neue, und du bestimmst, wo der Wiederherstellungsschlüssel liegt.
+   • Verschlüsselte Ordner kommen auch im Browser und in Discord wieder als Ordner heraus.
+   • Ton-Dateien und Kanaltest gibt es jetzt auch in der Web-App, der Browser-Erweiterung und in Discord.
    • Dateien prüfen und retten: Tropfen findet beschädigte .trpf-Dateien, nennt den passenden Schlüsselbund und holt heraus, was noch heil ist.
    • Fehlerschutz für Dateien: Kaputte Stellen repariert Tropfen beim Öffnen von selbst, auf alten USB-Sticks wie nach einem abgebrochenen Download.
    • Sicherheits-Übersicht unter „Einstellungen“ mit einem Knopf für jede Verbesserung.

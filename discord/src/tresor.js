@@ -9,7 +9,7 @@ import * as T from "./core.js";
 import { schaetzen } from "./staerke.js";
 
 export const FORMAT = "tropfen-tresor", VERSION = 1, MIN_BITS = 50;
-export const KDF = { t: 3, m: 256 * 1024, p: 1 }, KDF_MAX = { t: 6, m: 512 * 1024, p: 4 };       // Obergrenzen VOR dem Rechnen geprüft
+export const KDF = { t: 3, m: 256 * 1024, p: 1 }, KDF_MAX = { t: 6, m: 512 * 1024, p: 4, arbeit: 3 * 256 * 1024 };       // Obergrenzen VOR dem Rechnen geprüft
 const MAGIC = Uint8Array.of(0x54, 0x52, 0x50, 0x4b, 1), KAPUTT = "Der Schutz-Eintrag der Schlüsselbunde ist beschädigt.";
 // alle 639 Zeichen aus allen Alphabeten von Tropfen (tropfen/laufwerk/kopf.py WH2_ALPHABET; der Test vergleicht beide)
 export const WH2_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789l⚘⚱⚚⚗⚓⚿⚖⚛✧✲⚑✶⚡✷⟁✺✹✵𓂀◇✦⬤⬥⬣◌◆🜁🜄🜆𝔖⓿①②③④⑤⑥⑦⑧⑨01äöüßIOÄÖÜぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろわをんァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロワヲンабвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主年动同工也能下过子说产种面而方后多定行学法所民得经十三之进等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题党程展五果料象员革位入常文总次品式活设及管特件אבגדהוזחטיכךלמםנןסעפףצץקרשתअआइईउऊऋएऐओऔकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहابتثجحخدذرزسشصضطظعغفقكلمنهوي";
@@ -60,7 +60,7 @@ export function schlossNeu(art, geheim, tid, k, kdf = KDF) {
 /** K oder null (falsches Geheimnis) */
 export function schlossAuf(s, geheim, tid) {
   const { t, m, p } = s, ganz = Number.isInteger;
-  if (s.kdf !== "argon2id" || !(ganz(t) && ganz(m) && ganz(p) && t >= 1 && t <= KDF_MAX.t && m >= 8192 && m <= KDF_MAX.m && p >= 1 && p <= KDF_MAX.p)) throw new TresorFehler(KAPUTT);
+  if (s.kdf !== "argon2id" || !(ganz(t) && ganz(m) && ganz(p) && t >= 1 && t <= KDF_MAX.t && m >= 8192 && m <= KDF_MAX.m && p >= 1 && p <= KDF_MAX.p && t * m <= KDF_MAX.arbeit)) throw new TresorFehler(KAPUTT);
   const salt = unb64(s.salt, 16), nonce = unb64(s.nonce, 24), ct = unb64(s.ct, 48), kk = kek(s.art, geheim, salt, t, m, p);
   const b = T.xcDec(ct, u8(`${tid}|${s.art}`), nonce, schlossTeil(kk, salt, "S2"));
   return b ? new T.S1Daten(schlossTeil(kk, salt, "S1"), u8("Tropfen/Tresor/Schloss")).entschluesseln(b, nonce) : null;
@@ -117,7 +117,7 @@ export class Tresor {
     this.fehler = "";
     if (d == null) { this.d = this.k = null; return; }
     const gut = typeof d === "object" && d.format === FORMAT && /^[0-9a-f]{32}$/.test(d.id) && /^[0-9a-f]{32}$/.test(d.probe) && Array.isArray(d.schloesser)
-      && d.schloesser.every(s => s && typeof s === "object" && typeof s.art === "string");
+      && d.schloesser.every(s => s && typeof s === "object" && typeof s.art === "string") && new Set(d.schloesser.map(s => s.art)).size === d.schloesser.length;
     if (!gut || d.v !== VERSION) {
       this.k = null; this.fehler = gut ? "Der Schutz der Schlüsselbunde stammt von einer neueren Fassung – bitte Tropfen aktualisieren." : KAPUTT;
       throw new TresorFehler(this.fehler);

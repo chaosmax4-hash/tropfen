@@ -52,15 +52,15 @@ ok([() => K.paket({ art: "gist", token: "t", gist_id: "" }, pw), () => K.paket({
   "unvollständige und verfälschte Pakete werden abgelehnt");
 
 // ---- Sicherheits-Übersicht: Wort für Wort wie in der App
-const gew = { ...neueSchluessel() }, lagenS = [[{ ...T.DEFAULT_KEYS }, 3, 0, "auto"], [{ ...T.DEFAULT_KEYS, s2_master: "Kv7!mQ2$xR9pLw4Z" }, 2, 1, "aus"], [{ s1_master: "hallo", s2_master: "qwertz123", s3_master: "abc", s3_zusatzschluessel: "" }, 1, 2, "hinweis"], [gew, 3, 0, "auto"], [gew, 3, 0, "auto", true]];
-const soll2 = py(lagenS.map(([kr, stufe, anzahl, updates, unterschrieben]) => ({ op: "sicherheit", kr, stufe, anzahl, updates, unterschrieben })));
-lagenS.forEach(([kr, stage, anzahl, updates, unterschrieben], i) => {
-  const l = punkte({ kr, stage, anzahl, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates, unterschrieben }), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)], anders = hier.map((x, k) => [x, soll2[i][k]]).filter(([a, b]) => JSON.stringify(a) !== JSON.stringify(b));
+const gew = { ...neueSchluessel() }, lagenS = [[{ ...T.DEFAULT_KEYS }, 3, 0, "auto"], [{ ...T.DEFAULT_KEYS, s2_master: "Kv7!mQ2$xR9pLw4Z" }, 2, 1, "aus"], [{ s1_master: "hallo", s2_master: "qwertz123", s3_master: "abc", s3_zusatzschluessel: "" }, 1, 2, "hinweis"], [gew, 3, 0, "auto"],
+  [{ ...gew, s1_master: "xqzvkwjpfgbnrtd" }, 3, 0, "auto"]];                  // genau 70,5 Bit: Die App rundet halbe auf die gerade Zahl (70), nicht immer auf
+const soll2 = py(lagenS.map(([kr, stufe, anzahl, updates]) => ({ op: "sicherheit", kr, stufe, anzahl, updates })));
+lagenS.forEach(([kr, stage, anzahl, updates], i) => {
+  const l = punkte({ kr, stage, anzahl, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates }), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)], anders = hier.map((x, k) => [x, soll2[i][k]]).filter(([a, b]) => JSON.stringify(a) !== JSON.stringify(b));
   ok(!anders.length, `Übersicht ${i + 1} (${hier[hier.length - 1][1]}) wie in der App` + (anders.length ? " – anders: " + JSON.stringify(anders[0]) : ""));
 });
-// (Grok B-1, B-2) nie mehr versprechen, als geprüft ist
+// (Grok B-2) nie mehr versprechen, als geprüft ist
 const upd = u => punkte({ kr: gew, stage: 3, anzahl: 0, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates: "auto", ...u }), pkt = (l, t) => l.find(p => p.titel === t);
-ok(pkt(upd({}), "Updates").stufe === "warn" && pkt(upd({ unterschrieben: true }), "Updates").stufe === "ok", "Updates: „nur mit Unterschrift“ steht erst da, wenn wirklich eine gesehen wurde");
 ok(pkt(upd({ bausteine: false }), "Verschlüsselungs-Bausteine").stufe === "err" && pkt(upd({}), "Verschlüsselungs-Bausteine").stufe === "ok", "startet der Rechenkern nicht, behauptet die Übersicht nicht, alles sei da");
 // ---- Würfeln
 const viele = Array.from({ length: 400 }, () => genSecret(9)), zaehl = {}; for (const c of viele.join("").replace(/-/g, "")) zaehl[c] = (zaehl[c] || 0) + 1;

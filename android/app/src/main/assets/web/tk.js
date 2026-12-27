@@ -21,16 +21,17 @@
     return (TEXTE[text] || text).replace(/\{(\d)\}/g, (m, i) => (werte[i] === undefined ? m : String(werte[i])));
   }
   const mqDunkel = matchMedia('(prefers-color-scheme: dark)');
-  let systemDunkel = mqDunkel.matches, thema = { modus: 'system', skala: 1 };
+  let systemDunkel = mqDunkel.matches, systemSchrift = 1, thema = { modus: 'system', skala: 1 };
   try { thema = Object.assign(thema, JSON.parse(localStorage.getItem('tk-thema') || '{}')); } catch (e) { /* ohne Gedächtnis */ }
   function themaAnwenden() {
     const r = document.documentElement, modus = thema.modus === 'system' ? (systemDunkel ? 'dunkel' : 'hell') : thema.modus;
-    r.dataset.modus = modus; r.style.setProperty('--skala', String(+thema.skala || 1));
+    r.dataset.modus = modus; r.style.setProperty('--skala', String(Math.min(3, Math.round((+thema.skala || 1) * systemSchrift * 100) / 100)));
     if (window.TkBridge && window.TkBridge.leisten) window.TkBridge.leisten(getComputedStyle(r).getPropertyValue('--seite').trim(), modus !== 'hell');
     for (const n of N.values()) if (n.box && n.box.classList.contains('tk-grid')) gridCheck.add(n.id);
   }
   mqDunkel.addEventListener('change', (e) => { systemDunkel = e.matches; themaAnwenden(); });
-  window.tkSystemDunkel = (an) => { systemDunkel = !!an; themaAnwenden(); };      // Android meldet den Nachtmodus des Handys
+  window.tkSystemDunkel = (an) => { systemDunkel = !!an; themaAnwenden(); };      // Android meldet den Nachtmodus des Handys …
+  window.tkSystemSchrift = (f) => { systemSchrift = Math.min(2, Math.max(0.8, +f || 1)); themaAnwenden(); };      // … und die Schriftgröße aus seinen Einstellungen („A−“ und „A+“ kommen dazu)
   themaAnwenden();
 
   function el(tag, cls, parent, text) {

@@ -2,7 +2,8 @@
 import pako from "pako";
 import { cat, utf8, randomBytes, hex, unhex, sha256 } from "../core.js";
 import { LDPC_N, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, OFDM_PEAK, PTYPE_LINK, ofdmFrameSeconds, ofdmNetBps, ofdmTxFrames, ofdmProfile, _leadTone } from "./ofdm.js";
-import { TEST_PLAN, OFDM_REQ_SNR, noiseSlope, ofdmRecommend, ofdmTestTx, inflateLimited } from "./channeltest.js";
+import { TEST_PLAN, OFDM_REQ_SNR, noiseSlope, ofdmRecommend, ofdmTestTx } from "./channeltest.js";
+import { entpacken } from "../entpacken.js";
 import { LiveEngine, probeSeconds } from "./live.js";
 import { FUNK_LEITERN, funkErlaubt, funkProfile, modeText } from "./presets.js";
 import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, PAKE, SCHICHTEN, kemLevel, LinkSession, commitHash, cpaceNew, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
@@ -41,7 +42,7 @@ export function unpack(p) {
 const js = obj => pako.deflate(utf8(JSON.stringify(obj)), { level: 9 });
 function unjs(b, limit = 64 << 10) {
   let obj;
-  try { obj = JSON.parse(TD.decode(inflateLimited(b, limit))); } catch { throw new Error("Inhalt unlesbar"); }
+  try { obj = JSON.parse(TD.decode(entpacken(b, limit))); } catch { throw new Error("Inhalt unlesbar"); }
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("Inhalt unlesbar");
   return obj;
 }
@@ -149,11 +150,9 @@ class Layout {
 const chunkNonce = (tid, c, fromInit) => cat(utf8("TLv2"), u32(tid), u64(c), Uint8Array.of(fromInit ? 1 : 2), new Uint8Array(7));
 const chunkAad = (linkId, tid, c, lay, fromInit) => cat(utf8("Tropfen3.6/Link|"), linkId, Uint8Array.of(fromInit ? 1 : 2), u32(tid), u64(c), u64(lay.total), u16(lay.metaLen), Uint8Array.of(c === lay.nchunks - 1 ? 1 : 0));
 
-// (3.9, Punkt 49) Fortsetzen – gleiche Kennung wie file_fid() der App (Inhalt aus dem Speicher)
-export function fileFid(name, size, data) {
-  const h = sha256(cat(utf8(`Tropfen/fid|${name}|${size}|`), data.subarray(0, 65536), data.subarray(Math.max(0, data.length - 65536))));
-  return hex(h).slice(0, 32);
-}
+// (3.9, Punkt 49) Fortsetzen – gleiche Kennung wie file_fid() der App: Name, Größe und der ganze Inhalt
+export const fileFid = (name, size, data) => hex(sha256(cat(utf8(`Tropfen/fid2|${name}|${size}|`), data))).slice(0, 32);
+const fidOk = f => typeof f === "string" && /^[0-9a-f]{32}$/.test(f);
 const MAX_PARKED = 128 << 20;
 class OutTransfer {
   constructor(tid, art, name, typ, size, meta, sess, linkId, fromInit, data, comp) {
@@ -205,12 +204,14 @@ class InTransfer {
     this.meta = null; this.state = ST_RUN; this.grund = ""; this.mem = null; this.eng = eng; this.resumed = 0;
     const limit = flags & F_FILE ? MAX_LINK_MEM : MAX_LINK_TEXT;
     if (this.lay.content > limit) { this.fail(flags & F_FILE ? "zu groß ohne Empfangsordner" : "zu groß für eine Nachricht"); return; }
+    let belegt = this.lay.content; for (const t of (eng && eng.inc ? eng.inc.values() : [])) belegt += t.mem ? t.mem.length : 0;
+    if (belegt > MAX_LINK_MEM) { this.fail("gerade kommt zu viel auf einmal an"); return; }      // die Grenze gilt für alle zusammen
     this.mem = new Uint8Array(this.lay.content);
   }
   fail(g) { this.state = ST_REJ; this.grund = g; this.cleanup(); }
   cleanup(keep = false) {
     this.cbuf = new Map();
-    if (!keep || this.state !== ST_RUN || !this.meta || typeof this.meta.fid !== "string" || !this.mem || !this.eng) return;
+    if (!keep || this.state !== ST_RUN || !this.meta || !fidOk(this.meta.fid) || !this.mem || !this.eng) return;
     let k = 1; while (k < this.lay.nchunks && this.cdone[k]) k++;
     if (k <= 1) return;
     const P = this.eng.parked || (this.eng.parked = new Map());
@@ -220,7 +221,7 @@ class InTransfer {
   }
   _tryResume() {
     const P = this.eng && this.eng.parked, fid = this.meta && this.meta.fid;
-    if (!P || typeof fid !== "string" || !P.has(fid)) return;
+    if (!P || !fidOk(fid) || !P.has(fid)) return;
     const r = P.get(fid); if (r.total !== this.lay.total || r.metaLen !== this.lay.metaLen) return;
     P.delete(fid);
     this.mem = r.mem;
@@ -386,7 +387,7 @@ export class LinkEngine extends LiveEngine {
   }
   _cleanupTransfers(keep = true) {
     this.resend = this.resend || [];
-    if (keep) for (const tr of this.out) if (!tr.done && tr.art === "datei") this.resend.push([tr.name, tr.typ, tr.comp ? pako.inflate(tr.data) : tr.data, tr.comp]);
+    if (keep) for (const tr of this.out) if (!tr.done && tr.art === "datei") this.resend.push([tr.name, tr.typ, tr.comp ? entpacken(tr.data, MAX_LINK_MEM) : tr.data, tr.comp]);
     this.resend = this.resend.slice(-16);
     for (const tr of this.inc.values()) tr.cleanup(keep);
   }
@@ -676,7 +677,7 @@ export class LinkEngine extends LiveEngine {
     let content;
     try {
       content = tr.mem;
-      if (m.zlib) { content = pako.inflate(content); if (content.length > MAX_LINK_MEM) throw new Error("entpackt zu groß"); }
+      if (m.zlib) content = entpacken(content, MAX_LINK_MEM);
       if (content.length !== m.groesse) throw new Error("Größe passt nicht");
     } catch (e) { tr.fail(`nicht gespeichert (${e.message})`); this._finishIn(tr, ST_REJ); return; }
     this._finishIn(tr, ST_DONE);
@@ -991,4 +992,4 @@ export class LinkEngine extends LiveEngine {
     return concatF([new Float64Array(Math.floor(0.05 * fs)), x]);
   }
 }
-export { OutTransfer, InTransfer };
+export { OutTransfer, InTransfer, Layout };

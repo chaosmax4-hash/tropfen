@@ -7,7 +7,7 @@
    Temp-Ordner, der erst nach vollständiger Prüfung umbenannt wird). Ältere Tropfen-Versionen, das Discord-Plugin und
    die Web-App liefern die .tar-Datei – mit jedem Packprogramm (7-Zip, tar) zu öffnen.
    Einzeln: jede Datei des Ordners wird für sich zu .trpf (gleiche Ordnerstruktur im Ziel)."""
-import os, queue, shutil, stat, tarfile, threading, time
+import collections, os, queue, shutil, stat, tarfile, threading, time
 
 BLOCK = 512
 
@@ -55,15 +55,17 @@ def plan(folder: str):
 
 
 class TarStream:
-    """Liest den Ordner als tar-Strom (read(n)) – ohne Zwischendatei, Speicher ~ ein Block."""
+    """Liest den Ordner als tar-Strom (read(n)) – ohne Zwischendatei, Speicher ~ ein Block. geplant: Ergebnis von plan(), wenn es das schon gibt.
+       geaendert: Dateien, in die während des Lesens ein Programm geschrieben hat (davon ist nur drin, was vorher da war)."""
 
-    def __init__(self, folder: str):
-        self.entries, self.size, self.skipped, top = plan(folder)
+    def __init__(self, folder: str, geplant: tuple = None):
+        self.entries, self.size, self.skipped, top = geplant or plan(folder)
+        self.geaendert = []
         self.name = top + ".tar"
         try: self.mtime = int(os.stat(folder).st_mtime)
         except OSError: self.mtime = int(time.time())
         self.files = sum(1 for _t, p in self.entries if p)
-        self._gen = self._produce(); self._buf = b""; self._sent = 0
+        self._gen = self._produce(); self._teile, self._da = collections.deque(), 0; self._sent = 0
 
     def _produce(self):
         for ti, p in self.entries:
@@ -71,18 +73,27 @@ class TarStream:
             if p is None: continue
             left = ti.size
             with open(p, "rb") as f:
+                vorher = os.fstat(f.fileno())
                 while left:
                     b = f.read(min(1 << 20, left))
                     if not b: raise FolderError(f"„{p}“ wurde während des Verschlüsselns kleiner – bitte erneut versuchen.")
                     left -= len(b); yield b
+                nachher = os.fstat(f.fileno())
+                if nachher.st_size != ti.size or nachher.st_mtime_ns != vorher.st_mtime_ns: self.geaendert.append(ti.name)
             if ti.size % BLOCK: yield b"\0" * (BLOCK - ti.size % BLOCK)
         yield b"\0" * (2 * BLOCK)
 
     def read(self, n: int) -> bytes:
-        while len(self._buf) < n:
-            try: self._buf += next(self._gen)
+        while self._da < n:                                     # Stücke sammeln und einmal zusammensetzen (viele kleine Dateien)
+            try: b = next(self._gen)
             except StopIteration: break
-        out, self._buf = self._buf[:n], self._buf[n:]
+            self._teile.append(b); self._da += len(b)
+        out, k = [], min(n, self._da)
+        while k:
+            b = self._teile.popleft()
+            if len(b) > k: self._teile.appendleft(b[k:]); b = b[:k]
+            out.append(b); k -= len(b)
+        out = b"".join(out); self._da -= len(out)
         self._sent += len(out)
         if self._sent > self.size: raise FolderError("Ordner hat sich während des Verschlüsselns verändert.")
         return out
@@ -150,6 +161,8 @@ class FolderSink:
         from tropfen.data.fileio import temp_name
         self.tmp = temp_name(dst)                             # (Grok C-10) kurz – auch bei sehr langen Namen
         os.makedirs(self.tmp)
+        self.rechte = stat.S_IMODE(os.stat(self.tmp).st_mode)
+        if not _WIN: os.chmod(self.tmp, 0o700)                # solange noch nicht alles geprüft ist, sieht niemand sonst hinein
         self.pipe, self.err, self.count = _Pipe(), None, 0
         self.umbenannt = []                                   # (Archiv-Name, tatsächlicher Name) bei Namens-Doppeln
         self.th = threading.Thread(target=self._run, daemon=True); self.th.start()
@@ -204,6 +217,7 @@ class FolderSink:
         self.pipe.put(None); self.th.join()
         if ok and self.err is None:
             try:
+                if not _WIN: os.chmod(self.tmp, self.rechte)
                 os.replace(self.tmp, self.dst)
                 return
             except OSError as e:
@@ -216,22 +230,26 @@ class FolderSink:
         if ok and self.err: raise FolderError(f"Ordner entpacken: {self.err}")
 
 
-def encrypt_folder(folder: str, dst: str, master1: str, master2: str, master3: str, extra=None, schutz: int = 0) -> dict:
+def encrypt_folder(folder: str, dst: str, master1: str, master2: str, master3: str, extra=None, schutz: int = 0, geplant: tuple = None) -> dict:
     from tropfen.core.filecrypt import encrypt_file
-    src = TarStream(folder)
+    src = TarStream(folder, geplant)
     info = encrypt_file(None, dst, master1, master2, master3, extra, compress=False,
                         file_type={"desc": "Ordner (tar)", "compressible": False}, source=src,
                         meta_extra={"ordner": True, "dateien": src.files}, schutz=schutz)
-    return dict(info, dateien=src.files, uebersprungen=src.skipped)
+    return dict(info, dateien=src.files, uebersprungen=src.skipped, geaendert=src.geaendert)
 
 
-def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str, master3: str, extra=None, log=None, schutz: int = 0) -> dict:
+def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str, master3: str, extra=None, log=None, schutz: int = 0,
+                        ueberschreiben: bool = False) -> dict:
     """Jede Datei einzeln zu .trpf – gleiche Unterordner im Ziel. Alle teilen sich ein S3-Salz: Die langsame Ableitung läuft einmal
        je Ordner statt einmal je Datei (1000 Dateien: Sekunden statt einer halben Stunde)."""
     from tropfen.core.filecrypt import encrypt_file, FILE_EXT
+    from tropfen.data.fileio import _im_ordner
     folder = os.path.abspath(folder); out_folder = os.path.abspath(out_folder)
-    if out_folder == folder or out_folder.startswith(folder + os.sep):
+    if _im_ordner(out_folder, folder):                        # auch über eine Verknüpfung oder in anderer Groß-/Kleinschreibung
         raise FolderError("Zielordner darf nicht im Quellordner liegen.")
+    if os.path.isdir(out_folder) and os.listdir(out_folder) and not ueberschreiben:
+        raise FolderError(f"Im Zielordner liegt schon etwas: {out_folder}. Bitte einen neuen oder leeren Ordner nehmen.")
     n, skipped, salz = 0, 0, os.urandom(32)
     for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if not os.path.islink(os.path.join(dirpath, d)))

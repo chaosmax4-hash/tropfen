@@ -149,7 +149,7 @@ export function s3Bits(master3, zusatz) {
   const be = estimateBits(x), [a, b] = [master3, x].map(s => String(s || "").normalize("NFKC").toLowerCase());
   return a && b && (a.includes(b) || b.includes(a)) ? Math.max(bm, be) : bm + be;
 }
-const ganz = b => { const f = Math.floor(b); return b - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(b); };   // wie Python „:.0f“
+export const ganz = b => { const f = Math.floor(b); return b - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(b); };   // wie Python „:.0f“
 export const SCHWACH = 60, MITTEL = 100;                       // Bit: darunter „leicht zu erraten“ bzw. „könnte stärker sein“ (auch in der Sicherheits-Übersicht)
 /** wie keys.strength_text: [Text (deutsch, für T()), Stufe "ok"|"warn"|"err"] */
 export function strengthText(b) {

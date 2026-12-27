@@ -282,8 +282,8 @@ else:
     seiten = [x.lower() for x in re.findall(r"--seite: #([0-9a-f]{6});", css)]
     ok(farbe("values") == seiten[0] and farbe("values-night") == seiten[1] and "Material.NoActionBar" in open(os.path.join(ROOT, "android/app/src/main/res/values-night/themes.xml"), encoding="utf-8").read(),
        "Handy: Startbild hell und dunkel in derselben Farbe wie die Seite (nichts blitzt auf)")
-    ok(all(x in java for x in ("public void leisten(final String farbe, final boolean dunkel)", "tkSystemDunkel(", "onConfigurationChanged(")),
-       "Handy: Leisten folgen dem Aussehen, Nachtmodus wird gemeldet")
+    ok(all(x in java for x in ("public void leisten(final String farbe, final boolean dunkel)", "tkSystemDunkel(", "tkSystemSchrift(", "fontScale", "onConfigurationChanged(")),
+       "Handy: Leisten folgen dem Aussehen, Nachtmodus und Schriftgröße werden gemeldet")
     app._finish_close() if hasattr(app, "_finish_close") else app.destroy()
 
 print(f"\n{'ALLE OK' if not fails else f'{fails} FEHLER'}  ({time.time() - T0:.0f} s)")

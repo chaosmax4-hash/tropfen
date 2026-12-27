@@ -57,6 +57,10 @@ try:
     pg.evaluate("tkSystemDunkel(false)"); hell = pg.evaluate("[document.documentElement.dataset.modus, ...LEISTEN]")
     pg.evaluate("delete window.TkBridge")
     ok(dunkel == ["dunkel", "#16181d", True] and hell == ["hell", "#f3f5fa", False], f"Nachtmodus des Handys gilt sofort, Leisten in derselben Farbe {dunkel} {hell}")
+    gross = "() => parseFloat(getComputedStyle(document.body).fontSize)"; vorher = pg.evaluate(gross)
+    pg.evaluate("tkSystemSchrift(1.3)"); da = pg.evaluate(gross); breit = pg.evaluate("document.documentElement.scrollWidth <= innerWidth"); u.shot("ui_00_schrift")
+    pg.evaluate("tkSystemSchrift(1)")
+    ok(abs(da / vorher - 1.3) < 0.02 and breit and pg.evaluate(gross) == vorher, f"Schriftgröße aus den Einstellungen des Handys gilt sofort ({vorher:.1f} → {da:.1f}), nichts ragt über den Rand")
     u.seite("Dateien")
     # --- Datei verschlüsseln über die Dateiauswahl
     u.click("Datei verschlüsseln…"); u.wait(600)

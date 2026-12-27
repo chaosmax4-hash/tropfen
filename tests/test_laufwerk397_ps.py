@@ -213,5 +213,43 @@ if True:
             ok("$p = " in skript.split("$belegt")[0], f"{wo}: $p ist gesetzt, bevor der Buchstaben-Baustein läuft")
 ok(skripte >= 20, f"{skripte} PowerShell-Skripte geprüft")
 
+# So startet Tropfen sie: im Klartext in der Befehlszeile, nichts verkodet oder an Regeln vorbei (Virenscanner), und Windows zerlegt die Zeile
+# wieder in genau dasselbe Skript
+sys.path.insert(0, ROOT)
+import subprocess
+from tropfen.laufwerk import windows as W
+
+
+def zerlegt(zeile):
+    """Eine Befehlszeile nach den Regeln von CommandLineToArgvW."""
+    aus, i, n = [], 0, len(zeile)
+    while i < n:
+        while i < n and zeile[i] in " \t": i += 1
+        if i >= n: break
+        arg, innen = "", False
+        while i < n and (innen or zeile[i] not in " \t"):
+            k = i
+            while k < n and zeile[k] == "\\": k += 1
+            if k < n and zeile[k] == '"':
+                arg += "\\" * ((k - i) // 2)
+                if (k - i) % 2: arg += '"'
+                else: innen = not innen
+                i = k + 1
+            elif k > i: arg += zeile[i:k]; i = k
+            else: arg += zeile[i]; i += 1
+        aus.append(arg)
+    return aus
+
+
+ruf, echt = [], subprocess.run
+subprocess.run = lambda a, **k: ruf.append((a, k)) or subprocess.CompletedProcess(a, 0, b"", b"")
+try:
+    for s in alle_skripte(ROOT):
+        if s["skript"] is not None: W.ps(s["skript"])
+finally: subprocess.run = echt
+ok(len(ruf) >= 20 and all(zerlegt(subprocess.list2cmdline(a)) == a and a[-1] == a[-1].strip() for a, _k in ruf), f"{len(ruf)} Befehlszeilen kommen unverändert an")
+ok(all(len(subprocess.list2cmdline(a)) < 32000 for a, _k in ruf), f"längste Befehlszeile: {max(len(subprocess.list2cmdline(a)) for a, _k in ruf)} Zeichen (erlaubt 32 767)")
+ok(not any(re.search(r"(?i)-enc(odedcommand)?\b|bypass|windowstyle|\biex\b|invoke-expression|frombase64", " ".join(a)) for a, _k in ruf) and all(k.get("stdin") == subprocess.DEVNULL for _a, k in ruf), "nichts verkodet, nichts versteckt")
+
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER")
 sys.exit(1 if fails else 0)

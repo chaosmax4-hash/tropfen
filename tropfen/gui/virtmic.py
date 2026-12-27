@@ -8,14 +8,14 @@
    Linux (PulseAudio/PipeWire): ohne Treiber – ein virtueller Ausgang „Tropfen“ und eine Quelle „Tropfen-Mikrofon“
    werden per pactl angelegt (bis zum Neustart des Tonsystems).
    Android/macOS: nicht möglich bzw. nur mit Fremdsoftware (macOS: BlackHole) – es gibt einen Hinweis."""
-import os, platform, subprocess, sys, tempfile, threading, urllib.request, zipfile
+import os, platform, re, subprocess, sys, tempfile, threading, urllib.request, zipfile
 
 VENDOR_PAGE = "https://vb-audio.com/Cable/"
 PACK_URLS = ("https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip",
              "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip",
              "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip")
 MAX_ZIP = 20 << 20                       # das Paket hat ≈ 1,3 MB – alles Größere ist nicht das Paket
-SIGNERS = ("vb-audio", "vincent burel", "burel")
+SIGNER = re.compile(r'(?:^|,\s*)(?:CN|O)="?(?:vincent burel|vb-audio)\b', re.I)      # Inhaber des Zertifikats, nicht irgendwo im Text
 DONATION = "VB-CABLE ist Donationware von VB-Audio (vb-audio.com) – Beteiligungen sind willkommen."
 LINUX_SINK = "Tropfen"
 LINUX_SOURCE = "Tropfen-Mikrofon"
@@ -74,6 +74,7 @@ def extract_setup(zip_path: str, dest_dir: str, machine: str = None) -> str:
             target = os.path.realpath(os.path.join(root, info.filename))
             if not (target == root or target.startswith(root + os.sep)):
                 raise ValueError("unsicherer Pfad im Paket")
+        if sum(i.file_size for i in z.infolist()) > 8 * MAX_ZIP: raise ValueError("Datei zu groß")
         z.extractall(root)
         names = z.namelist()
     exe = pick_setup(names, machine)
@@ -95,7 +96,7 @@ def check_signature(exe: str, runner=None):
     lines = [x.strip() for x in (r.stdout or "").splitlines() if x.strip()]
     status = lines[0] if lines else "?"
     subject = lines[1] if len(lines) > 1 else ""
-    ok = status.lower() == "valid" and any(s in subject.lower() for s in SIGNERS)
+    ok = status.lower() == "valid" and bool(SIGNER.search(subject))
     return ok, f"Signatur: {status}, {subject or 'kein Zertifikat'}"
 
 

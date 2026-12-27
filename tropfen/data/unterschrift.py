@@ -5,8 +5,8 @@
    der Pakete mit Stand und SHA-256, unterschrieben mit dem Tropfen-Schlüssel, der nur auf dem PC des Autors liegt (derselbe,
    mit dem die Android-App unterschrieben ist; android/selbst-bauen/Unterschreiben.java).
 
-   Regel (data/update.py, discord/src/selfupdate.js): Hat eine Installation einmal eine gültige Unterschrift gesehen, spielt
-   sie nie wieder von selbst etwas ein, das nicht unterschrieben ist – sie zeigt dann nur noch den Hinweis mit dem Link.
+   Regel (data/update.py, discord/src/selfupdate.js): Von selbst wird nur eingespielt, was hier unterschrieben ist. Fehlt die
+   Unterschrift, gibt es nur den Hinweis mit dem Link.
 
    Aufbau (UTF-8, LF); unterschrieben sind alle Bytes vor der Zeile „# Unterschrift …“ (RSA 3072, PKCS#1 v1.5, SHA-256):
       # Tropfen-Unterschrift v1

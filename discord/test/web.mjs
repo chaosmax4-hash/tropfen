@@ -19,7 +19,7 @@ const errs = []; page.on("pageerror", e => errs.push(e.message));
 page.on("dialog", d => d.accept());
 await page.goto(base);
 await page.waitForSelector("nav button");
-ok(await page.locator("nav button").count() === 7, "Web-App lädt: Nachricht, Dateien, Live-Funk, Schlüssel, Geräte-Sync, Einstellungen, Hilfe");
+ok(await page.locator("nav button").count() === 8, "Web-App lädt: Nachricht, Dateien, Live-Funk, Ton, Schlüssel, Geräte-Sync, Einstellungen, Hilfe");
 // Schlüsselbund „Anna“ anlegen
 await page.getByRole("button", { name: "Schlüssel", exact: true }).click(); await page.getByRole("button", { name: "Von Hand eingeben…" }).click();
 const f = page.locator("section input");
@@ -68,8 +68,8 @@ fs.writeFileSync(path.join(top, "a.txt"), "eins"); fs.writeFileSync(path.join(to
 }
 const p2 = await ctx.newPage(); await p2.goto(base + "#datei"); await p2.waitForSelector("nav button");
 await p2.locator("section select").first().evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); });
-await p2.getByRole("button", { name: "Ordner verschlüsseln…" }).click();
-const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 }), p2.setInputFiles("input[webkitdirectory]", top)]);
+const [ordnerwahl] = await Promise.all([p2.waitForEvent("filechooser"), p2.getByRole("button", { name: "Ordner verschlüsseln…" }).click()]);
+const [dl2] = await Promise.all([p2.waitForEvent("download", { timeout: 60000 }), ordnerwahl.setFiles(top)]);
 await p2.close();
 fs.writeFileSync(path.join(od, "o.trpf"), fs.readFileSync(await dl2.path()));
 const outd = path.join(od, "aus"); fs.mkdirSync(outd);
@@ -78,6 +78,51 @@ from tropfen.core.filecrypt import decrypt_file; from tropfen.core.keys import p
 print(decrypt_file(sys.argv[1], sys.argv[2], ${JSON.stringify(ANNA.s2_master)}, ${JSON.stringify(ANNA.s3_master)}, parse_extra(${JSON.stringify(ANNA.s3_zusatzschluessel)}), master1=${JSON.stringify(ANNA.s1_master)})["path"])`, path.join(od, "o.trpf"), outd]);
 ok(fs.readFileSync(path.join(outd, "Fotos", "a.txt"), "utf8") === "eins" && fs.readFileSync(path.join(outd, "Fotos", "sub", "x".repeat(110), "bild.bin")).length === 70000,
   "Ordner im Browser verschlüsselt (lange Pfade) → die App packt ihn wieder als Ordner aus");
+{ // (3.9.7) … und der Browser macht selbst wieder einen Ordner daraus: ZIP von selbst, auf Wunsch gleich in einen gewählten Ordner
+  const p3 = await ctx.newPage(); await p3.goto(base + "#datei"); await p3.waitForSelector("nav button");
+  const [fc] = await Promise.all([p3.waitForEvent("filechooser"), p3.getByRole("button", { name: "Datei entschlüsseln…" }).click()]);
+  const [z] = await Promise.all([p3.waitForEvent("download", { timeout: 60000 }), fc.setFiles(path.join(od, "o.trpf"))]);
+  const inhalt = JSON.parse(execFileSync("python3", ["-c", "import sys,zipfile,json; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps([z.testzip(), {n: len(z.read(n)) for n in z.namelist() if not n.endswith('/')}]))", await z.path()]));
+  ok(z.suggestedFilename() === "Fotos.zip" && inhalt[0] === null && inhalt[1]["a.txt"] === 4 && inhalt[1][`sub/${"x".repeat(110)}/bild.bin`] === 70000, "Ordner im Browser entschlüsselt: Fotos.zip mit allen Unterordnern");
+  await p3.evaluate(() => { window.showDirectoryPicker = () => navigator.storage.getDirectory(); });      // statt des Auswahlfensters: der eigene Speicher der Seite
+  await p3.getByRole("button", { name: "In einen Ordner auspacken…" }).click(); await p3.getByText("Ausgepackt nach").waitFor({ timeout: 20000 });
+  const da = await p3.evaluate(async l => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle("Fotos"), u = await (await d.getDirectoryHandle("sub")).getDirectoryHandle("x".repeat(l));
+    return [await (await (await d.getFileHandle("a.txt")).getFile()).text(), (await (await u.getFileHandle("bild.bin")).getFile()).size]; }, 110);
+  ok(da[0] === "eins" && da[1] === 70000, "„In einen Ordner auspacken…“ schreibt den ganzen Ordner");
+  // Ordner-Auswahl abgebrochen: nichts bleibt hängen
+  const [ab] = await Promise.all([p3.waitForEvent("filechooser"), p3.getByRole("button", { name: "Ordner verschlüsseln…" }).click()]); void ab;
+  await p3.evaluate(() => document.querySelector("input[webkitdirectory]").dispatchEvent(new Event("cancel")));
+  ok(await p3.locator("input[webkitdirectory]").count() === 0, "Ordner-Auswahl abgebrochen: das unsichtbare Feld ist wieder weg");
+  // Text und Ergebnis bleiben beim Seitenwechsel; ein misslungener Versuch lässt kein altes Ergebnis stehen
+  const seite = n => p3.getByRole("button", { name: n, exact: true }).click(), feld = i => p3.locator("section textarea").nth(i), sagt = t => p3.waitForFunction(x => new RegExp(x).test(document.querySelector(".msg").textContent), t, { timeout: 60000 });
+  await seite("Nachricht"); await p3.locator("section select").nth(1).selectOption("2"); await feld(0).fill("Entwurf"); await p3.getByRole("button", { name: "Verschlüsseln", exact: true }).click(); await sagt("Verschlüsselt \\(");
+  const code = await feld(1).inputValue(); await seite("Dateien"); await seite("Nachricht");
+  ok(code.length > 20 && await feld(0).inputValue() === "Entwurf" && await feld(1).inputValue() === code, "Seitenwechsel: Text und Ergebnis stehen noch da");
+  await feld(0).fill(""); await p3.getByRole("button", { name: "Verschlüsseln", exact: true }).click(); await p3.waitForFunction(() => document.querySelector(".msg.bad"));
+  ok(await feld(1).inputValue() === "", "misslungener Versuch: das alte Ergebnis ist weg – " + await p3.locator(".msg").innerText());
+  await feld(0).fill("noch einmal"); await p3.getByRole("button", { name: "Verschlüsseln", exact: true }).click(); await sagt("Verschlüsselt \\(");
+  await p3.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("verboten")) }, configurable: true }));
+  await p3.getByRole("button", { name: "Kopieren", exact: true }).click(); await sagt("Kopieren nicht erlaubt");
+  ok(await p3.evaluate(() => { const t = document.querySelectorAll("section textarea")[1]; return t.selectionEnd - t.selectionStart === t.value.length; }), "Kopieren verboten: gesagt und der Text ist markiert");
+  await p3.close();
+}
+{ // (3.9.7) Seite „Ton“: Text als Ton-Datei und wieder zurück, Kanaltest mit Antwort
+  const p4 = await ctx.newPage(); await p4.goto(base + "#ton"); await p4.waitForSelector("nav button"); const ablage = fs.mkdtempSync(path.join(os.tmpdir(), "ton"));
+  const wahl = i => p4.locator("section select").nth(i), knopf = n => p4.getByRole("button", { name: n }), sagt = t => p4.waitForFunction(x => new RegExp(x).test(document.querySelector(".msg").textContent), t, { timeout: 90000 });
+  await wahl(0).evaluate(s => { s.value = [...s.options].find(o => o.text.startsWith("Anna")).value; s.dispatchEvent(new Event("change")); }); await wahl(1).selectOption("2");
+  const speichere = async (n, als) => { const [d] = await Promise.all([p4.waitForEvent("download", { timeout: 90000 }), knopf(n).click()]), q = path.join(ablage, als); fs.copyFileSync(await d.path(), q); return [d.suggestedFilename(), q]; };
+  const oeffne = async q => { const [c] = await Promise.all([p4.waitForEvent("filechooser"), knopf("Aufnahme öffnen…").click()]); await c.setFiles(q); };
+  await p4.locator("section textarea").first().fill("Ton-Gruß 🌧"); const [n1, q1] = await speichere("Text als Ton-Datei…", "a.wav"); await sagt("zur Probe gelesen");
+  await oeffne(q1); await sagt("Aufnahme gelesen");
+  ok(n1 === "Tropfen_Nachricht.wav" && await p4.locator("section textarea[readonly]").inputValue() === "Ton-Gruß 🌧", "Seite „Ton“: Text als Ton-Datei gespeichert und aus der Aufnahme entschlüsselt");
+  const [, q2] = await speichere("Kanaltest-WAV erzeugen…", "test.wav"); await oeffne(q2); await p4.locator("section table").waitFor({ timeout: 90000 }); const zeilen = await p4.locator("section tbody tr").count();
+  const [, q3] = await speichere("Antwort-WAV: nur Ergebnis…", "antwort.wav"); await sagt("Antwort gespeichert"); await oeffne(q3); await p4.getByText("Bericht der Gegenstelle").waitFor({ timeout: 60000 });
+  await knopf("Empfehlung übernehmen").click(); await sagt("Übernommen");      // (nur bei der Antwort: das Ergebnis eines Tests gilt für die andere Seite)
+  ok(zeilen === 9 && await wahl(2).inputValue() === "13", `Kanaltest: ausgewertet (${zeilen} Zeilen), Antwort gelesen, Tempo-Stufe ${await wahl(2).inputValue()} übernommen`);
+  const [c4] = await Promise.all([p4.waitForEvent("filechooser"), knopf("Datei als Ton-Datei…").click()]), brief4 = path.join(ablage, "zettel.txt"); fs.writeFileSync(brief4, "Kleiner Zettel");
+  const [d4] = await Promise.all([p4.waitForEvent("download", { timeout: 90000 }), c4.setFiles(brief4)]), q4 = path.join(ablage, "zettel.wav"); fs.copyFileSync(await d4.path(), q4); await oeffne(q4); await p4.locator("section pre").waitFor({ timeout: 90000 });
+  ok(d4.suggestedFilename() === "zettel_funk.wav" && await p4.locator("section pre").innerText() === "Kleiner Zettel", "Datei als Ton-Datei und zurück"); await p4.close(); fs.rmSync(ablage, { recursive: true, force: true });
+}
 // Sync mit eigenem Server (CORS) – gleicher Tresor wie die App
 const sdir = fs.mkdtempSync(path.join(os.tmpdir(), "srv")), port = 19765 + Math.floor(Math.random() * 500);
 const sp = spawn("python3", [ROOT + "/tools/sync_server.py", "--ordner", sdir, "--token", "tok", "--host", "127.0.0.1", "--port", String(port)], { stdio: "ignore" });
@@ -104,8 +149,8 @@ const swInfo = await page.evaluate(async () => ({ c: !!navigator.serviceWorker.c
 await ctx.setOffline(true);
 await page.reload().catch(e => console.log("reload:", e.message.slice(0, 120)));
 await page.waitForTimeout(1500);
-if (await page.locator("nav button").count().catch(() => 0) !== 7) console.log("offline debug", JSON.stringify(swInfo), (await page.content().catch(() => "")).slice(0, 300));
-ok(await page.locator("nav button").count().catch(() => 0) === 7, "offline: Web-App startet aus dem Zwischenspeicher");
+if (await page.locator("nav button").count().catch(() => 0) !== 8) console.log("offline debug", JSON.stringify(swInfo), (await page.content().catch(() => "")).slice(0, 300));
+ok(await page.locator("nav button").count().catch(() => 0) === 8, "offline: Web-App startet aus dem Zwischenspeicher");
 await ctx.setOffline(false);
 // (3.9.7) nirgends „null“, „undefined“ oder „NaN“ auf dem Bildschirm
 await page.goto(base); await page.locator("nav button").first().waitFor({ timeout: 20000 }); const schrott = [];
@@ -196,7 +241,7 @@ await sw.evaluate(async () => chrome.scripting.unregisterContentScripts()); awai
 fr = await fenster(); ok((await fr.locator("section textarea").first().inputValue()) === msgCode, "Rechtsklick → „Mit Tropfen …“: geht ohne dauerhafte Erlaubnis, mit dem markierten Text");
 const pop = await bc.newPage(); await pop.goto(`chrome-extension://${extId}/panel.html`);
 await pop.locator("nav button").first().waitFor({ timeout: 20000 }).catch(() => {});
-ok(await pop.locator("nav button").count() === 7, "Erweiterungs-Popup (panel.html) lädt");
+ok(await pop.locator("nav button").count() === 8, "Erweiterungs-Popup (panel.html) lädt");
 // (3.9.2) Live-Link und Hilfe auch in der Erweiterung
 await pop.getByRole("button", { name: "Live-Funk", exact: true }).click();
 ok(await pop.getByText("Live in eigenem Tab öffnen").count() === 1, "Erweiterung: „Live-Funk“ bietet den eigenen Tab an (Mikrofon)");

@@ -5,6 +5,8 @@
    Aufruf: python3 tests/test_stand397.py"""
 import datetime, hashlib, io, json, os, re, struct, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, ".."); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(2, HERE)
+import unterschreiben as S; S.einsetzen()
 import release_pruefsummen as RP
 import stand as ST
 from tropfen.data import update
@@ -73,9 +75,10 @@ def get(url, limit=0, timeout=0):
 
 
 def release(ver, inhalt, staende, liste=None):
-    """staende: {Datei: Stand}; liste: eigener Text statt der erzeugten SHA256SUMS.txt"""
+    """staende: {Datei: Stand}; liste: eigener Text statt der erzeugten SHA256SUMS.txt. Unterschrieben ist dieselbe Liste."""
     WEB.clear()
-    WEB[update.API] = json.dumps({"tag_name": "v" + ver, "assets": [{"name": n, "browser_download_url": BASIS + n} for n in list(inhalt) + ["SHA256SUMS.txt"]]}).encode()
+    WEB[update.API] = json.dumps({"tag_name": "v" + ver, "assets": [{"name": n, "browser_download_url": BASIS + n} for n in list(inhalt) + ["SHA256SUMS.txt", "UNTERSCHRIFT.txt"]]}).encode()
+    WEB[BASIS + "UNTERSCHRIFT.txt"] = S.liste(ver, inhalt, staende, liste)
     for n, x in inhalt.items(): WEB[BASIS + n] = x
     WEB[BASIS + "SHA256SUMS.txt"] = (liste if liste is not None else f"# Tropfen {ver}\n" + "".join(f"# Stand {s}  {n}\n" for n, s in staende.items())
                                      + "".join(f"{hashlib.sha256(x).hexdigest()}  {n}\n" for n, x in inhalt.items())).encode()

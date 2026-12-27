@@ -6,6 +6,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 T = tempfile.mkdtemp(); os.environ.update(XDG_CONFIG_HOME=os.path.join(T, "cfg"), HOME=os.path.join(T, "home"), APPDATA=os.path.join(T, "cfg"), TMPDIR=os.path.join(T, "tmp"))
 for d in ("cfg/tropfen", "home", "tmp", "Programme"): os.makedirs(os.path.join(T, d))
 tempfile.tempdir = os.path.join(T, "tmp")
+sys.path.insert(1, HERE)
+import unterschreiben as S_; S_.einsetzen()
 from tropfen.data import update
 from tropfen.version import STAND, VERSION
 fails = 0
@@ -49,7 +51,8 @@ ok(update.kind() is None and update.asset_name(VERSION) == NAME, "noch nicht nac
 WEB, B = {}, "https://github.com/chaosmax4-hash/tropfen/releases/download/v9/"
 def release(daten, stand):
     sums = f"# Stand {stand}  {NAME}\n{hashlib.sha256(daten).hexdigest()}  {NAME}\n".encode()
-    WEB.update({update.API: json.dumps({"tag_name": "v" + VERSION, "html_url": "x", "assets": [{"name": n, "browser_download_url": B + n} for n in (NAME, "SHA256SUMS.txt")]}).encode(),
+    WEB.update({update.API: json.dumps({"tag_name": "v" + VERSION, "html_url": "x", "assets": [{"name": n, "browser_download_url": B + n} for n in (NAME, "SHA256SUMS.txt", "UNTERSCHRIFT.txt")]}).encode(),
+                B + "UNTERSCHRIFT.txt": S_.liste(VERSION, {NAME: daten}, {NAME: stand}),
                 B + NAME: daten, B + "SHA256SUMS.txt": sums})
 def get(url, timeout=0, limit=0): return WEB[url]
 def in_datei(url, ziel, timeout=0, limit=0):
