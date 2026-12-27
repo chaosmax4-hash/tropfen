@@ -28,6 +28,18 @@ Master S3 + Zusatzschlüssel → pro Nachricht zufälliges 256-Bit-Salt → Argo
 
 Darüber liegt ein HMAC-SHA-512-Tag (256 Bit), der zugleich den Schlüssel bindet (Key-Commitment). Das Salt steht dreimal im Geheimtext; Bitfehler darin werden per Mehrheitsentscheid behoben. Weichen die Kopien um mehr als 96 Bit voneinander ab, ist es kein S3-Text – dann bricht Tropfen VOR der teuren Ableitung ab. Bricht eine der drei Chiffren-Familien, schützen die beiden anderen weiter.
 
+### Zusatz-Schichten über S3 (abschaltbar, am Anfang aus)
+
+Vier Blockchiffren aus vier Ländern, jede mit eigenem Schlüssel und eigenem Zähler, im Zählermodus über dem fertigen S3-Ergebnis: Kalyna-256/512 (Ukraine), Kuznyechik (Russland), SM4 (China), ARIA-256 (Südkorea). Sie ersetzen nichts, S1 → S2 → S3 bleibt darunter unverändert. Vier unabhängige Schlüsselströme übereinander sind mindestens so stark wie der stärkste: Eine Hintertür in einem Verfahren öffnet nichts.
+
+- Ehrliche Grenzen: Gegen eine Hintertür im Zufallsgenerator, in der Schlüsselableitung oder im Programm selbst helfen sie nicht. Die vier Chiffren rechnen mit Tabellen; ein Schadprogramm auf demselben Rechner könnte aus Laufzeiten etwas ableiten – es könnte aber auch gleich den Klartext lesen.
+- Gerechnet wird in C (`tropfen/laufwerk/kern/zusatz.h`, dieselbe Datei steckt in der WebAssembly des Browsers), sonst mit numpy, zur Not in reinem Python. Am PC etwa 35 MB je Sekunde und Prozessorkern.
+- Sie gelten für Nachrichten mit S3 und für Dateien. Laufwerke benutzen sie nicht. Bei Nachrichten ist von außen nicht zu sehen, ob sie an sind; bei Dateien steht es im Kopf (Version 5).
+
+### Unterschriften
+
+Der gemeinsame Schlüsselbund beweist nur, dass jemand aus der Runde geschrieben hat. Die Unterschrift (Ed25519) zeigt, wer. Unterschrieben werden Inhalt, Zeit und eine Bindung an Schlüsselbund und Stufe; so kann niemand eine unterschriebene Nachricht neu verschlüsseln und jemand anderem unterschieben. Sie steckt innen in der Verschlüsselung. Merken und vergleichen geht über die Kennung, 24 Zeichen am Telefon. Die Zeit behauptet der Absender; einem großen Quantenrechner hielte Ed25519 nicht stand (der Inhalt bleibt davon unberührt).
+
 ## Geheimnisse und Schlüsselableitung
 
 - Es gibt KEINE Mindestlängen. Jedes Geheimnis ist erlaubt, auch ein leeres. Die Stärkeanzeige neben jedem Feld färbt sich rot/orange bei schwachen Werten. Für echte Sicherheit: ≥ 80 Bit (S1/S2) bzw. ≥ 128 Bit (S3: Master S3 und Zusatzschlüssel zusammen); „sehr stark“ (≥ 256 Bit) bleibt auch gegen Grover ≥ 128 Bit.
@@ -249,12 +261,13 @@ Alle Krypto-Bausteine stammen aus geprüften Bibliotheken (libsodium, OpenSSL/cr
 ```text
 tropfen/deps, errors, resources   optionale Pakete, Fehlerarten, Grenzen/Budgets, Abbruch, Fortschritt,
                                   höchstens eine speicherharte Ableitung gleichzeitig, Speicherprüfung
-tropfen/core/     Krypto          S1, S2, S3, Schlüsselableitung, Datei-Container (.trpf), Direktverbindung
+tropfen/core/     Krypto          S1, S2, S3, Zusatz-Schichten, Unterschriften, Schlüsselableitung, Datei-Container
+                                  (.trpf), Fehlerschutz, Dateien in Teilen, Schlüsselbund aufteilen, Direktverbindung
 tropfen/legacy/   Altformate      nur lesen: Tropfen 2.0/2.1
 tropfen/audio/    Übertragung     BFSK, OFDM, LDPC, Kanaltest, Fountain-Code, Sitzungen, Live-Audio, Tempo-Messung,
                                   Direktverbindung, Funk-Arten mit 10 Stufen
-tropfen/data/     Daten           Schlüsselbund (auch der automatische), Dateitypen, Einstellungen, sicheres
-                                  Schreiben
+tropfen/data/     Daten           Schlüsselbund (auch der automatische), Papierkorb, bekannte Unterschriften,
+                                  Geräte-Sync, Tresor, Dateitypen, Einstellungen, sicheres Schreiben und Löschen
 tropfen/app/      Anwendung       Aufträge ohne Oberfläche (Verschlüsseln, Entschlüsseln, Funk, Dateien)
 tropfen/gui/, tropfen/cli.py      Oberfläche (Hauptfenster mit Live-Leiste) und Kommandozeile
 ```

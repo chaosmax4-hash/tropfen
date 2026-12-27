@@ -56,6 +56,11 @@
     fetch('ev', { method: 'POST', body: s, headers: { 'Content-Type': 'application/json' } }).catch(() => {});
   }
   function ev(id, k, extra) { send(Object.assign({ t: 'ev', id: id, k: k }, extra || {})); }
+  // Tippen und Rollen melden, auch wenn kein Feld davon betroffen ist: Daran misst Tropfen, ob noch jemand da ist (höchstens alle 20 s)
+  let wach = 0;
+  for (const e of ['pointerdown', 'keydown', 'scroll']) {
+    addEventListener(e, () => { const j = Date.now(); if (j - wach > 20000) { wach = j; send({ t: 'wach' }); } }, { capture: true, passive: true });
+  }
   window.tkSend = send;
   window.tkRecv = function (text) {
     let msg;

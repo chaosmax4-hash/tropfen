@@ -38,7 +38,8 @@ export default class Tropfen {
       },
       navigate: path => { const r = byKeys("transitionTo", "replaceWith"); if (!r) return false; r.transitionTo(path); },
       locale: () => store("LocaleStore")?.locale,
-      upload: (file, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), file, cid),
+      upload: (files, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), files, cid),
+      boost: cid => store("GuildStore")?.getGuild(store("ChannelStore")?.getChannel(cid)?.guild_id)?.premiumTier || 0,
       // (3.9.4) Selbst-Update: neue, geprüfte Plugin-Datei an ihren Platz schreiben – BetterDiscord lädt sie neu
       async writeSelf(bytes) {
         const fs = require("fs"), path = require("path");

@@ -10,10 +10,11 @@ const msgs = {};  // cid -> {mid: msg}
 let nextId = 1000;
 const ME = new URLSearchParams(location.search).get("me") || "u1";
 window.ME = ME;
-window.MessageStore = { getMessage: (c, m) => (msgs[c] || {})[m], getMessages: () => ({}) };
+window.MessageStore = { getMessage: (c, m) => (msgs[c] || {})[m], getMessages: c => ({ _array: Object.values(msgs[c] || {}) }) };
 window.ChannelStore = { getChannel: c => ({ id: c, name: "allgemein" }), getDMFromUserId() {} };
+window.GuildStore = { getGuild: () => ({ premiumTier: window.BOOST || 0 }) };
 window.SelectedChannelStore = { getChannelId: () => "111", getVoiceChannelId() {} };
-window.UserStore = { getCurrentUser: () => ({ id: ME }), getUser: id => ({ id, username: id === "u1" ? "anna" : "bert", globalName: id === "u1" ? "Anna" : "Bert" }) };
+window.UserStore = { getCurrentUser: () => ({ id: ME, premiumType: window.PREMIUM || 0 }), getUser: id => ({ id, username: id === "u1" ? "anna" : "bert", globalName: id === "u1" ? "Anna" : "Bert" }) };
 window.Flux = { subs: {}, subscribe(t, f) { (this.subs[t] = this.subs[t] || []).push(f); }, unsubscribe(t, f) { this.subs[t] = (this.subs[t] || []).filter(x => x !== f); }, dispatch(ev) { (this.subs[ev.type] || []).forEach(f => f(ev)); }, isDispatching() { return false; } };
 window.addMsg = (cid, content, author = "u2", attachments = []) => {
   const mid = String(nextId++);
@@ -30,7 +31,7 @@ window.MessageActions = {
   sendMessage(cid, msg, ready, opts) { LOG.sent.push({ cid, content: msg.content, opts }); addMsg(cid, msg.content, ME); return Promise.resolve({ ok: true }); },
   editMessage(cid, mid, body) { LOG.edits.push(body.content); return Promise.resolve({}); },
 };
-window.UploadHandler = { async promptToUpload(files, ch, d) { for (const f of files) LOG.uploads.push({ name: f.name, b64: btoa(String.fromCharCode(...new Uint8Array(await f.arrayBuffer()))) }); } };
+window.UploadHandler = { async promptToUpload(files, ch, d) { for (const f of files) { const b = new Uint8Array(await f.arrayBuffer()); let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); LOG.uploads.push({ name: f.name, b64: btoa(s) }); } } };
 // ---- BdApi-Attrappe ----
 const data = window.FRESH ? {} : { Tropfensettings: { notice: 1 } };
 const patches = [];
@@ -38,7 +39,7 @@ window.BdApi = {
   Data: { load: (p, k) => data[p + k], save: (p, k, v) => { data[p + k] = JSON.parse(JSON.stringify(v)); } },
   Webpack: {
     getByKeys(...k) { const all = [MessageActions, UploadHandler, Flux]; return all.find(m => k.every(x => x in m)) || null; },
-    getStore: n => ({ MessageStore, ChannelStore, SelectedChannelStore, UserStore, MediaEngineStore: window.MediaEngineStore })[n],
+    getStore: n => ({ MessageStore, ChannelStore, SelectedChannelStore, UserStore, GuildStore, MediaEngineStore: window.MediaEngineStore })[n],
     Filters: { byKeys: () => () => false }, getModule: () => null,
   },
   Patcher: {

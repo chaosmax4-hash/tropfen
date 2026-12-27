@@ -437,18 +437,20 @@ class Verwaltung:
         return True
 
     def einbinden(self, e: Eintrag, geheimnis=None, wunsch: str = "", formatieren: str = "", label: str = "",
-                  als_laufwerk: bool = False) -> str:
+                  als_laufwerk: bool = False, nur_lesen: bool = False) -> str:
         """Entsperren (falls nötig), iSCSI-Ziel starten, Windows verbinden, Buchstaben setzen. Gibt den Buchstaben zurück
            (Linux/Tests: leer – das Ziel läuft dann nur). (3.9.7) Ordner wie BitLocker: erscheint IM Ordner (kein
-           Buchstabe) – außer als_laufwerk=True (Umwandeln/Zurückholen brauchen einen Buchstaben)."""
+           Buchstabe) – außer als_laufwerk=True (Umwandeln/Zurückholen brauchen einen Buchstaben). nur_lesen: Das System sieht eine
+           schreibgeschützte Platte, Tropfen schreibt auch selbst nichts (eine Umwandlung ruht so lange)."""
         with self.lock:
             if e.eingebunden:
                 return e.buchstabe
             if e.lw is None or not e.lw.offen:
                 if geheimnis is None or not self.entsperren(e, geheimnis):
                     raise PermissionError("Passwort oder Schlüssel falsch")
-            self._nachziehen(e)
-            if e.quelle == "partition" and e.lw.kopf.get("zustand") == "verschluesseln" \
+            nur_lesen = e.lw.nur_lesen = nur_lesen or e.lw.t.nur_lesen
+            if not nur_lesen: self._nachziehen(e)
+            if not nur_lesen and e.quelle == "partition" and e.lw.kopf.get("zustand") == "verschluesseln" \
                     and e.lw.grenze < e.lw.erster_schritt:
                 e.lw.schritt()                    # Anfang mit NTFS-Bootsektor sofort verschlüsseln
             uid = e.lw.kopf["uuid"]
@@ -469,7 +471,7 @@ class Verwaltung:
                     raise
             if self.linux and self._linux_ein(e, ordner, formatieren, label):
                 e.info = e.lw.info()
-                if e.lw.wandelt:
+                if e.lw.wandelt and not nur_lesen:
                     self.wandler_start(e)
                 return ""
             e.ziel = self.ruhend.pop(uid, None)           # Windows hat die Platte seit dem Sperren noch nicht losgelassen: gleich weiter damit
@@ -486,7 +488,7 @@ class Verwaltung:
                     t0 = time.monotonic()
                     r = W.einbinden_windows(e.ziel.port, e.ziel.iqn, "tropfen", e.ziel.chap_geheimnis, uid,
                                             "" if ordner else (wunsch or e.lw.kopf.get("buchstabe", "")), formatieren,
-                                            label or e.lw.kopf.get("name", "Tropfen"), ordner=ordner, wecken=geweckt)
+                                            label or e.lw.kopf.get("name", "Tropfen"), ordner=ordner, wecken=geweckt, nur_lesen=nur_lesen)
                     e.vdisk, e.buchstabe, e.vpfad = r.get("Disk"), r.get("Letter", ""), r.get("Pfad") or ""
                     e.vpart, e.vordner = r.get("Part"), ordner
                     dt = time.monotonic() - t0
@@ -496,7 +498,7 @@ class Verwaltung:
                         self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}, Laufwerk {e.buchstabe}: ({dt:.1f} s)")
                     else:
                         self.log(f"Windows: Tropfen-Platte ist Datenträger {e.vdisk}, ohne Laufwerksbuchstaben ({dt:.1f} s)")
-                    if e.buchstabe and e.buchstabe != e.lw.kopf.get("buchstabe") and not e.ordner:
+                    if e.buchstabe and e.buchstabe != e.lw.kopf.get("buchstabe") and not e.ordner and not nur_lesen:
                         try:
                             e.lw.kopf_setzen(buchstabe=e.buchstabe)
                         except OSError as ex:             # die Platte nimmt gerade nichts an: Lesen geht trotzdem
@@ -507,7 +509,7 @@ class Verwaltung:
                     self._ordner_hinweis(e)
                 raise
             e.info = e.lw.info()
-            if e.lw.wandelt:
+            if e.lw.wandelt and not nur_lesen:
                 self.wandler_start(e)
             return e.buchstabe
 
@@ -539,13 +541,15 @@ class Verwaltung:
         try:
             if e.platte is not None and e.platte.lw is None and e.platte.lebt():      # Partition: gerade erst entsperrt
                 e.platte.laden(e.lw, e.lw.kopf.get("name", "Tropfen"))
+            if e.platte is not None and e.quelle == "container" and e.platte.nur_lesen != e.lw.nur_lesen:
+                self._platte_ende(e)                          # das Gerät ist noch andersherum angelegt (nur lesen / auch schreiben)
             if e.platte is None or not e.platte.lebt():       # sonst: nur ausgehängt, das Hilfsprogramm wartet noch
                 self._platte_ende(e)
                 e.platte = X.Platte(e.lw, e.lw.kopf.get("name", "Tropfen"), e.ordner, self.log)
                 e.platte.start()
             if formatieren:
                 e.platte.formatieren(formatieren, label or e.lw.kopf.get("name", "Tropfen"), e.lw.kopf.get("dateien", 0))
-            e.vpfad, e.vordner = e.platte.einhaengen(im_ordner=bool(ordner)), ordner
+            e.vpfad, e.vordner = e.platte.einhaengen(im_ordner=bool(ordner), nur_lesen=bool(e.lw.nur_lesen)), ordner
         except X.KeinWeg as ex:
             e.platte = None
             self.linux = False

@@ -545,7 +545,7 @@ class InTransfer:
             self.fh.flush(); os.fsync(self.fh.fileno()); self.fh.close(); self.fh = None
             d, part, rec = _resume_paths(self.recv_dir, m["fid"])
             os.makedirs(d, exist_ok=True)
-            os.replace(self.part, part); self.part = None
+            resources.geduldig(os.replace, self.part, part); self.part = None
             with open(rec, "w", encoding="utf-8") as f:
                 json.dump({"fid": m["fid"], "total": self.lay.total, "meta_len": self.lay.meta_len, "k": k,
                            "name": str(m.get("name", ""))[:200], "groesse": self.lay.content,
@@ -1329,7 +1329,7 @@ class LinkEngine(LiveEngine):
             if tr.fh is not None:
                 tr.fh.flush(); os.fsync(tr.fh.fileno()); tr.fh.close(); tr.fh = None
                 path = free_name(os.path.join(self.recv_dir, safe_name(m.get("name") or "datei.bin")))
-                os.replace(tr.part, path); tr.part = None
+                resources.geduldig(os.replace, tr.part, path); tr.part = None
                 ev = {"path": path}
             else:
                 content = bytes(tr.mem)

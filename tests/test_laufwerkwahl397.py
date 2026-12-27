@@ -166,7 +166,7 @@ class Fake:
         with open(x.img, "r+b") as f: f.seek(POFF); f.write(bytes(PSIZE))
         return 2
     @staticmethod
-    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner="", wecken=False):
+    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner="", wecken=False, nur_lesen=False):
         S["calls"].append("einbinden" + (":geweckt" if wecken else "")); S["port"] = port
         if S.get("bindet_nicht"): raise W.WinFehler("Die Tropfen-Platte ist in Windows nicht erschienen.")
         S["virt"] = (wunsch or "T")[:1]

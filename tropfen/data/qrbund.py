@@ -16,6 +16,7 @@ import base64, json, os, secrets, time, unicodedata, zlib
 from tropfen.core.backends import _argon2id_raw, _xdec, _xenc
 from tropfen.core.primitives import hkdf_sha512
 from tropfen.core.s1daten import S1Daten
+from tropfen.resources import geduldig
 
 URL_PREFIX = "https://chaosmax4-hash.github.io/tropfen/#qr1="
 MARK = "#qr1="
@@ -164,7 +165,7 @@ def mark_used(qid: str):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         tmp = p + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(lst[-500:], f)
-        os.replace(tmp, p)
+        geduldig(os.replace, tmp, p)
     except (OSError, ValueError) as e:
         raise QRError(f"Der Einmal-QR konnte nicht als benutzt vermerkt werden ({getattr(e, 'strerror', None) or e}) – "
                       "aus Sicherheit nicht übernommen.", "used") from None

@@ -18,12 +18,15 @@ from tropfen.errors import CryptoError, DecodeError
 #            anderes ergibt. Mit der Bindung passt sie nur zu einem. Innen, damit sie unter S3 verborgen bleibt.
 #   Polster   auf volle 64 Byte (Grok E6): die Länge verrät nur noch Schritte von 64 statt fast jedes Byte
 #   Ausgabe = QWERTZ32( Nonce(24) | XChaCha20-Poly1305( 04 | Bindung(32) | pad_len | pad | S1-Text , AAD = Kontext ) )
+#   Mit Unterschrift (27.12.) steht vorn 05 statt 04 und zwischen Polster und S1-Text die Unterschrift: 102 Byte, durch S1 geschickt
+#   (core/signatur.py). Von außen ist beides nicht zu unterscheiden.
 # Generation 3 (Tropfen 3.0 bis 3.9.6, nur noch lesen): Wurzel = kdf_root("S2", Master S2) mit festem Salt,
 #   innen 03 | pad_len (8–64, zufällig) | pad | S1-Text, ohne Kennzeichen und Bindung.
 S2_CONTEXT = b"Tropfen4/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)|Bindung"
 S2_CONTEXT3 = b"Tropfen3/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)"
 S2_BLOCK = 64                                     # Länge des Innenteils: immer ein Vielfaches davon
 S2_KOPF = 1 + 32 + 1                              # Generation, Bindung, Polster-Länge
+S2_UNTERSCHRIFT = 102
 
 
 def _s2_msg_key(root2: bytes, nonce: bytes, context: bytes = S2_CONTEXT) -> bytes:
@@ -44,26 +47,31 @@ def s2_neu(raw: bytes) -> bool:
     return len(raw) >= _NPUBBYTES and raw[n:n + 2] == _kennzeichen(raw[:n])
 
 
-def s2_seal(c1: str, root2: bytes) -> bytes:
-    """root2 = kdf_root2(Master S2, Master S1)"""
+def s2_seal(c1: str, root2: bytes, unterschrift: bytes = b"") -> bytes:
+    """root2 = kdf_root2(Master S2, Master S1); unterschrift: aus signatur.in_nachricht, leer = ohne"""
     _need_x()
     z = secrets.token_bytes(_NPUBBYTES - 2)
     nonce = z + _kennzeichen(z)
     text = c1.encode("utf-8")
-    pad = -(S2_KOPF + len(text)) % S2_BLOCK
-    payload = b"\x04" + _s2_bindung(root2, nonce) + bytes([pad]) + secrets.token_bytes(pad) + text
+    if unterschrift and len(unterschrift) != S2_UNTERSCHRIFT: raise ValueError("S2: Unterschrift hat die falsche Länge")
+    pad = -(S2_KOPF + len(unterschrift) + len(text)) % S2_BLOCK
+    payload = (b"\x05" if unterschrift else b"\x04") + _s2_bindung(root2, nonce) + bytes([pad]) + secrets.token_bytes(pad) + unterschrift + text
     return nonce + _xenc(payload, S2_CONTEXT, nonce, _s2_msg_key(root2, nonce))
 
 
-def s2_open(raw: bytes, root2: bytes) -> str:
-    """Generation 4. Wirft CryptoError (falscher Master S1/S2 / beschädigt) oder DecodeError (Format)."""
+def s2_open(raw: bytes, root2: bytes) -> str: return s2_oeffnen(raw, root2)[0]
+
+
+def s2_oeffnen(raw: bytes, root2: bytes) -> tuple:
+    """Generation 4: (S1-Text, Unterschrift oder b""). Wirft CryptoError (falscher Master S1/S2 / beschädigt) oder DecodeError (Format)."""
     _need_x()
     if len(raw) < _NPUBBYTES + 16 + S2_KOPF: raise CryptoError("S2: zu kurz")
     nonce = raw[:_NPUBBYTES]
     msg = _xdec(raw[_NPUBBYTES:], S2_CONTEXT, nonce, _s2_msg_key(root2, nonce))
     if not hmac.compare_digest(msg[1:33], _s2_bindung(root2, nonce)): raise CryptoError("S2: Schlüssel-Bindung passt nicht")
-    if msg[0] != 4 or len(msg) < S2_KOPF + msg[33]: raise DecodeError("S2: unbekanntes Innenformat")
-    return msg[S2_KOPF + msg[33]:].decode("utf-8")
+    ab = S2_KOPF + msg[33]; n = S2_UNTERSCHRIFT if msg[0] == 5 else 0
+    if msg[0] not in (4, 5) or len(msg) < ab + n: raise DecodeError("S2: unbekanntes Innenformat")
+    return msg[ab + n:].decode("utf-8"), msg[ab:ab + n]
 
 
 def s2_open3(raw: bytes, root3: bytes) -> str:

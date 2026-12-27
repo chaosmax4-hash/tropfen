@@ -25,7 +25,7 @@ ok(set(SPRACHEN) == {"en", "ja", "zh"} and all(d["format"] == "tropfen-sprache" 
    "eingebaut: " + ", ".join(f"{c} ({d['name']})" for c, d in SPRACHEN.items()))
 DEUTSCH = re.compile(r"[äöüÄÖÜß„]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|"
                      r"nur|alle|wie|als|bei|nach|Datei|Schlüssel|Fehler|Stufe|Ordner|Nachricht)\b")
-GLEICH = {k for k, v in EN["texte"].items() if not re.search(r"[A-Za-z]{2}", re.sub(r"\{\d+\}|Tropfen|BitLocker|Gist|ID|kbit/s|Web|Anna|Bert|DELETE", "", v))}
+GLEICH = {k for k, v in EN["texte"].items() if not re.search(r"[A-Za-z]{2}", re.sub(r"\{\d+\}|Tropfen|BitLocker|Gist|ID|kbit/s|Web|Anna|Bert|DELETE|Ctrl|Shift|Enter|Alt|Cmd|\d to \d", "", v))}
 CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 for c in ("ja", "zh"):
     tx = SPRACHEN[c]["texte"]
@@ -35,7 +35,7 @@ for c in ("ja", "zh"):
     ok(not schlecht, f"{c}: gleiche Platzhalter, Zeilen und Leerzeichen am Anfang wie im Englischen {schlecht[:3]}")
     rest = [v for k, v in tx.items() if DEUTSCH.search(v)]
     ok(not rest, f"{c}: nichts Deutsches übrig {rest[:3]}")
-    lat = [v for k, v in tx.items() if k not in GLEICH and not CJK.search(v)]
+    lat = [v for k, v in tx.items() if k not in GLEICH and not CJK.search(v) and re.search(r"[A-Za-z]", re.sub(r"\{\d+\}", "", v))]
     ok(not lat, f"{c}: nichts nur Englisches übrig {lat[:3]}")
     ok(i18n.set_language(c) == c and i18n.t("Bereit.") == tx["Bereit."] and i18n.zitat("x") == {"ja": "「x」", "zh": "“x”"}[c] and i18n.zahl(2.5) == "2.5",
        f"{c} wählbar: {i18n.t('Bereit.')} {i18n.zitat('x')}")
@@ -140,7 +140,7 @@ if os.path.isdir(ext):
     loc = {n: json.load(open(os.path.join(ext, "_locales", n, "messages.json"), encoding="utf-8")) for n in sorted(os.listdir(os.path.join(ext, "_locales")))}
     man = open(os.path.join(ext, "manifest.json"), encoding="utf-8").read()
     benutzt = set(re.findall(r"__MSG_(\w+)__", man)) | set(re.findall(r"""(?:getMessage|\bT)\("(\w+)"\)""", "".join(
-        open(os.path.join(ext, f), encoding="utf-8").read() for f in ("content.js", "background.js"))))
+        open(os.path.join(ext, f), encoding="utf-8").read() for f in ("content.js", "chats.js", "background.js"))))
     ok(set(loc) == {"de", "en", "ja", "zh_CN"} and json.loads(man)["default_locale"] == "en" and all(set(m) == benutzt and all(x["message"] for x in m.values()) for m in loc.values()),
        f"Erweiterung: {', '.join(loc)} haben alle {len(benutzt)} benutzten Texte")
     ok(all(len(m["beschreibung"]["message"]) <= 132 for m in loc.values()), "Erweiterung: Beschreibung höchstens 132 Zeichen (Grenze der Läden)")

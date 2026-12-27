@@ -164,6 +164,12 @@ def on_resume():
     if RT.platform is not None and hasattr(RT.platform, "resumed"): RT.platform.resumed()
 
 
+def on_stop():
+    """Die App ist nicht mehr vorn. Sperren entscheidet und macht gui/wache.py, im Faden der Oberfläche."""
+    from tkweb.core import RT, add_timer
+    if RT.on_weg is not None: add_timer(0, RT.on_weg)
+
+
 def on_destroy(activity):
     global ACT
     try:

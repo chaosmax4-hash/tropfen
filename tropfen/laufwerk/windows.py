@@ -1025,7 +1025,8 @@ def buchstabe_setzen(disk: int, part: int, wunsch: str = "") -> str:
 
 
 def einbinden_windows(port: int, iqn: str, chap_name: str, chap_geheimnis: str, seriennr: str, wunsch: str = "",
-                      fs: str = "", label: str = "", timeout: int = 60, ordner: str = "", wecken: bool = False) -> dict:
+                      fs: str = "", label: str = "", timeout: int = 60, ordner: str = "", wecken: bool = False,
+                      nur_lesen: bool = False) -> dict:
     """Alles in EINEM PowerShell-Lauf (schneller): Dienst starten, alte Sitzung weg, verbinden, Platte über die
        Sitzung finden, online schalten, Partition abwarten, auf Wunsch formatieren, Buchstaben setzen – oder (3.9.7,
        Ordner wie BitLocker) im leeren NTFS-Ordner „ordner“ bereitstellen, ohne Buchstaben. wecken: Windows hat die Platte seit dem
@@ -1051,7 +1052,7 @@ for ($i = 0; $i -lt [int]$env:T_WAIT * 4 -and -not $d; $i++) {
 }
 if (-not $d) { throw "Die Tropfen-Platte ist in Windows nicht erschienen." }
 if ($d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $false }
-if ($d.IsReadOnly) { Set-Disk -Number $d.Number -IsReadOnly $false }
+if ($d.IsReadOnly -and $env:T_LESEN -ne '1') { Set-Disk -Number $d.Number -IsReadOnly $false }
 $p = $null
 for ($i = 0; $i -lt 80 -and -not $p; $i++) {
   $p = Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue |
@@ -1074,7 +1075,7 @@ $v = $p | Get-Volume -ErrorAction SilentlyContinue
   Pfad=[string]$v.Path } | ConvertTo-Json -Compress
 """, {"T_PORT": port, "T_IQN": iqn, "T_USER": chap_name, "T_CHAP": chap_geheimnis, "T_SER": seriennr,
       "T_WAIT": timeout, "T_WUNSCH": (wunsch or "")[:1].upper(), "T_FS": fs, "T_LABEL": (label or "Tropfen")[:32],
-      "T_ORDNER": ordner, "T_WECKEN": "1" if wecken else "0"},
+      "T_ORDNER": ordner, "T_WECKEN": "1" if wecken else "0", "T_LESEN": "1" if nur_lesen else "0"},
         timeout=timeout + (1800 if fs else 120))
     d = d or {}
     d["Letter"] = _l(d.get("Letter"))

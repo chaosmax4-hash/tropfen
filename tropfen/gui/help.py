@@ -80,7 +80,23 @@ TEIL A – LOSLEGEN
    • Ton: Tempo und Fehlerschutz für Ton-Dateien, Kanaltest, Einzelwerte für Fachleute.
    • Einstellungen: Sicherheits-Übersicht, Farben, Schriftgröße, Sprache, Updates und Erweiterungen.
    • Hilfe: dieser Text.
-   Tastenkürzel am PC: Strg+Eingabe verschlüsselt, Strg+Umschalt+Eingabe entschlüsselt, Strg+Plus, Strg+Minus und Strg+0 ändern die Schriftgröße, F1 öffnet die Hilfe.
+   Tastenkürzel am PC (auf dem Mac Befehlstaste statt Strg):
+    |  Strg + Eingabe              Nachricht verschlüsseln
+    |  Strg + Umschalt + Eingabe   Nachricht entschlüsseln
+    |  Strg + Umschalt + V         Einfügen und entschlüsseln
+    |  Strg + Umschalt + C         Ergebnis kopieren
+    |  Strg + E                    Datei verschlüsseln
+    |  Strg + Umschalt + E         Ordner verschlüsseln
+    |  Strg + D                    Datei entschlüsseln
+    |  Strg + P                    Dateien prüfen
+    |  Strg + N                    Neuer Schlüsselbund
+    |  Strg + K                    Zur Auswahl des Schlüsselbunds springen
+    |  Strg + 1 bis 6              Seite wechseln
+    |  Strg + L                    Tropfen sperren
+    |  Strg + Umschalt + L         Alle Tropfen-Laufwerke sperren
+    |  Strg + Plus, Minus oder 0   Schrift größer, kleiner oder normal
+    |  F1                          Hilfe
+   Im Browser und im Tropfen-Fenster in Discord gehen Strg + Eingabe und Strg + Umschalt + Eingabe genauso. Alt + 1 bis 9 wechselt dort die Seite, Alt + L sperrt.
 
 4. Wörter kurz erklärt
    • Schlüsselbund: eine Sammlung von vier Schlüsseln (Master S1, Master S2, Master S3 und Zusatzschlüssel). Wer ihn hat, kann alles lesen – wie bei einem Haustürschlüssel.
@@ -93,6 +109,8 @@ TEIL A – LOSLEGEN
    • Live-Funk: Tropfen sendet und hört direkt über die Soundkarte.
    • Direktverbindung: eine feste Verbindung zweier Tropfen über Ton, mit Chat, Dateien und Sprachnachrichten.
    • Vergleichscode: 6 Ziffern, die beide Seiten beim ersten Verbinden vorlesen und vergleichen.
+   • Unterschrift: zeigt, wer von allen, die denselben Schlüsselbund haben, etwas geschrieben hat (Kapitel 9).
+   • Kennung: 24 Zeichen, an denen man eine Unterschrift erkennt.
    • Wiederherstellungsschlüssel: 512 Zeichen für den Notfall, wenn ein Schlüsselbund oder Passwort verloren geht.
 
 TEIL B – SO GEHT'S
@@ -100,6 +118,7 @@ TEIL B – SO GEHT'S
 5. Nachrichten verschlüsseln und entschlüsseln
    Verschlüsseln: Schlüsselbund und Schutz wählen, Text eintippen, „Verschlüsseln“. Tropfen entschlüsselt das Ergebnis zur Probe gleich wieder; erst dann steht es unter „Ergebnis“.
    Entschlüsseln: den Code einfügen und „Entschlüsseln“ drücken – oder gleich „Einfügen und entschlüsseln“. Passt der gewählte Schlüsselbund nicht, probiert Tropfen alle gespeicherten und stellt den richtigen ein. Wie stark verschlüsselt wurde, erkennt es von selbst.
+   Unterschrift: Hast du eine angelegt (Kapitel 9), unterschreibt Tropfen jede Nachricht, außer bei S1 allein. Beim Empfänger steht dann unter dem Text, von wem er wirklich ist.
    Schutz – die Wahl gilt nur für Nachrichten; Dateien, Ordner und Laufwerke gehen immer durch S1, S2 und S3:
    • S1 + S2 + S3 – höchste Sicherheit: die richtige Wahl für alles Wichtige. Braucht ein paar Sekunden und rund 450 MB freien Arbeitsspeicher.
    • S1 + S2 – schnell und stark: ebenfalls echte Verschlüsselung.
@@ -114,6 +133,9 @@ TEIL B – SO GEHT'S
    Browser und Discord brauchen die ganze Datei im Arbeitsspeicher. Für viele Gigabyte nimm die Tropfen-App am PC oder auf dem Handy.
    „Datei entschlüsseln…“ prüft erst alles und legt die Datei dann mit ihrem alten Namen an. Bei einem Fehler entsteht nie eine halbe Datei. Gibt es den Namen schon, bleibt die vorhandene Datei unangetastet.
    „Fehlerschutz“ auf der Seite „Dateien“ legt Zusatzdaten mit in die Datei, wie beim Ton. Geht unterwegs oder auf einem alten USB-Stick etwas kaputt, repariert Tropfen es beim Öffnen von selbst. Voreingestellt ist 5/6: Die Datei wird 20 % größer, und in jedem Abschnitt von knapp 8 MB darf bis zu einem Sechstel zerstört sein. 1/3 macht sie dreimal so groß, dafür dürfen zwei Drittel fehlen. Für das Verstecken im Bild, Ton-Dateien und Dateien im Discord-Chat gilt er nicht.
+   „In Teile aufteilen“ macht aus einer großen Datei mehrere kleine, zum Beispiel je 20 MB für Discord oder je 4 GB für alte USB-Sticks. Zum Öffnen wählst du irgendeinen Teil; die anderen müssen im selben Ordner liegen. Im Discord-Chat teilt Tropfen zu große Dateien von selbst auf.
+   „Originale danach löschen“: Nach dem Verschlüsseln vergleicht Tropfen jedes Byte mit dem Original. Nur wenn alles stimmt, wird das Original überschrieben und gelöscht. Auf SSDs und USB-Sticks können trotzdem Reste bleiben. Geht der Schlüsselbund verloren, ist die Datei endgültig weg.
+   Schlüsselbund wechseln: „Dateien umschlüsseln…“ und „Ganzen Ordner umschlüsseln…“ stellen fertige .trpf-Dateien auf den Schlüsselbund um, der oben gewählt ist – zum Beispiel, wenn jemand den alten nicht mehr haben soll. Der alte muss dafür noch gespeichert sein. Kopien, die andere schon haben, bleiben mit dem alten lesbar.
    Schneller geht es so:
    • Dateien oder Ordner auf das Fenster ziehen.
    • Windows: Rechtsklick → „Mit Tropfen verschlüsseln“, Doppelklick auf .trpf, „Senden an → Tropfen“. Ein- und ausschalten mit „Rechtsklick einstellen…“.
@@ -133,6 +155,7 @@ TEIL B – SO GEHT'S
    • reparierbar – es gibt kaputte Stellen, aber der Fehlerschutz stellt alles wieder her. „Reparieren…“ schreibt eine heile Kopie, auch ohne Schlüssel.
    • beschädigt oder abgeschnitten – wie viel verloren ist und wie viel noch heil.
    • kein Schlüssel passt – der richtige Schlüsselbund fehlt auf diesem Gerät, oder der Anfang der Datei ist kaputt.
+   Ist eine Datei unterschrieben, steht auch dabei, von wem.
    „Retten, was noch heil ist…“ schreibt alles Heile in eine neue Datei. Sie ist so lang wie das Original, aber nicht vollständig: An den kaputten Stellen stehen Nullen. Aus einem Ordner holt Tropfen alle heilen Dateien einzeln heraus.
    Ist nur eine Prüfsumme oder eine Längenangabe kaputt oder hängen am Ende fremde Daten, fehlt vom Inhalt nichts: Retten macht dann wieder eine ganz normale Datei daraus.
 
@@ -149,8 +172,10 @@ TEIL B – SO GEHT'S
    Im Alltag:
    • „Entsperren…“ öffnet das Laufwerk, „Sperren“ schließt es. Auf Wunsch entsperrt sich ein Laufwerk an diesem PC von selbst. Das schützt, wenn die Platte ausgebaut wird – aber nicht vor Programmen, die unter deinem Konto laufen.
    • Lass das Fenster offen, solange etwas entsperrt ist; verkleinert reicht. Beim Schließen und beim Herunterfahren sperrt Tropfen alles ordentlich.
+   • „Offene Laufwerke von selbst sperren“ unter der Liste sperrt nach einer Zeit ohne Eingabe, auf Wunsch auch mit dem Bildschirm oder im Schlaf. Laufwerke mit offenen Dateien bleiben offen.
    • „Schlüssel…“ fügt Schlüsselbunde hinzu, entfernt alte und legt einen neuen Wiederherstellungsschlüssel an.
    • „Mehr“ bietet, was man selten braucht: umbenennen, BitLocker darauf einschalten, Tropfen wieder entfernen, den Kopf sichern (die Verwaltungsdaten des Laufwerks) und das Protokoll.
+   • Fehlt die Kopf-Sicherung oder passt sie nicht mehr zu den Schlüsseln, erinnert dich Tropfen daran.
    • Im Explorer: Rechtsklick auf ein Laufwerk oder einen Ordner → „Tropfen“. Unter Windows 11 steht es unter „Weitere Optionen anzeigen“; auf Wunsch zeigt Windows das ganze Menü gleich.
    Gut zu wissen:
    • „Wird gerade benutzt“: Tropfen zeigt, welche Programme das Laufwerk offen halten. Schließe sie und versuche es noch einmal. Mit „Trotzdem trennen“ gehen ungespeicherte Änderungen in diesen Programmen verloren.
@@ -168,18 +193,28 @@ TEIL B – SO GEHT'S
    • „Speichern als…“ speichert, was gerade in den Feldern steht. „Löschen…“ entfernt den gewählten.
    • „In Datei speichern…“ und „Aus Datei laden…“: Die Datei ist nicht verschlüsselt. Wer sie hat, kann alles lesen. Bewahre sie auf wie einen Haustürschlüssel und verschicke sie nie offen.
    • Passt die Prüfsumme einer Datei nicht, fragt Tropfen nach, bevor es sie benutzt.
+   • „Papierkorb…“: Gelöschte und überschriebene Schlüsselbunde liegen dort noch 30 Tage und lassen sich zurückholen. Jedes Gerät hat seinen eigenen Papierkorb.
    Einmal-QR:
    • „Einmal-QR…“ zeigt den gewählten Schlüsselbund als QR-Code, gültig 5, 15 oder 60 Minuten.
    • Dazu gehört ein Code mit 12 Zeichen. Sag ihn am Telefon oder persönlich und schicke ihn nie zusammen mit dem QR-Code. Ein abfotografierter QR allein nützt nichts.
    • Das andere Handy scannt mit der Kamera; es öffnet sich Tropfen im Browser. Oder du fügst den Link in Tropfen ein. Jedes Gerät nimmt ihn nur einmal an.
    Vergleicht danach den Fingerabdruck.
    Kalender: Das Datum wirkt als weiteres Geheimnis für S1. Nur wer dasselbe Datum einträgt, kann lesen. Selten nötig.
+   Für den Notfall aufteilen:
+   • „Aufteilen…“ macht aus einem Schlüsselbund mehrere Teile, zum Beispiel fünf, von denen drei genügen. Gib jeden einer anderen Person oder lege ihn an einen anderen Ort. Wer zu wenige hat, erfährt nichts über den Schlüsselbund.
+   • „Aus Teilen zusammensetzen…“ stellt ihn wieder her, sobald genug Teile da sind.
+   Unterschrift:
+   • Wozu? Wer deinen Schlüsselbund hat, kann lesen und selbst schreiben. Erst die Unterschrift zeigt, wer von euch es war.
+   • Anlegen: „Unterschriften…“ → „Unterschrift anlegen“. Ab dann unterschreibt Tropfen Nachrichten und Dateien von selbst; der Haken „Nachrichten und Dateien unterschreiben“ schaltet es aus.
+   • Beim ersten Mal kennt der andere deine Unterschrift noch nicht. Er klickt auf „Merken…“, gibt einen Namen ein und vergleicht mit dir die Kennung, am besten am Telefon.
+   • Das Geheimnis dazu bleibt bei dir und kommt nur über den Geräte-Sync auf deine anderen Geräte. Wann etwas unterschrieben wurde, sagt der Absender; prüfen kann Tropfen das nicht.
 
 10. Schlüsselbunde auf dem Gerät schützen
    Ohne Schutz liegen deine Schlüsselbunde lesbar auf dem Gerät. „Schützen…“ auf der Seite „Schlüssel“ verschlüsselt sie, erst mit S1, dann mit S2. Zur Wahl stehen:
    • Benutzerkonto: Du musst nichts eintippen. Schützt vor anderen Benutzern und wenn jemand die Platte ausbaut oder den Ordner kopiert.
    • Passwort: einmal bei jedem Start. Der stärkere Schutz: Solange Tropfen nicht entsperrt ist, kommt niemand an die Schlüsselbunde. In der Web-App und der Browser-Erweiterung geht es immer mit Passwort.
    • Wiederherstellungsdatei: hilft, wenn du das Passwort vergisst oder das System neu installierst. Lege sie auf einen USB-Stick, nicht neben die Schlüsselbunde.
+   Tropfen kann sich auch von selbst sperren: Kapitel 17.
    Ein gesperrter oder gelöschter Schlüsselbund wird nie still durch die öffentlichen Standard-Schlüssel ersetzt. Gegen ein Schadprogramm auf deinem eigenen Gerät hilft keine Verschlüsselung.
 
 11. Geräte-Sync und Geräte koppeln
@@ -192,6 +227,8 @@ TEIL B – SO GEHT'S
    • nur als Datei: „Tresor in Datei speichern…“ und „Tresor aus Datei laden…“.
    Weiteres Gerät koppeln: „Weiteres Gerät koppeln (QR)…“ zeigt einen QR-Code mit allen Angaben. Das andere Gerät scannt ihn, du gibst den Code ein, fertig. Token und Passwort musst du dort nicht abtippen. Genau deshalb gilt: Wer QR-Code und Code zusammen hat, kommt an deinen Geräte-Sync. Hat jemand beides gesehen, ändere das Sync-Passwort und erzeuge das Token neu.
    Änderungen und Löschungen wandern mit; je Schlüsselbund gewinnt die jüngste Änderung. Mit „von selbst abgleichen“ geschieht das beim Start und nach jeder Änderung.
+   Mit wandern auch deine Unterschrift und die Unterschriften, die du dir gemerkt hast.
+   „Ältere Fassungen…“ zeigt die letzten fünf Fassungen des Tresors. Hat ein anderes Gerät etwas gelöscht oder überschrieben, holst du es daraus zurück.
    Wähle ein starkes Sync-Passwort: Wer es errät und an den Tresor kommt, hat alle Schlüsselbunde.
 
 12. Live-Funk und Direktverbindung
@@ -250,16 +287,22 @@ TEIL B – SO GEHT'S
    Browser-Erweiterung (Chrome, Edge, Firefox):
    • Auf discord.com startet Tropfen von selbst, genau wie das Plugin.
    • Andere Websites erlaubst du einzeln: Website öffnen, auf das Tropfen-Symbol klicken, „Auf dieser Website erlauben“. Dann gibt es dort ein Schloss an den Textfeldern.
+   • In Messengern (WhatsApp Web, Telegram Web, Slack, Teams und andere): Ist die Website erlaubt, stehen Tropfen-Nachrichten im Chat von selbst entschlüsselt da. Das Schloss am Eingabefeld öffnet eine eigene Schreibzeile; die Website bekommt nur den Geheimtext. Baut eine Website etwas um, geht das dort vielleicht vorübergehend nicht; das Tropfen-Fenster geht immer.
    • Schreibe Geheimes gleich im Tropfen-Fenster. Was im Feld einer Website steht, kann sie schon beim Tippen mitlesen; Tropfen warnt dann.
    • Einsetzen: In der App am PC unter „Einstellungen“ → „Browser-Erweiterung…“ stehen der Ordner und jeder Schritt für Chrome, Edge und Firefox. Die App hält den Ordner aktuell.
    • Ohne die App: die Zip von GitHub entpacken und in Chrome oder Edge unter „Erweiterungen“ den „Entwicklermodus“ einschalten, dann „Entpackte Erweiterung laden“.
    Was gibt es wo?
-   • Überall: Nachrichten, Dateien und Ordner, Prüfen und Retten, Verstecken in Bildern, Schlüsselbunde, Einmal-QR, Geräte-Sync, Live-Funk, Ton-Dateien und Kanaltest.
+   • Überall: Nachrichten, Dateien und Ordner, Aufteilen, Prüfen und Retten, Schlüsselbund wechseln, Verstecken in Bildern, Schlüsselbunde, Unterschriften, Einmal-QR, Geräte-Sync, Live-Funk, Ton-Dateien und Kanaltest.
    • Nur in der App, am PC und am Handy: BFSK, Bits und die Einzelwerte für Fachleute.
    • Nur am PC mit Windows oder Linux: Laufwerke.
 
 17. Einstellungen, Updates, Sprachen und Erweiterungen
    Sicherheit: Die Übersicht zeigt auf einen Blick, was gut ist und was du noch verbessern kannst, jeweils mit einem Knopf dafür.
+   Schutz beim Benutzen:
+   • Zusatz-Schichten: legt vier weitere Verfahren über S3 (Kapitel 22). Am Anfang ausgeschaltet.
+   • Zwischenablage: Klartext und Schlüssel, die du mit einem Knopf kopierst, löscht Tropfen dort nach 40 Sekunden wieder. Die Zeit kannst du ändern. Verschlüsseltes bleibt liegen.
+   • Von selbst sperren: nach einer Zeit ohne Eingabe, auf Wunsch auch mit dem Bildschirm oder im Schlaf. Dann sind Texte und Schlüssel verdeckt. „Sperren“ oben rechts sperrt sofort. Richtig sicher ist das erst mit einem Passwort (Kapitel 10).
+   • Bildschirmfotos (Windows und Android): Die Seite „Schlüssel“ und Fenster mit QR-Codes oder Wiederherstellungsschlüsseln fehlen darauf, auch wenn du deinen Bildschirm teilst.
    Aussehen: hell, dunkel oder wie das System; Schriftgröße und hoher Kontrast.
    Sprachen: Deutsch, Englisch, Chinesisch und Japanisch. Weitere kann jeder als Datei hinzufügen (docs/ERWEITERUNGEN.md). Nach dem Wechsel startet Tropfen neu.
    Updates: Tropfen sieht beim Start und alle 6 Stunden nach neuen Versionen, lädt sie im Hintergrund und prüft Prüfsumme und Unterschrift. Eingespielt wird beim Beenden, am Handy beim nächsten Start. „Jetzt nach Updates suchen“ prüft sofort. Du kannst auf „nur Bescheid sagen“ oder „aus“ stellen. Offene Laufwerke werden für ein Update nie getrennt.
@@ -275,11 +318,16 @@ TEIL B – SO GEHT'S
     |  tropfen pruefen Sicherung      # alle .trpf-Dateien darin prüfen
     |  tropfen reparieren alt.trpf   # heile Kopie aus dem Fehlerschutz, ohne Schlüssel
     |  tropfen retten kaputt.trpf     # retten, was noch heil ist
+    |  tropfen umschluesseln Sicherung --bund Neu     # Dateien auf einen neuen Schlüsselbund
+    |  tropfen bund-aufteilen --bund Anna --teile 5 --noetig 3     # Schlüsselbund aufteilen
+    |  tropfen unterschrift --neu     # eigene Unterschrift anlegen
+    |  tropfen papierkorb             # gelöschte Schlüsselbunde
     |  tropfen sicherheit             # Sicherheits-Übersicht
     |  tropfen sync --ordner PFAD     # Geräte-Sync
     |  tropfen laufwerke              # Fenster „Laufwerke“
    „--bund“ nimmt den Namen eines gespeicherten Schlüsselbunds oder eine Datei. Ohne Schlüssel bricht Tropfen ab; die öffentlichen Standard-Schlüssel gibt es nur mit „--unsicher“.
    Schlüssel nie als Parameter tippen: Sie stünden in der Prozessliste und im Verlauf. Es gibt dafür Umgebungsvariablen (TROPFEN_MASTER1 bis TROPFEN_MASTER3, TROPFEN_ZUSATZ) und „--fragen“.
+   Sind die gespeicherten Schlüsselbunde mit einem Passwort geschützt, fragt Tropfen danach. In Skripten nimmt es die Umgebungsvariable TROPFEN_TRESOR_PASSWORT.
    Rückgabewert: 0 = in Ordnung, 1 = Fehler, 2 = falscher Aufruf, 130 = abgebrochen.
 
 TEIL C – WENN ETWAS NICHT KLAPPT
@@ -311,6 +359,9 @@ TEIL C – WENN ETWAS NICHT KLAPPT
    • „Die Länge passt zu keinem S3-Format“: Der Text ist unvollständig oder wurde anders verschlüsselt.
    • „OFDM-Rahmen erkannt, aber nicht lesbar“: Das Signal war zu schwach für dieses Tempo. Robuster einstellen und Pegel prüfen.
    • „Es fehlen noch …“: weitere Aufnahmen laden oder um Nachschub bitten.
+   • „Es fehlt: Teil …“: Die Datei ist aufgeteilt. Lege alle Teile in denselben Ordner.
+   • „diese Unterschrift kennst du noch nicht“: Der andere hat unterschrieben. Klicke auf „Merken…“ und vergleicht die Kennung.
+   • „Die Unterschrift stimmt nicht“: Traue dem Inhalt nicht. Jemand hat ihn verändert oder eine fremde Unterschrift übernommen.
    • „Keine Tropfen-Datei“: In dieser Datei steckt nichts von Tropfen, oder ihr Anfang fehlt.
    • „Tropfen darf noch nicht auf deine Dateien zugreifen“ (Handy): „Zugriff erlauben“ antippen.
 
@@ -327,6 +378,7 @@ TEIL D – SICHERHEIT UND TECHNIK
    • Gelöschte Dateien lassen sich manchmal wiederherstellen.
    • Die Verschlüsselung ist gegen amtliche Testwerte und zwischen allen Fassungen geprüft, aber noch nicht von unabhängigen Fachleuten. Tropfen kommt ohne Gewähr (MIT-Lizenz).
    Quantenrechner: Nachrichten, Dateien, Laufwerke und Sync benutzen nur symmetrische Verfahren mit 256-Bit-Schlüsseln; die gelten auch dann als sicher. Der Schlüsseltausch beim Live-Verbinden kombiniert X25519 mit ML-KEM-1024, dem neuen Standard gegen Quantenrechner. Am sichersten bleibt, den Schlüsselbund persönlich zu übergeben.
+   Eine Ausnahme ist die Unterschrift: Ein großer Quantenrechner könnte sie eines Tages fälschen, aber nur, wenn er auch deinen Schlüsselbund hat.
    Beachte die Gesetze zu Verschlüsselung in deinem Land.
 
 22. S1, S2 und S3 im Einzelnen
@@ -335,6 +387,9 @@ TEIL D – SICHERHEIT UND TECHNIK
    • S2: XChaCha20-Poly1305. Jede Nachricht bekommt einen eigenen Schlüssel, abgeleitet mit Argon2id (125 MiB) und scrypt (128 MiB). Eine Bindung sorgt dafür, dass jede Nachricht nur zu einem einzigen Schlüsselbund passt.
    • S3: SHAKE256, XChaCha20-Poly1305 und AES-256 hintereinander, mit einem viel teureren Schlüssel (Argon2id mit 320 MiB) aus Master S3 und Zusatzschlüssel. Darüber liegt eine Prüfsumme mit HMAC-SHA-512. Selbst wenn eines dieser Verfahren gebrochen würde, schützen die anderen weiter.
    Laufwerke benutzen S1 und zweimal XTS-AES-256 mit getrennten Schlüsseln. Der Zusatzschlüssel ist ein Wort, eine beliebige Datei (zum Beispiel ein Foto) oder leer.
+   Zusatz-Schichten: Auf Wunsch liegen über S3 noch Kalyna (Ukraine), Kuznyechik (Russland), SM4 (China) und ARIA (Südkorea), jede mit eigenem Schlüssel. Hätte eines der Verfahren eine Hintertür, schützen die anderen weiter. Ehrlich: Gegen eine Hintertür im Zufallsgenerator, in der Schlüsselableitung oder im Programm selbst helfen sie nicht. Sie gelten für Nachrichten mit S3 und für Dateien, nicht für Laufwerke. Große Dateien dauern länger: am PC etwa 35 MB je Sekunde und Prozessorkern.
+   Unterschrift: Ed25519 über den Inhalt, die Zeit und eine Bindung an den Schlüsselbund. Sie steckt verschlüsselt mit in der Nachricht oder Datei; von außen sieht man nicht, ob und von wem unterschrieben wurde.
+   Aufteilen eines Schlüsselbunds: das Verfahren von Shamir über GF(2^8), mit einer Prüfsumme in jedem Teil. Weniger Teile als nötig verraten auch rechnerisch nichts.
    Zeichenvorrat des Wiederherstellungsschlüssels: 639 Zeichen aus lateinischer, griechischer, kyrillischer, arabischer, hebräischer, indischer, chinesischer und japanischer Schrift und Symbolen; das sind rund 4772 Bit.
 
 23. Installation
@@ -358,6 +413,13 @@ TEIL E – WAS IST NEU
    • Ton-Dateien und Kanaltest gibt es jetzt auch in der Web-App, der Browser-Erweiterung und in Discord.
    • Dateien prüfen und retten: Tropfen findet beschädigte .trpf-Dateien, nennt den passenden Schlüsselbund und holt heraus, was noch heil ist.
    • Fehlerschutz für Dateien: Kaputte Stellen repariert Tropfen beim Öffnen von selbst, auf alten USB-Sticks wie nach einem abgebrochenen Download.
+   • Dateien in Teile aufteilen, zum Beispiel für Discord oder E-Mail. Fertige Dateien auf einen neuen Schlüsselbund umstellen. Originale nach dem Verschlüsseln löschen, aber erst nach einem Vergleich Byte für Byte.
+   • Unterschrift: zeigt, wer von allen mit demselben Schlüsselbund etwas geschrieben hat.
+   • Zusatz-Schichten: Auf Wunsch liegen vier weitere Verfahren aus vier Ländern über S3.
+   • Schlüsselbund auf mehrere Personen aufteilen, zum Beispiel 3 von 5. Gelöschte und überschriebene bleiben 30 Tage im Papierkorb, und vom Geräte-Sync gibt es die letzten fünf Fassungen.
+   • Tropfen sperrt sich auf Wunsch von selbst, löscht Geheimes aus der Zwischenablage und zeigt Schlüssel nicht auf Bildschirmfotos.
+   • Tastenkürzel für alles Wichtige (Kapitel 3).
+   • Browser-Erweiterung: In Messengern wie WhatsApp Web liest und schreibst du gleich im Chat.
    • Sicherheits-Übersicht unter „Einstellungen“ mit einem Knopf für jede Verbesserung.
    • Geräte koppeln per QR-Code, ohne Token und Passwort abzutippen.
    • Beim Entschlüsseln probiert Tropfen alle gespeicherten Schlüsselbunde und erkennt die Stufe von selbst.

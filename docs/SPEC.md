@@ -95,6 +95,9 @@ key, so someone who knows two keyrings could build one message that opens differ
 (`tests/test_s2v4_397.py` builds such a message). The binding is inside the ciphertext on purpose – under S3 nothing about
 Master S1 or S2 can be tested before S3 is opened.
 
+A signed message (§4.6) differs only inside: `payload = 0x05 ‖ binding ‖ pad_len ‖ random(pad_len) ‖ signature(102, already sent through
+S1) ‖ UTF-8(S1 text)`, with the same rule for `pad_len`. From outside it cannot be told apart from an unsigned one.
+
 Generation 3 (3.0 to 3.9.6, MUST still be read, MUST NOT be written): random 24-byte nonce, `root2₃`,
 `S2_CONTEXT₃ = "Tropfen3/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)"`, `payload = 0x03 ‖ pad_len ‖ random(pad_len) ‖
 UTF-8(S1 text)` with `pad_len ∈ [8, 64]`. If the nonce does not carry the mark, the message is of generation 3; if it does, try
@@ -118,6 +121,16 @@ bits, so three matching copies also *identify* S3: if such a text fails, decoder
 the 2.x format. A valid S3 tag means that the inner bytes are S2 of the same generation, and a valid S2 tag that the inner
 text is S1 of the same generation. The 2.x format (read only, desktop app) is tried only for masters of up to 4096
 characters, because its key derivation grows with the length of the master.
+
+**Extra layers (optional, 3.9.7):** with the switch "Zusatz-Schichten" on, `c3` additionally goes through the four ciphers of §4.5 and the
+tag uses another context; nothing else changes. Length and look stay the same. Readers compute both tags (the slow derivation runs once)
+and learn from the one that matches whether the layers are on.
+```
+Z    = "Kalyna-256/512 > Kuznyechik > SM4 > ARIA-256"
+S3_CONTEXT_Z = "Tropfen3.9.7/S3+Zusatz|" ‖ Z ‖ "|CTR|HMAC-SHA512-256"
+c4   = extra(material(HKDF(k("zusatz", 64), nonce, "Tropfen/extra|Nachricht", 64)), 0)(c3)          k(…) as in §2.3
+tag  = HMAC-SHA-512(k_mac, S3_CONTEXT_Z ‖ salt ‖ nonce ‖ c4)[0:32]          raw3 = salt ‖ salt ‖ salt ‖ nonce ‖ tag ‖ c4
+```
 
 ### 4.4 S1 for data (`S1-Daten`, 3.9.7)
 Binary data has no words, but it gets the same four S1 steps as text, on bytes and length-preserving (a drive sector
@@ -157,6 +170,47 @@ transposition and mask:
 | sync vault v2 | k1 (§7) | `"Tropfen/sync2"` | nonce |
 | one-time QR v2 | k1 (§8) | `"Tropfen/qr2"` | nonce |
 
+### 4.5 Extra layers (`Zusatz-Schichten`, 3.9.7)
+Four block ciphers from four countries, each with its own key, on top of S1 → S2 → S3 – never instead of them, off by default, and never for
+drives. If one of the methods had a backdoor, the others would still protect. They do not help against a backdoor in the random number
+generator, in the key derivation or in the program itself.
+
+| Order | Cipher | Standard | Key | Block |
+|---|---|---|---|---|
+| 1 | Kalyna-256/512 (Ukraine) | DSTU 7624:2014 | 64 | 32 |
+| 2 | Kuznyechik (Russia) | GOST R 34.12-2015, RFC 7801 | 32 | 16 |
+| 3 | SM4 (China) | GB/T 32907-2016 | 16 | 16 |
+| 4 | ARIA-256 (South Korea) | KS X 1213, RFC 5794 | 32 | 16 |
+
+```
+material(h)    = for each cipher in order: HKDF(h, "", "Tropfen/extra/" ‖ name, key + block − 8)        name = "Kalyna" | "Kuznyechik" | "SM4" | "ARIA"
+                 = its key ‖ the first block − 8 bytes of its counter block                               (192 bytes in total)
+extra(m, z)(x) = for each cipher in order: x = x XOR stream       stream = E(key, start ‖ u64_be((z + i) mod 2^64)) for block i = 0, 1, …
+```
+The same operation removes the layers again. No value of `(h, z + i)` may ever be used twice. Reference: `tropfen/core/zusatz.py`,
+`tropfen/laufwerk/kern/zusatz.h` (also inside the WebAssembly core); vectors: `tests/vectors/zusatz.json`; the official test values of all
+four standards are in `tests/test_zusatz397.py`.
+
+### 4.6 Signatures (3.9.7)
+Whoever has the keyring can read *and* write. A signature shows which of these people wrote something. It is optional, made with Ed25519
+(RFC 8032) from a 32-byte secret that belongs to one person, and always sits inside the encryption: from outside nobody sees whether or by
+whom something was signed.
+```
+CTX       = "Tropfen-Unterschrift/1/"
+binding   = HKDF(root2, "", CTX ‖ "Bindung|2", 32)                        messages with S1 + S2
+            HKDF(root2 ‖ S3 secret (§2.3), "", CTX ‖ "Bindung|3", 32)      messages with S1 + S2 + S3, and files
+signature = time(6, big-endian, ms since 1970) ‖ public key(32) ‖ Ed25519(secret, CTX ‖ kind ‖ 0x00 ‖ binding ‖ time ‖ content)(64)      (102 bytes)
+  message:  kind = "Nachricht"   content = h = SHA-512(UTF-8(S1 text))
+            in the envelope (§4.2) it is sent through S1 first: S1-Daten(HKDF(root1, h, CTX ‖ "S1", 32), CTX ‖ "S1").encrypt(signature, h[0:16])
+  file:     kind = "Datei"       content = SHA-512(block 0 as it is stored, with its padding) ‖ SHA-512(the file)
+ID        = upper(hex(SHA-512(CTX ‖ "Kennung|" ‖ public key)[0:12])) in groups of 4                       (24 characters, for comparing by phone)
+```
+The binding makes a signature worthless in any other keyring: otherwise a recipient could encrypt a signed message again and send it to
+someone else as if it had been written for them. Verifiers MUST refuse public keys and `R` values of small order (libsodium does) and MUST
+show a wrong signature as wrong, not as missing. Messages with S1 alone are not signed. Honest limits: the time is what the sender claims,
+and Ed25519 does not withstand a large quantum computer (forging would still need the keyring as well; the encryption is not affected).
+Reference: `tropfen/core/signatur.py` = `discord/src/signatur.js`; vectors: `tests/vectors/signatur.json`.
+
 ## 5. File container `.trpf`
 Every file goes through all three layers, always in this order: S1 → S2 → S3. Writers MUST write version 3 with stage 3; there is no
 choice for files (since 23 Dec 2026), and a missing master key is an error, never a reason to use fewer layers. Version 3 (Tropfen
@@ -195,6 +249,16 @@ Block 0 is the metadata, JSON (UTF-8) padded with spaces to a multiple of 64 byt
 the file in 1 MiB pieces; the `last` bit marks the final block (block 0 when the file is empty). Decoders MUST verify
 every tag, the final `last` flag, the total size, the stage-3 HMAC and that nothing follows the end.
 
+**Extra layers (version 5):** exactly like version 3, but `head[4] = 0x05`, `head[7] = 0x01` (the set of ciphers), and the ciphertext of
+every block additionally goes through §4.5:
+`c = extra(material(HKDF(k("zusatz", 64), n3, "Tropfen3.4/Datei/S3|zusatz", 64)), i · 2^24)(AESCTR(…)(e))`, `k(…)` = §2.3 with `salt3`. A
+reader that does not know the number in `head[7]` MUST say that a newer Tropfen is needed.
+
+**Signature:** the metadata then contain `"unterschrift": 1`, and after the data there is one more block, never compressed and encrypted like
+the others: `"TRPS" ‖ 0x01 ‖ signature` (§4.6). It carries the `last` bit, so it cannot be cut off without notice; if it is missing or
+unreadable, the file counts as damaged. When a file is moved to another keyring ("Dateien umschlüsseln"), the owner's own signature is made
+again; someone else's cannot be kept and is dropped (the program says so).
+
 **Checking and rescuing (3.9.7):** because every block has its own tag and number, a reader can tell exactly which blocks are damaged
 (`tropfen/core/filecheck.py` = `discord/src/filecheck.js`, same findings on the same bytes). Rescuing writes the intact blocks at their
 old place into a new file and fills the gaps with zeros. Nothing after a block with the `last` bit belongs to the file.
@@ -224,6 +288,18 @@ implementation use rate 1 for files and folders, and no shell inside images (§9
 (`tropfen/core/folder.py`; `discord/src/ordner.js` as a ZIP or into a chosen folder) with the same rules: the first path component
 is the folder itself, absolute paths and `..` are rejected, links are skipped, a name that is already taken gets ` (2)`.
 
+**Parts (3.9.7):** a finished `.trpf` file (with or without error protection) can be cut into parts of a fixed size, for Discord, e-mail or
+FAT32. This changes nothing about the encryption, and joining needs no key. Names look like `film.mkv.teil01von04.trpf` (`part01of04`), but
+only the header counts:
+```
+part = head ‖ piece ‖ SHA-256(piece ‖ head)[0:16]
+head = "TRPT" ‖ 0x01 ‖ 0x00 0x00 0x00 ‖ id(8, random, the same in all parts) ‖ u32_be(number, from 1) ‖ u32_be(count ≤ 9999)
+       ‖ u64_be(length of the whole file) ‖ u64_be(position of this piece) ‖ u64_be(length of this piece)                    (48 bytes)
+```
+The checksum says *which* part is damaged; against deliberate changes the tags of the `.trpf` protect as always. A file that fits into one
+part is written as an ordinary `.trpf`. If parts are missing but the error protection is strong enough, readers MAY restore them from it.
+Reference: `tropfen/core/teile.py` = `discord/src/teile.js`; vectors: `tests/vectors/teile.json`.
+
 ## 6. Keyring (`.json`)
 ```json
 {"format":"Tropfen-Schluesselbund","version":4,"erstellt":"ISO-8601","s1_master":"…","s2_master":"…","s3_master":"…",
@@ -248,6 +324,17 @@ Version 3 files use `s3_passphrase` and a bare-hex additional key.
 Readers (3.9.7): a wrong `pruefsumme` or check value is **not** accepted silently – the user must confirm (command line:
 `--unsicher`). `aktiv:true` with an empty date and any lone surrogate anywhere in the file are errors.
 
+**Splitting a keyring (3.9.7):** "k of n" after Shamir, `2 ≤ k ≤ n ≤ 30`. With fewer than `k` parts nothing about the keyring can be
+learned, not even with unlimited computing power.
+```
+core    = zlib(keyring JSON)          s = SHA-256(core)[0:16] ‖ u16_be(len(core)) ‖ core ‖ zero bytes up to a multiple of 64
+f       = for every byte of s its own polynomial s + a1·x + … + a(k−1)·x^(k−1) over GF(2^8), polynomial 0x11B, a… random
+part nr = "TRPA" ‖ 0x01 ‖ k ‖ n ‖ nr ‖ id(8, random, the same in all parts) ‖ u16_be(len(s)) ‖ f(nr) ‖ SHA-256(everything before)[0:8]      as Q32 (§3)
+```
+Readers find a part anywhere in a text (the first eight characters are always the same), refuse parts with a wrong checksum or a different
+`id`, `k` or `n`, and check the hash in `s` after joining. Reference: `tropfen/core/aufteilen.py` = `discord/src/aufteilen.js`; vectors:
+`aufteilen` in `tests/vectors/signatur.json`.
+
 ## 7. Device sync vault (`tropfen-sync.trps`, 3.9)
 ```
 head = {"format":"tropfen-sync","v":2,"kdf":"argon2id","t":3,"m":262144,"p":1,"salt":B64(16 bytes)}   (m = 65536 before 3.9.7)
@@ -257,9 +344,14 @@ ct   = XC(k2, nonce24, aad = canon(head))(S1-Daten(k1, "Tropfen/sync2").encrypt(
        version 1 (read only): ct = XC(K, nonce24, aad = canon(head))(zlib(canon(state)))
 file = canon(head ∪ {"nonce":B64(nonce24),"ct":B64(ct)}) ‖ "\n"
 state = {"items": {ID: {"k":"bund","name":…,"bund":{keyring JSON without pruefsumme},"t":ms,"dev":"16 hex","del":false}
-                  | {"k":"bund","name":…,"t":ms,"dev":…,"del":true}}}
+                  | {"k":"bund","name":…,"t":ms,"dev":…,"del":true}
+                  | {"k":"unterschrift","name":…,"wert":V,"t":ms,"dev":…,"del":false}      (3.9.7, §4.6; deleted: without "wert", "del":true)}}
 ID   = "bund:" ‖ hex(SHA-256(UTF-8(lower(clean_name(name)))))[0:16]
+       "unterschrift:ich"                                              V = {"geheim":B64(32 bytes),"seit":ms}       the owner's own secret
+       "unterschrift:" ‖ hex(SHA-256(hex(public key)))[0:16]            V = {"pk":hex(public key),"verglichen":bool} someone else's signature
 ```
+Entries of an unknown kind are left out. Each device keeps the last five versions of the vault it has seen ("Ältere Fassungen"), as they were:
+encrypted.
 `canon` = JSON with sorted keys, no whitespace, non-ASCII unescaped. Merge: for each ID keep the entry with the larger
 `(t, dev)`; deletions travel as tombstones. `t` is an integer from 0 to 253402300799999 (year 9999), other entries are
 ignored. A device's own change or deletion gets `t = max(clock, t of the version it last merged + 1)` (hybrid clock, 3.9.7):
@@ -292,7 +384,7 @@ tresor.json = {"format":"tropfen-tresor","v":1,"id":id,"probe":hex(HKDF(K, id, "
        ct  = XC(HKDF(kek, salt, "Tropfen/Tresor/Schloss/S2", 32), nonce, aad = id ‖ "|" ‖ A)(
              S1-Daten(HKDF(kek, salt, "Tropfen/Tresor/Schloss/S1", 32), "Tropfen/Tresor/Schloss").encrypt(K, nonce))        (§4.4)
 secret file (.trpk) = "TRPK" ‖ 01 ‖ nonce(24) ‖ XC(HKDF(K, id, "Tropfen/Tresor/S2", 32), nonce, aad = "Tropfen/Tresor/Datei|" ‖ kind)(
-                      S1-Daten(HKDF(K, id, "Tropfen/Tresor/S1", 32), "Tropfen/Tresor").encrypt(content, nonce))     kind = "bund" | "auto" | "sync"
+                      S1-Daten(HKDF(K, id, "Tropfen/Tresor/S1", 32), "Tropfen/Tresor").encrypt(content, nonce))     kind = "bund" | "auto" | "sync" | "unterschrift"
 file name of a keyring = "p_" ‖ hex(HMAC-SHA-256(HKDF(K, id, "Tropfen/Tresor/Namen", 32), casefold(name)))[0:24] ‖ ".trpk"
 plugin/web entries     = {"trpk": B64(secret file)} for "keyrings" (kind "bund") and "sync" (kind "sync"); entry "tresor" = tresor.json
 ```

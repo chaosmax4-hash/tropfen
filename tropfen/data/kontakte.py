@@ -11,6 +11,7 @@ from tropfen import resources
 from tropfen.data.bundle import bundle_from_json_text, bundle_make, bundle_to_json
 from tropfen.data.config import config_path
 from tropfen.data import tresor
+from tropfen.data.fileio import same_file
 from tropfen.errors import klartext
 
 DIR_NAME = "schluesselbuende"
@@ -119,20 +120,24 @@ def exists(name: str, folder: str = None) -> bool:
 
 
 def save(name: str, m1: str, m2: str, m3: str, extra_text: str, herkunft: str = "", folder: str = None) -> str:
-    """Schlüsselbund unter einem Namen speichern (gleicher Name = ersetzen). Rückgabe: Pfad."""
-    name, alt = clean_name(name), []
-    for n, _fp, p in list_all(folder):                    # gleicher Name (anders geschrieben): bisherige Schreibweise
+    """Schlüsselbund unter einem Namen speichern (gleicher Name = ersetzen, der bisherige kommt in den Papierkorb). Rückgabe: Pfad."""
+    from tropfen.data import papierkorb                   # (spät: papierkorb benutzt dieses Modul)
+    name, alt, werte = clean_name(name), [], []
+    for n, pw, p in list_all(folder):                     # gleicher Name (anders geschrieben): bisherige Schreibweise
         if n.casefold() == name.casefold():
-            name = n; alt.append(p)
+            name = n; alt.append(p); werte.append(pw)
     b = bundle_make(m1, m2, m3, extra_text)
     b["name"] = name
     if herkunft: b["herkunft"] = herkunft
+    neu = bundle_from_json_text(bundle_to_json(b))[0]["pruefwert"]
     p = _file_for(name, folder)
     os.makedirs(os.path.dirname(p), exist_ok=True)
+    for x, pw in zip(alt, werte):
+        if pw != neu: papierkorb.hinein(dict(json.loads(text_lesen(x)), name=name), "ersetzt", folder)
     p = schreiben(p, bundle_to_json(b))
     for x in alt:                                         # erst wenn der neue sicher liegt, den alten Ort aufräumen
-        if x != p:
-            try: os.remove(x)
+        if not same_file(x, p):
+            try: resources.geduldig(os.remove, x)
             except OSError: pass
     return p
 
@@ -148,11 +153,15 @@ def load(name: str, folder: str = None):
     raise KeyError(name)
 
 
-def delete(name: str, folder: str = None) -> bool:
+def delete(name: str, folder: str = None, grund: str = "geloescht") -> bool:
+    """Schlüsselbund in den Papierkorb legen (30 Tage, data/papierkorb.py) und hier löschen – in dieser Reihenfolge: Klappt das Erste nicht,
+       bleibt er, wo er ist."""
+    from tropfen.data import papierkorb
     n = clean_name(name).casefold()
     for nm, _fp, p in list_all(folder):
         if nm.casefold() == n:
-            os.remove(p); return True
+            papierkorb.hinein(dict(json.loads(text_lesen(p)), name=nm), grund, folder)
+            resources.geduldig(os.remove, p); return True
     return False
 
 

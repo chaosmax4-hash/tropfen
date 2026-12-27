@@ -313,7 +313,7 @@ U=$1; G=$2; BS=$3; NAME=$4; ORDNER=$5; GER=$6; ALT=
 case "$U$G$BS" in *[!0-9]*|"") echo "FEHLER Nummern"; exit 1;; esac
 B=$(mktemp -d /run/tropfen.XXXXXX) || { echo "FEHLER mktemp"; exit 1; }
 chmod 711 "$B"; mkdir "$B/p"
-FUSE=; L=; PLATZ=; EIGEN=; DA=; TOT=; WECKER=
+FUSE=; L=; PLATZ=; EIGEN=; DA=; TOT=; WECKER=; NUR=
 wo() {   # Wo das Gerät gerade wirklich eingehängt ist: Der Ordner darüber kann inzwischen anders heißen
   z=$(grep -- " - [^ ]* $L " /proc/self/mountinfo | head -n 1 | cut -d ' ' -f 5)
   [ -z "$z" ] || printf '%b' "$(printf '%s' "$z" | sed 's/\\\([0-7][0-7][0-7]\)/\\0\1/g')"
@@ -384,9 +384,9 @@ einhaengen() {   # $1: ordner oder laufwerk, $2: Dateisystem (von Tropfen erkann
     until mkdir -m 755 -- "$PLATZ" 2>/dev/null; do n=$((n+1)); [ "$n" -gt 50 ] && { echo "FEHLER mkdir $PLATZ"; return 1; }; PLATZ="$P/$NAME $n"; done
     EIGEN=$PLATZ
   fi
-  R=nosuid,nodev; E="uid=$U,gid=$G,umask=077"; WIE=
+  R=nosuid,nodev$NUR; E="uid=$U,gid=$G,umask=077"; WIE=
   case "$2" in
-    ext) versuch ext4 "$R" && WIE=ext4;;
+    ext) if versuch ext4 "$R"; then WIE=ext4; elif [ -n "$NUR" ] && versuch ext4 "$R,noload"; then WIE=ext4; fi;;
     NTFS) if versuch ntfs3 "$R,$E,windows_names"; then WIE=ntfs3; elif versuch ntfs3 "$R,$E"; then WIE=ntfs3
           elif [ "$ORT" != ordner ] && versuch ntfs-3g "$R,$E,windows_names"; then WIE=ntfs-3g
           elif versuch ntfs3 "$R,$E,ro"; then WIE=nur-lesen; fi;;
@@ -420,10 +420,12 @@ while :; do
   case "$z" in
     offen) zurueck; echo OFFEN;;
     name) IFS= read -r NAME <&1; echo NAME;;
+    nurlesen) NUR=,ro; echo NURLESEN;;      # vor „geraet“: das ganze Gerät ist dann schreibgeschützt
     geraet)
-      [ -n "$L" ] || L=$(losetup --find --show --sector-size "$BS" --direct-io=on "$B/p/platte.img" 2>/dev/null) \
-        || L=$(losetup --find --show --sector-size "$BS" "$B/p/platte.img" 2>/dev/null) \
-        || L=$(losetup --find --show "$B/p/platte.img" 2>/dev/null) || L=
+      RO=; [ -z "$NUR" ] || RO=--read-only
+      [ -n "$L" ] || L=$(losetup --find --show $RO --sector-size "$BS" --direct-io=on "$B/p/platte.img" 2>/dev/null) \
+        || L=$(losetup --find --show $RO --sector-size "$BS" "$B/p/platte.img" 2>/dev/null) \
+        || L=$(losetup --find --show $RO "$B/p/platte.img" 2>/dev/null) || L=
       if [ -n "$L" ]; then echo "GERAET $L"; else echo "FEHLER losetup"; fi;;
     "laufwerk "*|"ordner "*) einhaengen "${z%% *}" "${z#* }";;
     aushaengen) if aushaengen; then echo AUS; else echo BENUTZT; fi;;
@@ -463,6 +465,7 @@ class Platte:
         self.lw, self.name, self.ordner, self.log = lw, _name(name), ordner, log or (lambda *a: None)
         self.partition, self.bs = partition, lw.bs if lw is not None else bs or 512
         self.uid, self.gid = _besitzer()
+        self.nur_lesen = False
         self.pfad = ""                                 # wo es gerade zu sehen ist
         self.treiber = ""
         self.geraet = ""
@@ -562,8 +565,8 @@ class Platte:
         self.lw.flush()                                # geschrieben ist schon alles (FUSE ohne Zwischenspeicher)
         self._neu = fs == "ext4"
 
-    def einhaengen(self, im_ordner: bool = False) -> str:
-        """Als Laufwerk (/media/…) oder im Ordner zeigen. Gibt den Pfad zurück."""
+    def einhaengen(self, im_ordner: bool = False, nur_lesen: bool = False) -> str:
+        """Als Laufwerk (/media/…) oder im Ordner zeigen. Gibt den Pfad zurück. nur_lesen: schreibgeschützt (Gerät und Dateisystem)."""
         from tropfen.laufwerk import kopf as K
         with self._lock:
             if self.pfad:
@@ -572,11 +575,14 @@ class Platte:
             if not fs:
                 raise LinuxFehler("In diesem Tropfen-Laufwerk ist noch kein Dateisystem, das Linux kennt.")
             if not self.geraet:
+                self.nur_lesen = nur_lesen
+                if nur_lesen: self._sag("nurlesen")
                 self.geraet = self._sag("geraet").split(" ", 1)[1]
             a = self._sag(("ordner " if im_ordner else "laufwerk ") + fs)
             self.treiber, _, pfad = a[4:].partition(" ")
             self.pfad = _genau(self.ordner) if im_ordner else pfad
-            if os.statvfs(self.pfad).f_flag & os.ST_RDONLY:
+            if nur_lesen: pass
+            elif os.statvfs(self.pfad).f_flag & os.ST_RDONLY:
                 self.log("Nur zum Lesen eingehängt: Das NTFS-Dateisystem wurde unter Windows nicht sauber beendet. Dort einmal einbinden "
                          "und trennen (oder prüfen lassen), dann geht auch Schreiben wieder.")
             if self._neu:

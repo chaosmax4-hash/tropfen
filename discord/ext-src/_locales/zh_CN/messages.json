@@ -10,5 +10,8 @@
   },
   "entschluesseln": {
     "message": "Tropfen：解密"
+  },
+  "chat_schreiben": {
+    "message": "加密书写：打开 Tropfen 自己的输入栏"
   }
 }

@@ -45,11 +45,11 @@ JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js"
       "discord/src/funk/linkkeys.js", "discord/src/funk/session.js", "discord/src/funk/channeltest.js",
       "discord/ext-src/discord-bridge.js", "discord/ext-src/discord-main.js", "discord/ext-src/engine-frame.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
-      "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js", "discord/ext-src/seiten.js"]
+      "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js", "discord/ext-src/seiten.js", "discord/src/wache.js", "discord/src/papierkorb.js", "discord/src/tasten.js", "discord/src/teile.js", "discord/src/signaturen.js", "discord/src/aufteilen.js", "discord/ext-src/chat-frame.js"]
 # JavaScript-Dateien ohne eigene Oberflächentexte. Jede andere neue Datei muss oben in JS stehen – sonst schlägt „fehlend“ an.
 JS_OHNE = {"discord/src/hilfe_text.js", "discord/src/entpacken.js", "discord/src/staerke_listen.js", "discord/src/i18n.js", "discord/src/icons.js", "discord/src/staerke.js",
            "discord/src/bd.js", "discord/src/searchidx.js", "discord/src/funk/fft.js", "discord/src/funk/ldpc.js", "discord/src/funk/ofdm.js",
-           "discord/src/funk/presets.js", "discord/web-src/entry.js", "discord/web-src/sw.js", "discord/ext-src/engine.html", "discord/ext-src/ablage.js"}
+           "discord/src/funk/presets.js", "discord/web-src/entry.js", "discord/web-src/sw.js", "discord/ext-src/engine.html", "discord/ext-src/chat.html", "discord/ext-src/chats.js", "discord/ext-src/ablage.js", "discord/src/signatur.js"}
 JS_ORDNER = ("discord/src", "discord/src/funk", "discord/web-src", "discord/ext-src")
 
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|nur|alle|wie|als|bei|nach|Datei|Schlüssel|Text|Fehler|Stufe|Ordner|Bund|Kanal|Nachricht|Senden|Empfangen|Abbrechen|Schließen|Öffnen|Speichern|Zurück|Weiter|Fertig|Einstellungen|Sprache|Hilfe|Suche)\b", re.I)
@@ -70,12 +70,17 @@ Running|Stopped|Disabled|Missing|System|Number|Letter|Nr|Reserved|Recovery|Label
 lässt die Tropfen-Platte nicht los|alte Tropfen-Sitzungen: 0,|kein lesbares BFSK|Achtung|background:|Unbekannter Laufwerks-Auftrag: |bund:|datei:|Sprachnachricht-
 Tropfen-Direktschluessel|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fingerabdruck|Tropfen-Schutz|Tropfen-Tresor
 .txt,text/plain|msg bad|note|msg|row note
+Tropfen-Bildschirm|Tropfen-Platz|lesen warten|lesen lang|lesen nicht|Kalyna|Kuznyechik|Command|Control|Return|Entry|seite:|{0} ({1}).txt|Tropfen – 
 Vertical|Horizontal|Checkbutton|Radiobutton|Menu|Misc|Tropfen.App|lucida console|color:|row trpf-row| / Language|Exception in Tkinter callback
 Knopf|Haupt|Still|Reiter|Haken|Punkt|Pfeil|Karte|Feld-|Pfeil-d|GESPERRT - mit Tropfen entsperren.txt|Documents
 Anna: |Bert: """.replace("\n", "|").split("|") + ["Exception in Tkinter callback\n"])                                 # (Namen vor Chat-Nachrichten: nie übersetzen)
 
 
+KLEIN = frozenset(("ja", "nein", "nie"))             # ganze Texte aus einem kleinen Wort (Auswahllisten) – sonst sähen sie wie Bezeichner aus
+
+
 def ui_text(s: str, loose: bool = False) -> bool:
+    if s in KLEIN: return True
     if s in TECHNIK_WORTE or TECHNIK.search(s): return False
     if len(s) > 200 and not re.search(r"\s", s): return False                    # Zeichenvorrat (Alphabet), kein Text
     s2 = s.strip()

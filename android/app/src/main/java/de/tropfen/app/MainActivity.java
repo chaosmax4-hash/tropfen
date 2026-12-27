@@ -16,6 +16,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PersistableBundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
@@ -251,9 +253,63 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ Zwischenablage
     public void setClipboard(final String text) {
         ui.post(() -> {
+            geheim = null;
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Tropfen", text));
         });
+    }
+
+    private String geheim;                       // was Tropfen zuletzt Geheimes hineingelegt hat und wieder löschen soll
+    private long geheimBis;
+    private final Runnable geheimWeg = this::geheimPruefen;
+
+    /** Klartext oder Schlüssel (gui/ablage.py): keine Vorschau, kein Verlauf der Tastatur. Nach den Sekunden verschwindet er wieder, aber nur, wenn
+     *  noch dasselbe darin steht. Nachsehen darf eine App nur, solange sie vorn ist – sonst geschieht es beim Zurückkommen (onWindowFocusChanged). */
+    public void setClipboardGeheim(final String text, final int sekunden) {
+        ui.post(() -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return;
+            ClipData c = ClipData.newPlainText("Tropfen", text);
+            if (Build.VERSION.SDK_INT >= 24) {
+                PersistableBundle x = new PersistableBundle();
+                x.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                c.getDescription().setExtras(x);
+            }
+            cm.setPrimaryClip(c);
+            ui.removeCallbacks(geheimWeg);
+            geheim = text;
+            geheimBis = sekunden > 0 ? SystemClock.elapsedRealtime() + sekunden * 1000L : Long.MAX_VALUE;
+            if (sekunden > 0) ui.postDelayed(geheimWeg, sekunden * 1000L);
+        });
+    }
+
+    /** Geheimes jetzt löschen (Tropfen wird gesperrt oder beendet). */
+    public void leereClipboard() {
+        ui.post(() -> {
+            geheimBis = 0;
+            geheimPruefen();
+        });
+    }
+
+    private void geheimPruefen() {
+        if (geheim == null || SystemClock.elapsedRealtime() < geheimBis) return;
+        if (Build.VERSION.SDK_INT >= 29 && !hasWindowFocus()) return;
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null && cm.hasPrimaryClip()) {
+            ClipData c = cm.getPrimaryClip();
+            CharSequence t = c != null && c.getItemCount() > 0 ? c.getItemAt(0).getText() : null;
+            if (t != null && geheim.contentEquals(t)) {
+                if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
+                else cm.setPrimaryClip(ClipData.newPlainText("", ""));
+            }
+        }
+        geheim = null;
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hat) {
+        super.onWindowFocusChanged(hat);
+        if (hat) ui.postDelayed(geheimWeg, 300);        // gleich nach dem Zurückkommen antwortet Android manchmal noch „leer“
     }
 
     public String getClipboard() {
@@ -318,6 +374,14 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
                         Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
             }
+        });
+    }
+
+    /** Fenster mit Schlüsseln (gui/wache.py): Bildschirmfotos, Aufnahmen und die Übersicht der offenen Apps zeigen Tropfen dann nicht. */
+    public void setSecure(final boolean an) {
+        ui.post(() -> {
+            if (an) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         });
     }
 
@@ -417,6 +481,20 @@ public class MainActivity extends Activity {
                 m.callAttr("on_resume");
             } catch (Throwable t) {
                 Log.e(TAG, "onResume", t);
+            }
+        }
+    }
+
+    /** Nicht mehr vorn (anderes Programm, Bildschirm aus): Auf Wunsch sperrt Tropfen sich dann (gui/wache.py). */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        PyObject m = pyMain;
+        if (m != null && !isChangingConfigurations()) {
+            try {
+                m.callAttr("on_stop");
+            } catch (Throwable t) {
+                Log.e(TAG, "onStop", t);
             }
         }
     }

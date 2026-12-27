@@ -95,7 +95,7 @@ export function discordKonto(g = globalThis) {
 }
 
 // ---------- Tresor im Fenster ----------
-const ART = { keyrings: "bund", sync: "sync" };
+const ART = { keyrings: "bund", papierkorb: "papierkorb", unterschriften: "unterschrift", sync: "sync" };
 const zuFormat = v => !!v && typeof v === "object" && typeof v.trpk === "string";
 
 /** laden(k)/speichern(k, v): Ablage von Plugin, Web-App oder Erweiterung. sitzung (nur Erweiterung): {laden, speichern} im
@@ -103,7 +103,7 @@ const zuFormat = v => !!v && typeof v === "object" && typeof v.trpk === "string"
  *  Einträge derselben Ablage, die mit geschützt werden (Sync-Einstellungen des jeweils anderen Fensters). */
 export class Tresor {
   constructor({ engine, laden, speichern, sitzung = null, konto = null, weitere = null }) {
-    Object.assign(this, { engine, laden, speichern, sitzung, konto, namen: ["keyrings", "sync", ...(weitere || [])], d: null, k: null, fehler: "", vonHand: false, kdf: KDF });
+    Object.assign(this, { engine, laden, speichern, sitzung, konto, namen: ["keyrings", "papierkorb", "unterschriften", "sync", ...(weitere || [])], d: null, k: null, fehler: "", vonHand: false, kdf: KDF });
     this.kette = Promise.resolve();
   }
   get zustand() { return this.fehler ? "zu" : !this.d ? "aus" : this.k ? "offen" : "zu"; }

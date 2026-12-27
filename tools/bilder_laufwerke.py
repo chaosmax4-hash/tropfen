@@ -38,10 +38,13 @@ W.inventar = lambda *a, **k: dict(INV); W.aufraeumen = lambda **k: "alte Tropfen
 L.WIN = True; L.Fenster._admin = staticmethod(lambda: True)
 
 
+class Nachbau(types.SimpleNamespace): __hash__ = object.__hash__          # wie dienst.Eintrag: Schlüssel in Tabellen
+
+
 def eintrag(nr, name, buchstabe, gr, anteil=None):
-    lw = types.SimpleNamespace(offen=True, wandelt=anteil is not None, anteil=anteil or 0, grenze=5, erster_schritt=0, format=2, fortschritt=lambda: anteil or 0,
+    lw = types.SimpleNamespace(offen=True, nur_lesen=False, wandelt=anteil is not None, anteil=anteil or 0, grenze=5, erster_schritt=0, format=2, fortschritt=lambda: anteil or 0,
                                kopf={"zustand": "fertig" if anteil is None else "verschluesseln", "chiffre": L.CIPHER3, "slots": [{"id": "1", "art": "bund", "name": "Anna", "erstellt": "2026-12-27"}, {"id": "2", "art": "wh2", "name": "", "erstellt": "2026-12-27"}]})
-    return types.SimpleNamespace(nr=nr, name=name, pfad="", quelle="partition", lw=lw, eingebunden=True, buchstabe=buchstabe, groesse=gr, fehler="", fehler_art="", ordner="", disk=4 + nr, part=2, vordner="", platte=types.SimpleNamespace(pfad=""),
+    return Nachbau(nr=nr, name=name, pfad="", quelle="partition", lw=lw, eingebunden=True, buchstabe=buchstabe, groesse=gr, fehler="", fehler_art="", ordner="", disk=4 + nr, part=2, vordner="", platte=types.SimpleNamespace(pfad=""),
                                  info={"zustand": lw.kopf["zustand"], "groesse": gr}, meldung="", warnung="", pause=threading.Event(), tempo=210e6 if anteil else 0, rest=1500, vdisk=None, t=None, uuid=name * 4)
 
 
@@ -60,6 +63,9 @@ def foto(name, f):
     ImageGrab.grab(bbox=(x, y, x + b, y + h), xdisplay=os.environ["DISPLAY"]).save(os.path.join(OUT, f"app_{name}_{sprache}.png"), compress_level=1); print(name, sprache, b, h, flush=True)
 
 
+from tropfen.gui import lwschutz
+lwschutz.Schutz._platz = lambda self, offen: setattr(self, "belegt", {EIGENE[0]: (402 * GB, 930 * GB), EIGENE[1]: (1204 * GB, 1862 * GB)})      # sonst fragt es echte Laufwerke
+lwschutz.Schutz.erinnern = lambda self, nur=None: None
 w = L.Fenster(root); root.geometry("2300x1320+0+0"); ruhe(2); foto("laufwerke", root)
 
 

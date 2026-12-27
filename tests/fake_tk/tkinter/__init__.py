@@ -46,7 +46,9 @@ class Toplevel(Widget):
 
 class Tk(Widget):
     def __init__(self): super().__init__(); self._clip = ""
-    def after(self, ms, fn): time.sleep(ms / 1000); fn()
+    def after(self, ms, fn):
+        if getattr(fn, "__name__", "") == "_takt": return          # läuft immer weiter (gui/wache.py): hier nie
+        time.sleep(ms / 1000); fn()
     def clipboard_clear(self): self._clip = ""
     def clipboard_append(self, s): self._clip += s
     def winfo_containing(self, x, y): return None

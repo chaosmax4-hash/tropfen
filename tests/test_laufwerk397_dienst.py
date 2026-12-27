@@ -146,7 +146,7 @@ class Fake:
     @staticmethod
     def formatieren(*a): STATE["calls"].append("formatieren")
     @staticmethod
-    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner="", wecken=False):
+    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner="", wecken=False, nur_lesen=False):
         # wie Windows: verbinden, Platte finden, ggf. formatieren, Buchstabe (Wunsch, sonst frei gewählt)
         STATE["calls"].append("verbinden"); STATE["vport"] = (port, chap, iqn)
         if fs: STATE["calls"].append("formatieren"); STATE["label"] = label
@@ -314,6 +314,9 @@ def loch(off, n):
     return lesen(off, n)
 lw5.t.read = loch; ziel = lw5.grenze + lw5.stueck; v5.wandler_start(e5)
 while not e5.fehler and lw5.grenze < ziel: time.sleep(0.01)
+for _ in range(500):                                             # gemeldet wird gleich nach dem Schritt
+    if e5.fehler or any("4 KiB" in m for m in meld): break
+    time.sleep(0.01)
 e5.pause.set(); ok(not e5.fehler and lw5.stat["unlesbar"] == 4096 and "nicht lesen lassen" in e5.warnung and any("4 KiB" in m for m in meld), "„Umwandlung fortsetzen“: geht weiter, die unlesbare Stelle wird gemeldet und ausgelassen")
 s5 = dict(lw5.stat); lw5.stat["unbekannt"] += 8192; v5._stellen_melden(e5, s5["unlesbar"], s5["unbekannt"]); lw5.stat["unbekannt"] = s5["unbekannt"]
 ok("schon als gespeichert gemeldet" in e5.warnung and any("bleibt gesperrt: 8 KiB" in m for m in meld), "Journal beim Stromausfall verloren: wird gemeldet"); e5.warnung = ""
@@ -388,6 +391,7 @@ if root is not None:
     for _n in ("showerror", "showwarning", "showinfo"):     # eine unerwartete Meldung darf den Test nicht anhalten – sie steht im Protokoll
         setattr(G.messagebox, _n, lambda *a, _n=_n, **k: print("   Meldung:", _n, *a[:2], flush=True))
     w = G.Fenster(root)
+    w.schutz.erinnern = lambda *_a: None                    # Kopf-Sicherung anbieten: eigene Prüfung in test_schutz397 (hier stünde sonst eine Dateiauswahl offen)
     for _ in range(80):
         root.update(); time.sleep(0.05)
         if not w.busy and w.tree.get_children(): break

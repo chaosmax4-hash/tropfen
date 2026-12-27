@@ -1,12 +1,12 @@
 """Daten-Schicht (3.9.7, Grok „High 1“ / B1): der Tresor – gespeicherte Geheimnisse dieses Geräts verschlüsselt ablegen.
 
-   Geschützt werden: gespeicherte Schlüsselbunde (Ordner „schluesselbuende“), der automatische Schlüsselbund samt
-   aufbewahrten älteren und der Zustand des Geräte-Syncs (er kann Token und Sync-Passwort enthalten).
+   Geschützt werden: gespeicherte Schlüsselbunde (Ordner „schluesselbuende“) und ihr Papierkorb, der automatische Schlüsselbund samt
+   aufbewahrten älteren, der Zustand des Geräte-Syncs (er kann Token und Sync-Passwort enthalten) und die Unterschriften.
 
    Aufbau
      Tresor-Schlüssel K = 32 Zufallsbytes. Jede Datei:  "TRPK" | 01 | Nonce(24) | S2( S1( Inhalt ) )
         S1 = S1-Daten (1a–1d, core/s1daten.py), S2 = XChaCha20-Poly1305 – wie überall zuerst S1, dann S2.
-        Die Art der Datei („bund“, „auto“, „sync“) steht in den mitgeprüften Daten: keine lässt sich als andere unterschieben.
+        Die Art der Datei („bund“, „papierkorb“, „auto“, „sync“, „unterschrift“) steht in den mitgeprüften Daten: keine lässt sich als andere unterschieben.
      tresor.json: die „Schlösser“. Jedes enthält K auf seine Weise verpackt, EINES davon genügt zum Öffnen:
         konto             Schutz des Betriebssystems für das angemeldete Benutzerkonto – nichts eintippen.
                           Windows: DPAPI · macOS: Schlüsselbund-Verwaltung („security“) · Linux: Secret Service („secret-tool“)
@@ -27,6 +27,7 @@ from tropfen.core.backends import _argon2id_raw, _xdec, _xenc
 from tropfen.core.primitives import hkdf_sha512
 from tropfen.core.s1daten import S1Daten
 from tropfen.data.fileio import write_private_file
+from tropfen.resources import geduldig
 
 FORMAT, VERSION, NAME, ENDUNG = "tropfen-tresor", 1, "tresor.json", ".trpk"
 MAGIC = b"TRPK\x01"
@@ -296,7 +297,7 @@ def schreiben(path: str, data: bytes, art: str, ordner: str = None) -> str:
         write_private_file(path, data); return path
     ziel = stamm + ENDUNG
     write_private_file(ziel, verpacken(data, art, ordner))
-    if ext != ENDUNG and os.path.exists(path): os.remove(path)
+    if ext != ENDUNG and os.path.exists(path): geduldig(os.remove, path)
     return ziel
 
 
@@ -309,11 +310,12 @@ def vorhanden(path: str) -> str:
 # ---------------------------------------------------------------- Ein- und Ausschalten, Umzug
 def _geheime(ordner: str) -> list:
     """[(Pfad, Art)] aller Geheimnis-Dateien im Einstellungsordner – lesbare und verschlüsselte."""
-    from tropfen.data import autobund, kontakte, sync
+    from tropfen.data import autobund, kontakte, papierkorb, signaturen, sync
     o = tresor_ordner(ordner); aus = []
     kd = os.path.join(o, kontakte.DIR_NAME)
-    for d, passt, art in ((kd, lambda n: True, "bund"), (o, lambda n: n.startswith(os.path.splitext(autobund.AUTO_NAME)[0]), "auto"),
-                          (o, lambda n: os.path.splitext(n)[0] == os.path.splitext(sync.STATE_NAME)[0], "sync")):
+    for d, passt, art in ((kd, lambda n: True, "bund"), (os.path.join(o, papierkorb.DIR_NAME), lambda n: n.startswith("w_"), papierkorb.ART), (o, lambda n: n.startswith(os.path.splitext(autobund.AUTO_NAME)[0]), "auto"),
+                          (o, lambda n: os.path.splitext(n)[0] == os.path.splitext(sync.STATE_NAME)[0], "sync"),
+                          (o, lambda n: os.path.splitext(n)[0] == os.path.splitext(signaturen.DATEI)[0], signaturen.ART)):
         try: namen = sorted(os.listdir(d))
         except OSError: continue
         aus += [(os.path.join(d, n), art) for n in namen if n.lower().endswith((".json", ENDUNG)) and passt(n)]
@@ -323,9 +325,9 @@ def _geheime(ordner: str) -> list:
 def _reste_weg(ordner: str = None) -> None:
     """Übrig gebliebene Temp-Dateien von Schlüsselbunden löschen (Stromausfall mitten im Schreiben): Sie können lesbare
        Geheimnisse enthalten, sind aber nie die einzige Fassung – umbenannt wird erst, wenn alles geschrieben ist."""
-    from tropfen.data import autobund, kontakte, sync
-    o = tresor_ordner(ordner); stamm = tuple("." + os.path.splitext(n)[0] for n in (autobund.AUTO_NAME, sync.STATE_NAME))
-    for d in (os.path.join(o, kontakte.DIR_NAME), o):
+    from tropfen.data import autobund, kontakte, papierkorb, signaturen, sync
+    o = tresor_ordner(ordner); stamm = tuple("." + os.path.splitext(n)[0] for n in (autobund.AUTO_NAME, sync.STATE_NAME, signaturen.DATEI))
+    for d in (os.path.join(o, kontakte.DIR_NAME), os.path.join(o, papierkorb.DIR_NAME), o):
         try: namen = os.listdir(d)
         except OSError: continue
         for n in namen:
@@ -357,12 +359,12 @@ def _umziehen(ordner: str = None) -> int:
             except (OSError, ValueError): gleich = False
             if not gleich:                                # zwei Fassungen: die neuere gilt, die ältere bleibt verschlüsselt daneben
                 alt = f"{ziel}.alt-{secrets.token_hex(3)}"
-                if os.path.getmtime(p) > os.path.getmtime(ziel): os.replace(ziel, alt)
+                if os.path.getmtime(p) > os.path.getmtime(ziel): geduldig(os.replace, ziel, alt)
                 else: ziel = alt
                 write_private_file(ziel, verpacken(data, art, ordner))
         else: write_private_file(ziel, verpacken(data, art, ordner))
         if lesen(ziel, art, ordner) != data: raise TresorFehler("Verschlüsseln der Schlüsselbunde: Gegenprobe fehlgeschlagen – die lesbare Datei bleibt.")
-        os.remove(p); n += 1
+        geduldig(os.remove, p); n += 1
     return n
 
 
@@ -428,8 +430,8 @@ def ausschalten(ordner: str = None) -> int:
             if f.read() != data: raise TresorFehler("Schutz ausschalten: Gegenprobe fehlgeschlagen – der Schutz bleibt an.")
         fertig.append(p); n += 1
     o = _lesen(ordner)
-    for p in fertig: os.remove(p)
-    os.remove(_pfad(ordner)); sperren(ordner)
+    for p in fertig: geduldig(os.remove, p)
+    geduldig(os.remove, _pfad(ordner)); sperren(ordner)
     for s in o["schloesser"]:
         if s["art"] == "konto": _konto_vergessen(s.get("dienst"), tid)
     return n

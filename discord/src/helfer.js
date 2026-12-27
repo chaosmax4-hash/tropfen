@@ -6,10 +6,16 @@ export async function dateiLesen(f) {
 }
 export const ZU_GROSS = "Dafür reicht der Arbeitsspeicher hier nicht. Nimm für so große Dateien die Tropfen-App am PC oder auf dem Handy.";
 
-/** Kopieren – true nur, wenn es wirklich geklappt hat; sonst wird der Text im Feld markiert (Strg+C) */
-export async function kopieren(text, feld) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { feld.select(); return false; }
+/** Kopieren – false, wenn es nicht erlaubt war: dann ist der Text im Feld markiert (Strg+C). Sonst true oder, bei Geheimem (Klartext, Schlüssel),
+ *  nach wie vielen Sekunden es wieder aus der Zwischenablage verschwindet (wache.js). */
+let ablage = null;
+export const ablageBenutzen = a => { ablage = a; };
+export async function kopieren(text, feld, geheim = false) {
+  try { await navigator.clipboard.writeText(text); } catch { feld && feld.select(); return false; }
+  return (ablage && ablage.kopiert(text, geheim)) || true;
 }
+/** Meldung nach dem Kopieren */
+export const kopiertSatz = (r, T, fill) => T("Ergebnis kopiert.") + (typeof r === "number" ? " " + fill("Nach {0} Sekunden verschwindet es wieder aus der Zwischenablage.", r) : "");
 
 /** Dateityp nach der Endung – nur Harmloses: HTML zum Beispiel gibt es hier absichtlich nicht (es bekäme, in einem Tab geöffnet, die Rechte dieser Seite) */
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", svg: "image/svg+xml",

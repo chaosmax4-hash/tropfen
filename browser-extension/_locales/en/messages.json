@@ -10,5 +10,8 @@
   },
   "entschluesseln": {
     "message": "Tropfen: decrypt"
+  },
+  "chat_schreiben": {
+    "message": "Write encrypted: open Tropfen's own line"
   }
 }

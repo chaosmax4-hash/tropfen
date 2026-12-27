@@ -29,6 +29,8 @@ KOMMANDOZEILE (Beispiele)
   python Tropfen.pyw datei-verschluesseln film.mkv --bund Anna
   python Tropfen.pyw datei-entschluesseln film.mkv.trpf --ordner Videos --bund Anna
   python Tropfen.pyw pruefen Sicherung
+  python Tropfen.pyw bund-aufteilen --bund Anna --teile 5 --noetig 3
+  python Tropfen.pyw unterschrift --neu
   „--bund“ nimmt den Namen eines gespeicherten Schlüsselbunds oder eine Datei. Als Paket: python -m pip install .[alles]
   – danach heißt der Befehl überall einfach „tropfen“.
 
@@ -47,6 +49,12 @@ NEU IN 3.9.7
   • Dateien, Ordner und Laufwerke gehen immer durch alle drei Schichten: erst S1, dann S2, dann S3.
   • Fehlerschutz für Dateien: Kaputte Stellen (alter USB-Stick, abgebrochener Download) repariert Tropfen von selbst.
   • Dateien prüfen und retten: Tropfen findet beschädigte .trpf-Dateien und holt heraus, was noch heil ist.
+  • Dateien in Teile aufteilen (Discord, E-Mail), auf einen neuen Schlüsselbund umstellen, Originale danach löschen.
+  • Unterschrift: zeigt, wer von allen mit demselben Schlüsselbund etwas geschrieben hat.
+  • Zusatz-Schichten: Auf Wunsch liegen vier weitere Verfahren aus vier Ländern über S3.
+  • Schlüsselbund auf mehrere Personen aufteilen, zum Beispiel 3 von 5. Gelöschte bleiben 30 Tage im Papierkorb.
+  • Tropfen sperrt sich auf Wunsch von selbst, leert die Zwischenablage und zeigt Schlüssel nicht auf Bildschirmfotos.
+  • Tastenkürzel für alles Wichtige: Hilfe, Kapitel 3.
   • Sicherheits-Übersicht unter „Einstellungen“, mit einem Knopf für jede Verbesserung.
   • Geräte koppeln per QR-Code, ohne Token und Passwort abzutippen.
   • Beim Entschlüsseln probiert Tropfen alle gespeicherten Schlüsselbunde und erkennt die Stufe von selbst.
@@ -57,7 +65,8 @@ NEU IN 3.9.7
   • Automatische Updates sind unterschrieben und gehen jetzt auch auf dem Mac.
   • Fehler des Systems („Permission denied …“) stehen jetzt als verständlicher Satz da, in deiner Sprache.
   • Linux-Paket: Live-Funk geht sofort, ohne etwas nachzuinstallieren.
-  • Die Browser-Erweiterung läuft nur noch auf Websites, die du erlaubst.
+  • Die Browser-Erweiterung läuft nur noch auf Websites, die du erlaubst. In Messengern wie WhatsApp Web liest und
+    schreibst du damit gleich im Chat.
   Beide Seiten brauchen diesen Stand: Ältere Fassungen von 3.9.7 und davor passen nicht mehr zu allem.
   Ältere Versionen: github.com/chaosmax4-hash/tropfen, Datei docs/VERLAUF.md
 

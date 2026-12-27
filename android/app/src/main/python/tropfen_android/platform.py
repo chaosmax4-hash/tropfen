@@ -18,6 +18,7 @@ class AndroidPlatform:
         self.private = args.get("files") or os.path.expanduser("~")
         self.volumes = [tuple(v) for v in args.get("volumes", []) if len(v) == 2]
         self._clip = ""
+        self._ohne_foto = set()                       # Fenster, die gerade Schlüssel zeigen
 
     @staticmethod
     def _act():
@@ -31,6 +32,30 @@ class AndroidPlatform:
         if a is not None:
             try: a.setClipboard(self._clip)
             except Exception: pass
+
+    def clipboard_geheim(self, text, sekunden):
+        """Klartext oder Schlüssel: Android löscht ihn nach der Zeit wieder (MainActivity.setClipboardGeheim)."""
+        self._clip = str(text)
+        a = self._act()
+        if a is not None: a.setClipboardGeheim(self._clip, int(sekunden))
+
+    def clipboard_leeren(self):
+        self._clip = ""
+        a = self._act()
+        if a is not None: a.leereClipboard()
+
+    # ---- Bildschirmfotos: die ganze App, solange irgendein Fenster Schlüssel zeigt
+    def kein_foto(self, fenster, an):
+        vorher = bool(self._ohne_foto)
+        (self._ohne_foto.add if an else self._ohne_foto.discard)(fenster)
+        self._foto(vorher)
+
+    def fenster_weg(self, fenster):
+        vorher = bool(self._ohne_foto); self._ohne_foto.discard(fenster); self._foto(vorher)
+
+    def _foto(self, vorher):
+        a = self._act()
+        if a is not None and bool(self._ohne_foto) != vorher: a.setSecure(bool(self._ohne_foto))
 
     def clipboard_get(self):
         a = self._act()

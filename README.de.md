@@ -24,12 +24,16 @@ willst: als Chat-Nachricht, als Datei, versteckt in einem Foto, als Ton oder liv
 | **Dateien und Ordner** | jede Art und Größe, immer mit allen drei Schichten; auch Name, Größe und Datum sind verschlüsselt |
 | **Fehlerschutz** | Dateien tragen Zusatzdaten, damit repariert Tropfen kaputte Stellen von selbst – auf einem alten USB-Stick oder nach einem abgebrochenen Download |
 | **Prüfen und retten** | sagt, ob verschlüsselte Dateien noch heil sind, und holt heraus, was nicht kaputt ist |
+| **In Teilen** | große Dateien aufgeteilt für Discord, E-Mail oder alte USB-Sticks; zum Öffnen genügt ein Klick auf irgendeinen Teil |
 | **Laufwerke und Ordner wie mit BitLocker** | USB-Sticks, Festplatten, einzelne Ordner oder Container-Dateien; vorhandene Daten bleiben (Windows, Linux) |
 | **Im Foto verstecken** | die verschlüsselte Datei steckt in einem Bild, das ganz normal aussieht |
 | **Schlüsselbunde** | einer je Person oder Gruppe, mit Fingerabdruck zum Vergleichen; weitergeben per Einmal-QR, Geräte-Sync oder Datei |
+| **Für den Notfall** | einen Schlüsselbund auf mehrere Personen aufteilen, zum Beispiel so, dass 3 von 5 ihn wiederherstellen; Gelöschtes bleibt 30 Tage im Papierkorb |
+| **Unterschrift** | zeigt, wer von allen mit demselben Schlüsselbund etwas geschrieben hat |
 | **Live-Funk** | zwei Geräte verbinden sich über Ton – Funkgerät, Kabel oder Sprach-Chat: Chat, Dateien und Sprachnachrichten |
 | **Ton-Dateien** | Nachrichten und kleine Dateien als Ton (WAV) für Funkgeräte, mit Kanaltest |
 | **Discord** | Plugin für BetterDiscord und Vencord: Nachrichten werden automatisch ver- und entschlüsselt |
+| **Messenger im Browser** | die Erweiterung liest und schreibt verschlüsselt gleich im Chat von WhatsApp Web, Telegram Web, Slack, Teams und anderen |
 | **Sprachen** | Deutsch, Englisch, Chinesisch (简体中文) und Japanisch (日本語) – auch die ganze Hilfe |
 
 Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy, das Plugin und der Browser.
@@ -41,10 +45,13 @@ Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy
 | Nachrichten, Dateien, Ordner | ja | ja | ja | ja | ja |
 | Fehlerschutz, Dateien prüfen und retten, im Foto verstecken | ja | ja | ja | ja | ja |
 | Schlüsselbunde, Einmal-QR, Geräte-Sync, Koppeln | ja | ja | ja | ja | ja |
+| Unterschriften, Dateien in Teilen, Schlüsselbund wechseln und aufteilen, Papierkorb | ja | ja | ja | ja | ja |
+| Zusatz-Schichten, von selbst sperren, Zwischenablage leeren | ja | ja | ja | ja | ja |
 | Live-Funk mit Chat, Dateien und Sprachnachrichten | ja | ja | ja | ja | ja |
 | Sicherheits-Übersicht, Hilfe, vier Sprachen | ja | ja | ja | ja | ja |
 | Automatische Updates | ja | ja | ja (Vencord: Hinweis) | ja | ja, über die PC-App |
 | Ton-Dateien und Kanaltest | ja | ja | ja | ja | ja |
+| Gleich im Chat lesen und schreiben | – | – | Discord | – | Discord und andere Messenger |
 | Laufwerke und Ordner wie mit BitLocker | Windows, Linux | – | – | – | – |
 
 * **Sehr große Dateien**: Die Apps für PC und Android arbeiten Stück für Stück, dort geht jede Größe. Browser und Discord brauchen die
@@ -159,6 +166,10 @@ entschlüsselten Text bekommt die Website nie.
 * Deine Schlüssel bleiben auf deinem Gerät. „Schützen…“ verschlüsselt sie dort, mit Benutzerkonto oder Passwort.
 * Quantenrechner: Nachrichten, Dateien, Laufwerke und Sync benutzen nur symmetrische Verfahren mit 256-Bit-Schlüsseln. Der
   Schlüsseltausch beim Live-Verbinden kombiniert X25519 mit ML-KEM-1024.
+* Zusatz-Schichten: Auf Wunsch liegen über S3 noch vier Verfahren aus vier Ländern – Kalyna, Kuznyechik, SM4 und ARIA –, jedes mit
+  eigenem Schlüssel. Hätte eines davon eine Hintertür, schützen die anderen weiter.
+* Die Unterschrift (Ed25519) steckt in der Verschlüsselung; von außen sieht man sie nicht. Einem großen Quantenrechner hielte sie nicht
+  stand. Fälschen könnte er sie aber nur mit deinem Schlüsselbund, und lesen könnte er trotzdem nichts.
 * Alle Formate sind offen beschrieben, mit Testwerten: [docs/SPEC.md](docs/SPEC.md) (Englisch).
 * Ehrlich: Tropfen ist gegen amtliche Testwerte und zwischen allen Fassungen geprüft, aber **nicht von unabhängigen Fachleuten**.
   Gegen ein Schadprogramm auf deinem eigenen Gerät hilft keine Verschlüsselung.

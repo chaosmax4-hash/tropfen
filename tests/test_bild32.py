@@ -38,7 +38,7 @@ outdir = os.path.join(home, "ziel"); os.makedirs(outdir)
 import tempfile as _tf
 vorher = {x for x in os.listdir(_tf.gettempdir()) if x.startswith("tropfen_bild_")}
 vorschlag = []
-filedialog.askopenfilename = lambda **k: out
+filedialog.askopenfilenames = lambda **k: (out,)
 filedialog.askdirectory = lambda **k: (vorschlag.append(k.get("initialdir")), outdir)[1]
 app.file_decrypt(); wait(lambda: os.path.exists(os.path.join(outdir, "geheim.png")))
 ok(open(os.path.join(outdir, "geheim.png"), "rb").read() == open(src, "rb").read(), "Bild gewählt -> versteckte Datei entschlüsselt, Original exakt")

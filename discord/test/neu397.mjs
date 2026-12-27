@@ -59,6 +59,18 @@ lagenS.forEach(([kr, stage, anzahl, updates], i) => {
   const l = punkte({ kr, stage, anzahl, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates }), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)], anders = hier.map((x, k) => [x, soll2[i][k]]).filter(([a, b]) => JSON.stringify(a) !== JSON.stringify(b));
   ok(!anders.length, `Übersicht ${i + 1} (${hier[hier.length - 1][1]}) wie in der App` + (anders.length ? " – anders: " + JSON.stringify(anders[0]) : ""));
 });
+// Derselbe Schlüssel an zwei Stellen: in sich gleich, zwei gleiche Schlüsselbunde, ein gemeinsamer Master, alles verschieden
+const zwilling = [gew.s1_master, gew.s2_master, gew.s3_master, "zz"], B1 = ["eins-A", "zwei-A", "drei-A", ""], lagenG = [
+  [{ ...gew, s2_master: gew.s1_master }, []], [{ ...gew, s2_master: gew.s1_master, s3_master: gew.s1_master }, [B1]], [gew, [B1, B1]], [gew, [B1, ["eins-B", "zwei-A", "drei-B", ""], ["eins-A", "zwei-C", "drei-C", "x"]]],
+  [gew, [B1, [...B1.slice(0, 3), "anders"]]], [gew, [B1, zwilling]], [{ ...gew, s1_master: "ﬁsch-Ⅳ", s3_master: "fisch-IV" }, []]];
+const solltG = py(lagenG.map(([kr, bunde]) => ({ op: "sicherheit", kr, stufe: 3, anzahl: bunde.length, bunde, updates: "auto" }))), sieht = [];
+lagenG.forEach(([kr, b], i) => {
+  const bunde = b.map((x, j) => ({ name: "P" + j, s1_master: x[0], s2_master: x[1], s3_master: x[2], s3_zusatzschluessel: x[3] }));
+  const l = punkte({ kr, stage: 3, anzahl: b.length, bunde, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates: "auto" }), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)];
+  sieht.push((l.find(x => x.titel === "Gleiche Schlüssel") || {}).text || ""); ok(JSON.stringify(hier) === JSON.stringify(solltG[i]), `Gleiche Schlüssel ${i + 1} wie in der App: ${sieht[i].slice(0, 70) || "keine"}`);
+});
+ok(/^Master S1 und Master S2 sind gleich/.test(sieht[0]) && /^Master S1, S2 und S3 sind/.test(sieht[1]) && /derselbe Schlüsselbund/.test(sieht[2]) && /denselben Master S2.*Dazu 1 weitere/.test(sieht[3]) && /denselben Master S1/.test(sieht[4]) && !sieht[5]
+  && /^Master S1 und Master S3 sind gleich/.test(sieht[6]), "gleiche Schlüssel: jeder Fall wird erkannt, Verschiedenes nicht (auch gleich nach der Unicode-Regel)");
 // (Grok B-2) nie mehr versprechen, als geprüft ist
 const upd = u => punkte({ kr: gew, stage: 3, anzahl: 0, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates: "auto", ...u }), pkt = (l, t) => l.find(p => p.titel === t);
 ok(pkt(upd({ bausteine: false }), "Verschlüsselungs-Bausteine").stufe === "err" && pkt(upd({}), "Verschlüsselungs-Bausteine").stufe === "ok", "startet der Rechenkern nicht, behauptet die Übersicht nicht, alles sei da");

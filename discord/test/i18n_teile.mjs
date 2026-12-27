@@ -39,7 +39,8 @@ if (!acorn || !walk) {
     "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js",
     "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
     "discord/src/funk/presets.js", "discord/web-src/app.js", "discord/web-src/demo.js", "discord/ext-src/content.js",
-    "discord/ext-src/panel-init.js", "discord/ext-src/background.js"];
+    "discord/ext-src/panel-init.js", "discord/ext-src/background.js", "discord/ext-src/chat-frame.js", "discord/src/papierkorb.js", "discord/src/teile.js",
+    "discord/src/signaturen.js", "discord/src/aufteilen.js", "discord/src/wache.js"];
   const DE = /[äöüÄÖÜß„]|\b(der|die|das|und|nicht|ist|ein|eine|einen|mit|für|von|zu|zum|zur|auf|bitte|noch|kein|keine|oder|wird|werden|im|den|dem|des|aus|nur|alle|wie|als|bei|nach|jetzt|erst|dann|sind|gespeichert|geladen|gesendet|empfangen|Fehler|Stufe|Ordner|Nachricht|Datei|Dateien|Schlüssel|Eingänge|Ausgänge|Gegenstelle|Verbinde|Pegel|Bericht|Selbsttest|Binär|verbunden|getrennt|startet|läuft|bereit|Empfang|Hinweis|Sekunden|Minuten|Paket|Pakete|Paketen|Sitzung|Aufnahme|Rahmen|Ruf|Quittung|Annahme|Segmente|Runde|Teil|Strecke|Versuch|Verbindung|abgelehnt|Abgelehnt|angekommen|Abgebrochen|Qualitätstest|Vollduplex|abwechselnd|speichern|nochmal|wiederhole|robuster|messe|Rückrichtung)\b/;
   const TR = new Set(["T", "tt", "t", "tr"]), FILL = new Set(["fill"]);
   const SINKS = new Set(["log", "toast", "say", "setStatus", "status", "note", "info", "warn", "fail", "showErr", "msg"]);

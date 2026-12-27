@@ -10,5 +10,8 @@
   },
   "entschluesseln": {
     "message": "Tropfen: entschlüsseln"
+  },
+  "chat_schreiben": {
+    "message": "Verschlüsselt schreiben: Tropfens eigene Zeile öffnen"
   }
 }

@@ -60,6 +60,7 @@ class Laufwerk:
         self.master = None
         self.xts = None
         self.grenze = 0
+        self.nur_lesen = traeger.nur_lesen         # True: Tropfen schreibt nichts, das System sieht eine schreibgeschützte Platte
         self.jseq = 0
         self.karte = None                 # je 16-MiB-Stück 1 = belegt, 0 = leer; None = unbekannt: alles gilt als belegt
         self.gruendlich = True            # leere Stücke mit Zufall überschreiben statt überspringen
@@ -758,7 +759,7 @@ class Laufwerk:
     def schreiben(self, lba: int, data) -> None:
         if not self.offen:
             raise PermissionError("Laufwerk ist gesperrt")
-        if self.t.nur_lesen:
+        if self.nur_lesen or self.t.nur_lesen:
             raise PermissionError("Laufwerk ist schreibgeschützt")
         bs, n = self.bs, len(data) // self.bs
         if len(data) % bs:

@@ -31,8 +31,10 @@ SCHEMA = {
     "live_in": _STR(), "live_out": _STR(), "live_fs": _NUM(8000, 384000), "ptt_mode": _ONE("vox", "rts", "dtr", "rigctld"),
     "ptt_port": _STR(), "ptt_invert": _BOOL, "ptt_pre_s": _NUM(0, 5), "ptt_post_s": _NUM(0, 5), "guard_s": _NUM(0.2, 10),
     "auto_reply": _BOOL, "live_probe": _BOOL, "live_max_tx_s": _NUM(0, 3600),
-    "last_dir": _STR(1000), "geometry": _STR(40),             # (Dateien gehen immer durch S1, S2 und S3 – nichts zu speichern)
+    "last_dir": _STR(1000), "geometry": _STR(40), "lw_geometry": _STR(40),           # Fenstergröße und -lage (gui/mass.py); Dateien gehen
+                                                                     # immer durch S1, S2 und S3 – dafür ist nichts zu speichern
     "datei_schutz": _ONE(0, 1, 2, 3, 4, 5),                          # Fehlerschutz neuer .trpf-Dateien (core/fehlerschutz.py), 0 = aus
+    "datei_teile": _ONE(0, 18, 20, 50, 100, 1000, 4000),             # neue .trpf-Dateien in Teile dieser Größe (MB) aufteilen (core/teile.py), 0 = nein
     "link_dir": _STR(1000),                                          # 3.5: Ordner für Dateien aus der Direktverbindung
     # 3.6: Direktverbindung; s_* und „ansicht“: einfache Ansicht von 3.6 (nur noch geduldet)
     "link_stufen": _ONE("frei", "walkie", "fm", "am", "chat"), "link_duplex": _BOOL, "link_kex": _BOOL,
@@ -52,6 +54,12 @@ SCHEMA = {
     "sprache": _STR(12),                                             # 3.9: Sprache ("auto", "de", "en", …)
     "ui_modus": _ONE("system", "hell", "dunkel"), "ui_scale": _NUM(0.8, 2.5), "ui_kontrast": _BOOL,   # 3.9: Aussehen
     "explorer_dateien": _BOOL, "explorer_laufwerke": _BOOL,           # 3.9.7: Explorer-Rechtsklick (Windows)
+    "unterschreiben": _BOOL,                                         # 3.9.7: Nachrichten und Dateien unterschreiben, sobald es eine Unterschrift gibt
+    "zusatz_schichten": _BOOL,                                       # 3.9.7: Kalyna, Kuznyechik, SM4 und ARIA über S3 (core/zusatz.py)
+    "ablage_leeren": _ONE(0, 20, 40, 120),                           # 3.9.7: kopierte Texte und Schlüssel nach n s löschen (gui/ablage.py)
+    "kein_foto": _BOOL,                                              # 3.9.7: Fenster mit Schlüsseln fehlen auf Bildschirmfotos (gui/wache.py)
+    "sperren_nach": _ONE(0, 2, 5, 10, 30, 60), "sperren_bildschirm": _BOOL, "sperren_laufwerke": _BOOL,       # 3.9.7: von selbst sperren
+    "lw_sperren_nach": _ONE(0, 2, 5, 10, 30, 60), "lw_sperren_bildschirm": _BOOL,       # 3.9.7: dasselbe für offene Laufwerke (gui/lwschutz.py)
     "schluessel_zeigen": _BOOL,                                       # 3.9.7: Schlüssel im Klartext oder als Punkte
 }
 

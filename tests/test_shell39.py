@@ -14,12 +14,17 @@ calls = []
 app.folder_encrypt = lambda p=None, m=None: calls.append(("ordner", p))
 app.file_encrypt = lambda p=None: calls.append(("enc", p))
 app.file_decrypt = lambda p=None: calls.append(("dec", p))
+app.files_encrypt = lambda p=None: calls.append(("mehrere", p))
 f = os.path.join(D, "brief.txt"); open(f, "w").write("x"); t = os.path.join(D, "brief.txt.trpf"); open(t, "wb").write(b"TRPF")
 d = os.path.join(D, "Ordner"); os.makedirs(d)
 app.open_paths([t, d, f, os.path.join(D, "gibtsnicht")])
 for _ in range(5):
     while Q: Q.pop(0)()
-ok(calls == [("dec", t), ("ordner", d), ("enc", f)], f"Drop/Explorer: .trpf → entschlüsseln, Ordner → Ordner verschlüsseln, Datei → verschlüsseln {calls}")
+ok(calls == [("dec", t), ("mehrere", [d, f])], f"Drop/Explorer: gemischt – .trpf → entschlüsseln, der Rest danach auf einmal verschlüsseln {calls}")
+for p, soll in (([t], ("dec", t)), ([d], ("ordner", d)), ([f], ("enc", f))):
+    calls.clear(); app.open_paths(p)
+    while Q: Q.pop(0)()
+    ok(calls == [soll], f"Drop/Explorer: {os.path.basename(p[0])} allein → {soll[0]}")
 calls.clear(); app.open_paths([t], "--verschluesseln"); ok(calls == [("enc", t)], "Rechtsklick „verschlüsseln“ auf .trpf verschlüsselt")
 # Startargumente
 import tropfen.__main__ as M, tropfen.gui.app as A

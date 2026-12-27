@@ -39,7 +39,7 @@ class Fake:
     CREATE_NO_WINDOW = 0
     _l = staticmethod(W._l)
     @staticmethod
-    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner="", wecken=False):
+    def einbinden_windows(port, iqn, user, chap, ser, wunsch="", fs="", label="", timeout=60, ordner="", wecken=False, nur_lesen=False):
         d = VOL.setdefault(iqn, tempfile.mkdtemp(dir=TMP, prefix="platte-"))
         if fs:                                              # „formatieren“: leeres Dateisystem
             shutil.rmtree(d); os.makedirs(d)

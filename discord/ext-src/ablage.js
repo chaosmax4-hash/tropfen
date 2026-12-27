@@ -1,9 +1,10 @@
 // Gemeinsame Ablage der Browser-Erweiterung (chrome.storage.local) für das Erweiterungs-Fenster (panel-init.js) und Tropfen auf
-// discord.com (engine-frame.js). Schlüsselbunde und Schutz-Angaben teilen sich beide; die Sync-Einstellungen hat jeder für sich.
+// discord.com (engine-frame.js). Schlüsselbunde, ihren Papierkorb und die Schutz-Angaben teilen sich beide; die Sync-Einstellungen hat jeder für sich.
 // (3.9.7) Der Tresor-Schlüssel liegt nur in chrome.storage.session: im Arbeitsspeicher, weg beim Schließen des Browsers, für
 // Webseiten nicht erreichbar.
 const S = chrome.storage.local, SITZUNG = "tropfen.tresor_sitzung";
-const GEMEINSAM = { keyrings: "tropfen.keyrings", keyrings_beschaedigt: "tropfen.keyrings_beschaedigt", tresor: "tropfen.tresor" };
+const GEMEINSAM = { keyrings: "tropfen.keyrings", keyrings_beschaedigt: "tropfen.keyrings_beschaedigt", papierkorb: "tropfen.papierkorb", papierkorb_beschaedigt: "tropfen.papierkorb_beschaedigt",
+  unterschriften: "tropfen.unterschriften", unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt", tresor: "tropfen.tresor" };
 const PANEL = { ...GEMEINSAM, sync: "tropfen.sync", sync_beschaedigt: "tropfen.sync_beschaedigt", dc_sync: "tropfen.dc.sync" };
 const sauber = k => "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_");
 

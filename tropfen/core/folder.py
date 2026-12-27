@@ -9,6 +9,8 @@
    Einzeln: jede Datei des Ordners wird für sich zu .trpf (gleiche Ordnerstruktur im Ziel)."""
 import collections, os, queue, shutil, stat, tarfile, threading, time
 
+from tropfen.resources import geduldig
+
 BLOCK = 512
 
 
@@ -218,7 +220,7 @@ class FolderSink:
         if ok and self.err is None:
             try:
                 if not _WIN: os.chmod(self.tmp, self.rechte)
-                os.replace(self.tmp, self.dst)
+                geduldig(os.replace, self.tmp, self.dst)
                 return
             except OSError as e:
                 # (3.9.7, Grok C-06) Ziel gibt es inzwischen (nicht leer), keine Rechte …: der entpackte KLARTEXT-Ordner
@@ -230,17 +232,18 @@ class FolderSink:
         if ok and self.err: raise FolderError(f"Ordner entpacken: {self.err}")
 
 
-def encrypt_folder(folder: str, dst: str, master1: str, master2: str, master3: str, extra=None, schutz: int = 0, geplant: tuple = None) -> dict:
+def encrypt_folder(folder: str, dst: str, master1: str, master2: str, master3: str, extra=None, schutz: int = 0, geplant: tuple = None,
+                   zusatz: int = 0, teile: int = 0, unterschrift: bytes = None) -> dict:
     from tropfen.core.filecrypt import encrypt_file
     src = TarStream(folder, geplant)
     info = encrypt_file(None, dst, master1, master2, master3, extra, compress=False,
                         file_type={"desc": "Ordner (tar)", "compressible": False}, source=src,
-                        meta_extra={"ordner": True, "dateien": src.files}, schutz=schutz)
+                        meta_extra={"ordner": True, "dateien": src.files}, schutz=schutz, zusatz=zusatz, teile=teile, unterschrift=unterschrift)
     return dict(info, dateien=src.files, uebersprungen=src.skipped, geaendert=src.geaendert)
 
 
 def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str, master3: str, extra=None, log=None, schutz: int = 0,
-                        ueberschreiben: bool = False) -> dict:
+                        ueberschreiben: bool = False, zusatz: int = 0, teile: int = 0, unterschrift: bytes = None) -> dict:
     """Jede Datei einzeln zu .trpf – gleiche Unterordner im Ziel. Alle teilen sich ein S3-Salz: Die langsame Ableitung läuft einmal
        je Ordner statt einmal je Datei (1000 Dateien: Sekunden statt einer halben Stunde)."""
     from tropfen.core.filecrypt import encrypt_file, FILE_EXT
@@ -250,7 +253,7 @@ def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str
         raise FolderError("Zielordner darf nicht im Quellordner liegen.")
     if os.path.isdir(out_folder) and os.listdir(out_folder) and not ueberschreiben:
         raise FolderError(f"Im Zielordner liegt schon etwas: {out_folder}. Bitte einen neuen oder leeren Ordner nehmen.")
-    n, skipped, salz = 0, 0, os.urandom(32)
+    n, skipped, salz, pfade = 0, 0, os.urandom(32), {}
     for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if not os.path.islink(os.path.join(dirpath, d)))
         tgt = os.path.join(out_folder, os.path.relpath(dirpath, folder))
@@ -258,7 +261,8 @@ def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str
         for fn in sorted(filenames):
             p = os.path.join(dirpath, fn)
             if not os.path.isfile(p) or os.path.islink(p): skipped += 1; continue
-            encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), master1, master2, master3, extra, salt3=salz, schutz=schutz)
+            pfade[p] = encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), master1, master2, master3, extra, salt3=salz, schutz=schutz, zusatz=zusatz,
+                                    teile=teile, unterschrift=unterschrift)["path"]
             n += 1
             if log: log(f"{n}: {os.path.relpath(p, folder)}")
-    return {"dateien": n, "uebersprungen": skipped, "ziel": out_folder}
+    return {"dateien": n, "uebersprungen": skipped, "ziel": out_folder, "pfade": pfade}
