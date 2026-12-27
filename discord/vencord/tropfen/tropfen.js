@@ -17227,7 +17227,7 @@ function schluessel2(kr, T2) {
   if (kr.s2_master === D.s2_master && s3std) return punkt("err", "Schlüssel", T2("Das sind die Standard-Schlüssel. Sie stehen öffentlich im Programm: Jeder mit Tropfen kann mitlesen."), "bund_neu");
   const offen = [kr.s1_master === D.s1_master && "Master S1", kr.s2_master === D.s2_master && "Master S2", s3std && "Master S3"].filter(Boolean);
   if (offen.length) return punkt("err", "Schlüssel", T2(`${offen.join(", ")}: noch der öffentliche Standard-Wert.`), "schluessel");
-  const [name, bit] = [["Master S1", estimateBits(kr.s1_master)], ["Master S2", estimateBits(kr.s2_master)], ["Master S3", s3Bits(kr.s3_master, x)]].reduce((a, b) => b[1] < a[1] ? b : a), n = Math.round(bit);
+  const [name, bit] = [["Master S1", estimateBits(kr.s1_master)], ["Master S2", estimateBits(kr.s2_master)], ["Master S3", s3Bits(kr.s3_master, x)]].reduce((a, b) => b[1] < a[1] ? b : a), n = ganz(bit);
   if (bit < SCHWACH) return punkt("err", "Schlüssel", T2(`${name} ist leicht zu erraten (≈ ${n} Bit). Würfeln ist viel besser als Ausdenken.`), "schluessel");
   if (bit < MITTEL) return punkt("warn", "Schlüssel", T2(`${name} könnte stärker sein (≈ ${n} Bit). Am besten würfeln.`), "schluessel");
   return punkt("ok", "Schlüssel", T2(`Stark – der schwächste hat ≈ ${n} Bit.`));

@@ -1,7 +1,7 @@
 // (3.9.7) Sicherheits-Übersicht für Discord-Plugin, Web-App und Browser-Erweiterung – dieselben Punkte und Texte wie in der App
 // (tropfen/app/sicherheit.py): schaut nur nach, ändert nichts und geht nicht ins Internet.
 import { DEFAULT_KEYS } from "./core.js";
-import { MITTEL, SCHWACH, estimateBits, s3Bits } from "./staerke.js";
+import { MITTEL, SCHWACH, estimateBits, ganz, s3Bits } from "./staerke.js";
 import { HAS_KEM } from "./funk/linkkeys.js";
 
 const punkt = (stufe, titel, text, tat = "") => ({ stufe, titel, text, tat });
@@ -11,7 +11,7 @@ function schluessel(kr, T) {
   if (kr.s2_master === D.s2_master && s3std) return punkt("err", "Schlüssel", T("Das sind die Standard-Schlüssel. Sie stehen öffentlich im Programm: Jeder mit Tropfen kann mitlesen."), "bund_neu");
   const offen = [kr.s1_master === D.s1_master && "Master S1", kr.s2_master === D.s2_master && "Master S2", s3std && "Master S3"].filter(Boolean);
   if (offen.length) return punkt("err", "Schlüssel", T(`${offen.join(", ")}: noch der öffentliche Standard-Wert.`), "schluessel");
-  const [name, bit] = [["Master S1", estimateBits(kr.s1_master)], ["Master S2", estimateBits(kr.s2_master)], ["Master S3", s3Bits(kr.s3_master, x)]].reduce((a, b) => (b[1] < a[1] ? b : a)), n = Math.round(bit);
+  const [name, bit] = [["Master S1", estimateBits(kr.s1_master)], ["Master S2", estimateBits(kr.s2_master)], ["Master S3", s3Bits(kr.s3_master, x)]].reduce((a, b) => (b[1] < a[1] ? b : a)), n = ganz(bit);
   if (bit < SCHWACH) return punkt("err", "Schlüssel", T(`${name} ist leicht zu erraten (≈ ${n} Bit). Würfeln ist viel besser als Ausdenken.`), "schluessel");
   if (bit < MITTEL) return punkt("warn", "Schlüssel", T(`${name} könnte stärker sein (≈ ${n} Bit). Am besten würfeln.`), "schluessel");
   return punkt("ok", "Schlüssel", T(`Stark – der schwächste hat ≈ ${n} Bit.`));

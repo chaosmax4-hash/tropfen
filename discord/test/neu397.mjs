@@ -52,7 +52,8 @@ ok([() => K.paket({ art: "gist", token: "t", gist_id: "" }, pw), () => K.paket({
   "unvollständige und verfälschte Pakete werden abgelehnt");
 
 // ---- Sicherheits-Übersicht: Wort für Wort wie in der App
-const gew = { ...neueSchluessel() }, lagenS = [[{ ...T.DEFAULT_KEYS }, 3, 0, "auto"], [{ ...T.DEFAULT_KEYS, s2_master: "Kv7!mQ2$xR9pLw4Z" }, 2, 1, "aus"], [{ s1_master: "hallo", s2_master: "qwertz123", s3_master: "abc", s3_zusatzschluessel: "" }, 1, 2, "hinweis"], [gew, 3, 0, "auto"]];
+const gew = { ...neueSchluessel() }, lagenS = [[{ ...T.DEFAULT_KEYS }, 3, 0, "auto"], [{ ...T.DEFAULT_KEYS, s2_master: "Kv7!mQ2$xR9pLw4Z" }, 2, 1, "aus"], [{ s1_master: "hallo", s2_master: "qwertz123", s3_master: "abc", s3_zusatzschluessel: "" }, 1, 2, "hinweis"], [gew, 3, 0, "auto"],
+  [{ ...gew, s1_master: "xqzvkwjpfgbnrtd" }, 3, 0, "auto"]];                  // genau 70,5 Bit: Die App rundet halbe auf die gerade Zahl (70), nicht immer auf
 const soll2 = py(lagenS.map(([kr, stufe, anzahl, updates]) => ({ op: "sicherheit", kr, stufe, anzahl, updates })));
 lagenS.forEach(([kr, stage, anzahl, updates], i) => {
   const l = punkte({ kr, stage, anzahl, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates }), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)], anders = hier.map((x, k) => [x, soll2[i][k]]).filter(([a, b]) => JSON.stringify(a) !== JSON.stringify(b));
