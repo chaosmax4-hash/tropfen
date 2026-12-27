@@ -2,7 +2,9 @@
 Radiopunkt, Pfeil, Bildlaufschieber. So passen sie zu jeder Farbe und jeder Bildschirm-Skalierung und bleiben scharf.
 
 Alles entsteht aus Abständen zur Kante (Kantenglättung = Anteil des Pixels, der innen liegt). Ausgabe: PNG-Bytes mit
-Transparenz, die Tk ohne Zusatzpakete liest. „neun“-Bilder teilt ttk in 3 × 3 Felder: die Ecken bleiben, die Mitte wird gekachelt."""
+Transparenz, die Tk ohne Zusatzpakete liest. „neun“-Bilder teilt ttk in 3 × 3 Felder: die Ecken bleiben, die Mitte wird gekachelt.
+Tempo: Windows braucht für jede Kachel mit halb durchsichtigen Pixeln rund hundertmal so lang wie für eine deckende – eine Seite baute sich dadurch
+sichtbar langsam auf. Darum sind Knöpfe, Felder und Karten ganz deckend (Ecken in der Farbe dahinter) und ihre Mitte ist groß."""
 import struct, zlib
 from math import hypot
 
@@ -39,20 +41,17 @@ def _pixel(schichten) -> bytes:
     return bytes((min(255, round(r / a)), min(255, round(g / a)), min(255, round(b / a)), min(255, round(a * 255))))
 
 
-def neun(r: int, mitte: int, fuell, rand=None, dicke: float = 1.0) -> bytes:
-    """Abgerundetes Rechteck zum Kacheln: Eckradius r, dazwischen „mitte“ Pixel. fuell=None: innen durchsichtig."""
+def neun(r: int, mitte, fuell, rand: str, dicke: float, grund: str) -> bytes:
+    """Abgerundetes Rechteck zum Kacheln: Eckradius r, dazwischen „mitte“ = (Breite, Höhe) in Pixeln, außerhalb der Ecken die Farbe „grund“."""
     n = r + 1                                                     # eine Ecke (gespiegelt für die anderen drei)
-    ff, fr = (rgb(fuell) if fuell else None), rgb(rand or fuell)
+    ff, fr, fg = rgb(fuell), rgb(rand), rgb(grund)
 
     def punkt(x, y):
         d = hypot(r - x - 0.5, r - y - 0.5) - r if x < r and y < r else -min(x, y) - 0.5
-        aussen = _anteil(d)
-        if rand is None: return _pixel([(ff, aussen)])
-        innen = _anteil(d + dicke)
-        return _pixel([(fr, aussen), (ff, innen)]) if ff else _pixel([(fr, max(0.0, aussen - innen))])
+        return _pixel([(fg, 1.0), (fr, _anteil(d)), (ff, _anteil(d + dicke))])
     ecke = [[punkt(x, y) for x in range(n)] for y in range(n)]
-    ganz = [b"".join(z) + z[-1] * mitte + b"".join(reversed(z)) for z in ecke]
-    return png(2 * n + mitte, 2 * n + mitte, ganz + [ganz[-1]] * mitte + ganz[::-1])
+    ganz = [b"".join(z) + z[-1] * mitte[0] + b"".join(reversed(z)) for z in ecke]
+    return png(2 * n + mitte[0], 2 * n + mitte[1], ganz + [ganz[-1]] * mitte[1] + ganz[::-1])
 
 
 def _strecke(px, py, ax, ay, bx, by) -> float:
@@ -64,6 +63,19 @@ def _strecke(px, py, ax, ay, bx, by) -> float:
 
 def _bild(b: int, h: int, schichten) -> bytes:
     return png(b, h, [b"".join(_pixel(schichten(x + 0.5, y + 0.5)) for x in range(b)) for y in range(h)])
+
+
+def pille(dick: int, lang: int, r: float, luft: float, fuell: str, grund: str, senkrecht: bool) -> bytes:
+    """Schieber einer Bildlaufleiste: dick × lang, rundum „luft“ Abstand zur Rinne (Farbe grund). Die Mitte wird gekachelt und ist darum lang."""
+    n, f, g = dick | 1, rgb(fuell), rgb(grund); m = n / 2
+
+    def punkt(x, y):
+        qx, qy = abs(x + 0.5 - m) - (m - luft) + r, abs(y + 0.5 - m) - (m - luft) + r
+        return _pixel([(g, 1.0), (f, _anteil(min(max(qx, qy), 0.0) + hypot(max(qx, 0.0), max(qy, 0.0)) - r))])
+    reihen = [[punkt(x, y) for x in range(n)] for y in range(n)]; k, mehr = n // 2, max(0, lang - n)
+    if senkrecht:
+        z = [b"".join(r_) for r_ in reihen]; return png(n, n + mehr, z[:k] + [z[k]] * (mehr + 1) + z[k + 1:])
+    return png(n + mehr, n, [b"".join(r_[:k]) + r_[k] * (mehr + 1) + b"".join(r_[k + 1:]) for r_ in reihen])
 
 
 def haken(g: int, luft: int, fuell, rand, zeichen=None, dicke: float = 1.0) -> bytes:

@@ -241,7 +241,10 @@ with open(DISK, "rb") as f:
     f.seek(POFF); boot = f.read(512)
 ok(e2.meldung == "entschluesselt" and e2.lw.kopf["zustand"] == "entschluesseln" and boot[3:11] != b"NTFS    ",
    "Tropfen entfernen: im Betrieb entschlüsselt – der Anfang (Bootsektor) bleibt bis zum Trennen verschlüsselt")
+c_ = D.cfg_laden(); c_.setdefault("auto", {}).update({e2.uuid: {"sid": "x", "v": 2, "blob": ""}, "0" * 32: {"sid": "y", "v": 2, "blob": ""}}); D.cfg_speichern(c_)
 v2.entfernen_abschliessen(e2)
+ok(list(D.cfg_laden()["auto"]) == ["0" * 32], "das gemerkte Geheimnis zum automatischen Entsperren ist mit weg, das eines anderen Laufwerks bleibt")
+c_ = D.cfg_laden(); c_["auto"].clear(); D.cfg_speichern(c_)
 ok(STATE["typ"] == K.GPT_BASIC and STATE["attr"] == 0 and STATE["calls"][-1] == "erweitern",
    "alter Partitionstyp und alte Attribute zurück, NTFS wird wieder vergrößert")
 with open(DISK, "rb") as f:

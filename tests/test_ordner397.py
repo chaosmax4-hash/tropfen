@@ -256,6 +256,19 @@ v2.ordner_fertig(ea)
 ok(ea.vordner == arbeit and hashes(arbeit) == soll_a and ea.lw.kopf.get("ordner_zustand") == "fertig",
    "„Ordner fertig sperren“: neue Fassung übernommen, alles im Ordner, Zustand „fertig“")
 
+# ---------------------------------------------------------------- Windows: ein Virenscanner hält eine Datei für einen Augenblick fest
+from tropfen import resources
+halt = os.path.join(TMP, "Halt"); os.makedirs(halt); versuche = {}
+for n in ("frei", "kurz", "fest"): open(os.path.join(halt, n), "w").write(n)
+def halten(p, _echt=os.remove):
+    n = os.path.basename(p); versuche[n] = versuche.get(n, 0) + 1
+    if n == "fest" or n == "kurz" and versuche[n] < 3: raise PermissionError(13, "wird benutzt")
+    _echt(p)
+war = resources.GEDULDIG, resources.GEDULD, os.remove; resources.GEDULDIG, resources.GEDULD, os.remove = True, (0.001,) * 7, halten
+rest = O.originale_loeschen(halt, O.bestand(halt)[0]); resources.GEDULDIG, resources.GEDULD, os.remove = war
+ok(rest == [("fest", "nicht löschbar (wird benutzt)")] and os.listdir(halt) == ["fest"] and versuche == {"frei": 1, "kurz": 3, "fest": 8},
+   "eine kurz festgehaltene Datei wird beim nächsten Versuch gelöscht; eine wirklich benutzte bleibt und wird genannt")
+
 # ---------------------------------------------------------------- gesperrt umgezogen, umbenannt, kopiert (USB-Stick, anderer PC)
 v2.trennen(ea)
 neu = os.path.join(TMP, "daten", "Umzug", "Arbeit"); os.makedirs(os.path.dirname(neu))

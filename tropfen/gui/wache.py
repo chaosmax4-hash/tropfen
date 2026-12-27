@@ -12,7 +12,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from tropfen.data import bildschirm, tresor
-from tropfen.gui import ablage, bausteine as B, mass, tresordlg
+from tropfen.gui import ablage, bausteine as B, mass, theme, tresordlg
 from tropfen.i18n import t as _t
 
 NACH = {0: "nie", 2: "nach 2 Minuten", 5: "nach 5 Minuten", 10: "nach 10 Minuten", 30: "nach 30 Minuten", 60: "nach 1 Stunde"}
@@ -184,13 +184,45 @@ def kein_foto(fenster, an: bool = True):
         name = str(fenster); RT.platform.kein_foto(name, an)
         if an: fenster.bind("<Destroy>", lambda _e: RT.platform.fenster_weg(name), add="+")
         return
-    if not sys.platform.startswith("win"): return
+    if not sys.platform.startswith("win") or not B.echt(): return
+    fenster._ohne_foto = _affinitaet(fenster, an)
+    uhr = getattr(fenster, "_foto_uhr", None)
+    if uhr is not None: fenster.after_cancel(uhr)
+    fenster._foto_uhr = fenster.after(1000, lambda: _nachsehen(fenster)) if an else None
+
+
+def _user32():
     import ctypes
     from ctypes import wintypes as W
     u = ctypes.WinDLL("user32", use_last_error=True)
-    u.GetAncestor.argtypes, u.GetAncestor.restype = [W.HWND, W.UINT], W.HWND
-    u.SetWindowDisplayAffinity.argtypes = [W.HWND, W.DWORD]
-    try: h = u.GetAncestor(fenster.winfo_id(), 2)                  # GA_ROOT: das Fenster mit dem Rahmen
-    except tk.TclError: return
+    u.SetWindowDisplayAffinity.argtypes, u.GetWindowDisplayAffinity.argtypes = [W.HWND, W.DWORD], [W.HWND, ctypes.POINTER(W.DWORD)]
+    return u
+
+
+def _rahmen(fenster) -> int:
+    """Das Windows-Fenster mit dem Rahmen. Es gibt es erst, wenn das Fenster zum ersten Mal gezeigt wurde, und Tk legt es manchmal neu an."""
+    try: return int(fenster.wm_frame(), 16)
+    except (tk.TclError, ValueError): return 0
+
+
+def _affinitaet(fenster, an: bool) -> int:
+    h, u = _rahmen(fenster), _user32()
     # 0x11 = fehlt ganz auf dem Bild (ab Windows 10, Mai 2020), 1 = schwarze Fläche (alle)
     if not u.SetWindowDisplayAffinity(h, 0x11 if an else 0) and an: u.SetWindowDisplayAffinity(h, 1)
+    return h
+
+
+def _nachsehen(fenster):
+    """Hat Tk den Rahmen neu angelegt (andere Fenster-Art), wären Schutz und Farbe der Titelleiste weg: jede Sekunde nachsehen, solange er gelten soll."""
+    try:
+        if _rahmen(fenster) != fenster._ohne_foto: fenster._ohne_foto = _affinitaet(fenster, True); theme.titelleiste(fenster)
+        fenster._foto_uhr = fenster.after(1000, lambda: _nachsehen(fenster))
+    except tk.TclError: pass                                       # Fenster ist zu
+
+
+def foto_stand(fenster) -> int:
+    """Was Windows zu diesem Fenster sagt: 0 = auf Bildschirmfotos zu sehen, 1 = schwarz, 0x11 = fehlt, -1 = weiß es nicht."""
+    if mass.web() or not sys.platform.startswith("win"): return -1
+    import ctypes
+    n = ctypes.c_ulong(0)
+    return n.value if _user32().GetWindowDisplayAffinity(_rahmen(fenster), ctypes.byref(n)) else -1

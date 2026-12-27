@@ -282,6 +282,9 @@ def auftrag(art, ziel=""):                                                  # wi
     G.auftrag_zurueck({"art": art, "ziel": ziel, "zeit": time.time()}); w._auftrag_pruefen(); root.update()
 zeile = lambda baum, lw: next(i for i in baum.get_children() if lw in baum.item(i, "values"))
 ok({z["lw"] for z in w.normale.values()} == {"D:", "Y:"} and "nicht verschlüsselt" in str(w.tree.item(zeile(w.tree, "D:"), "values")), "Hauptfenster: D: und Y: stehen in der Liste, noch nicht verschlüsselt")
+orte = [str(w.tree.item(zeile(w.tree, lw), "values")[1]) for lw in ("D:", "Y:")]
+ok(orte[0] != orte[1] and all(o.startswith("Datenträger " + str(z["disk"]["Number"]) + ": ") for o, lw in zip(orte, ("D:", "Y:")) for z in w.normale.values() if z["lw"] == lw),
+   f"zwei gleiche Festplatten: ihre Nummer steht vorn und wird nie abgeschnitten {orte}")
 ok(w.btn["neu"].cget("text") == "Neu verschlüsseln…", "nichts gewählt: der Knopf nennt kein Laufwerk")
 for lw in ("Y:", "D:", "Y:", "D:"):
     w.tree.selection_set(zeile(w.tree, lw)); root.update()

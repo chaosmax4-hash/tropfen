@@ -16,7 +16,9 @@ Linux: genauso, nur mit ext4 statt NTFS – das Dateisystem wird genau IN dem Or
 Links bleiben erhalten. Nur wo Tropfen nicht selbst einhängen kann (kein pkexec), zeigt es Befehle. Diese Datei enthält
 die Teile, die überall gleich sind (prüfen, Bestand, kopieren, vergleichen, Originale löschen, Hinweis setzen); alles
 Windows-Eigene steht in windows.py."""
-import hashlib, os, re, shutil, stat, sys
+import hashlib, os, re, shutil, stat, sys, time
+
+from tropfen import resources
 
 WIN = sys.platform.startswith("win")
 ENDUNG = ".tropfen.tlw"
@@ -417,7 +419,7 @@ def originale_loeschen(wurzel: str, dateien: dict, say=None) -> list:
     """Originale löschen – NUR Dateien, die noch genau so sind wie beim Kopieren (Größe + Änderungszeit). Neue oder
        geänderte Dateien bleiben liegen. Rückgabe: was übrig blieb [(rel, Grund)]."""
     w = normal(wurzel)
-    rest = []
+    rest, gehalten = [], []
     for r, (g, m) in sorted(dateien.items()):
         p = _lang(os.path.join(w, r))
         try:
@@ -434,8 +436,21 @@ def originale_loeschen(wurzel: str, dateien: dict, say=None) -> list:
             elif not WIN and not os.access(os.path.dirname(p), os.W_OK):   # Linux: dafür zählt der Ordner darüber
                 os.chmod(os.path.dirname(p), 0o700)
             os.remove(p)
+        except PermissionError as ex:
+            gehalten.append((r, p, ex))
         except OSError as ex:
             rest.append((r, f"nicht löschbar ({ex.strerror or ex})"))
+    # Virenscanner und Suchdienst halten Dateien oft nur für einen Augenblick fest: alle zusammen noch ein paar Mal versuchen
+    for warte in resources.GEDULD if resources.GEDULDIG else ():
+        if not gehalten:
+            break
+        time.sleep(warte); offen = []
+        for r, p, ex in gehalten:
+            try: os.remove(p)
+            except FileNotFoundError: pass
+            except OSError as e2: offen.append((r, p, e2))
+        gehalten = offen
+    rest += [(r, f"nicht löschbar ({ex.strerror or ex})") for r, _p, ex in gehalten]
     vorhanden, _o = bestand(w)                               # neu Hinzugekommenes bleibt ebenfalls
     rest += [(r, "neu seit dem Kopieren") for r in sorted(vorhanden) if r not in dateien]
     for d, dirs, _files in sorted(os.walk(_lang(w), topdown=False, followlinks=False), key=lambda x: -len(x[0])):

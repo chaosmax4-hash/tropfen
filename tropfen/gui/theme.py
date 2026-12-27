@@ -133,21 +133,23 @@ def _stil(root, st, thema: str, art: str, g: float):
     def bild(name, daten):
         bilder[name] = tk.PhotoImage(master=root, data=base64.b64encode(daten), format="png")
         return bilder[name]
-    d, r, m = max(1.0, round(g)), z(6), z(12)                       # Rahmendicke, Eckradius, Kachel
+    d, r, m = max(1.0, round(g)), z(6), (z(150), z(24))             # Rahmendicke, Eckradius, Kachel (groß: siehe formen.py)
+    klein = dict(width=2 * (r + 1) + z(12), height=2 * (r + 1) + z(12))      # so klein dürfen Knöpfe und Felder werden (sonst gilt die Bildgröße)
     stark = 2 * d if art == "kontrast" else d
 
     # Knöpfe: normal, Hauptknopf (blau), still (ohne Rahmen), Reiter
     aus = mi(f["knopf"], f["flaeche"], .6)
     blass = mi(f["haupt"], f["flaeche"], .55)
-    for stil, normal, drueber, druck, ohne in (
-            ("Knopf", (f["knopf"], f["feldrand"]), (f["knopf2"], f["haupt"]), (mi(f["knopf2"], f["haupt"], .25), f["haupt"]), (aus, f["rand"])),
-            ("Haupt", (f["haupt"], f["haupt"]), (f["haupt2"], f["haupt2"]), (mi(f["haupt"], "#000000", .2), f["haupt"]), (blass, blass)),
-            ("Still", (f["flaeche"], f["flaeche"]), (f["knopf2"], f["knopf2"]), (mi(f["knopf2"], f["haupt"], .25), f["knopf2"]), (f["flaeche"], f["flaeche"])),
-            ("Reiter", (f["seite"], f["seite"]), (f["knopf2"], f["knopf2"]), (mi(f["knopf2"], f["haupt"], .25), f["knopf2"]), (f["seite"], f["seite"]))):
-        b = {k: bild(f"{stil}-{k}", formen.neun(r, m, *w, d)) for k, w in (("n", normal), ("a", drueber), ("p", druck), ("d", ohne))}
-        b["f"] = bild(stil + "-f", formen.neun(r, m, normal[0], f["text"] if stil == "Haupt" else f["haupt"], 2 * d))
+    blau = (f["haupt"], f["haupt"]), (f["haupt2"], f["haupt2"]), (mi(f["haupt"], "#000000", .2), f["haupt"]), (blass, blass)
+    for stil, grund, normal, drueber, druck, ohne in (
+            ("Knopf", "flaeche", (f["knopf"], f["feldrand"]), (f["knopf2"], f["haupt"]), (mi(f["knopf2"], f["haupt"], .25), f["haupt"]), (aus, f["rand"])),
+            ("Haupt", "flaeche", *blau), ("ReiterAn", "seite", *blau),
+            ("Still", "flaeche", (f["flaeche"], f["flaeche"]), (f["knopf2"], f["knopf2"]), (mi(f["knopf2"], f["haupt"], .25), f["knopf2"]), (f["flaeche"], f["flaeche"])),
+            ("Reiter", "seite", (f["seite"], f["seite"]), (f["knopf2"], f["knopf2"]), (mi(f["knopf2"], f["haupt"], .25), f["knopf2"]), (f["seite"], f["seite"]))):
+        b = {k: bild(f"{stil}-{k}", formen.neun(r, m, *w, d, f[grund])) for k, w in (("n", normal), ("a", drueber), ("p", druck), ("d", ohne))}
+        b["f"] = bild(stil + "-f", formen.neun(r, m, normal[0], f["text"] if blau[0] is normal else f["haupt"], 2 * d, f[grund]))
         st.element_create(f"{stil}.flaeche", "image", b["n"], ("disabled", b["d"]), ("pressed", b["p"]), ("active", b["a"]), ("focus", b["f"]),
-                          border=r, padding=z(2), sticky="nswe")
+                          border=r, padding=z(2), sticky="nswe", **klein)
 
     def knopf(stil, element, grund, schriftfarbe, abstand=(12, 6), **mehr):
         st.layout(stil, [(element, {"sticky": "nswe", "children": [("Button.padding", {"sticky": "nswe", "children": [
@@ -163,7 +165,7 @@ def _stil(root, st, thema: str, art: str, g: float):
     st.map("Haupt.TButton", foreground=[("disabled", mi(weiss, blass, .35))])
     knopf("Still.TButton", "Still.flaeche", f["flaeche"], f["text"], (8, 4))
     knopf("Reiter.TButton", "Reiter.flaeche", f["seite"], f["text"], (13, 6))
-    knopf("ReiterAn.TButton", "Haupt.flaeche", f["seite"], weiss, (13, 6))
+    knopf("ReiterAn.TButton", "ReiterAn.flaeche", f["seite"], weiss, (13, 6))
     knopf("Klein.TButton", "Knopf.flaeche", f["flaeche"], f["text"], (7, 3))
 
     # Haken und Radioknöpfe
@@ -184,9 +186,9 @@ def _stil(root, st, thema: str, art: str, g: float):
         st.map(stil, background=[], foreground=[("disabled", grau)], indicatorcolor=[])
 
     # Eingabefelder und Auswahllisten
-    b = {n: bild("Feld-" + n, formen.neun(r, m, *w)) for n, w in (
+    b = {n: bild("Feld-" + n, formen.neun(r, m, *w, f["flaeche"])) for n, w in (
         ("n", (f["feld"], f["feldrand"], stark)), ("f", (f["feld"], f["haupt"], 2 * d)), ("a", (f["feld"], f["haupt"], stark)), ("d", (f["flaeche"], f["rand"], d)))}
-    st.element_create("Feld.flaeche", "image", b["n"], ("disabled", b["d"]), ("focus", b["f"]), ("active", b["a"]), border=r, padding=z(2), sticky="nswe")
+    st.element_create("Feld.flaeche", "image", b["n"], ("disabled", b["d"]), ("focus", b["f"]), ("active", b["a"]), border=r, padding=z(2), sticky="nswe", **klein)
     pf = z(26)
     st.element_create("Pfeil.unten", "image", bild("Pfeil", formen.pfeil(pf, z(18), f["text"])),
                       ("disabled", bild("Pfeil-d", formen.pfeil(pf, z(18), grau))), sticky="")
@@ -206,7 +208,7 @@ def _stil(root, st, thema: str, art: str, g: float):
                selectforeground=[("readonly", f["text"])] if stil == "TCombobox" else [], background=[], bordercolor=[], lightcolor=[])
 
     # Rahmen mit Überschrift, Trennlinie, Texte
-    st.element_create("Karte.flaeche", "image", bild("Karte", formen.neun(z(8), z(48), f["flaeche"], f["rand"], stark)), border=z(8), padding=0, sticky="nswe")
+    st.element_create("Karte.flaeche", "image", bild("Karte", formen.neun(z(8), (z(400), z(100)), f["flaeche"], f["rand"], stark, f["flaeche"])), border=z(8), padding=0, sticky="nswe", width=z(48), height=z(48))
     st.layout("TLabelframe", [("Karte.flaeche", {"sticky": "nswe"})])
     st.configure("TLabelframe", background=f["flaeche"], borderwidth=0, padding=(z(10), z(8)), labeloutside=True, labelmargins=(z(3), 0, 0, z(3)))
     st.configure("TLabelframe.Label", background=f["flaeche"], foreground=f["text"], font="Tropfen_fett")
@@ -219,10 +221,10 @@ def _stil(root, st, thema: str, art: str, g: float):
     dick, rund = z(13), z(4)
     hell2 = mi(f["schieber"], f["haupt"], .6)
     for lage in ("Vertical", "Horizontal"):
-        st.element_create(f"{lage}.schieber", "image", bild(lage + "-s", _schieber(rund, dick, z(3), f["schieber"], f["flaeche"])),
-                          ("pressed", bild(lage + "-sp", _schieber(rund, dick, z(3), f["haupt"], f["flaeche"]))),
-                          ("active", bild(lage + "-sa", _schieber(rund, dick, z(3), hell2, f["flaeche"]))),
-                          border=rund + z(3) + 1, sticky="nswe")
+        kl = max(dick, 2 * (rund + z(3)) + 3) | 1
+        n, p, a = (bild(f"{lage}-s{i}", formen.pille(kl, z(140), rund, z(3), farbe, f["flaeche"], lage == "Vertical"))
+                   for i, farbe in enumerate((f["schieber"], f["haupt"], hell2)))
+        st.element_create(f"{lage}.schieber", "image", n, ("pressed", p), ("active", a), border=rund + z(3) + 1, sticky="nswe", width=kl, height=kl)
         s = "ns" if lage == "Vertical" else "we"
         st.layout(f"{lage}.TScrollbar", [(f"{lage}.Scrollbar.trough", {"sticky": s, "children": [
             (f"{lage}.schieber", {"expand": "1", "sticky": "nswe"})]})])
@@ -239,18 +241,6 @@ def _stil(root, st, thema: str, art: str, g: float):
                  bordercolor=f["rand"], lightcolor=f["knopf2"], darkcolor=f["knopf2"], borderwidth=0)
     st.map("Treeview.Heading", background=[("active", f["rand"])], relief=[])
     root._tropfen_bilder = {**getattr(root, "_tropfen_bilder", {}), thema: bilder}       # Tk hält sie nicht selbst fest
-
-
-def _schieber(r, dick, luft, innen, grund) -> bytes:
-    """Schieber der Bildlaufleiste: Pille mit „luft“ Abstand zur Rinne (in beiden Richtungen kachelbar)."""
-    n = max(dick, 2 * (r + luft) + 3)
-    f, g, m = formen.rgb(innen), formen.rgb(grund), n / 2
-
-    def schichten(x, y):
-        qx, qy = abs(x - m) - (m - luft) + r, abs(y - m) - (m - luft) + r
-        a = min(max(qx, qy), 0.0) + formen.hypot(max(qx, 0.0), max(qy, 0.0)) - r
-        return [(g, 1.0), (f, formen._anteil(a))]
-    return formen._bild(n, n, schichten)
 
 
 def _vorgaben(root, art: str):
