@@ -37,9 +37,9 @@ druecke("<Control-Key-2>"); ok(app.reiter.offen == "text" and app.wache.zu, "ges
 app.input.focus_force(); pump(0.3); ok(app.focus_get() is app.wache.knopf, f"gesperrt: die Eingabemarke springt zurück auf „Entsperren“ ({app.focus_get()})")
 app.wache.knopf.event_generate("<Tab>"); pump(0.3); ok(app.focus_get() is app.wache.knopf, "gesperrt: auch mit der Tabulatortaste kommt man nicht in verdeckte Felder")
 app.wache.entsperren(); pump(); ok(not app.wache.zu and druecke("<Control-e>") == ["file_encrypt"], "entsperrt: alles geht wieder")
-app.geometry("900x700+120+60"); pump(0.6); 
-save_config(dict(load_config(), lw_sperren_nach=30)); app._on_close(); c = load_config(); ok(c.get("geometry", "").startswith("900x700") and c["lw_sperren_nach"] == 30, "beim Schließen gemerkt; die Werte des Fensters „Laufwerke“ bleiben")
-app = A.App(); pump(0.6); ok((app.winfo_width(), app.winfo_height()) == (900, 700), f"nächstes Mal wieder so groß: {app.geometry()}")
+app.geometry("840x600+60+40"); pump(0.6)                      # passt auch auf den kleinen Bildschirm der Windows-Prüfung (1024 × 768)
+save_config(dict(load_config(), lw_sperren_nach=30)); app._on_close(); c = load_config(); ok(c.get("geometry", "").startswith("840x600") and c["lw_sperren_nach"] == 30, "beim Schließen gemerkt; die Werte des Fensters „Laufwerke“ bleiben")
+app = A.App(); pump(0.6); ok((app.winfo_width(), app.winfo_height()) == (840, 600), f"nächstes Mal wieder so groß: {app.geometry()}")
 for text, soll in (("3000x2500+0+0", None), ("900x700+5000+5000", None), ("900x700-4000+10", None), ("quatsch", False), ("", False), ("50x50+10+10", None)):
     r = mass.wieder(app, text); pump(0.3); x, y, b, h = app.winfo_x(), app.winfo_y(), app.winfo_width(), app.winfo_height(); s = app.winfo_screenwidth(), app.winfo_screenheight()
     ok((r is not False) == (soll is None) and x >= -10 and y >= 0 and x + b <= s[0] + 10 and y + h <= s[1] and b >= 560 and h >= 440, f"„{text}“ → {app.geometry()} auf {s}")

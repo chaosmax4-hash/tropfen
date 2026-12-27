@@ -31,10 +31,21 @@ def datei(name, inhalt=b"Geheimer Inhalt " * 999):
 
 
 # ---------------------------------------------------------------- Löschen
-p = datei("a.txt"); f = open(p, "rb"); r = loeschen.weg(p); rest = f.read(); f.close()
+p = datei("a.txt"); echt, rest = os.remove, []
+def zuschauen(q):                                           # im letzten Augenblick nachsehen, was noch darin steht (Windows: Eine offene Datei ließe sich nicht löschen)
+    with open(q, "rb") as f: rest.append(f.read())
+    echt(q)
+os.remove = zuschauen
+try: r = loeschen.weg(p)
+finally: os.remove = echt
+rest = b"".join(rest)
 ok(r is True and not os.path.exists(p) and len(rest) == 999 * 16 and b"Geheim" not in rest, "löschen: der alte Inhalt ist vorher überschrieben")
 p = datei("b.txt"); q = os.path.join(W, "zweiter Name.txt"); os.link(p, q); ok(loeschen.weg(p) is False and open(q, "rb").read().startswith(b"Geheim"), "zweiter Name für dieselbe Datei: der bleibt heil, nichts wird überschrieben"); os.remove(q)
-p = datei("c.txt"); q = os.path.join(W, "link"); os.symlink(p, q); ok("keine normale" in fehler(loeschen.weg, q) and os.path.exists(p) and os.path.islink(q) and "keine normale" in fehler(loeschen.weg, W), "Verknüpfungen und Ordner: nicht anfassen"); os.remove(q)
+p = datei("c.txt"); q = os.path.join(W, "link"); ok("keine normale" in fehler(loeschen.weg, W), "Ordner: nicht anfassen")
+try: os.symlink(p, q)
+except OSError: pass
+if os.path.islink(q): ok("keine normale" in fehler(loeschen.weg, q) and os.path.exists(p) and os.path.islink(q), "Verknüpfungen: nicht anfassen"); os.remove(q)
+else: print("SKIP Verknüpfungen: dürfen hier nicht angelegt werden")
 os.chmod(p, 0o400); ok(loeschen.weg(p) and not os.path.exists(p), "schreibgeschützte Datei"); p = datei("leer", b""); ok(loeschen.weg(p) and os.listdir(W) == [], "leere Datei; kein Rest im Ordner")
 ok(loeschen.dreht(W) in (True, False, None) and loeschen.dreht(os.path.join(D, "gibt es nicht")) is None, "Festplatte oder SSD: eine Antwort oder „weiß nicht“")
 
