@@ -11,12 +11,13 @@ _sperre, _bib = threading.Lock(), [None, False]
 
 
 def bibliothek():
-    """Die C-Bibliothek oder None. TROPFEN_ARGON: Pfad für Tests, sonst die aus der APK."""
+    """Die C-Bibliothek oder None. Es gibt sie nur in der App für 32-Bit-Handys (TROPFEN_ARGON: Pfad für Tests)."""
     with _sperre:
         if not _bib[1]:
-            _bib[1] = True
+            _bib[1] = True; ort = os.environ.get("TROPFEN_ARGON") or ("libtropfenargon.so" if os.environ.get("ANDROID_ROOT") else "")
             try:
-                b = ctypes.CDLL(os.environ.get("TROPFEN_ARGON") or "libtropfenargon.so")
+                if not ort: return None
+                b = ctypes.CDLL(ort)
                 b.argon_abschnitt.argtypes, b.argon_abschnitt.restype = [ctypes.POINTER(ctypes.c_void_p)] + [ctypes.c_uint32] * 8, None
                 b.argon_leeren.argtypes, b.argon_leeren.restype = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint32, ctypes.c_uint32], None
                 _bib[0] = b
@@ -38,13 +39,13 @@ def _lang(daten: bytes, laenge: int) -> bytes:
 def rechnen(pw: bytes, salz: bytes, t: int, m: int, p: int, laenge: int, *, geheim: bytes = b"", dazu: bytes = b"", art: int = 2) -> bytes:
     """Wie argon2.low_level.hash_secret_raw. t: Durchgänge, m: KiB, p: Bahnen. MemoryError, wenn auch in Stücken nicht genug frei ist."""
     b = bibliothek()
-    if b is None: raise MemoryError("keine Bibliothek für Argon2 in Stücken")
+    if b is None: raise MemoryError                        # den Satz dazu sagt core/kdf.py
     h0 = hashlib.blake2b(_le(p, laenge, m, t, 0x13, art, len(pw)) + pw + _le(len(salz)) + salz + _le(len(geheim)) + geheim + _le(len(dazu)) + dazu).digest()
     bloecke = 4 * p * (max(m, 8 * p) // (4 * p)); ganz, je = bloecke // p, 1 << BITS; anzahl = (bloecke + je - 1) // je; stuecke, sichten = [], []
     try:
         try:
             for _ in range(anzahl): stuecke.append(mmap.mmap(-1, je << 10, **({} if os.name == "nt" else {"flags": mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS})))
-        except (OSError, ValueError, MemoryError): raise MemoryError(f"Argon2id braucht {m >> 10} MiB Arbeitsspeicher.") from None
+        except (OSError, ValueError, MemoryError): raise MemoryError from None
         sichten = [ctypes.c_char.from_buffer(s) for s in stuecke]; zeiger = (ctypes.c_void_p * anzahl)(*[ctypes.addressof(x) for x in sichten])
 
         def block(n: int) -> tuple: return stuecke[n >> BITS], (n & je - 1) << 10
