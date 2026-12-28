@@ -1,0 +1,65 @@
+# Nur zum Ausprobieren (Zweig wird danach gelöscht): die fertig gebaute Handy-App im Emulator starten, Selbsttest mit Fingerabdruck, Seiten fotografieren.
+# Hier wird nichts gebaut. Die App ist zerlegt hochgeladen (nur für den Prozessor des Emulators) und bekommt einen Wegwerf-Schlüssel.
+name: Handy-Probe
+on:
+  push:
+    branches: [probe-handy]
+permissions:
+  contents: write
+concurrency:
+  group: handy-probe
+  cancel-in-progress: true
+jobs:
+  android:
+    name: ${{ matrix.a }}-${{ matrix.api }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { a: "64", api: 35, arch: x86_64 }
+          - { a: "64", api: 28, arch: x86_64 }
+          - { a: "64", api: 24, arch: x86_64 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - id: bauen
+        name: Zusammensetzen und mit einem Wegwerf-Schlüssel unterschreiben
+        run: |
+          if ! ls _apk/s${{ matrix.a }}.07 >/dev/null 2>&1; then echo "nichts da"; exit 0; fi
+          cat _apk/s${{ matrix.a }}.0* > s.xz; grep " s${{ matrix.a }}.xz" _apk/summen.txt | sed 's/ s.*xz/ s.xz/' | sha256sum -c -
+          xz -dc s.xz > s.apk; rm s.xz
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); echo "$BT"
+          "$BT/zipalign" -p -f 4 s.apk a.apk; rm s.apk
+          keytool -genkeypair -keystore w.jks -storepass wegwerf -keypass wegwerf -alias w -keyalg RSA -validity 10 -dname CN=Wegwerf
+          "$BT/apksigner" sign --ks w.jks --ks-pass pass:wegwerf --out tropfen.apk a.apk; rm a.apk; ls -la tropfen.apk
+          echo "da=ja" >> "$GITHUB_OUTPUT"
+      - name: KVM einschalten
+        if: steps.bauen.outputs.da == 'ja'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator
+        if: steps.bauen.outputs.da == 'ja'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.arch }}
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash _apk/los.sh ${{ matrix.a }}-${{ matrix.api }}
+      - name: Ablegen
+        if: steps.bauen.outputs.da == 'ja'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f _apk/aus${{ matrix.a }}-${{ matrix.api }}; git commit -q -m "Handy-Probe ${{ matrix.a }}-${{ matrix.api }} [skip ci]"
+          for i in 1 2 3 4 5 6 7 8; do git push -q && break; git fetch -q origin probe-handy; git rebase -q FETCH_HEAD; sleep 3; done
