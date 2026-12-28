@@ -18,6 +18,7 @@ jobs:
         include:
           - { a: "64", api: 35, arch: x86_64 }
           - { a: "64", api: 31, arch: x86_64 }
+          - { a: "64", api: 28, arch: x86_64 }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -31,11 +32,11 @@ jobs:
           if ! ls _apk/s${{ matrix.a }}.07 >/dev/null 2>&1; then echo "nichts da"; exit 0; fi
           cat _apk/s${{ matrix.a }}.0* > s.xz; grep " s${{ matrix.a }}.xz" _apk/summen.txt | sed 's/ s.*xz/ s.xz/' | sha256sum -c -
           xz -dc s.xz > s.apk; rm s.xz
-          if [ -d _apk/neu ]; then (cd _apk/neu && zip -0 -q -r ../../s.apk .); fi
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); echo "$BT"
           "$BT/zipalign" -p -f 4 s.apk a.apk; rm s.apk
           keytool -genkeypair -keystore w.jks -storepass wegwerf -keypass wegwerf -alias w -keyalg RSA -validity 10 -dname CN=Wegwerf
           "$BT/apksigner" sign --ks w.jks --ks-pass pass:wegwerf --out tropfen.apk a.apk; rm a.apk; ls -la tropfen.apk
+          "$BT/zipalign" -p -f 4 _apk/probe-roh.apk p.apk; "$BT/apksigner" sign --ks w.jks --ks-pass pass:wegwerf --out probe.apk p.apk
           echo "da=ja" >> "$GITHUB_OUTPUT"
       - name: KVM einschalten
         if: steps.bauen.outputs.da == 'ja'
