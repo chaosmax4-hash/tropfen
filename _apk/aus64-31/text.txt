@@ -1,20 +1,34 @@
-NICHT DA: ('Später',)
-NICHT DA: ('Schlüssel',)
-NICHT DA: ('Schlüssel',)
-NICHT DA: ('Schlüssel',)
-NICHT DA: ('Schlüssel',)
-NICHT DA: ('Schlüssel',)
-NICHT DA: ('Schlüssel',)
-NICHT DA: ('Neuer Schlüsselbund…',)
-neuer-bund | 5:07 | ~Android System notification: Serial console enabl | ~Wifi signal full. | ~Phone signal full. | ~Battery charging, 100 percent. | Tropfen 3.9.7
-name | 5:08 | ~Android System notification: Serial console enabl | ~Wifi signal full. | ~Phone signal full. | ~Battery charging, 100 percent. | Tropfen 3.9.7
-NICHT DA: ('OK',)
-bund-da | 5:09 | ~Android System notification: Serial console enabl | ~Wifi signal full. | ~Phone three bars. | ~Battery charging, 100 percent. | Tropfen 3.9.7
-kontakt | 5:09 | ~Android System notification: Serial console enabl | ~Wifi signal full. | ~Phone three bars. | ~Battery charging, 100 percent. | Take a minute to add an account that will back up  | CANCEL | ADD ACCOUNT
-getippt: ('CANCEL', '', 'android.widget.Button', 130, 390)
-Feld: ('HalloWelt', '', 'android.widget.EditText', 166, 283)
-lange drücken: 110 283
-markiert | 5:09 | ~Android System notification: Serial console enabl | ~Android System notification: Choose input method | ~Wifi signal full. | ~Phone signal full. | ~Battery charging, 100 percent. | ~Translate selected text. | Translate | ~Cut | Cut | ~Copy | Copy | ~Share | Share | ~Sticker Keyboard | ~GIF Keyboard | ~Clipboard | ~Settings | ~More features | ~Close features menu | ~Voice input | ~Q | 1 | ~W | 2 | ~E | 3 | ~R | 4 | ~T | 5 | ~Y | 6 | ~U | 7 | ~I | 8 | ~O | 9 | ~P | 0 | ~A | ~S | ~D | ~F | ~G | ~H | ~J | ~K | ~L | ~Shift | ~Z | ~X | ~C | ~V | ~B | ~N | ~M | ~Delete | ~Symbol keyboard | ~, | ~Emoji button | ~Space | ~. | ~Next | ~Translate selected text. | Translate | ~Cut | Cut | ~Copy | Copy | ~Share | Share | ~Cancel | Create new contact | SAVE | ~Add contact photo | ~Saving to&#10;Device | Saving to | Device | ~Name | HalloWelt | Last name | ~Show more name fields | ~Phone | Phon
-NICHT DA: ('More options', 'Weitere Optionen')
-DIREKT IM TEXT: NICHT GESCHAFFT
-text: 0
+NICHT DA: ('Entsperren',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Neuer Schlüsselbund…',) None
+NICHT DA: ('OK',) None
+FEHLER Schlüsselbund Anna angelegt
+   da: Tropfen 3.9.7
+Serving...
+Performing Incremental Install
+Success
+Install command complete in 61 ms
+
+FEHLER markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+NICHT DA: ('Verschlüsseln',) None
+FEHLER der Code kommt in die andere App zurück (0 Zeichen)
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+FEHLER markierter Code: wird gleich gelesen
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+FEHLER mit dem Namen des Schlüsselbunds
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+NICHT DA: ('Kopieren',) None
+getippt: ('Schließen',) (236, 386)
+FEHLER Kachel: nimmt den kopierten Text und fragt nach dem Schlüsselbund
+   da: Tropfen 3.9.7
+NICHT DA: ('Verschlüsseln',) None
+text: 124

@@ -1,12 +1,24 @@
-TEXTE Start Tropfen 3.9.7
-BILD 1 start 45581
-BILD 2 haupt 45581
+TEXTE Start Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Keyring: | Default (publicly known) | Protection: | S1 + S2 + S3 – highest security | Valid: | always | Warning: these are the default keys – anyone with Tropfen ca | Your text – or a Tropfen code you want to decrypt: | Encrypt | Decrypt | Paste and decrypt | Open… | Clear | Result: | Copy | Save… | Encrypt as: | Text | Sound file (WAV) | Bits (0/1) | Live radio – straight to the other side (sends the text abov | Live radio – straight to the other side (sends the text abov | Send text | Send file… | Talk (hold) | Disconnect / off | More… | Off. Both sides press “Connect live” (or one connects while  | Unlocked. | Keyring: Default (publicly known)  ·  Protection: S1 + S2 + 
+BILD 1 start 45658
+BILD 2 haupt 45658
 WebView: ['Current WebView package (name, version): (com.google.android.webview, 91.0.4472.114)']
-NICHT GEFUNDEN: Einstellungen | da: Tropfen 3.9.7
-NICHT GEFUNDEN: Nachricht | da: Tropfen 3.9.7
-NICHT GEFUNDEN: Dateien | da: Tropfen 3.9.7
-NICHT GEFUNDEN: Laufwerke | da: Tropfen 3.9.7
-NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Einstellungen | da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Keyring: | Default (publicly known) | Protection: | S1 + S2 + S3 – highest securit | Valid: | always | Warning: these are the default | Your text – or a Tropfen code  | Encrypt | Decrypt | Paste and decrypt | Open… | Clear | Result: | Copy | Save… | Encrypt as: | Text | Sound file (WAV) | Bits (0/1) | Live radio – straight to the o | Live radio – straight to the o | Send text | Send file… | Talk (hold) | Disconnect / off | More… | Off. Both sides press “Connect | Unlocked. | Keyring: Default (publicly kno
+getippt: Nachricht ('Message', 56, 111)
+BILD 3 Nachricht 45533
+BILD 4 Nachricht-2 28721
+BILD 5 Nachricht-3 39711
+BILD 6 Nachricht-4 49507
+getippt: Dateien ('Files', 126, 111)
+BILD 7 Dateien 62466
+BILD 8 Dateien-2 57983
+BILD 9 Dateien-3 57134
+BILD 10 Dateien-4 59376
+getippt: Laufwerke ('Drives', 188, 111)
+BILD 11 Laufwerke 60356
+BILD 12 Laufwerke-2 59263
+BILD 13 Laufwerke-3 59263
+BILD 14 Laufwerke-4 59263
+NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Unlocked. | Keyring: Default (publicly kno
 NICHT GEFUNDEN: Ton | da: Tropfen 3.9.7
 NICHT GEFUNDEN: Einstellungen | da: Tropfen 3.9.7
 NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
@@ -15,5 +27,5 @@ NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
 NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
 NICHT GEFUNDEN: Dateien | da: Tropfen 3.9.7
 NICHT GEFUNDEN: Hilfe | da: Tropfen 3.9.7
-BILD 3 ende 45644
+BILD 15 ende 60484
 klick: 0
