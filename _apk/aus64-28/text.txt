@@ -1,0 +1,12 @@
+NICHT DA: ('Später',)
+getippt: ('Keys', '', 'android.widget.Button', 160, 112)
+getippt: ('New keyring…', '', 'android.widget.Button', 94, 275)
+neuer-bund | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in the file | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyring among several people, | “Save to file…” writes all keys readable into a fi | Protect… | none saved yet – “New keyring…” creates one | The keys – all four must be the same on both sides | The keys – all four must be the same on both sides | Master S1: | A1B2C3D4 | Generate | Default – publicly known | S1: Tropfen’s own alphabet – dictionary, permutati | Master S2: | DULLUNGEN | Generate 
+bund-da | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in the file | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyring among several people, | “Save to file…” writes all keys readable into a fi | Protect… | none saved yet – “New keyring…” creates one | The keys – all four must be the same on both sides | The keys – all four must be the same on both sides | Master S1: | A1B2C3D4 | Generate | Default – publicly known | S1: Tropfen’s own alphabet – dictionary, permutati | Master S2: | DULLUNGEN | Generate 
+getippt: ('OK', '', 'android.widget.Button', 238, 409)
+NICHT DA: ('Nein',)
+kontakt | Take a minute to add an account that will back up  | CANCEL | ADD ACCOUNT
+getippt: ('CANCEL', '', 'android.widget.Button', 130, 390)
+Feld: None
+DIREKT IM TEXT: NICHT GESCHAFFT
+text: 0
