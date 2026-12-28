@@ -1,6 +1,5 @@
 NICHT DA: ('Entsperren',) None
-NICHT DA: ('Nein',) None
-getippt: ('Später',) (272, 631)
+getippt: ('Nein',) (242, 450)
 NICHT DA: ('Nein',) None
 NICHT DA: ('Später',) None
 NICHT DA: ('Nein',) None
@@ -29,7 +28,7 @@ FEHLER Schlüsselbund Anna angelegt
 Serving...
 Performing Incremental Install
 Success
-Install command complete in 39 ms
+Install command complete in 56 ms
 
 FEHLER markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
    da: Tropfen | There is no keyring of your own yet. Cre | Close
@@ -42,6 +41,4 @@ FEHLER mit dem Namen des Schlüsselbunds
    da: Tropfen | There is no keyring of your own yet. Cre | Close
 NICHT DA: ('Kopieren',) None
 getippt: ('Schließen',) (236, 386)
-FEHLER Kachel: nimmt den kopierten Text und fragt nach dem Schlüsselbund
-   da: Tropfen | There is no text in the clipboard. | Close
 text: 124

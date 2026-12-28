@@ -1,4 +1,4 @@
 --------- beginning of main
-12-28 17:58:23.687 I/python.stdout( 2788): TROPFEN: Start der Oberfläche (Android API 31, Google sdk_gphone64_x86_64)
-12-28 17:58:25.107 I/python.stdout( 2788): TROPFEN-UI: Seite verbunden (378 Widgets)
-12-28 17:58:25.282 I/python.stdout( 2788): TROPFEN-UI: gezeichnet (378 Widgets, 1 Fenster sichtbar)
+12-28 18:29:11.335 I/python.stdout( 2807): TROPFEN: Start der Oberfläche (Android API 31, Google sdk_gphone64_x86_64)
+12-28 18:29:14.204 I/python.stdout( 2807): TROPFEN-UI: Seite verbunden (378 Widgets)
+12-28 18:29:14.514 I/python.stdout( 2807): TROPFEN-UI: gezeichnet (378 Widgets, 1 Fenster sichtbar)
