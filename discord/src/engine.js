@@ -19,6 +19,7 @@ export class Engine {
         this.worker = await mk();
         this.worker.onmessage = ev => {
           if (ev.data.live) { this.onLive && this.onLive(ev.data.live); return; }
+          if (ev.data.f !== undefined) { if (this.wait.has(ev.data.id) && this.onFort) this.onFort(ev.data.f, ev.data.menge); return; }      // Fortschritt
           const w = this.wait.get(ev.data.id); if (!w) return;
           this.wait.delete(ev.data.id);
           if (ev.data.ok) w.res(ev.data.r);
@@ -49,14 +50,14 @@ export class Engine {
     let id = 0, ab = null, ablehnen;
     const run = async () => {
       if (ab) throw ab;
-      this.busy++; this.onLauf && this.onLauf(p);
+      this.busy++; this.laeuft = p; p.beginn && p.beginn(); this.onLauf && this.onLauf(p);
       try {
         if (this.mode === "worker" && !this.worker) await this.start(this.mk);
         if (ab) throw ab;
         if (this.worker) { const q = this._post(op, args); id = this.seq; return await q; }
         await new Promise(r => setTimeout(r, 30));            // Oberfläche kurz zeichnen lassen
         return await runOp(op, args);
-      } finally { this.busy--; id = 0; this.onLauf && this.onLauf(null); }
+      } finally { this.busy--; id = 0; this.laeuft = null; this.onLauf && this.onLauf(null); }
     };
     const kette = this.chain.then(run, run);
     this.chain = kette.catch(() => {});

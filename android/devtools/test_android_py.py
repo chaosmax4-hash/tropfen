@@ -211,7 +211,6 @@ runner.stop()
 ok(lv and runner.stream is None, f"LiveRunner läuft mit Android-Audio (Pegel-Ereignisse: {len(lv)})")
 
 # ------------------------------------------------------------------ serial-Ersatz (Sendetaste)
-import serial
 from serial.tools import list_ports
 ports = list_ports.comports()
 ok(len(ports) == 1 and ports[0].device.startswith("USB: Digirig") and ports[0].device.endswith("[/dev/bus/usb/001/002]"),
@@ -242,7 +241,6 @@ os.environ["TROPFEN_CONFIG"] = os.path.join(HERE, "_out", "cfg_android_py.json")
 act.js.clear()
 main.start(act, json.dumps({"sdk": 37, "download": os.path.join(home, "Download"), "storage": home,
                             "files": os.path.join(HERE, "_out")}))
-import tkweb
 for _ in range(100):
     time.sleep(0.05)
     from tkweb.core import RT

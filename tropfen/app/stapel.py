@@ -12,9 +12,10 @@ from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file
 from tropfen.core.folder import FolderError, TarStream, encrypt_folder, plan as ordner_plan
 from tropfen.data import loeschen
 from tropfen.data.filetypes import detect_file
-from tropfen.errors import DecodeError, klartext
+from tropfen.errors import DecodeError, Verfallen, klartext
 from tropfen.i18n import t as _t
 
+GESPERRT = "Gerade von einem anderen Programm gesperrt oder für dein Benutzerkonto nicht lesbar – sie ist nicht dabei."
 GRUND = 1 << 20                                # so viel zählt jede Datei mindestens (auch leere brauchen Zeit)
 
 
@@ -100,9 +101,9 @@ def _anteile(pfade: list) -> list:
     return aus
 
 
-def verschluesseln(pfade: list, ziel: str, m1, m2, m3, extra, schutz: int = 0, zusatz: int = 0, loesche: bool = False, teile: int = 0, unterschrift: bytes = None) -> dict:
-    """Dateien und Ordner nach ziel (Ordner) – {"fertig": [(Quelle, Ziel)], "fehler": [(Quelle, Grund)], "geloescht": n}. teile: größte
-       Dateigröße in Byte, was größer wird, kommt in mehreren Teilen (dann ist Ziel der erste)."""
+def verschluesseln(pfade: list, ziel: str, m1, m2, m3, extra, loesche: bool = False, **wahl) -> dict:
+    """Dateien und Ordner nach ziel (Ordner) – {"fertig": [(Quelle, Ziel)], "fehler": [(Quelle, Grund)], "geloescht": n}. wahl: wie bei
+       encrypt_file (schutz, zusatz, teile, unterschrift, mehr, fuellen, angaben); kommt etwas in mehreren Teilen, ist Ziel der erste."""
     aus, salz = {"fertig": [], "fehler": [], "geloescht": 0}, os.urandom(32)
     resources.stage("stapel", "Dateien verschlüsseln")
     for i, (p, von, bis) in enumerate(_anteile(pfade)):
@@ -112,9 +113,9 @@ def verschluesseln(pfade: list, ziel: str, m1, m2, m3, extra, schutz: int = 0, z
             dst = frei(os.path.join(ziel, name + FILE_EXT))
             with resources.teil(von, mitte, titel):
                 if os.path.isdir(p):
-                    geplant = ordner_plan(p)
-                    dst = encrypt_folder(p, dst, m1, m2, m3, extra, schutz=schutz, geplant=geplant, zusatz=zusatz, teile=teile, unterschrift=unterschrift)["path"]
-                else: dst = encrypt_file(p, dst, m1, m2, m3, extra, file_type=detect_file(p), salt3=salz, schutz=schutz, zusatz=zusatz, teile=teile, unterschrift=unterschrift)["path"]
+                    geplant = ordner_plan(p); dst = encrypt_folder(p, dst, m1, m2, m3, extra, geplant=geplant, **wahl)["path"]
+                    aus["fehler"] += [(os.path.join(p, x), GESPERRT) for x in geplant[4]]
+                else: dst = encrypt_file(p, dst, m1, m2, m3, extra, file_type=detect_file(p), salt3=salz, **wahl)["path"]
             aus["fertig"].append((p, dst))
             if loesche:
                 with resources.teil(mitte, bis, titel):
@@ -134,6 +135,7 @@ def entschluesseln(pfade: list, ziel: str, bunde: list) -> dict:
         try:
             with resources.teil(von, bis, _t(f"{i + 1} von {len(pfade)}: {os.path.basename(p)}")):
                 try: info = decrypt_file(p, ziel, bunde[0][2], bunde[0][3], bunde[0][4], master1=bunde[0][1])
+                except Verfallen: raise
                 except DecodeError:
                     name = filecheck.welcher_bund(p, bunde[1:]) if len(bunde) > 1 else None
                     if name is None: raise

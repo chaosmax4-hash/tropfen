@@ -1,0 +1,27 @@
+pkgbase = tropfen-bin
+	pkgdesc = Encrypts text, files, folders and whole drives in three layers (S1, S2, S3)
+	pkgver = {{VERSION}}
+	pkgrel = 1
+	url = https://github.com/chaosmax4-hash/tropfen
+	arch = x86_64
+	license = MIT
+	depends = glibc>=2.35
+	depends = libx11
+	depends = libxext
+	depends = alsa-lib
+	optdepends = open-iscsi: open encrypted drives
+	optdepends = polkit: open encrypted drives
+	provides = tropfen
+	conflicts = tropfen
+	options = !strip
+	options = !debug
+	source = {{URL}}/Tropfen-{{VERSION}}-linux-x64.tar.gz
+	source = tropfen.desktop::https://raw.githubusercontent.com/chaosmax4-hash/tropfen/v{{VERSION}}/packaging/linux/tropfen.desktop
+	source = tropfen.png::https://raw.githubusercontent.com/chaosmax4-hash/tropfen/v{{VERSION}}/packaging/linux/tropfen.png
+	source = LICENSE::https://raw.githubusercontent.com/chaosmax4-hash/tropfen/v{{VERSION}}/LICENSE
+	sha256sums = {{SHA:linux-x64.tar.gz}}
+	sha256sums = {{DATEI:packaging/linux/tropfen.desktop}}
+	sha256sums = {{DATEI:packaging/linux/tropfen.png}}
+	sha256sums = {{DATEI:LICENSE}}
+
+pkgname = tropfen-bin

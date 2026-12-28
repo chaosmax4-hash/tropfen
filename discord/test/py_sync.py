@@ -1,5 +1,5 @@
 """Referenz Geräte-Sync (tropfen/data/sync.py). stdin: JSON-Liste von Aufträgen, stdout: Ergebnisse."""
-import sys, json, base64, os
+import sys, json, base64
 sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "")); sys.path.insert(1, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
 from tropfen.data import kontakte, sync
 from tropfen.data.bundle import bundle_fingerprint

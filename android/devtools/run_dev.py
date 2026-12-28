@@ -14,7 +14,6 @@ try:
     import nacl.bindings  # noqa: F401
 except ImportError:
     if os.path.isdir(stubs): sys.path.append(stubs)
-import tkweb
 from tkweb import devserver
 from tkweb.core import RT
 from tkweb.platform import DesktopPlatform

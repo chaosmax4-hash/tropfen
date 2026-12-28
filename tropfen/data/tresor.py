@@ -12,6 +12,8 @@
                           Windows: DPAPI · macOS: Schlüsselbund-Verwaltung („security“) · Linux: Secret Service („secret-tool“)
                           Android: Schlüsselspeicher des Geräts (Android Keystore – der Schlüssel verlässt den Chip nie)
         passwort          Argon2id (256 MiB) – einmal je Programmstart eingeben; auf jedem System möglich
+        fido:…            Sicherheitsschlüssel (USB, NFC) oder Windows Hello, siehe fido.py – einstecken, PIN oder Finger, berühren. Mehrere gehen
+        finger            (Android) wie „konto“, aber der Schlüssel im Chip gibt nur nach Fingerabdruck oder Gesicht etwas her
         wiederherstellung 512 Zeichen aus allen Tropfen-Alphabeten (derselbe Aufbau wie bei Laufwerken), als Datei aufheben
      Dateinamen verraten bei eingeschaltetem Tresor keine Namen mehr (HMAC statt „anna_….json“).
 
@@ -78,15 +80,41 @@ def konto_dienst():
     return None
 
 
-def _android(tid: str, neu: bool = False):
+FINGER = "|finger"                                        # Zusatz am Namen des Schlüssels im Android Keystore
+
+
+def finger_geht() -> bool:
+    """Android: Gibt es einen eingerichteten Fingerabdruck oder ein Gesicht, das als sicher genug gilt (Klasse 3)? Ab Android 11 (davor kann das System
+       einen Schlüssel nicht zuverlässig nur an die Biometrie binden)."""
+    if konto_dienst() != "android": return False
+    try:
+        from java import jclass
+        from tropfen_android import main as handy
+        return bool(jclass("de.tropfen.app.Finger").geht(handy.ACT))
+    except Exception: return False
+
+
+def _finger_fragen(chiffre, daten: bytes) -> bytes:
+    """Das System fragt nach Finger oder Gesicht, dann rechnet die Chiffre. Aufrufen aus einem Hintergrund-Faden: Er wartet so lange."""
+    from java import jclass
+    from tropfen_android import main as handy
+    from tropfen.i18n import t
+    F = jclass("de.tropfen.app.Finger")
+    aus = F.rechnen(handy.ACT, chiffre, daten, t("Tropfen entsperren"), t("Gespeicherte Schlüsselbunde öffnen"), t("Abbrechen"))
+    if aus is None: raise TresorFehler(str(F.grund()) or "Abgebrochen.")
+    return bytes(aus)
+
+
+def _android(tid: str, neu: bool = False, zusatz: str = ""):
     """AES-256-GCM-Schlüssel im Android Keystore (nicht auslesbar) und die passende Chiffre: (Chiffre, Schlüssel, Speicher)"""
     from java import jclass
     ks = jclass("java.security.KeyStore").getInstance("AndroidKeyStore"); ks.load(None)
     if neu:                                               # 3 = ver- und entschlüsseln (KeyProperties.PURPOSE_*)
-        b = jclass("android.security.keystore.KeyGenParameterSpec$Builder")(DIENST + tid, 3)
+        b = jclass("android.security.keystore.KeyGenParameterSpec$Builder")(DIENST + tid + zusatz, 3)
         b.setBlockModes("GCM"); b.setEncryptionPaddings("NoPadding"); b.setKeySize(256)
+        if zusatz: b.setUserAuthenticationRequired(True); b.setUserAuthenticationParameters(0, 2); b.setInvalidatedByBiometricEnrollment(True)      # 0 = jedes Mal, 2 = nur Biometrie
         g = jclass("javax.crypto.KeyGenerator").getInstance("AES", "AndroidKeyStore"); g.init(b.build()); g.generateKey()
-    return jclass("javax.crypto.Cipher").getInstance("AES/GCM/NoPadding"), ks.getKey(DIENST + tid, None), ks
+    return jclass("javax.crypto.Cipher").getInstance("AES/GCM/NoPadding"), ks.getKey(DIENST + tid + zusatz, None), ks
 
 
 def _konto_ablegen(dienst: str, tid: str, k: bytes):
@@ -94,6 +122,9 @@ def _konto_ablegen(dienst: str, tid: str, k: bytes):
     if dienst == "dpapi":
         from tropfen.laufwerk.windows import dpapi
         return _b64(dpapi(k, True, b"Tropfen-Tresor|" + tid.encode()))
+    if dienst == "finger":
+        c, key, _ks = _android(tid, True, FINGER); c.init(1, key); ct = _finger_fragen(c, k)
+        return _b64(bytes(c.getIV()) + ct)
     if dienst == "android":
         c, key, _ks = _android(tid, neu=True); c.init(1, key)              # die Zufallszahl (IV, 12 Byte) wählt Android selbst
         ct = bytes(c.doFinal(k)); return _b64(bytes(c.getIV()) + ct)
@@ -110,10 +141,10 @@ def _konto_holen(dienst: str, tid: str, daten) -> bytes:
     if dienst == "dpapi":
         from tropfen.laufwerk.windows import dpapi
         return dpapi(_unb64(daten), False, b"Tropfen-Tresor|" + tid.encode())
-    if dienst == "android":
+    if dienst in ("android", "finger"):
         from java import jclass
-        b = _unb64(daten, 60); c, key, _ks = _android(tid); c.init(2, key, jclass("javax.crypto.spec.GCMParameterSpec")(128, b[:12]))
-        return bytes(c.doFinal(b[12:]))
+        b = _unb64(daten, 60); c, key, _ks = _android(tid, zusatz=FINGER if dienst == "finger" else ""); c.init(2, key, jclass("javax.crypto.spec.GCMParameterSpec")(128, b[:12]))
+        return _finger_fragen(c, b[12:]) if dienst == "finger" else bytes(c.doFinal(b[12:]))
     if dienst == "keychain": return _unb64(_lauf(["security", "find-generic-password", "-a", tid, "-s", DIENST, "-w"]).strip(), 32)
     if dienst == "secretservice": return _unb64(_lauf(["secret-tool", "lookup", "tropfen-tresor", tid]).strip(), 32)
     raise TresorFehler("unbekannter Konto-Schutz")
@@ -124,26 +155,35 @@ def _konto_vergessen(dienst: str, tid: str) -> None:
         if dienst == "keychain": _lauf(["security", "delete-generic-password", "-a", tid, "-s", DIENST])
         elif dienst == "secretservice": _lauf(["secret-tool", "clear", "tropfen-tresor", tid])
         elif dienst == "android": _android(tid)[2].deleteEntry(DIENST + tid)
+        elif dienst == "finger": _android(tid)[2].deleteEntry(DIENST + tid + FINGER)
     except Exception: pass                                # (auch Java-Fehler) – ohne tresor.json nützt der Rest niemandem
 
 
 # ---------------------------------------------------------------- Schlösser
-def _kek(art: str, geheim: str, salt: bytes, t: int, m: int, p: int) -> bytes:
+ALLTAG = ("konto", "passwort")                            # eines davon muss bleiben – oder ein Sicherheitsschlüssel/Finger mit einem Ersatz
+_kurz = lambda kennung: "fido:" + hashlib.sha256(kennung).hexdigest()[:12]
+
+
+def _kek(art: str, geheim, salt: bytes, t: int, m: int, p: int) -> bytes:
+    if art.startswith("fido:"): return hkdf_sha512(geheim, salt, b"Tropfen/Tresor/fido", 32)       # 32 Zufallsbytes aus dem Schlüssel: nichts zu strecken
     pw = b"Tropfen/Tresor/" + art.encode() + b"|" + unicodedata.normalize("NFKC" if art == "passwort" else "NFC", geheim).encode("utf-8")
     return _argon2id_raw(pw, salt, t, m, p, 32)
 
 
-def _schloss_neu(art: str, geheim: str, tid: str, k: bytes) -> dict:
+def _schloss_neu(art: str, geheim, tid: str, k: bytes) -> dict:
     salt, nonce = secrets.token_bytes(16), secrets.token_bytes(24)
     kek = _kek(art, geheim, salt, KDF_T, KDF_M, KDF_P)
     s1 = S1Daten(hkdf_sha512(kek, salt, b"Tropfen/Tresor/Schloss/S1", 32), b"Tropfen/Tresor/Schloss").verschluesseln(k, nonce)
     ct = _xenc(s1, f"{tid}|{art}".encode(), nonce, hkdf_sha512(kek, salt, b"Tropfen/Tresor/Schloss/S2", 32))
-    return {"art": art, "kdf": "argon2id", "t": KDF_T, "m": KDF_M, "p": KDF_P, "salt": _b64(salt), "nonce": _b64(nonce), "ct": _b64(ct)}
+    ableitung = {"kdf": "hkdf"} if art.startswith("fido:") else {"kdf": "argon2id", "t": KDF_T, "m": KDF_M, "p": KDF_P}
+    return {"art": art, **ableitung, "salt": _b64(salt), "nonce": _b64(nonce), "ct": _b64(ct)}
 
 
-def _schloss_auf(s: dict, geheim: str, tid: str) -> bytes:
+def _schloss_auf(s: dict, geheim, tid: str) -> bytes:
     t, m, p = s.get("t"), s.get("m"), s.get("p")
-    if s.get("kdf") != "argon2id" or not all(type(x) is int for x in (t, m, p)) \
+    if s["art"].startswith("fido:"):
+        if s.get("kdf") != "hkdf": raise TresorFehler("Die Schutz-Datei „tresor.json“ ist beschädigt.")
+    elif s.get("kdf") != "argon2id" or not all(type(x) is int for x in (t, m, p)) \
             or not (1 <= t <= KDF_MAX_T and 8192 <= m <= KDF_MAX_M and 1 <= p <= KDF_MAX_P and t * m <= KDF_MAX_ARBEIT):
         raise TresorFehler("Die Schutz-Datei „tresor.json“ ist beschädigt.")    # vor dem Rechnen: eine Datei darf keine Riesen-Rechnung erzwingen
     salt, nonce, ct = _unb64(s.get("salt"), 16), _unb64(s.get("nonce"), 24), _unb64(s.get("ct"), 48)
@@ -242,6 +282,35 @@ def oeffnen(geheim: str, ordner: str = None) -> bool:
         g = wh if s["art"] == "wiederherstellung" else geheim if s["art"] == "passwort" and not wh else None
         if g and _auf(ordner, o, _schloss_auf(s, g, o["id"])): return True
     return False
+
+
+def oeffnen_finger(ordner: str = None) -> bool:
+    """Android: mit Fingerabdruck oder Gesicht. Wirft TresorFehler mit dem Grund, wenn es nicht klappt (abgebrochen, neue Finger eingerichtet …)."""
+    o = _lesen(ordner)
+    s = next((x for x in o["schloesser"] if x["art"] == "finger"), None) if o else None
+    if s is None: return o is None
+    try: return _auf(ordner, o, _konto_holen("finger", o["id"], s.get("daten")))
+    except TresorFehler: raise
+    except Exception:                                     # der Schlüssel im Chip gilt nicht mehr: Neue Finger oder keine Bildschirmsperre mehr
+        raise TresorFehler("Der Fingerabdruck passt nicht mehr dazu (es wurde ein neuer eingerichtet oder die Bildschirmsperre entfernt). Bitte anders entsperren und ihn dann neu dazunehmen.") from None
+
+
+def fido_liste(ordner: str = None) -> list:
+    """Eingerichtete Sicherheitsschlüssel: [{"art", "kennung" (Bytes), "name", "zeit"}]"""
+    o = _lesen(ordner); aus = []
+    for s in o["schloesser"] if o else ():
+        if s["art"].startswith("fido:"): aus.append({"art": s["art"], "kennung": _unb64(s.get("kennung")), "name": str(s.get("name") or "")[:40], "zeit": str(s.get("zeit") or "")[:20]})
+    return aus
+
+
+def oeffnen_fido(frage=None, halt=None, ordner: str = None) -> bool:
+    """Mit einem der eingerichteten Sicherheitsschlüssel (fido.py). Wirft FidoFehler mit dem Grund."""
+    from tropfen.data import fido
+    o, liste = _lesen(ordner), fido_liste(ordner)
+    if o is None or not liste: return o is None
+    kennung, geheim = fido.rechnen(o["id"], [x["kennung"] for x in liste], frage, halt)
+    s = next((x for x in o["schloesser"] if x["art"] == _kurz(kennung)), None)
+    return s is not None and _auf(ordner, o, _schloss_auf(s, geheim, o["id"]))
 
 
 def sperren(ordner: str = None) -> None:
@@ -368,12 +437,12 @@ def _umziehen(ordner: str = None) -> int:
     return n
 
 
-def einrichten(ordner: str = None, konto: bool = False, passwort: str = None, wieder: str = None) -> int:
-    """Tresor einschalten. Mindestens „konto“ oder „passwort“. wieder: Text eines neuen 512-Zeichen-Schlüssels (kopf.wh2_neu).
-       Rückgabe: Anzahl umgezogener Dateien."""
+def einrichten(ordner: str = None, konto: bool = False, passwort: str = None, wieder: str = None, finger: bool = False, fido=None) -> int:
+    """Tresor einschalten. Mindestens „konto“ oder „passwort“ – oder ein Sicherheitsschlüssel bzw. Finger, dann mit wieder. wieder: Text eines neuen
+       512-Zeichen-Schlüssels (kopf.wh2_neu). fido: (Name, fido.Rueckfrage, threading.Event). Rückgabe: Anzahl umgezogener Dateien."""
     from tropfen.laufwerk.kopf import wh2_lesen
     if zustand(ordner) != "aus": raise TresorFehler("Der Schutz ist schon eingeschaltet.")
-    if not konto and not passwort: raise TresorFehler("Bitte Konto-Schutz oder Passwort wählen.")
+    if not konto and not passwort and not ((finger or fido) and wieder): raise TresorFehler(ERSATZ if finger or fido else "Bitte Konto-Schutz oder Passwort wählen.")
     if passwort: pruefe_passwort(passwort)
     if wieder and not wh2_lesen(wieder): raise TresorFehler("Der Wiederherstellungsschlüssel ist ungültig.")
     tid, k = secrets.token_hex(16), secrets.token_bytes(32)
@@ -383,11 +452,47 @@ def einrichten(ordner: str = None, konto: bool = False, passwort: str = None, wi
         if not d: raise TresorFehler("Hier gibt es keinen Konto-Schutz – bitte ein Passwort nehmen.")
         o["schloesser"].append({"art": "konto", "dienst": d, "daten": _konto_ablegen(d, tid, k)})
         if not hmac.compare_digest(_konto_holen(d, tid, o["schloesser"][-1]["daten"]), k): raise TresorFehler("Der Konto-Schutz passt nicht.")
+    if finger: o["schloesser"].append(_finger_neu(tid, k))
+    if fido: o["schloesser"].append(_fido_neu(tid, k, [], *fido))
     if passwort: o["schloesser"].append(_schloss_neu("passwort", passwort, tid, k))
     if wieder: o["schloesser"].append(_schloss_neu("wiederherstellung", wh2_lesen(wieder), tid, k))
     _schreiben(o, ordner)
     with _LOCK: _OFFEN[_pfad(ordner)] = (tid, k)
     return _umziehen(ordner)
+
+
+ERSATZ = "Ein Sicherheitsschlüssel oder Finger allein genügt nicht: Geht er verloren, kämst du nie mehr heran. Bitte zuerst einen Wiederherstellungsschlüssel oder ein Passwort dazunehmen."
+
+
+def _finger_neu(tid: str, k: bytes) -> dict:
+    if not finger_geht(): raise TresorFehler("Auf diesem Handy ist kein Fingerabdruck oder Gesicht eingerichtet, das sicher genug dafür ist (Android 11 oder neuer).")
+    try: d = _konto_ablegen("finger", tid, k)
+    except TresorFehler: _konto_vergessen("finger", tid); raise
+    except Exception as ex: _konto_vergessen("finger", tid); raise TresorFehler(f"Der Fingerabdruck ließ sich nicht einrichten ({ex}).") from None
+    return {"art": "finger", "dienst": "finger", "daten": d}
+
+
+def _fido_neu(tid: str, k: bytes, da: list, name: str, frage, halt) -> dict:
+    from tropfen.data import fido
+    kennung, geheim = fido.anlegen(tid, [x["kennung"] for x in da], frage, halt)
+    return dict(_schloss_neu(_kurz(kennung), geheim, tid, k), kennung=_b64(kennung), name=str(name or "Sicherheitsschlüssel").strip()[:40], zeit=time.strftime("%Y-%m-%d %H:%M"))
+
+
+def fido_dazu(name: str, frage=None, halt=None, ordner: str = None) -> None:
+    """Einen (weiteren) Sicherheitsschlüssel einrichten. Der Tresor muss offen sein."""
+    tid, k = _k(ordner); liste = fido_liste(ordner)
+    if k is None: raise TresorFehler("Der Schutz ist ausgeschaltet.")
+    if len(liste) >= 8: raise TresorFehler("Es sind schon acht Sicherheitsschlüssel eingerichtet.")
+    neu = _fido_neu(tid, k, liste, name, frage, halt)      # dauert (Berührung) – die Datei erst danach frisch lesen
+    o = _lesen(ordner); _pruefe_rest(o["schloesser"] + [neu]); _schreiben(dict(o, schloesser=[*o["schloesser"], neu]), ordner)
+
+
+def _pruefe_rest(schloesser: list) -> None:
+    """Bleibt etwas, womit man im Alltag hereinkommt, und ein Ersatz dafür?"""
+    arten_ = [s["art"] for s in schloesser]
+    if any(a in ALLTAG for a in arten_): return
+    if not any(a == "finger" or a.startswith("fido:") for a in arten_): raise TresorFehler("Ein Schloss muss bleiben: Konto-Schutz oder Passwort.")
+    if "wiederherstellung" not in arten_: raise TresorFehler(ERSATZ)
 
 
 def schloss_setzen(art: str, geheim: str = None, ordner: str = None) -> None:
@@ -408,10 +513,12 @@ def schloss_setzen(art: str, geheim: str = None, ordner: str = None) -> None:
         if geheim:
             if not wh2_lesen(geheim): raise TresorFehler("Der Wiederherstellungsschlüssel ist ungültig.")
             rest.append(_schloss_neu(art, wh2_lesen(geheim), tid, k))
-    else: raise TresorFehler("unbekanntes Schloss")
-    if not any(s["art"] in ("konto", "passwort") for s in rest): raise TresorFehler("Ein Schloss muss bleiben: Konto-Schutz oder Passwort.")
+    elif art == "finger":
+        if geheim: rest.append(_finger_neu(tid, k))
+    elif not (art.startswith("fido:") and not geheim): raise TresorFehler("unbekanntes Schloss")
+    _pruefe_rest(rest)
     _schreiben(dict(o, schloesser=rest), ordner)
-    if art == "konto" and not geheim and alt: _konto_vergessen(alt[0].get("dienst"), tid)
+    if art in ("konto", "finger") and not geheim and alt: _konto_vergessen(alt[0].get("dienst"), tid)
 
 
 def ausschalten(ordner: str = None) -> int:
@@ -433,5 +540,5 @@ def ausschalten(ordner: str = None) -> int:
     for p in fertig: geduldig(os.remove, p)
     geduldig(os.remove, _pfad(ordner)); sperren(ordner)
     for s in o["schloesser"]:
-        if s["art"] == "konto": _konto_vergessen(s.get("dienst"), tid)
+        if s["art"] in ("konto", "finger"): _konto_vergessen(s.get("dienst"), tid)
     return n

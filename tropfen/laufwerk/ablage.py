@@ -102,6 +102,12 @@ def schreiben(pfad: str, name: str, was: str, wh: str):
         raise OSError(_t("Der Wiederherstellungsschlüssel ließ sich nicht speichern: {0}").replace("{0}", _t(klartext(ex)))) from ex
 
 
+def wofuer(text: str) -> str:
+    """Name des Laufwerks aus einer Datei, die schreiben() angelegt hat (erste Zeile „Tropfen-Laufwerk: Name“, in jeder Sprache) – sonst „“."""
+    m = re.match(r"\s*[^:：\n]{3,60}[:：][ \t]*(\S[^\n]*)", text)
+    return m.group(1).strip()[:100] if m else ""
+
+
 class Ablage:
     """Was mit dem Wiederherstellungsschlüssel eines neuen Laufwerks passiert. art: „datei“ (nach pfad), „zeigen“ oder „keiner“."""
 

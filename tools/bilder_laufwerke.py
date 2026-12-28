@@ -17,7 +17,7 @@ update.check = lambda *a, **k: None
 c = config.load_config(); c.update(sprache=sprache, ui_modus="hell", hinweis_gesehen=True, updates="aus", schutz_gefragt=True); config.save_config(c)
 kontakte.save("Anna", "kH7mQ-x2PzR-9tWvB-3nYcD-qL5sF-8gJeA", "Rv4tN-mK8pX-2wZqH-7cBdL-5sGfJ-9yTeU", "Wb3nE-hQ7rT-4mZpK-8xVcL-2dFgS-6jYuA-9tRwN-5kPqH-3bMvC", "Zt8qW-3mHpL-7xNcV-4bKfR")
 from tropfen.gui import app as A, laufwerke as L, theme
-from tropfen.laufwerk import windows as W
+from tropfen.laufwerk import gesundheit as H, windows as W
 A.setup_language(); root = tk.Tk(); theme.start(root, "hell"); root.report_callback_exception = lambda *a: (sys.excepthook(*a), os._exit(1))
 GB = 1 << 30; D = sprache == "de"
 
@@ -42,15 +42,16 @@ class Nachbau(types.SimpleNamespace): __hash__ = object.__hash__          # wie 
 
 
 def eintrag(nr, name, buchstabe, gr, anteil=None):
-    lw = types.SimpleNamespace(offen=True, nur_lesen=False, wandelt=anteil is not None, anteil=anteil or 0, grenze=5, erster_schritt=0, format=2, fortschritt=lambda: anteil or 0,
+    lw = types.SimpleNamespace(offen=True, nur_lesen=False, fach=False, schutz=None, schutz_an=False, wandelt=anteil is not None, anteil=anteil or 0, grenze=5, erster_schritt=0, format=3, fortschritt=lambda: anteil or 0,
                                kopf={"zustand": "fertig" if anteil is None else "verschluesseln", "chiffre": L.CIPHER3, "slots": [{"id": "1", "art": "bund", "name": "Anna", "erstellt": "2026-12-27"}, {"id": "2", "art": "wh2", "name": "", "erstellt": "2026-12-27"}]})
-    return Nachbau(nr=nr, name=name, pfad="", quelle="partition", lw=lw, eingebunden=True, buchstabe=buchstabe, groesse=gr, fehler="", fehler_art="", ordner="", disk=4 + nr, part=2, vordner="", platte=types.SimpleNamespace(pfad=""),
+    return Nachbau(fach=False, aussen=None, nr=nr, name=name, pfad="", quelle="partition", lw=lw, eingebunden=True, buchstabe=buchstabe, groesse=gr, fehler="", fehler_art="", ordner="", disk=4 + nr, part=2, vordner="", platte=types.SimpleNamespace(pfad=""),
                                  info={"zustand": lw.kopf["zustand"], "groesse": gr}, meldung="", warnung="", pause=threading.Event(), tempo=210e6 if anteil else 0, rest=1500, vdisk=None, t=None, uuid=name * 4)
 
 
 EIGENE = [eintrag(1, "Dokumente" if D else "Documents", "G", 930 * GB), eintrag(2, "Spiele" if D else "Games", "H", 1862 * GB, 0.62)]
 L.Verwaltung.suchen = lambda self, inv=None: setattr(self, "eintraege", EIGENE)
-L.Verwaltung.dauer_schaetzen = lambda self, d, p, neu=False: {"belegt": 1116 * GB, "groesse": 3726 * GB, "schnell": 1.6 * 3600, "gruendlich": 5.4 * 3600}
+H.lesen = lambda nr: H.urteil({"urteil": "Healthy", "stunden": 8760})
+L.Verwaltung.dauer_schaetzen = lambda self, d, p, neu=False, zusatz=False: {"belegt": 1116 * GB, "groesse": 3726 * GB, "schnell": 1.6 * 3600, "gruendlich": 5.4 * 3600}
 
 
 def ruhe(s=0.6):

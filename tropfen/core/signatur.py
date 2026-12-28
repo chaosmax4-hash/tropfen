@@ -3,7 +3,7 @@
 
    Unterschrift (102 Byte) = Zeit in ms (6) | öffentlicher Teil (32) | Ed25519-Signatur (64)
      signiert wird  "Tropfen-Unterschrift/1/" Art | 0 | Bindung (32) | Zeit (6) | Inhalt
-       Art „Nachricht“: Inhalt = SHA-512(S1-Text)       Art „Datei“: Inhalt = SHA-512(Metadaten) | SHA-512(Daten)
+       Art „Nachricht“: Inhalt = SHA-512(S1-Text) [| Angaben (8): Ablauf, core/angaben.py]       Art „Datei“: Inhalt = SHA-512(Metadaten) | SHA-512(Daten)
      Bindung = HKDF-SHA-512(Wurzel S2 [| S3-Geheimnis], "Tropfen-Unterschrift/1/Bindung|" Stufe): Die Unterschrift gilt nur in diesem Schlüsselbund und
        dieser Stufe. Sonst könnte ein Empfänger eine unterschriebene Nachricht neu verschlüsseln und jemand anderem schicken, als wäre sie für ihn.
    Sie steckt mit im Verschlüsselten: Von außen sieht niemand, ob und von wem etwas unterschrieben ist (core/s2.py, core/filecrypt.py).
@@ -79,12 +79,12 @@ def _nachricht(root1: bytes, c1: str):
     return h, S1Daten(hkdf_sha512(root1, h, CTX + b"S1", 32), CTX + b"S1")
 
 
-def in_nachricht(geheim: bytes, c1: str, root1: bytes, bind: bytes, zeit_ms: int = None) -> bytes:
-    """Unterschrift zu einem S1-Text, schon durch S1 geschickt – so kommt sie mit in den S2-Umschlag (core/s2.py)."""
+def in_nachricht(geheim: bytes, c1: str, root1: bytes, bind: bytes, zeit_ms: int = None, angaben: bytes = b"") -> bytes:
+    """Unterschrift zu einem S1-Text (und seinen Angaben im Klartext), schon durch S1 geschickt – so kommt sie mit in den S2-Umschlag (core/s2.py)."""
     h, s1 = _nachricht(root1, c1)
-    return s1.verschluesseln(unterschreiben(geheim, NACHRICHT, bind, h, zeit_ms), h[:16])
+    return s1.verschluesseln(unterschreiben(geheim, NACHRICHT, bind, h + angaben, zeit_ms), h[:16])
 
 
-def aus_nachricht(block: bytes, c1: str, root1: bytes, bind: bytes) -> dict:
+def aus_nachricht(block: bytes, c1: str, root1: bytes, bind: bytes, angaben: bytes = b"") -> dict:
     h, s1 = _nachricht(root1, c1)
-    return pruefen(s1.entschluesseln(block, h[:16]), NACHRICHT, bind, h)
+    return pruefen(s1.entschluesseln(block, h[:16]), NACHRICHT, bind, h + angaben)

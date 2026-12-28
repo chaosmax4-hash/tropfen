@@ -148,6 +148,7 @@ try {
         $rc = Nativ $vpy @('-m', 'pip', 'install', '--upgrade', '--only-binary=cryptography,pynacl,argon2-cffi-bindings,cffi',
                            'pyinstaller', 'pynacl', 'cryptography', 'argon2-cffi', 'sounddevice', 'pyserial')
         if ($rc -ne 0) { throw "Pflicht-Pakete für $name ließen sich nicht installieren." }
+        if ((Nativ $vpy @('-m', 'pip', 'install', '--only-binary=cryptography,cffi', 'fido2')) -ne 0) { Notiz "Hinweis: fido2 fehlt für $name – Sicherheitsschlüssel und Windows Hello in diesem Paket aus" }
         if ((Nativ $vpy @('-m', 'pip', 'install', '--upgrade', '--only-binary=pillow', 'pillow')) -ne 0) { Notiz "Hinweis: Pillow fehlt für $name – im Bild verstecken dann nur mit PNG-Tarnbild" }
         if ((Nativ $vpy @('-m', 'pip', 'install', '--upgrade', 'tkinterdnd2')) -ne 0) { Notiz "Hinweis: tkinterdnd2 fehlt für $name – Ergebnis herausziehen nur über 'Ergebnis zeigen'" }
         if ((Nativ $vpy @('-m', 'pip', 'install', '--upgrade', '--only-binary=numpy', 'numpy')) -ne 0) { Notiz "Hinweis: numpy fehlt für $name – OFDM-Funk in diesem Paket aus" }

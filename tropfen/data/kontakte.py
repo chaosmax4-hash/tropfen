@@ -5,7 +5,7 @@
    Tropfen-Schlüsselbund-Format (.json) mit zusätzlichem Feld „name“ – also auch mit „Schlüsselbund laden…“ lesbar.
    (3.9.7) Ist der Tresor an (data/tresor.py), liegen sie verschlüsselt als „p_….trpk“ da – auch der Dateiname verrät dann
    nicht mehr, von wem der Schlüsselbund ist. Ohne Tresor sind sie lesbar für jeden, der an das Gerät kommt."""
-import hashlib, json, os, re
+import hashlib, json, os, re, time
 
 from tropfen import resources
 from tropfen.data.bundle import bundle_from_json_text, bundle_make, bundle_to_json
@@ -130,6 +130,8 @@ def save(name: str, m1: str, m2: str, m3: str, extra_text: str, herkunft: str = 
     b["name"] = name
     if herkunft: b["herkunft"] = herkunft
     neu = bundle_from_json_text(bundle_to_json(b))[0]["pruefwert"]
+    for x, pw in zip(alt, werte):                         # (3.9.7) dieselben Schlüssel noch einmal gespeichert: Sie sind so alt wie vorher
+        if pw == neu and erstellt(x): b["erstellt"] = min(b["erstellt"], erstellt(x))
     p = _file_for(name, folder)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     for x, pw in zip(alt, werte):
@@ -140,6 +142,36 @@ def save(name: str, m1: str, m2: str, m3: str, extra_text: str, herkunft: str = 
             try: resources.geduldig(os.remove, x)
             except OSError: pass
     return p
+
+
+def erstellt(pfad: str) -> str:
+    """Seit wann es diesen Schlüsselbund gibt („2026-12-24T18:00:00“), „“ = unbekannt."""
+    try: t = json.loads(text_lesen(pfad)).get("erstellt")
+    except (OSError, ValueError, AttributeError, RecursionError): return ""
+    return t[:19] if isinstance(t, str) and re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", t) else ""
+
+
+def monate_alt(wann: str, jetzt: float = None) -> int:
+    """So viele ganze Monate ist das her (0, wenn unbekannt)."""
+    try: t = time.mktime(time.strptime(wann, "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, OverflowError): return 0
+    return max(0, int(((time.time() if jetzt is None else jetzt) - t) / (365.25 / 12 * 86400)))
+
+
+def umbenennen(alt: str, neu: str, folder: str = None) -> str:
+    """Schlüsselbund umbenennen; Schlüssel und Datum bleiben. ValueError, wenn es den neuen Namen schon gibt. Rückgabe: der neue Name.
+       Für den Geräte-Sync ist das ein gelöschter und ein neuer Eintrag – auf den anderen Geräten heißt er danach auch so."""
+    neu, n = clean_name(neu), clean_name(alt).casefold()
+    alle = list_all(folder); quelle = next(((nm, p) for nm, _pw, p in alle if nm.casefold() == n), None)
+    if quelle is None:
+        if tresor.zustand(_tresor_dir(folder)) == "zu": raise tresor.TresorZu()
+        raise KeyError(alt)
+    if quelle[0] == neu: return neu
+    if neu.casefold() != n and any(nm.casefold() == neu.casefold() for nm, _pw, _p in alle): raise ValueError(f"„{neu}“ gibt es schon – bitte einen anderen Namen nehmen.")
+    b = {k: v for k, v in json.loads(text_lesen(quelle[1])).items() if k != "pruefsumme"}
+    p = schreiben(_file_for(neu, folder), bundle_to_json(dict(b, name=neu)))
+    if not same_file(p, quelle[1]): resources.geduldig(os.remove, quelle[1])
+    return neu
 
 
 def load(name: str, folder: str = None):

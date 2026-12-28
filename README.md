@@ -22,13 +22,16 @@ message, as a file, hidden in a photo, as sound, or live over a radio, an audio 
 |---|---|
 | **Messages** | encrypt, copy, send – paste, decrypt, read. Tropfen finds the right keyring by itself |
 | **Files and folders** | any type and size, always with all three layers; name, size and date are encrypted too |
+| **For several people** | one file for up to 128 keyrings; with an expiry date, a note, and its size hidden if you like. Messages can disappear by themselves or open only once |
 | **Error protection** | files carry extra data, so Tropfen repairs broken places by itself – on an old USB stick or after an interrupted download |
 | **Check and rescue** | tells you whether encrypted files are still intact and gets out what is not broken |
 | **In parts** | big files split for Discord, email or old USB sticks; one click on any part opens them |
 | **Drives and folders, like with BitLocker** | USB sticks, hard disks, single folders or container files; existing data stays (Windows, Linux) |
+| **Hidden compartment** | a second, hidden drive in the free space of an encrypted one, with its own keyring |
 | **Hide in a photo** | the encrypted file is inside a picture that looks completely normal |
 | **Keyrings** | one per person or group, with a fingerprint to compare; pass them on by one-time QR, device sync or file |
-| **For emergencies** | split a keyring among several people, for example so that 3 of 5 can restore it; deleted ones stay in the bin for 30 days |
+| **For emergencies** | split a keyring among several people, for example so that 3 of 5 can restore it; print keys on paper and read them in again from a photo; deleted ones stay in the bin for 30 days |
+| **Unlock** | with a password, the user account, Windows Hello, fingerprint or a security key such as YubiKey |
 | **Signature** | shows who, of all those with the same keyring, wrote something |
 | **Live radio** | two devices connect by sound – over a radio, a cable or a voice chat: chat, files and voice messages |
 | **Sound files** | messages and small files as sound (WAV) for radios, with a channel test |
@@ -46,13 +49,16 @@ All versions understand each other: what the PC encrypts opens on the phone, in 
 | Error protection, check and rescue files, hide in a photo | yes | yes | yes | yes | yes |
 | Keyrings, one-time QR, device sync, pairing | yes | yes | yes | yes | yes |
 | Signatures, files in parts, changing and splitting keyrings, bin | yes | yes | yes | yes | yes |
+| Files for several people, expiry, note, hidden size, emergency cards | yes | yes | yes | yes | yes |
 | Extra layers, locking by itself, clearing the clipboard | yes | yes | yes | yes | yes |
+| Unlock with fingerprint, face or security key | yes (macOS and Linux: security key) | yes (Android 11 or newer) | – (would belong to Discord) | yes | yes |
 | Live radio with chat, files and voice messages | yes | yes | yes | yes | yes |
 | Security overview, help, four languages | yes | yes | yes | yes | yes |
 | Automatic updates | yes | yes | yes (Vencord: a note) | yes | yes, through the PC app |
 | Sound files and channel test | yes | yes | yes | yes | yes |
 | Reading and writing right in the chat | – | – | Discord | – | Discord and other messengers |
-| Drives and folders like with BitLocker | Windows, Linux | – | – | – | – |
+| Drives and folders like with BitLocker, hidden compartment | Windows, Linux | – | – | – | – |
+| Your own sync server, travel mode for a USB stick | yes | – | – | – | – |
 
 * **Very large files**: the PC and Android apps work piece by piece, so any size is fine. Browsers and Discord need the whole file
   in memory. An encrypted folder comes back there as a ZIP file; in Chrome and Edge it can also be unpacked straight into a folder.
@@ -71,13 +77,13 @@ Everything is under **[Releases](../../releases/latest)**.
 |---|---|---|
 | **Windows** 10/11 | `Tropfen-…-windows-x64.msi` or `…-windows-x64-portable.zip` | Double-click. If SmartScreen asks: “More info” → “Run anyway”. For 32-bit Windows: `…-windows-x86…` |
 | **macOS** 11 or newer | `Tropfen-…-macos-arm64.zip` (Apple Silicon), `…-macos-x64.zip` (Intel, from 10.15) | Double-click the zip, move Tropfen to “Applications” and open it. The first time macOS refuses: System Settings → Privacy & Security → “Open Anyway” |
-| **Linux** | `Tropfen-…-linux-x64.AppImage` or `.tar.gz` | Make the file executable and start it (Ubuntu 22.04, Debian 12, Fedora 36 or newer) |
-| **Android** 7 or newer | `Tropfen-…-android.apk` (very old phones: `…-android-32bit.apk`) | Tap it on the phone and allow the installation |
+| **Linux** | `Tropfen-…-linux-x64.AppImage`, `.deb` (Debian, Ubuntu, Mint) or `.tar.gz` | AppImage: make it executable and start it. `.deb`: double-click, or `sudo apt install ./Tropfen-…deb` (Ubuntu 22.04, Debian 12, Fedora 36 or newer) |
+| **Android** 7 or newer | `Tropfen-…-android.apk` (very old phones: `…-android-32bit.apk`) | Tap it on the phone and allow the installation. Tropfen updates itself; with [Obtainium](https://github.com/ImranR98/Obtainium) just enter `github.com/chaosmax4-hash/tropfen` |
 | **BetterDiscord** | `TropfenDiscord_….zip` | Double-click `BD_INSTALLIEREN.bat` (Mac, Linux: `BD_INSTALLIEREN.sh`) |
 | **Vencord** | `TropfenDiscord_….zip` | Double-click `VENCORD_INSTALLIEREN.bat` (Mac, Linux: `VENCORD_INSTALLIEREN.sh`) |
 | **Browser** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) – nothing to install, works offline once loaded |
 | **Browser extension** | `Tropfen-Browser-Erweiterung-…zip` | Unzip → Chrome/Edge: Extensions → Developer mode → “Load unpacked”; Firefox 128 or newer: `about:debugging` |
-| **Python** 3.9 or newer | `Tropfen_….zip` | `python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow`, then double-click `Tropfen.pyw` |
+| **Python** 3.9 or newer | `Tropfen_….zip` | `python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow fido2`, then double-click `Tropfen.pyw` |
 
 `SHA256SUMS.txt` contains the checksums. `UNTERSCHRIFT.txt` is the signature for automatic updates; it is made on the author's own
 PC. Once your Tropfen has seen the first signed version, not even someone who takes over the GitHub account can slip you a fake update
@@ -159,11 +165,11 @@ lock on the text fields there, and a button that decrypts codes on the page. The
 
 * Encryption always happens in this order: S1 → S2 → S3. That applies to messages, files, drives, the direct link, device sync
   and the one-time QR.
-* Your keys stay on your device. “Protect…” encrypts them there, with your user account or a password.
+* Your keys stay on your device. “Protect…” encrypts them there, with your user account, a password, your fingerprint or a security key.
 * Quantum computers: messages, files, drives and sync only use symmetric methods with 256-bit keys. The key exchange when
   connecting live combines X25519 with ML-KEM-1024.
-* Extra layers: if you like, four more methods from four countries – Kalyna, Kuznyechik, SM4 and ARIA – lie on top of S3, each with its
-  own key. If one of them had a backdoor, the others would still protect.
+* Extra layers: if you like, four more methods – Kalyna, Kuznyechik, SM4 and ARIA – lie on top of S3, or all nine: also Camellia, SEED, LEA,
+  Serpent and Twofish. Each has its own key. If one of them had a backdoor, the others would still protect.
 * The signature (Ed25519) sits inside the encryption and cannot be seen from outside. It would not withstand a large quantum computer.
   But such a computer could forge it only with your keyring, and it still could not read anything.
 * All formats are described openly, with test values: [docs/SPEC.md](docs/SPEC.md).

@@ -7,6 +7,7 @@
     "build": "node build.mjs --repo && node build-web.mjs ..",
     "kern": "node build.mjs --kern",
     "fuzz": "node test/fuzz.mjs 2000",
+    "pruefen": "npm install --no-save --no-audit --no-fund eslint@10.17.0 @eslint/js@10.0.1 globals@17.15.1 && eslint .",
     "test": "node build.mjs && node build-web.mjs && node test/run_all.mjs"
   },
   "dependencies": { "pako": "2.1.0" },

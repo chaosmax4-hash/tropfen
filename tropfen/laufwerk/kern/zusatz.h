@@ -263,6 +263,33 @@ IMMER void z_ari_block(const u32 rk[17][4], u32 *s) {
     }
 }
 
+/* Vier Blöcke im Gleichschritt: Bei SM4 und ARIA wartet jede Runde auf die vorige; nebeneinander hat der Prozessor in der Zeit etwas zu tun. */
+#define Z_4 for (int j = 0; j < 4; j++)
+IMMER void z_laden(u32 w[4][4], const u64 s[4][2]) { __builtin_memcpy(w, s, 64); Z_4 for (int i = 0; i < 4; i++) w[j][i] = __builtin_bswap32(w[j][i]); }
+IMMER void z_ablegen(u64 s[4][2], u32 w[4][4]) { Z_4 for (int i = 0; i < 4; i++) w[j][i] = __builtin_bswap32(w[j][i]); __builtin_memcpy(s, w, 64); }
+static void z_sm4_vier(const u32 *k, u64 s[4][2]) {
+    u32 w[4][4];
+    z_laden(w, s);
+    for (int r = 0; r < 32; r += 4) {
+        Z_4 w[j][0] ^= z_sm4_t(w[j][1] ^ w[j][2] ^ w[j][3] ^ k[r]);
+        Z_4 w[j][1] ^= z_sm4_t(w[j][2] ^ w[j][3] ^ w[j][0] ^ k[r + 1]);
+        Z_4 w[j][2] ^= z_sm4_t(w[j][3] ^ w[j][0] ^ w[j][1] ^ k[r + 2]);
+        Z_4 w[j][3] ^= z_sm4_t(w[j][0] ^ w[j][1] ^ w[j][2] ^ k[r + 3]);
+    }
+    Z_4 { u32 x = w[j][0]; w[j][0] = w[j][3]; w[j][3] = x; x = w[j][1]; w[j][1] = w[j][2]; w[j][2] = x; }
+    z_ablegen(s, w);
+}
+static void z_ari_vier(const u32 k[17][4], u64 s[4][2]) {
+    u32 w[4][4];
+    z_laden(w, s);
+    for (int r = 0; r < 15; r++) Z_4 z_ari_runde(w[j], k[r], r & 1);
+    Z_4 for (int i = 0; i < 4; i++) {
+        u32 x = w[j][i] ^ k[15][i];
+        w[j][i] = ((u32)z_x1[x >> 24] << 24 | (u32)z_x2[x >> 16 & 255] << 16 | (u32)Z_ARI_S1[x >> 8 & 255] << 8 | Z_ARI_S2[x & 255]) ^ k[16][i];
+    }
+    z_ablegen(s, w);
+}
+
 /* Alle vier Schlüsselströme auf data legen (Verschlüsseln und Entschlüsseln sind dasselbe). mat: ZUSATZ_LAENGE Byte. Zähler jeder Chiffre =
    ihr Anfang aus mat (Block ohne die letzten 8 Byte) | zaehler + Blocknummer (8 Byte, oberstes zuerst). Gerechnet wird data[von … bis),
    so können sich mehrere Fäden die Arbeit teilen (von: ein Vielfaches von 32). Chiffre für Chiffre in Stücken von 4 KiB: So bleiben die
@@ -290,15 +317,14 @@ static void zusatz(const u8 *mat, u64 zaehler, u8 *data, size_t von, size_t bis)
             z16 s = z_kuz_block(K.kuz, (z16){z_le(p_kuz), __builtin_bswap64(b + i / 16)});
             z_auf(d + i, Z_BYTES(m - i), &s);
         }
-        for (size_t i = 0; i < m; i += 16) {
-            u32 s[4] = {z_be(p_sm4), z_be(p_sm4 + 4), (u32)((b + i / 16) >> 32), (u32)(b + i / 16)};
-            z_sm4_block(K.sm4, s); for (int j = 0; j < 4; j++) s[j] = __builtin_bswap32(s[j]);
-            z_auf(d + i, Z_BYTES(m - i), s);
-        }
-        for (size_t i = 0; i < m; i += 16) {
-            u32 s[4] = {z_be(p_ari), z_be(p_ari + 4), (u32)((b + i / 16) >> 32), (u32)(b + i / 16)};
-            z_ari_block(K.ari, s); for (int j = 0; j < 4; j++) s[j] = __builtin_bswap32(s[j]);
-            z_auf(d + i, Z_BYTES(m - i), s);
+        for (int c = 0; c < 2; c++) {                            /* SM4, dann ARIA: vier Blöcke auf einmal */
+            u64 vorn = z_le(c ? p_ari : p_sm4);
+            for (size_t i = 0; i < m; i += 64) {
+                u64 s[4][2];
+                Z_4 { s[j][0] = vorn; s[j][1] = __builtin_bswap64(b + i / 16 + (u64)j); }
+                if (c) z_ari_vier((const u32(*)[4])K.ari, s); else z_sm4_vier(K.sm4, s);
+                Z_4 if (m - i > (size_t)j * 16) z_auf(d + i + 16 * j, Z_BYTES(m - i - (size_t)j * 16), s[j]);
+            }
         }
     }
     for (volatile u8 *v = (volatile u8 *)&K, *e = v + sizeof K; v < e; v++) *v = 0;

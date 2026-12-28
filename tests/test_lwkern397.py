@@ -83,7 +83,7 @@ def wirft(fn, art):
     try: fn()
     except art: return True
     return False
-ein, aus = ctypes.create_string_buffer(8192), ctypes.create_string_buffer(8192); T = nur.tab; ruf = lambda bs, nr, m, art=0: d.lwk_sektoren(T, bytes(192), nr, 0, 2, bs, ctypes.addressof(ein), ctypes.addressof(aus), art, m)
+ein, aus = ctypes.create_string_buffer(8192), ctypes.create_string_buffer(8192); T = nur.tab.adresse; ruf = lambda bs, nr, m, art=0: d.lwk_sektoren(T, bytes(192), nr, 0, 2, bs, ctypes.addressof(ein), ctypes.addressof(aus), art, m)
 ok(ruf(256, 2, 3) < 0 and ruf(8192, 2, 3) < 0 and ruf(600, 2, 3) < 0 and ruf(512, 3, 3) < 0 and ruf(512, -1, 3) < 0 and ruf(512, 2, 0) < 0 and aus.raw == bytes(8192) and ruf(512, 0, 0) == 0, "falsche Sektorgröße, zu viele Schichten oder kein AES: Fehler, nichts geschrieben")
 ok(wirft(lambda: k.encrypt(b"x" * 513, 0), ValueError) and wirft(lambda: k.encrypt(bytes(1024), (1 << 64) - 1), ValueError) and k.encrypt(b"", 0) == b"" and wirft(lambda: C.Kern(d, s1, bytes(65), 512), ValueError), "krumme Länge, Nummer zu groß: Fehler")
 def neu_laden(pfad):

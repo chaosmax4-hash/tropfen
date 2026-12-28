@@ -558,6 +558,22 @@ class LiveRunner:
         self.overflows = 0
         self.max_wait_s = 20.0; self.busy_since = time.monotonic(); self.waiting = False
         self.txq = queue.Queue(); self.tx_thread = None; self.tx_lock = threading.Lock()
+        self.mitschnitt = None                              # audio/mitschnitt.py: Ton zur Fehlersuche in eine Datei
+
+    def _hoeren(self, block):
+        self.eng.feed(block); m = self.mitschnitt
+        if m is not None: m.gehoert(block)
+
+    def mitschneiden(self, pfad: str):
+        """Ab jetzt alles Gehörte und Gesendete in diese WAV-Datei schreiben."""
+        from tropfen.audio.mitschnitt import Mitschnitt
+        self.mitschnitt_ende(); self.mitschnitt = Mitschnitt(pfad, self.eng.fs)
+
+    def mitschnitt_ende(self):
+        """Mitschnitt beenden – Rückgabe: der fertige Mitschnitt oder None."""
+        m, self.mitschnitt = self.mitschnitt, None
+        if m is not None: m.zu()
+        return m
 
     def start(self):
         self.ptt.open()
@@ -584,7 +600,7 @@ class LiveRunner:
     def _drain(self):
         while True:
             try:
-                self.eng.feed(self.q.get_nowait())
+                self._hoeren(self.q.get_nowait())
             except queue.Empty:
                 return
 
@@ -592,7 +608,7 @@ class LiveRunner:
         last_level = 0.0
         while self.running:
             try:
-                self.eng.feed(self.q.get(timeout=0.2))
+                self._hoeren(self.q.get(timeout=0.2))
             except queue.Empty:
                 pass
             try:
@@ -653,6 +669,8 @@ class LiveRunner:
         self.transmitting = True
         try:
             self.ptt.key(True); time.sleep(self.pre_s)
+            m = self.mitschnitt
+            if m is not None: m.gesendet(sig)
             self.sd.play(np.asarray(sig, dtype=np.float32), self.eng.fs, device=self.out_dev)
             self.sd.wait()
             time.sleep(self.post_s)
@@ -667,4 +685,4 @@ class LiveRunner:
             if self.tx_thread is not None: self.tx_thread.join(timeout=3)
             if self.stream is not None: self.stream.stop(); self.stream.close()
         finally:
-            self.stream = None; self.ptt.close()
+            self.stream = None; self.ptt.close(); self.mitschnitt_ende()

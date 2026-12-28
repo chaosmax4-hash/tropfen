@@ -134,6 +134,27 @@ export function merge(...states) {
   return { items: out };
 }
 
+/** (3.9.7) Schlüsselbunde, die seit dem letzten Abgleich hier UND auf einem anderen Gerät geändert wurden: [[Name, unterlegene fremde Fassung oder
+ *  null, wenn die hiesige unterliegt]] – wie sync.konflikte in der App */
+export function konflikte(local, remote, dev) {
+  const aus = [];
+  for (const [id, hier] of Object.entries(local.items)) {
+    if (hier.k !== "bund" || hier.del) continue;
+    const k = dev.known[id], wie = it => k && it.t === k.t && it.dev === k.dev; if (wie(hier)) continue;
+    let dort = null; for (const st of remote) { const it = st.items[id]; if (it && !it.del && !wie(it) && (!dort || newer(it, dort))) dort = it; }
+    if (!dort || contentHash(dort.bund) === contentHash(hier.bund)) continue;
+    aus.push([hier.name, newer(hier, dort) ? krAusBund({ ...dort.bund, name: cleanName(dort.name) }, null, neueId) : null]);
+  }
+  return aus;
+}
+/** Satz für die Oberfläche oder "" */
+export function beideSatz(namen, fill) {
+  if (!namen || !namen.length) return "";
+  const wer = "„" + namen.slice(0, 5).join("“, „") + "“" + (namen.length > 5 ? " …" : "");
+  return " " + (namen.length === 1 ? fill("{0} wurde auf zwei Geräten geändert. Es gilt die neuere Fassung, die andere liegt noch 30 Tage im Papierkorb.", wer)
+    : fill("{0} wurden auf zwei Geräten geändert. Es gilt jeweils die neuere Fassung, die anderen liegen noch 30 Tage im Papierkorb.", wer));
+}
+
 // --- Plugin-Schlüsselbunde <-> Sync-Einträge.  dev = {dev, known:{id:{t,dev,h,name,del}}}
 export function newDevice() { return { dev: T.hex(T.randomBytes(8)), known: {} }; }
 

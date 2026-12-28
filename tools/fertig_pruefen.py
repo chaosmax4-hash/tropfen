@@ -7,7 +7,7 @@ Prüfsumme und Unterschrift stimmen, das Programm startet, sein Selbsttest ist g
 ältere Version einspielen, Ordner mit dem portablen Zip vergleichen, wieder entfernen. Mac dazu: Das Siegel der App stimmt vorher und nachher.
 Läuft bei GitHub auf echten Rechnern, sobald ein Release gespeichert wird (.github/workflows/fertig.yml). Fehlt eine Datei im Release noch, ist das nur ein Hinweis.
 Neue Pakete kommen zuerst in ein Vorab-Release (Tag v3.9.7-probe): Das spielt kein Auto-Update ein. Erst wenn hier alles gut ist, wird es das richtige."""
-import argparse, glob, hashlib, io, os, platform, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zipfile, zlib
+import argparse, glob, hashlib, io, os, platform, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zipfile, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]
 from release_pruefsummen import lesen                                                                       # noqa: E402
@@ -108,7 +108,27 @@ def windows(q: Pakete, t: str, bilder):
         ok(lauf("msiexec", "/x", neu, "/qn")[0] == 0 and not os.path.exists(exe), "wieder entfernt")
 
 
+def quelltext(q: Pakete):
+    """Gehören Tag und Pakete zusammen? Die Pakete, die nur aus Quelltext bestehen, müssen Datei für Datei dem gleichen, was unter diesem Tag liegt, und
+       alle Pakete tragen denselben Stand wie tropfen/version.py."""
+    from tropfen.version import STAND
+    def sicht(p):
+        with open(os.path.join(ROOT, p), encoding="utf-8") as f: return f.read()
+    web = re.search(r'WEB_VERSION = "([^"]+)"', sicht("discord/build-web.mjs")).group(1); erw = f"Tropfen-Browser-Erweiterung-{web}-"; print("\n==> Quelltext", flush=True)
+    for name, wo in ((f"Tropfen_{VERSION.replace('.', '_')}.zip", lambda p: p.split("/", 1)[1]), (f"Tropfen-Web-{web}.zip", lambda p: "web/" + p), (erw + "chrome-edge.zip", lambda p: "browser-extension/" + p),
+                     (erw + "firefox.zip", lambda p: "browser-extension/" + ("manifest.firefox.json" if p == "manifest.json" else p)), ("Tropfen.plugin.js", None)):
+        b = q.roh(name)
+        if b is None: hinweis(f"{name} fehlt noch"); continue
+        if wo is None: da = {"discord/Tropfen.plugin.js": b}
+        else:
+            with zipfile.ZipFile(io.BytesIO(b)) as z: da = {wo(n): z.read(n) for n in z.namelist() if not n.endswith("/")}
+        anders = [p for p, x in da.items() if not os.path.isfile(os.path.join(ROOT, p)) or open(os.path.join(ROOT, p), "rb").read() != x]
+        ok(da and not anders, f"{name}: genau der Quelltext unter diesem Tag ({len(da)} Dateien)" + (f" – anders: {', '.join(anders[:5])}" if anders else ""))
+    alt = [f"{n} ({s})" for n, (_h, s) in q.summen.items() if s and s != STAND]; ok(q.summen and not alt, f"alle Pakete tragen den Stand {STAND}" + (f" – nicht: {', '.join(alt)}" if alt else ""))
+
+
 def linux(q: Pakete, t: str, bilder):
+    quelltext(q)
     b = q.holen("linux-x64.AppImage")
     if b:
         p = os.path.join(t, "Tropfen.AppImage"); open(p, "wb").write(b); os.chmod(p, 0o755)
@@ -118,6 +138,10 @@ def linux(q: Pakete, t: str, bilder):
     if b:
         with tarfile.open(fileobj=io.BytesIO(b)) as f: f.extractall(t, filter="data")
         probe(next(p for p in glob.glob(os.path.join(t, "*", "Tropfen")) if os.access(p, os.X_OK) and os.path.isfile(p)), "linux-x64-tar", bilder)
+    b = q.holen("linux-x64.deb")
+    if b and os.environ.get("CI") and shutil.which("apt-get"):                                             # nur auf einem Rechner, der danach weggeworfen wird
+        p = os.path.join(t, "tropfen.deb"); open(p, "wb").write(b); os.chmod(t, 0o755); code, aus = lauf("sudo", "apt-get", "install", "-y", "-qq", p); ok(code == 0, "deb: installiert" + ("" if code == 0 else "\n" + aus[-2000:]))
+        probe("/usr/bin/tropfen", "linux-x64-deb", bilder); ok(lauf("sudo", "apt-get", "remove", "-y", "-qq", "tropfen")[0] == 0 and not os.path.exists("/opt/tropfen/Tropfen"), "deb: wieder entfernt")
 
 
 def mac(q: Pakete, t: str, bilder):

@@ -16,7 +16,7 @@ N = load(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".."), "NEW")
 from tkinter import filedialog, messagebox, simpledialog
 import numpy as np
 app = N.App()
-btn = {b.kw["text"]: b for b in app._buttons}
+btn = {b.kw.get("text"): b for b in app._buttons}
 fails = 0
 T0 = time.time()
 

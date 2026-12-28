@@ -33,6 +33,14 @@ function gleiche(kr, bunde, T) {
   }));
   return paare.length ? punkt("warn", t, paare[0] + (paare.length > 1 ? " " + T(`Dazu ${paare.length - 1} weitere.`) : ""), "schluessel") : null;
 }
+const ALT = 12, SEHR_ALT = 24;                                             // Monate
+/** Seit wann es einen Schlüsselbund gibt (ms), 0 = unbekannt */
+export const seitWann = k => (Number.isFinite(k.seit) && k.seit > 0 ? k.seit : k._bund && Date.parse(k._bund.erstellt) || 0);
+/** Wie lange gibt es den ältesten schon? null, solange keiner ein Jahr alt ist */
+function alter(bunde, T) {
+  const [m, name] = bunde.map(k => [seitWann(k) ? Math.floor((Date.now() - seitWann(k)) / (365.25 / 12 * 864e5)) : 0, k.name]).reduce((a, b) => (b[0] > a[0] ? b : a), [0, ""]);
+  return m < ALT ? null : punkt(m >= SEHR_ALT ? "warn" : "info", "Alter der Schlüssel", T(`„${name}“ ist seit ${m} Monaten derselbe. Ein neuer begrenzt den Schaden, falls ihn doch einmal jemand bekommen hat.`), "schluessel");
+}
 const stufe = s => (s === 1 ? punkt("err", "Schutz", "Eingestellt ist nur S1. Das tarnt, verschlüsselt aber nicht wirklich.", "stufe3")
   : s === 2 ? punkt("ok", "Schutz", "S1 + S2: sicher verschlüsselt. Noch stärker wäre S3.", "stufe3") : punkt("ok", "Schutz", "S1 + S2 + S3: die höchste Stufe."));
 const gespeicherte = (zustand, fehler, anzahl) => {
@@ -60,7 +68,7 @@ export function punkte({ kr, stage, anzahl, bunde = [], tresor, sync, updates, b
   const V = "Verschlüsselungs-Bausteine", kern = !bausteine ? punkt("err", V, "Der Rechenkern startet hier nicht (WebAssembly fehlt oder ist gesperrt) – so lässt sich nichts verschlüsseln.")
     : !HAS_KEM ? punkt("warn", V, "Alles da – nur der quantensichere Teil des Schlüsseltauschs (ML-KEM) fehlt auf diesem Gerät.")
     : punkt("ok", V, "Alles da, auch der quantensichere Schlüsseltausch für die Direktverbindung.");
-  return [schluessel(kr, T), gleiche(kr, bunde, T), stufe(stage), gespeicherte(tresor.zustand, tresor.fehler, anzahl), geraeteSync(sync, tresor.zustand !== "aus"), upd, kern].filter(Boolean).map(p => ({ ...p, titel: T(p.titel), text: T(p.text) }));
+  return [schluessel(kr, T), gleiche(kr, bunde, T), alter(bunde, T), stufe(stage), gespeicherte(tresor.zustand, tresor.fehler, anzahl), geraeteSync(sync, tresor.zustand !== "aus"), upd, kern].filter(Boolean).map(p => ({ ...p, titel: T(p.titel), text: T(p.text) }));
 }
 /** [Stufe, Satz] über alle Punkte */
 export function fazit(liste, T = s => s) {

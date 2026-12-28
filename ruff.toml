@@ -1,0 +1,15 @@
+# Statische Prüfung des Python-Codes (GitHub: tests.yml, von Hand: ruff check). Gesucht werden Fehler, nicht der Stil: fehlende oder unbenutzte
+# Namen, unerreichbare Stellen, falsch benutzte Ausnahmen. Kurze Zeilen mit „;“ und langer Text sind in Tropfen gewollt.
+extend-exclude = ["tests/ref", "tests/stubs*"]          # alte Fassungen und Ersatzmodule: dürfen sich nicht ändern
+
+[lint]
+select = ["F", "E9", "PLE", "B"]
+ignore = [
+    "B007", "B905",      # Schleifenvariable nur zum Zählen, zip ohne strict: beides kommt absichtlich vor
+    "B023",              # Funktionen in Schleifen: Tropfen ruft sie immer gleich dort auf
+    "B006", "B008",      # Vorgabewerte, die sich merken oder einmal ausgerechnet werden, sind Absicht
+]
+
+[lint.per-file-ignores]
+"android/app/src/main/python/tkinter/*" = ["F401"]      # reicht die Namen aus tkweb weiter
+"tests/*" = ["B030", "F811", "F841", "B018"]

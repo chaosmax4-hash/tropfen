@@ -103,7 +103,6 @@ check(not r["hochgeladen"] and os.path.getmtime(os.path.join(cloud, sync.FILE_NA
 
 # Konfliktkopie vom Cloud-Dienst
 C = dev_dir(); kontakte.save("Dora", "D1", "D2", "D3", "", folder=C)
-sync.export_blob  # vorhanden
 open(os.path.join(cloud, "tropfen-sync (Konflikt PC2).trps"), "wb").write(sync.seal(sync.local_state(sync.load_device(C), C), PW))
 sync.sync_once(T, PW, A)
 check("Dora" in names(A) and not any("Konflikt" in f for f in os.listdir(cloud)), "Konfliktkopie wird eingelesen und aufgeräumt")
@@ -119,8 +118,7 @@ check(sync.canon(sync.merge(x, y)) == sync.canon(sync.merge(y, x)), "merge kommu
 check(sync.canon(sync.merge(x, x)) == sync.canon(x), "merge idempotent")
 
 # --- eigener Server
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
-import sync_server
+from tropfen.data import syncserver as sync_server
 from http.server import ThreadingHTTPServer
 srvdir = tempfile.mkdtemp()
 srv = ThreadingHTTPServer(("127.0.0.1", 0), sync_server.make_handler(srvdir, "tok"))

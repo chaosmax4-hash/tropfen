@@ -122,6 +122,9 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Python
     private void startPython() {
+        if (!android.os.Process.is64Bit()) {                          // Argon2 in Stücken (tropfen/core/argonteile.py) gibt es nur in der 32-Bit-App
+            try { System.loadLibrary("tropfenargon"); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "libtropfenargon.so fehlt", e); }
+        }
         try {
             if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
             pyMain = Python.getInstance().getModule("tropfen_android.main");
@@ -162,7 +165,7 @@ public class MainActivity extends Activity {
     /** Python -> WebView (aus beliebigem Faden). */
     public void toJs(final String json) {
         ui.post(() -> {
-            if (web != null) web.evaluateJavascript("tkRecv(" + JSONObject.quote(json) + ")", null);
+            if (web != null) web.evaluateJavascript("window.tkRecv && tkRecv(" + JSONObject.quote(json) + ")", null);      // ist die Seite noch nicht da, meldet sie sich selbst
         });
     }
 
@@ -197,6 +200,18 @@ public class MainActivity extends Activity {
         }
 
         /** Die Seite hat ihr Aussehen gewählt: Statusleiste und Navigationsleiste in derselben Farbe, Symbole passend hell oder dunkel. */
+        /** Nur für das Startbild auf sehr alten Geräten (index.html): „Android System WebView“ oder Chrome im Laden öffnen. */
+        @JavascriptInterface
+        public void anzeigeAktualisieren() {
+            ui.post(() -> {
+                String p = "com.android.chrome";                      // bis Android 9 zeichnet Chrome die Seiten
+                if (Build.VERSION.SDK_INT >= 26 && WebView.getCurrentWebViewPackage() != null) p = WebView.getCurrentWebViewPackage().packageName;
+                for (String u : new String[] {"market://details?id=" + p, "https://play.google.com/store/apps/details?id=" + p}) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); return; } catch (RuntimeException e) { Log.i(TAG, "kein Laden: " + e); }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void leisten(final String farbe, final boolean dunkel) {
             final int f;

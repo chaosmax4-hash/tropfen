@@ -42,8 +42,9 @@ def _ersetzen(alt: str, neu: str) -> None:
     if rest: loeschen.weg(rest)
 
 
-def umschluesseln(pfade: list, neu: tuple, bunde: list, zusatz: int = 0, unterschrift: bytes = None) -> dict:
-    """pfade: .trpf-Dateien; neu: (Name, S1, S2, S3, Zusatz); bunde: alle, die in Frage kommen, gleich aufgebaut.
+def umschluesseln(pfade: list, neu: tuple, bunde: list, zusatz: int = 0, unterschrift: bytes = None, mehr=()) -> dict:
+    """pfade: .trpf-Dateien; neu: (Name, S1, S2, S3, Zusatz); bunde: alle, die in Frage kommen, gleich aufgebaut. mehr: für wen die Dateien außerdem
+       sein sollen [(S1, S2, S3, Zusatz)] – dann wird auch neu geschrieben, was der neue Schlüsselbund schon öffnet.
        -> {"fertig": [Pfad], "schon": [Pfad, hat den neuen schon], "fehler": [(Pfad, Grund)], "ohne": [Pfad, eine fremde Unterschrift fiel weg]}"""
     aus, salz = {"fertig": [], "schon": [], "fehler": [], "ohne": []}, os.urandom(32)
     andere = [b for b in bunde if b[1:] != neu[1:]]
@@ -55,10 +56,10 @@ def umschluesseln(pfade: list, neu: tuple, bunde: list, zusatz: int = 0, untersc
                 with open(p, "rb") as f:
                     if teile.ist_teil(f): raise DecodeError("Diese Datei ist aufgeteilt. Entschlüssele sie zuerst und verschlüssele sie dann neu.")
                 name = filecheck.welcher_bund(p, [("", *neu[1:])] + andere)
-                if name == "": aus["schon"].append(p); continue
+                if name == "" and not mehr: aus["schon"].append(p); continue
                 if name is None: raise DecodeError("Kein gespeicherter Schlüsselbund passt.")
-                b = next(x for x in andere if x[0] == name); andere.sort(key=lambda x: x[0] != name)      # der nächste passt meist auch hier
-                tmp = temp_name(p); weg = filecrypt.umschluesseln(p, tmp, b[1:], neu[1:], zusatz, salz, unterschrift)["unterschrift_weg"]
+                b = neu if name == "" else next(x for x in andere if x[0] == name); andere.sort(key=lambda x: x[0] != name)      # der nächste passt meist auch hier
+                tmp = temp_name(p); weg = filecrypt.umschluesseln(p, tmp, b[1:], neu[1:], zusatz, salz, unterschrift, mehr)["unterschrift_weg"]
                 _ersetzen(p, tmp); tmp = None
                 if weg: aus["ohne"].append(p)
             aus["fertig"].append(p)

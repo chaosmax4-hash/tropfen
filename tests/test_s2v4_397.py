@@ -16,7 +16,6 @@ from tropfen.core import filecrypt as F, kdf, s2
 from tropfen.core.backends import _xdec, _xenc
 from tropfen.core.codec import b32_qwertz_decode
 from tropfen.core.primitives import clear_secret_caches
-from tropfen.errors import CryptoError, DecodeError
 fails = 0; T0 = time.time()
 
 

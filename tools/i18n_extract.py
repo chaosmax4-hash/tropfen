@@ -37,7 +37,8 @@ PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t", "_t"), "tropfen/lau
            "tropfen/gui/posixshell.py": ("t",),
            # Protokoll des Laufwerke-Fensters: Meldungen des iSCSI-Ziels und des Trägers
            "tropfen/laufwerk/iscsi.py": ("log",), "tropfen/laufwerk/traeger.py": ("log",), "tropfen/laufwerk/linux.py": ("log",),
-           "tropfen/laufwerk/ablage.py": ("_t",)}
+           "tropfen/laufwerk/ablage.py": ("_t",), "tropfen/laufwerk/gesundheit.py": ("t", "_t"),
+           "tropfen/app/notfallkarte.py": ("_t",), "tropfen/data/fido.py": ("FidoFehler",), "tropfen/data/tresor.py": ("t",)}
 PY_ERR = ["android/app/src/main/python/sounddevice.py", "android/app/src/main/python/serial/__init__.py", "tropfen/gui/posixshell.py", "tropfen/laufwerk", "tropfen/errors.py", "tropfen/data/erweiterungen.py", "tropfen/core/stego.py", "tropfen/core", "tropfen/data", "tropfen/audio", "tropfen/app"]
 JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js", "discord/src/voice.js", "discord/src/qrui.js", "discord/src/looptest.js", "discord/src/funk/link.js", "discord/src/funk/live.js", "discord/src/funk/runner.js", "discord/src/erweiterungen.js", "discord/src/stego.js", "discord/src/qrbund.js", "discord/src/sync.js", "discord/src/syncnet.js", "discord/src/core.js",
       "discord/src/engine.js", "discord/src/webdiscord.js", "discord/src/selfupdate.js", "discord/src/unterschrift.js", "discord/src/worker.js", "discord/src/muster.js", "discord/src/qr.js",
@@ -45,7 +46,9 @@ JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js"
       "discord/src/funk/linkkeys.js", "discord/src/funk/session.js", "discord/src/funk/channeltest.js",
       "discord/ext-src/discord-bridge.js", "discord/ext-src/discord-main.js", "discord/ext-src/engine-frame.js",
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
-      "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js", "discord/ext-src/seiten.js", "discord/src/wache.js", "discord/src/papierkorb.js", "discord/src/tasten.js", "discord/src/teile.js", "discord/src/signaturen.js", "discord/src/aufteilen.js", "discord/ext-src/chat-frame.js"]
+      "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js", "discord/ext-src/seiten.js", "discord/src/wache.js", "discord/src/papierkorb.js", "discord/src/tasten.js", "discord/src/teile.js", "discord/src/signaturen.js", "discord/src/aufteilen.js", "discord/ext-src/chat-frame.js",
+      "discord/src/angaben.js", "discord/src/angabenui.js", "discord/src/bundliste.js", "discord/src/downloads.js", "discord/src/einmal.js", "discord/src/fortschritt.js", "discord/src/mitschnitt.js",
+      "discord/src/notfallkarte.js", "discord/src/passkey.js", "discord/src/qrlesen.js"]
 # JavaScript-Dateien ohne eigene Oberflächentexte. Jede andere neue Datei muss oben in JS stehen – sonst schlägt „fehlend“ an.
 JS_OHNE = {"discord/src/hilfe_text.js", "discord/src/entpacken.js", "discord/src/staerke_listen.js", "discord/src/i18n.js", "discord/src/icons.js", "discord/src/staerke.js",
            "discord/src/bd.js", "discord/src/searchidx.js", "discord/src/funk/fft.js", "discord/src/funk/ldpc.js", "discord/src/funk/ofdm.js",
@@ -60,7 +63,7 @@ SKIP = re.compile(r"^(https?:|[\w.-]+\.(py|js|json|trpf|wav|png|svg|txt|md|ico|e
 TECHNIK = re.compile(
     r"^(Software|Directory|Drive|Local|HKEY_\w+)\\|\\shell\\|^@start |--[a-z]+(-[a-z]+)* ?\"?%|^--[a-z]"     # Registrierung, Befehle
     r"|^trpf-|^(text|image|audio|video|application)/|^text-align|^[a-z-]+:[\w# ]+;|\[(class|role|type|data-)[*^$~|]?=|^(input|form|div)\["   # CSS/HTML
-    r"|^Tropfen[\d.]*/|\|\{\d\}\||^\*\.\w+|^[\w{}.-]+\.(part|wav|pyw|cmd|txt|json|png)$|\(\\d\+\)"                       # Kennungen, Dateien, Muster
+    r"|^Tropfen[\d.]*/|\|\{\d\}\||^\*\.\w+|^[\w{}.-]+\.(part|wav|pyw|cmd|txt|json|png|html)$|\(\\d\+\)"                       # Kennungen, Dateien, Muster
     r"|\[ScriptBlock\]|\(\?:|^TROPFEN(-UI)?: |^\[Tropfen\] |^T?(Label|Button|Entry|Frame|Combobox|Checkbutton|Labelframe|Notebook|Scrollbar)\."
     r"|^\w+\.(T[A-Z][a-z]+|flaeche|unten|label|padding|Heading)$|^\*Text\.pad|^\((prefers|pointer)-?[\w-]*: ?\w+\)$|^var\(--|^xft\.dpi:$")   # Aussehen
 TECHNIK_WORTE = frozenset("""Toplevel|Item|Cell|Treeview|Treeview.Item|Treeview.Cell|Listbox|Canvas|Tk|Frame|Vertical.TScrollbar|Horizontal.TScrollbar|TLabelframe.Label
@@ -73,10 +76,11 @@ Tropfen-Direktschluessel|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fing
 Tropfen-Bildschirm|Tropfen-Platz|lesen warten|lesen lang|lesen nicht|Kalyna|Kuznyechik|Command|Control|Return|Entry|seite:|{0} ({1}).txt|Tropfen – 
 Vertical|Horizontal|Checkbutton|Radiobutton|Menu|Misc|Tropfen.App|lucida console|color:|row trpf-row| / Language|Exception in Tkinter callback
 Knopf|Haupt|Still|Reiter|Haken|Punkt|Pfeil|Karte|Feld-|Pfeil-d|GESPERRT - mit Tropfen entsperren.txt|Documents
-Anna: |Bert: """.replace("\n", "|").split("|") + ["Exception in Tkinter callback\n"])                                 # (Namen vor Chat-Nachrichten: nie übersetzen)
+Anna: |Bert: |Camellia|SEED|LEA|Serpent|Twofish|Bindung|fido:|Tropfen-Angaben/1/|noopener noreferrer|#einstellungen|singulär|Es fehl|Schlüsselbund passt|schlüsseln|{0} Tropfen S{1}
+Tropfen-QR-lesen|Tropfen-Schluessel|Intel|Zip""".replace("\n", "|").split("|") + ["Exception in Tkinter callback\n", "Kennung|", "Tropfen {0}/{1} {2}\n", " Tropfen S{0} · {1}"])                                 # (Namen vor Chat-Nachrichten: nie übersetzen)
 
 
-KLEIN = frozenset(("ja", "nein", "nie"))             # ganze Texte aus einem kleinen Wort (Auswahllisten) – sonst sähen sie wie Bezeichner aus
+KLEIN = frozenset(("ja", "nein", "nie", "keine", "immer", "nochmal", "vier: Kalyna, Kuznyechik, SM4, ARIA"))             # ganze Texte aus einem kleinen Wort (Auswahllisten) – sonst sähen sie wie Bezeichner aus
 
 
 def ui_text(s: str, loose: bool = False) -> bool:
@@ -126,6 +130,14 @@ def _py_strings(path, only_raise=False, calls=(), nur_aufrufe=False):
                 yield "".join(parts) if i else "".join(parts).replace("{{", "{").replace("}}", "}")
             elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
                 yield n.value
+
+
+def _py_direkt(path, calls=("_t", "N_")):
+    """Feste Texte, die gleich in _t("…") oder N_("…") stehen: sicher Anzeige-Texte, auch kurze Wörter („dir“, „unbekannt“)."""
+    for n in ast.walk(ast.parse(open(path, encoding="utf-8").read())):
+        if isinstance(n, ast.Call) and _aufruf(n.func) in calls and n.args:
+            for c in (n.args[0].body, n.args[0].orelse) if isinstance(n.args[0], ast.IfExp) else (n.args[0],):
+                if isinstance(c, ast.Constant) and isinstance(c.value, str) and re.search(r"[A-Za-zÄÖÜäöüß]{2}", c.value): yield c.value
 
 
 def _py_fortschritt(path):
@@ -249,6 +261,8 @@ def collect(root=ROOT):
                 rel = os.path.relpath(f, root).replace(os.sep, "/")
                 for s in _py_strings(f, only_raise=not f.endswith("errors.py")): add(s)
                 for s in _py_strings(f, only_raise=True, calls=("N_",), nur_aufrufe=True): add(s, True)   # vorgemerkte Hinweise
+                for s in _py_direkt(f, ("t",) if rel.endswith("laufwerk/ordner.py") else ("_t", "N_")):
+                    if s not in seen: seen.add(s); keys.append(s)
                 for s in _py_fortschritt(f): add(s, True)
                 for s in _py_konstanten(f): add(s)
                 if rel in PY_MELD:                          # Anzeige-Texte (Hilfsfunktionen auch kurze: „1 Paket“)

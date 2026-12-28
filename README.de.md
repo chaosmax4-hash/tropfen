@@ -22,13 +22,16 @@ willst: als Chat-Nachricht, als Datei, versteckt in einem Foto, als Ton oder liv
 |---|---|
 | **Nachrichten** | verschlüsseln, kopieren, verschicken – einfügen, entschlüsseln, lesen. Den passenden Schlüsselbund findet Tropfen selbst |
 | **Dateien und Ordner** | jede Art und Größe, immer mit allen drei Schichten; auch Name, Größe und Datum sind verschlüsselt |
+| **Für mehrere** | eine Datei für bis zu 128 Schlüsselbunde; auf Wunsch mit Ablaufdatum, Notiz und verborgener Größe. Nachrichten können von selbst verschwinden oder nur einmal aufgehen |
 | **Fehlerschutz** | Dateien tragen Zusatzdaten, damit repariert Tropfen kaputte Stellen von selbst – auf einem alten USB-Stick oder nach einem abgebrochenen Download |
 | **Prüfen und retten** | sagt, ob verschlüsselte Dateien noch heil sind, und holt heraus, was nicht kaputt ist |
 | **In Teilen** | große Dateien aufgeteilt für Discord, E-Mail oder alte USB-Sticks; zum Öffnen genügt ein Klick auf irgendeinen Teil |
 | **Laufwerke und Ordner wie mit BitLocker** | USB-Sticks, Festplatten, einzelne Ordner oder Container-Dateien; vorhandene Daten bleiben (Windows, Linux) |
+| **Geheimfach** | ein zweites, verstecktes Laufwerk im freien Platz eines verschlüsselten, mit eigenem Schlüsselbund |
 | **Im Foto verstecken** | die verschlüsselte Datei steckt in einem Bild, das ganz normal aussieht |
 | **Schlüsselbunde** | einer je Person oder Gruppe, mit Fingerabdruck zum Vergleichen; weitergeben per Einmal-QR, Geräte-Sync oder Datei |
-| **Für den Notfall** | einen Schlüsselbund auf mehrere Personen aufteilen, zum Beispiel so, dass 3 von 5 ihn wiederherstellen; Gelöschtes bleibt 30 Tage im Papierkorb |
+| **Für den Notfall** | einen Schlüsselbund auf mehrere Personen aufteilen, zum Beispiel so, dass 3 von 5 ihn wiederherstellen; Schlüssel auf Papier drucken und von einem Foto wieder einlesen; Gelöschtes bleibt 30 Tage im Papierkorb |
+| **Entsperren** | mit Passwort, Benutzerkonto, Windows Hello, Fingerabdruck oder einem Sicherheitsschlüssel wie YubiKey |
 | **Unterschrift** | zeigt, wer von allen mit demselben Schlüsselbund etwas geschrieben hat |
 | **Live-Funk** | zwei Geräte verbinden sich über Ton – Funkgerät, Kabel oder Sprach-Chat: Chat, Dateien und Sprachnachrichten |
 | **Ton-Dateien** | Nachrichten und kleine Dateien als Ton (WAV) für Funkgeräte, mit Kanaltest |
@@ -46,13 +49,16 @@ Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy
 | Fehlerschutz, Dateien prüfen und retten, im Foto verstecken | ja | ja | ja | ja | ja |
 | Schlüsselbunde, Einmal-QR, Geräte-Sync, Koppeln | ja | ja | ja | ja | ja |
 | Unterschriften, Dateien in Teilen, Schlüsselbund wechseln und aufteilen, Papierkorb | ja | ja | ja | ja | ja |
+| Dateien für mehrere, Ablaufdatum, Notiz, verborgene Größe, Notfallkarten | ja | ja | ja | ja | ja |
 | Zusatz-Schichten, von selbst sperren, Zwischenablage leeren | ja | ja | ja | ja | ja |
+| Entsperren mit Fingerabdruck, Gesicht oder Sicherheitsschlüssel | ja (macOS und Linux: Sicherheitsschlüssel) | ja (ab Android 11) | – (gehörte zu Discord) | ja | ja |
 | Live-Funk mit Chat, Dateien und Sprachnachrichten | ja | ja | ja | ja | ja |
 | Sicherheits-Übersicht, Hilfe, vier Sprachen | ja | ja | ja | ja | ja |
 | Automatische Updates | ja | ja | ja (Vencord: Hinweis) | ja | ja, über die PC-App |
 | Ton-Dateien und Kanaltest | ja | ja | ja | ja | ja |
 | Gleich im Chat lesen und schreiben | – | – | Discord | – | Discord und andere Messenger |
-| Laufwerke und Ordner wie mit BitLocker | Windows, Linux | – | – | – | – |
+| Laufwerke und Ordner wie mit BitLocker, Geheimfach | Windows, Linux | – | – | – | – |
+| Eigener Sync-Server, Reisemodus für den USB-Stick | ja | – | – | – | – |
 
 * **Sehr große Dateien**: Die Apps für PC und Android arbeiten Stück für Stück, dort geht jede Größe. Browser und Discord brauchen die
   ganze Datei im Arbeitsspeicher. Ein verschlüsselter Ordner kommt dort als ZIP-Datei zurück; in Chrome und Edge lässt er sich auch
@@ -72,13 +78,13 @@ Alles liegt unter **[Releases](../../releases/latest)**.
 |---|---|---|
 | **Windows** 10/11 | `Tropfen-…-windows-x64.msi` oder `…-windows-x64-portable.zip` | Doppelklick. Fragt SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“. Für 32-Bit-Windows: `…-windows-x86…` |
 | **macOS** 11 oder neuer | `Tropfen-…-macos-arm64.zip` (Apple Silicon), `…-macos-x64.zip` (Intel, ab 10.15) | Doppelklick auf das Zip, Tropfen nach „Programme“ ziehen und öffnen. Beim ersten Mal weigert sich macOS: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“ |
-| **Linux** | `Tropfen-…-linux-x64.AppImage` oder `.tar.gz` | Datei ausführbar machen und starten (ab Ubuntu 22.04, Debian 12, Fedora 36) |
-| **Android** 7 oder neuer | `Tropfen-…-android.apk` (sehr alte Handys: `…-android-32bit.apk`) | Auf dem Handy antippen und die Installation erlauben |
+| **Linux** | `Tropfen-…-linux-x64.AppImage`, `.deb` (Debian, Ubuntu, Mint) oder `.tar.gz` | AppImage: ausführbar machen und starten. `.deb`: Doppelklick oder `sudo apt install ./Tropfen-…deb` (ab Ubuntu 22.04, Debian 12, Fedora 36) |
+| **Android** 7 oder neuer | `Tropfen-…-android.apk` (sehr alte Handys: `…-android-32bit.apk`) | Auf dem Handy antippen und die Installation erlauben. Tropfen hält sich selbst aktuell; mit [Obtainium](https://github.com/ImranR98/Obtainium) einfach `github.com/chaosmax4-hash/tropfen` eintragen |
 | **BetterDiscord** | `TropfenDiscord_….zip` | `BD_INSTALLIEREN.bat` doppelklicken (Mac, Linux: `BD_INSTALLIEREN.sh`) |
 | **Vencord** | `TropfenDiscord_….zip` | `VENCORD_INSTALLIEREN.bat` doppelklicken (Mac, Linux: `VENCORD_INSTALLIEREN.sh`) |
 | **Browser** | – | [chaosmax4-hash.github.io/tropfen](https://chaosmax4-hash.github.io/tropfen/) – nichts zu installieren, einmal geladen auch ohne Internet |
 | **Browser-Erweiterung** | `Tropfen-Browser-Erweiterung-…zip` | Auspacken → Chrome/Edge: Erweiterungen → Entwicklermodus → „Entpackte Erweiterung laden“; Firefox ab 128: `about:debugging` |
-| **Python** 3.9 oder neuer | `Tropfen_….zip` | `python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow`, dann `Tropfen.pyw` doppelklicken |
+| **Python** 3.9 oder neuer | `Tropfen_….zip` | `python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow fido2`, dann `Tropfen.pyw` doppelklicken |
 
 `SHA256SUMS.txt` enthält die Prüfsummen. `UNTERSCHRIFT.txt` ist die Unterschrift für die automatischen Updates; sie entsteht auf dem
 eigenen PC des Autors. Hat dein Tropfen die erste unterschriebene Fassung gesehen, kann dir selbst jemand, der das GitHub-Konto
@@ -163,11 +169,12 @@ entschlüsselten Text bekommt die Website nie.
 
 * Verschlüsselt wird immer in dieser Reihenfolge: S1 → S2 → S3. Das gilt für Nachrichten, Dateien, Laufwerke, Direktverbindung,
   Geräte-Sync und Einmal-QR.
-* Deine Schlüssel bleiben auf deinem Gerät. „Schützen…“ verschlüsselt sie dort, mit Benutzerkonto oder Passwort.
+* Deine Schlüssel bleiben auf deinem Gerät. „Schützen…“ verschlüsselt sie dort, mit Benutzerkonto, Passwort,
+  Fingerabdruck oder Sicherheitsschlüssel.
 * Quantenrechner: Nachrichten, Dateien, Laufwerke und Sync benutzen nur symmetrische Verfahren mit 256-Bit-Schlüsseln. Der
   Schlüsseltausch beim Live-Verbinden kombiniert X25519 mit ML-KEM-1024.
-* Zusatz-Schichten: Auf Wunsch liegen über S3 noch vier Verfahren aus vier Ländern – Kalyna, Kuznyechik, SM4 und ARIA –, jedes mit
-  eigenem Schlüssel. Hätte eines davon eine Hintertür, schützen die anderen weiter.
+* Zusatz-Schichten: Auf Wunsch liegen über S3 noch vier Verfahren – Kalyna, Kuznyechik, SM4 und ARIA –, oder alle neun: dazu Camellia,
+  SEED, LEA, Serpent und Twofish. Jedes hat einen eigenen Schlüssel. Hätte eines davon eine Hintertür, schützen die anderen weiter.
 * Die Unterschrift (Ed25519) steckt in der Verschlüsselung; von außen sieht man sie nicht. Einem großen Quantenrechner hielte sie nicht
   stand. Fälschen könnte er sie aber nur mit deinem Schlüsselbund, und lesen könnte er trotzdem nichts.
 * Alle Formate sind offen beschrieben, mit Testwerten: [docs/SPEC.md](docs/SPEC.md) (Englisch).

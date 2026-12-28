@@ -2,7 +2,12 @@
 // (erzeugt von tools/hilfe_js.py): anklickbares Inhaltsverzeichnis, Kapitel-Auswahl, Verweise und Suche.
 import { HILFE } from "./hilfe_text.js";
 
-export function hilfeView(h, lang = "de") {
+/** (3.9.7) Welches Kapitel zu einer Fehlermeldung passt (deutscher Satz) – wie hilfe_kapitel in der App; seite: wo sie steht */
+const KAPITEL = [[20, "Schlüsselbund passt"], [20, "Prüfsumme"], [20, "Unterschrift"], [20, "Es fehl"], [7, "beschädigt"], [7, "abgeschnitten"], [11, "Sync"], [9, "QR"], [10, "Passwort"], [9, "Schlüsselbund"]];
+const SEITE = { text: 5, main: 16, datei: 6, file: 6, ton: 14, live: 12, bunde: 9, sync: 11, schutz: 10, teilen: 9, zusammen: 9, signatur: 9, qr: 9, koppeln: 11, einstellungen: 17 };
+export const kapitelZu = (satz, seite) => (KAPITEL.find(([, w]) => String(satz).includes(w)) || [SEITE[seite] || 20])[0];
+
+export function hilfeView(h, lang = "de", kapitel = 0) {
   const text = HILFE[String(lang || "de").slice(0, 2)] || HILFE.en;
   const body = h("div", { class: "trpf-hilfe-text", "data-notr": "1", tabindex: "0" });
   const heads = [], rows = [];
@@ -43,6 +48,7 @@ export function hilfeView(h, lang = "de") {
     }
     info.replaceChildren(h("span", {}, "nicht gefunden"));
   }
+  if (kapitel) setTimeout(() => zu(String(kapitel)), 60);               // erst wenn die Seite steht
   return h("div", { class: "trpf-hilfe" },
     h("div", { class: "trpf-hilfe-bar" },
       sel, q, h("button", { onclick: find }, "Suchen"),

@@ -1,5 +1,5 @@
 PackageIdentifier: chaosmax4-hash.Tropfen
-PackageVersion: 3.9.7
+PackageVersion: {{VERSION}}
 PackageLocale: de-DE
 Publisher: chaosmax4-hash
 PackageName: Tropfen

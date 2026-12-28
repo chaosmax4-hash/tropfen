@@ -1,0 +1,31 @@
+# Maintainer: chaosmax4-hash <chaosmax4-hash@users.noreply.github.com>
+pkgname=tropfen-bin
+pkgver={{VERSION}}
+pkgrel=1
+pkgdesc="Encrypts text, files, folders and whole drives in three layers (S1, S2, S3)"
+arch=('x86_64')
+url="https://github.com/chaosmax4-hash/tropfen"
+license=('MIT')
+depends=('glibc>=2.35' 'libx11' 'libxext' 'alsa-lib')
+optdepends=('open-iscsi: open encrypted drives' 'polkit: open encrypted drives')
+provides=('tropfen')
+conflicts=('tropfen')
+options=('!strip' '!debug')
+source=("{{URL}}/Tropfen-{{VERSION}}-linux-x64.tar.gz"
+        "tropfen.desktop::https://raw.githubusercontent.com/chaosmax4-hash/tropfen/v{{VERSION}}/packaging/linux/tropfen.desktop"
+        "tropfen.png::https://raw.githubusercontent.com/chaosmax4-hash/tropfen/v{{VERSION}}/packaging/linux/tropfen.png"
+        "LICENSE::https://raw.githubusercontent.com/chaosmax4-hash/tropfen/v{{VERSION}}/LICENSE")
+sha256sums=('{{SHA:linux-x64.tar.gz}}'
+            '{{DATEI:packaging/linux/tropfen.desktop}}'
+            '{{DATEI:packaging/linux/tropfen.png}}'
+            '{{DATEI:LICENSE}}')
+
+package() {
+  install -d "$pkgdir/opt" "$pkgdir/usr/bin"
+  cp -r --no-preserve=ownership "$srcdir/Tropfen" "$pkgdir/opt/tropfen"
+  ln -s /opt/tropfen/Tropfen "$pkgdir/usr/bin/Tropfen"
+  ln -s /opt/tropfen/Tropfen "$pkgdir/usr/bin/tropfen"
+  install -Dm644 "$srcdir/tropfen.desktop" "$pkgdir/usr/share/applications/tropfen.desktop"
+  install -Dm644 "$srcdir/tropfen.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/tropfen.png"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/tropfen-bin/LICENSE"
+}

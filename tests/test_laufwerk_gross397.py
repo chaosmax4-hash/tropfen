@@ -1,7 +1,7 @@
 """3.9.7: sehr große Laufwerke (22 TB, wie die größten Festplatten zu Hause) – alles jenseits von 2 TiB und 16 TiB, wo 32-Bit-Zahlen
    überlaufen würden. Der Datenträger ist nachgemacht: Er merkt sich nur, was wirklich geschrieben wurde, und zählt mit.
    Geprüft: Anlegen, Umwandeln an den Übergängen, Stromausfall dort, Rückwandlung, das Ende, die Platte über iSCSI (qemu-io)."""
-import os, random, shutil, struct, subprocess, sys, tempfile, time
+import os, random, shutil, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, ROOT)
 from tropfen.core.keys import parse_extra
 from tropfen.laufwerk import iscsi as I, kopf as K, traeger as T, volume as V

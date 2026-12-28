@@ -228,6 +228,23 @@ def merge(*states: dict) -> dict:
     return {"items": out}
 
 
+def konflikte(local: dict, remote: list, dev: dict) -> list:
+    """(3.9.7) Schlüsselbunde, die seit dem letzten Abgleich hier UND auf einem anderen Gerät geändert wurden: [(Name, unterlegene fremde Fassung
+       oder None, wenn die hiesige unterliegt)]. merge nimmt die jüngere; die andere soll aber nicht still verschwinden."""
+    aus = []
+    for iid, hier in local["items"].items():
+        if hier["k"] != "bund" or hier["del"]: continue
+        k = dev["known"].get(iid)
+        if k and hier["t"] == k.get("t") and hier["dev"] == k.get("dev"): continue         # hier nichts geändert
+        dort = None
+        for st in remote:
+            it = st["items"].get(iid)
+            if it and not it["del"] and not (k and it["t"] == k.get("t") and it["dev"] == k.get("dev")) and (dort is None or _newer(it, dort)): dort = it
+        if dort is None or content_hash(dort["bund"]) == content_hash(hier["bund"]): continue
+        aus.append((hier["name"], None if not _newer(hier, dort) else dict(dort["bund"], name=dort["name"])))
+    return aus
+
+
 def _zeit_nach(now: int, k) -> int:
     """(3.9.7, Grok C-30) Zeit für eine eigene Änderung (oder Löschung) eines Eintrags, dessen zuletzt abgeglichene
        Fassung k war: mindestens k.t + 1 („hybride Uhr“). Sonst gewann ein Gerät mit vorgehender Uhr (z. B. Jahr 2099)
@@ -577,14 +594,19 @@ def _fassung(kennung: str, password: str, folder, holen: bool) -> dict:
 def sync_once(target, password: str, folder: str = None, log: Callable[[str], None] = None, tries: int = 3) -> dict:
     """Liest den Tresor am Ablageort, führt ihn mit diesem Gerät zusammen, schreibt beides zurück."""
     log = log or (lambda s: None)
-    dev = load_device(folder)
+    dev, doppelt = load_device(folder), []
     for attempt in range(tries):
         roh = target.read(); remote = [unseal(b, password) for b in roh]
         if not remote: check_new_password(password)          # (3.9.7) hier entsteht ein neuer Tresor
         local = local_state(dev, folder)
+        beide = konflikte(local, remote, dev)
         merged = merge(*remote, local)                       # gleich alt: die Fassung vom Ablageort bleibt (App und Browser schreiben Nebenfelder
                                                              # wie die Prüfsumme verschieden – sonst lüden zwei Geräte abwechselnd immer wieder hoch)
         stats = apply_state(merged, dev, folder)
+        for name, weg in beide:                              # die eigene Fassung gewinnt: die fremde in den Papierkorb (sonst legt apply_state die eigene hinein)
+            if weg: papierkorb.hinein(weg, "sync-ersetzt", folder)
+            if name not in doppelt: doppelt.append(name)
+        stats["beide"] = doppelt
         changed_remote = not remote or any(canon(r) != canon(merged) for r in remote) or len(remote) > 1
         if changed_remote:                                   # (3.9.7) die letzten 5 Fassungen aufheben
             for b in roh:
@@ -607,6 +629,15 @@ def sync_once(target, password: str, folder: str = None, log: Callable[[str], No
     raise SyncError("Abgleich nicht möglich.")
 
 
+def beide_satz(stats: dict) -> str:
+    """Satz für die Oberfläche, wenn derselbe Schlüsselbund auf zwei Geräten geändert wurde – sonst „“."""
+    n = stats.get("beide") or []
+    if not n: return ""
+    wer = "„" + "“, „".join(n[:5]) + "“" + (" …" if len(n) > 5 else "")
+    return (f"{wer} wurde auf zwei Geräten geändert. Es gilt die neuere Fassung, die andere liegt noch 30 Tage im Papierkorb." if len(n) == 1 else
+            f"{wer} wurden auf zwei Geräten geändert. Es gilt jeweils die neuere Fassung, die anderen liegen noch 30 Tage im Papierkorb.")
+
+
 # ---------------------------------------------------------------- direkt von Gerät zu Gerät (Datei / Live-Link / QR)
 def export_blob(password: str, folder: str = None) -> bytes:
     """Kompletter Tresor dieses Geräts als Datei/Bytes – zum Mitnehmen (USB, Live-Link, Einmal-QR)."""
@@ -621,7 +652,11 @@ def export_blob(password: str, folder: str = None) -> bytes:
 def import_blob(blob: bytes, password: str, folder: str = None) -> dict:
     """Tresor eines anderen Geräts übernehmen (zusammenführen, nichts geht verloren)."""
     dev = load_device(folder)
-    merged = merge(local_state(dev, folder), unseal(blob, password))
+    local, fremd = local_state(dev, folder), unseal(blob, password)
+    beide = konflikte(local, [fremd], dev); merged = merge(local, fremd)
     stats = apply_state(merged, dev, folder)
+    for _name, weg in beide:
+        if weg: papierkorb.hinein(weg, "sync-ersetzt", folder)
+    stats["beide"] = [name for name, _weg in beide]
     save_device(dev, folder)
     return stats

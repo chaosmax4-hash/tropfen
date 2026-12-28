@@ -19,10 +19,10 @@ from tropfen.core.keys import s3_secret
 from tropfen.core.primitives import clear_secret_caches
 from tropfen.core.s1 import S1Keys, cal_day, s1_decode, s1_encode, s1_keys
 from tropfen.core.primitives import ohne_ersatzzeichen
-from tropfen.core import signatur
+from tropfen.core import angaben, signatur
 from tropfen.core.s2 import s2_neu, s2_oeffnen, s2_open3, s2_seal
 from tropfen.core.s3 import S3_SALT_DIFF_MAX, s3_format, s3_oeffnen, s3_salt, s3_seal
-from tropfen.errors import CryptoError, DecodeError, IntegrityError, OFDMNotFound
+from tropfen.errors import CryptoError, DecodeError, IntegrityError, OFDMNotFound, Verfallen
 from tropfen.legacy.legacy2x import (ALT_S6V1_SALT_LEN, ALT_S6V2_SALT_LEN, alt_derive_s14_seeds, alt_derive_s5_seed,
     alt_s14_decode, alt_s5_key, alt_s5_open, alt_s6_open, alt_s6_secret)
 from tropfen import resources
@@ -127,15 +127,17 @@ def kdf_plan(until: int, extra=()) -> list:
     return plan + list(extra)
 
 
-def file_plan(stage: int, size: int, verb: str, zusatz: int = 0) -> list:
-    """Plan für Datei-Aufträge (verb: "enc" | "dec"). zusatz: mit Zusatz-Schichten (core/zusatz.py)"""
+def file_plan(stage: int, size: int, verb: str, zusatz: int = 0, mehr: int = 0) -> list:
+    """Plan für Datei-Aufträge (verb: "enc" | "dec"). zusatz: mit Zusatz-Schichten (core/zusatz.py); mehr: für so viele weitere Schlüsselbunde –
+       jeder braucht seine eigenen drei Ableitungen."""
     T = resources.KDF_TIMES
     # (3.9.7) S1 kommt immer zuerst – seine Ableitung gehört in den Plan; sonst kam sie als ungeplanter Schritt dazu,
     # die Summe wuchs und der Balken sprang zurück
     plan = [("file-kdf", 0.05, "Schlüssel berechnen"), ("kdf:S1", T["chain_root"], "Schlüssel berechnen (S1)"),
             ("kdf:S2", T["chain_root"], "Schlüssel berechnen (S2)")]
     if stage == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüssel berechnen (S3)"))
-    plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1) + (Z.dauer(size) if zusatz else 0)), "Datei verschlüsseln" if verb == "enc" else "Datei entschlüsseln"))
+    for n in range(2, mehr + 2): plan += [(f"kdf:{x}#{n}", T["chain_s3" if x == "S3" else "chain_root"], f"Schlüssel berechnen ({x})") for x in ("S1", "S2", "S3")]
+    plan.append((f"file-{verb}", max(1.0, size / 60e6 * (2 if stage == 3 else 1) + (Z.dauer(size, zusatz) if zusatz else 0)), "Datei verschlüsseln" if verb == "enc" else "Datei entschlüsseln"))
     return plan
 
 
@@ -182,6 +184,7 @@ def _encode_job(p: dict) -> dict:
     if not text: raise ValueError("Eingabe ist leer.")
     ohne_ersatzzeichen(text, "Eingabe")                       # (Grok C-12) klare Meldung statt UnicodeEncodeError
     u = p["until"]; check_libs(u)
+    if p.get("angaben") and u < 2: raise ValueError("Ablauf und „nur einmal öffnen“ gibt es erst ab S1 + S2 – stelle den Schutz höher.")
     K1 = s1_keys(kdf_root("S1", p["master1"]), cal_day(p["cal_active"], p["cal_ts"]))
     if len(text) > LANG_S1: resources.stage("s1", S1_SCHRITT, s1_dauer(len(text), True))
     code = s1_encode(text, K1)
@@ -190,9 +193,10 @@ def _encode_job(p: dict) -> dict:
     if u >= 2:
         root2 = kdf_root2(p["master2"], p["master1"])
         geheim3 = s3_secret(p.get("master3", ""), p.get("extra3")) if u == 3 else None
-        mit = signatur.in_nachricht(p["unterschrift"], code, kdf_root("S1", p["master1"]), signatur.bindung(root2, geheim3)) if p.get("unterschrift") else b""
-        raw2 = s2_seal(code, root2, mit)
-        if s2_oeffnen(raw2, root2) != (code, mit): raise RuntimeError("Selbsttest S2 fehlgeschlagen.")
+        root1 = kdf_root("S1", p["master1"]); offen, ang = angaben.in_nachricht(p.get("angaben"), code, root1)
+        mit = signatur.in_nachricht(p["unterschrift"], code, root1, signatur.bindung(root2, geheim3), angaben=offen) if p.get("unterschrift") else b""
+        raw2 = s2_seal(code, root2, mit, ang)
+        if s2_oeffnen(raw2, root2) != (code, mit, ang): raise RuntimeError("Selbsttest S2 fehlgeschlagen.")
         raw_out = s3_seal(raw2, geheim3, p.get("zusatz", 0)) if u == 3 else raw2
         code = b32_qwertz_encode(raw_out)
     hinweise = lang_hinweis(len(text), len(code))
@@ -243,7 +247,7 @@ class DecodeContext:
         self._alt_tried = set()
         self._salts = set()
         self.zusatz = 0                                       # Zusatz-Schichten der zuletzt geöffneten S3-Nachricht
-        self.unterschrift = b""                               # aus dem S2-Umschlag, noch durch S1 verschlüsselt
+        self.unterschrift = self.angaben = self.nonce = b""   # aus dem S2-Umschlag; die ersten beiden noch durch S1 verschlüsselt
 
     # ---- Schlüssel ----
     def K1(self) -> S1Keys:
@@ -307,8 +311,9 @@ class DecodeContext:
         neu = s2_neu(raw2)
 
         def v4():
-            try: c1, self.unterschrift = s2_oeffnen(raw2, self.root2())
+            try: c1, self.unterschrift, self.angaben = s2_oeffnen(raw2, self.root2())
             except CryptoError: return None
+            self.nonce = raw2[:_NPUBBYTES]
             return c1, 4
 
         def v3():
@@ -406,6 +411,7 @@ def decode_auto(p: dict) -> dict:
     try:
         try:
             return _decode_job(dict(p, until=first, auto_stage=True))
+        except Verfallen: raise                              # richtig geöffnet, nur nicht mehr gültig: Weitersuchen bringt nichts
         except DecodeError as e:
             err = e
         try:
@@ -449,7 +455,7 @@ def _decode_job(p: dict) -> dict:
     cal_day(p["cal_active"], p["cal_ts"])                        # Kalenderfehler sofort melden
     ctx = DecodeContext(p)
     cands = (p.get("wav_cands") or [("Eingabe", clean_bits(raw), None)]) if is_bits else None
-    res = {"bits": clean_bits(raw) if is_bits else None, "info": "", "unterschrift": None}
+    res = {"bits": clean_bits(raw) if is_bits else None, "info": "", "unterschrift": None, "angaben": {}}
     path = []; how = ""
 
     if u >= 2:
@@ -490,16 +496,21 @@ def _decode_job(p: dict) -> dict:
                     raise DecodeError(str(e) + (S1_HINT if looks_like_s1_text(raw) else "")) from None
         except DecodeError as e:
             raise DecodeError(str(e) + _audio_hint(p)) from None
-        if ctx.zusatz: path.append("Zusatz-Schichten")
+        if ctx.zusatz: path.append("Zusatz-Schichten" if ctx.zusatz == 1 else "neun Zusatz-Schichten")
         if f3 is not None: path.append(_S3_NAMES[f3])
         path.append(_S2_NAMES[f2])
         found = 3 if f3 is not None else 2
         if p.get("auto_stage"): path.insert(0, f"Stufe {found}")
         elif found != u: path.insert(0, f"Stufe {found} erkannt (gewählt war {u})")
         plain, f1 = ctx.decode_s1(c1, hint=f2, after_mac=True)
+        offen = b""
+        if f2 == 4 and ctx.angaben:
+            offen, res["angaben"] = angaben.aus_nachricht(ctx.angaben, c1, kdf_root("S1", p["master1"]))
+            angaben.pruefen(res["angaben"], ctx.nonce)
         if f2 == 4 and ctx.unterschrift:
             bind = signatur.bindung(ctx.root2(), s3_secret(p.get("master3", ""), p.get("extra3")) if f3 == 3 else None)
-            res["unterschrift"] = signatur.aus_nachricht(ctx.unterschrift, c1, kdf_root("S1", p["master1"]), bind)
+            res["unterschrift"] = signatur.aus_nachricht(ctx.unterschrift, c1, kdf_root("S1", p["master1"]), bind, offen)
+        angaben.geoeffnet(res["angaben"], ctx.nonce)              # erst abhaken, wenn alles gestimmt hat
     else:
         if is_bits:
             text, how, _ok = pick_s1_text(cands, p["inv"], p["rev"], p.get("auto_fix", True), validate=ctx.validate_s1)

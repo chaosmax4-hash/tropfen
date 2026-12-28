@@ -79,6 +79,7 @@ from tropfen.gui import laufwerke as LW
 from tropfen.gui.app import App
 class Fenster:                                               # nur was update_check und _finish_close brauchen
     update_check, _update_bereit, _finish_close = App.update_check, App._update_bereit, App._finish_close
+    sync_server = type("S", (), {"ende": lambda _s: None})()
     def __init__(self, **werte): self._config, self.sagt, self.zu = dict(werte), [], False
     def after(self, ms, f): f()
     def save_settings(self): pass
@@ -231,7 +232,8 @@ ok(U.beim_beenden() and U.beim_beenden(), "beim Beenden (zwei Fenster fast gleic
 ok(l.poll() is None and stand() == "ALT", "ein zweites Tropfen läuft noch: nichts ist ausgetauscht, auch keine einzelne Datei")
 l.wait(60); t0 = time.time()
 ok(bis(lambda: stand() == "NEU" and not rest(), 30), f"danach ist alles ausgetauscht ({time.time() - t0:.1f} s später): {stand()} {rest()}")
-ok(lies(PRG, "Notizen.txt") == "eigene Datei" and lies(PRG, "LIESMICH.txt") == "neu" and not lies(PRG, "gestartet.txt"), "eigene Dateien bleiben, neue Teile sind da, nichts wurde gestartet")
+da = lambda: (lies(PRG, "Notizen.txt"), lies(PRG, "LIESMICH.txt"), lies(PRG, "gestartet.txt"))      # der Virenscanner hält neue Dateien kurz fest, dann liest lies() nichts
+ok(bis(lambda: da() == ("eigene Datei", "neu", None), 10), f"eigene Dateien bleiben, neue Teile sind da, nichts wurde gestartet {da()}")
 subprocess.run(["icacls", os.path.join(PRG, "_internal", "lib.dll"), "/save", os.path.join(TMP, "rechte.txt")], capture_output=True)
 r = open(os.path.join(TMP, "rechte.txt"), encoding="utf-16-le").read()      # in jeder Sprache gleich (SDDL): WD = „Jeder“
 ok(";;;WD)" in r, f"die neuen Dateien haben die Rechte des Programmordners (auch an einem anderen PC lesbar) {r.split()}")

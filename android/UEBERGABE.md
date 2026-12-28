@@ -67,5 +67,9 @@ danach `TROPFEN-UI: gezeichnet …`. Ergebnisse als Artefakt „emulator-ergebni
 * Chaquopy: Umwandlung zwischen Java-`float[]` und numpy über das Puffer-Protokoll, sonst langsamer Rückfall
   (`sounddevice._to_np/_to_java`); der Selbsttest misst und meldet die Zeit.
 * Nicht auf echten Handys/USB-Soundkarten/USB-PTT-Adaptern geprüft.
+* **Alte Handys:** Die Seite (assets/web) läuft ab „Android System WebView“ 57, also auch auf Handys, die nie Updates bekamen. `tk.js` benutzt deshalb nur
+  Schreibweisen und Funktionen von 2016, rüstet `replaceChildren` nach und ersetzt fehlendes „gap“ durch Ränder (Klasse `ohne-gap`). Noch ältere Anzeigen
+  bekommen in `index.html` einen Satz und einen Knopf zum Play Store. `tests/test_altehandys397.py` prüft das im Quelltext, `test_ui.py` mit nachgebauter
+  alter WebView, `fertig.yml` im Emulator mit Android 15, 11 und 8. Platznummern für numpy immer als `np.intp`: Auf 32-Bit-Handys (numpy 1.26) scheitert `int64`.
 * tkweb deckt die von Tropfen benutzte tkinter-API ab; neue tkinter-Aufrufe in `tropfen/gui` ggf. in tkweb ergänzen
   (`tests/test_android37.py` baut die ganze Oberfläche auf und fällt bei fehlenden Methoden auf).

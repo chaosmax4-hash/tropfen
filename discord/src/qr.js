@@ -1,7 +1,7 @@
 // QR-Code-Erzeuger (Punkt 34) – gleiche Matrix wie tropfen/data/qr.py der App: Byte-Modus, Fehlerkorrektur M, Version 1–40.
-const ECC_PER_BLOCK = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28,
+export const ECC_PER_BLOCK = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28,
   28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
-const NUM_BLOCKS = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29,
+export const NUM_BLOCKS = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29,
   31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
 
 export function rawModules(v) {
@@ -47,11 +47,11 @@ function codewords(data, v) {
   for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== slen - ecl || j >= nshort) out.push(b[i]); });
   return out;
 }
-const MASKS = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+export const MASKS = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
   (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
   (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
 
-class Q {
+export class Q {
   constructor(v) { this.v = v; this.s = v * 4 + 17; this.m = Array.from({ length: this.s }, () => new Array(this.s).fill(false)); this.f = Array.from({ length: this.s }, () => new Array(this.s).fill(false)); }
   setf(x, y, d) { this.m[y][x] = !!d; this.f[y][x] = true; }
   functions() {

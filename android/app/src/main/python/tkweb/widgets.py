@@ -1,8 +1,7 @@
 """tkweb – die Widgets (tk und ttk teilen sich die Umsetzung, nur der Klassenname unterscheidet sich)."""
 from tkweb import core
 from tkweb.core import RT, TclError, call, jsonable, mark, queue_msg
-from tkweb.base import (BaseWidget, Bildlauf, BooleanVar, DoubleVar, Event, IntVar, Misc, StringVar, Variable, Wm, _var_of,
-                        getboolean)
+from tkweb.base import (BaseWidget, Bildlauf, BooleanVar, Event, IntVar, Variable, Wm)
 from tkweb.textmodel import TextModel
 
 
@@ -700,7 +699,6 @@ class Canvas(Bildlauf, BaseWidget):
         for i in ids:
             it = self._items[i]; c = it["coords"]
             if it["type"] == "window":
-                w = it["opts"].get("window")
                 ww = core._num(it["opts"].get("width", 0)) or float(self._client_size()[0])
                 hh = core._num(it["opts"].get("height", 0)) or 2000.0
                 if c: xs += [c[0], c[0] + ww]; ys += [c[1], c[1] + hh]

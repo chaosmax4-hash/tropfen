@@ -5,7 +5,7 @@
 <form><div class="channelTextArea_abc"><div class="inner_q"><div role="textbox" contenteditable="true" style="min-height:20px;background:#383a40">.</div><div class="buttons__x1"><button>GIF</button></div></div></div></form>
 <script>
 // ---- Discord-Attrappe ----
-window.LOG = { sent: [], edits: [], uploads: [] };
+window.LOG = { sent: [], edits: [], uploads: [], deleted: [] };
 const msgs = {};  // cid -> {mid: msg}
 let nextId = 1000;
 const ME = new URLSearchParams(location.search).get("me") || "u1";
@@ -30,6 +30,7 @@ window.addMsg = (cid, content, author = "u2", attachments = []) => {
 window.MessageActions = {
   sendMessage(cid, msg, ready, opts) { LOG.sent.push({ cid, content: msg.content, opts }); addMsg(cid, msg.content, ME); return Promise.resolve({ ok: true }); },
   editMessage(cid, mid, body) { LOG.edits.push(body.content); return Promise.resolve({}); },
+  deleteMessage(cid, mid) { LOG.deleted.push(mid); delete (msgs[cid] || {})[mid]; document.getElementById(`chat-messages-${cid}-${mid}`)?.remove(); return Promise.resolve({}); },
 };
 window.UploadHandler = { async promptToUpload(files, ch, d) { for (const f of files) { const b = new Uint8Array(await f.arrayBuffer()); let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); LOG.uploads.push({ name: f.name, b64: btoa(s) }); } } };
 // ---- BdApi-Attrappe ----

@@ -597,7 +597,8 @@ class _Verbindung:
             self.z.log(f"iSCSI: Fehler bei Befehl 0x{t.cdb[0]:02x}: {e!r}")
             voll = getattr(e, "errno", None) == 28 or getattr(e, "winerror", None) in (39, 112)
             schreib = t.cdb[0] in (0x0A, 0x2A, 0xAA, 0x8A)
-            self._status(t, 0x02, SenseFehler(0x07, 0x27, 0x07) if voll else    # Platz auf dem Träger voll
+            self._status(t, 0x02, SenseFehler(0x07, 0x27) if type(e).__name__ == "Geschuetzt" else      # dort liegt ein Geheimfach: „schreibgeschützt“
+                         SenseFehler(0x07, 0x27, 0x07) if voll else    # Platz auf dem Träger voll
                          SenseFehler(0x03, 0x0C if schreib else 0x11))         # Schreib-/Lesefehler
         finally:
             with self.pend_cv:

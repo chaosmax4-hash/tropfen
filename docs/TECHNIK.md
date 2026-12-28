@@ -30,11 +30,25 @@ Darüber liegt ein HMAC-SHA-512-Tag (256 Bit), der zugleich den Schlüssel binde
 
 ### Zusatz-Schichten über S3 (abschaltbar, am Anfang aus)
 
-Vier Blockchiffren aus vier Ländern, jede mit eigenem Schlüssel und eigenem Zähler, im Zählermodus über dem fertigen S3-Ergebnis: Kalyna-256/512 (Ukraine), Kuznyechik (Russland), SM4 (China), ARIA-256 (Südkorea). Sie ersetzen nichts, S1 → S2 → S3 bleibt darunter unverändert. Vier unabhängige Schlüsselströme übereinander sind mindestens so stark wie der stärkste: Eine Hintertür in einem Verfahren öffnet nichts.
+Blockchiffren aus vielen Ländern, jede mit eigenem Schlüssel und eigenem Zähler, im Zählermodus über dem fertigen S3-Ergebnis. Satz 1: Kalyna-256/512 (Ukraine), Kuznyechik (Russland), SM4 (China), ARIA-256 (Südkorea). Satz 2 dazu: Camellia-256 (Japan), SEED und LEA-256 (Südkorea), Serpent-256 (Europa), Twofish-256 (USA). Sie ersetzen nichts, S1 → S2 → S3 bleibt darunter unverändert. Unabhängige Schlüsselströme übereinander sind mindestens so stark wie der stärkste: Eine Hintertür in einem Verfahren öffnet nichts.
 
-- Ehrliche Grenzen: Gegen eine Hintertür im Zufallsgenerator, in der Schlüsselableitung oder im Programm selbst helfen sie nicht. Die vier Chiffren rechnen mit Tabellen; ein Schadprogramm auf demselben Rechner könnte aus Laufzeiten etwas ableiten – es könnte aber auch gleich den Klartext lesen.
-- Gerechnet wird in C (`tropfen/laufwerk/kern/zusatz.h`, dieselbe Datei steckt in der WebAssembly des Browsers), sonst mit numpy, zur Not in reinem Python. Am PC etwa 35 MB je Sekunde und Prozessorkern.
-- Sie gelten für Nachrichten mit S3 und für Dateien. Laufwerke benutzen sie nicht. Bei Nachrichten ist von außen nicht zu sehen, ob sie an sind; bei Dateien steht es im Kopf (Version 5).
+- Ehrliche Grenzen: Gegen eine Hintertür im Zufallsgenerator, in der Schlüsselableitung oder im Programm selbst helfen sie nicht. Fast alle rechnen mit Tabellen; ein Schadprogramm auf demselben Rechner könnte aus Laufzeiten etwas ableiten – es könnte aber auch gleich den Klartext lesen.
+- Gerechnet wird in C (`tropfen/laufwerk/kern/zusatz.h` und `zusatz2.h`, dieselben Dateien stecken in der WebAssembly des Browsers), sonst mit numpy, zur Not in reinem Python. SM4 und ARIA laufen vier Blöcke nebeneinander. Am PC schafft ein Prozessorkern mit Satz 1 rund 50 MB je Sekunde, mit beiden rund 25.
+- Sie gelten für Nachrichten mit S3 und für Dateien. Bei Nachrichten ist von außen nicht zu sehen, ob und welche an sind; bei Dateien steht es im Kopf (Versionen 5 und 6, Byte 7).
+- Laufwerke können Satz 1 benutzen (Format 6). Ein Zählermodus ginge dort nicht: Derselbe Sektor wird immer wieder neu geschrieben, zweimal mit demselben Schlüsselstrom. Darum dort XTS wie bei S2 und S3, Kalyna mit 128-Bit-Blöcken (`zusatzxts.py`, `kern/zusatzxts.h`).
+
+### Eine Datei für mehrere, Ablaufdatum, verborgene Größe
+
+- Für mehrere Schlüsselbunde bekommt die Datei ein eigenes Zufalls-Geheimnis (512 Bit), aus dem alle ihre Schlüssel kommen. Es liegt je Empfänger einmal darin, verschlüsselt mit genau den Schlüsseln, die dessen Schlüsselbund auch sonst hätte (S1 → S2 → S3). Die Plätze sind gemischt und auf 4, 8, 16 … 128 aufgefüllt. Beim Öffnen fällt die langsame Ableitung einmal an, nicht je Umschlag.
+- Eine Unterschrift ist dabei an den ganzen Kopf samt Umschlägen gebunden: Kein Empfänger kann die Datei an jemand anderen weiterreichen, als wäre sie für ihn.
+- Ablauf und „nur einmal öffnen“ sind eine Absprache, kein Schloss: Sie stecken geschützt in Nachricht oder Datei, aber nur Tropfen hält sich daran. Gemerkt wird je Einmal-Nachricht eine Prüfsumme ihrer Zufallszahl.
+- „Größe verbergen“ füllt mit Nullen (verschlüsselt) auf die nächste Stufe auf, nach dem Verfahren Padmé: höchstens 6 % mehr, und von der Größe bleiben nur die ersten paar Binärstellen übrig.
+
+### Arbeitsspeicher
+
+- Stürzt Tropfen ab, schreibt das System kein Speicherabbild (Windows-Fehlerberichte ohne Speicherinhalt, unter Linux und macOS keine core-Datei). Schlüssel von Laufwerken liegen in Speicher, der nie ausgelagert und beim Sperren überschrieben wird (`tropfen/speicherschutz.py`).
+- Was das nicht kann: Python legt Texte und Zwischenergebnisse in eigenem Speicher ab, der sich nicht sicher überschreiben lässt. Und im Ruhezustand schreibt Windows den ganzen Speicher auf die Platte.
+- Argon2id braucht für S3 320 MiB, die übliche Bibliothek will sie am Stück. In einem 32-Bit-Programm gibt es so eine Lücke oft nicht mehr, auch wenn genug frei ist (Android 7 und 8: größte Lücke 310 MiB, frei insgesamt 800 MiB). Dann rechnet Tropfen dasselbe mit dem Speicher in Stücken von einem MiB (`core/argonteile.py`, `android/argon/argonteile.c`). Das Ergebnis ist Bit für Bit gleich.
 
 ### Unterschriften
 
@@ -261,14 +275,18 @@ Alle Krypto-Bausteine stammen aus geprüften Bibliotheken (libsodium, OpenSSL/cr
 ```text
 tropfen/deps, errors, resources   optionale Pakete, Fehlerarten, Grenzen/Budgets, Abbruch, Fortschritt,
                                   höchstens eine speicherharte Ableitung gleichzeitig, Speicherprüfung
-tropfen/core/     Krypto          S1, S2, S3, Zusatz-Schichten, Unterschriften, Schlüsselableitung, Datei-Container
-                                  (.trpf), Fehlerschutz, Dateien in Teilen, Schlüsselbund aufteilen, Direktverbindung
+tropfen/core/     Krypto          S1, S2, S3, Zusatz-Schichten, Unterschriften, Ablauf und Notiz, Schlüsselableitung,
+                                  Datei-Container (.trpf, auch für mehrere), Fehlerschutz, Dateien in Teilen, Schlüsselbund
+                                  aufteilen, Direktverbindung
 tropfen/legacy/   Altformate      nur lesen: Tropfen 2.0/2.1
 tropfen/audio/    Übertragung     BFSK, OFDM, LDPC, Kanaltest, Fountain-Code, Sitzungen, Live-Audio, Tempo-Messung,
                                   Direktverbindung, Funk-Arten mit 10 Stufen
 tropfen/data/     Daten           Schlüsselbund (auch der automatische), Papierkorb, bekannte Unterschriften,
-                                  Geräte-Sync, Tresor, Dateitypen, Einstellungen, sicheres Schreiben und Löschen
-tropfen/app/      Anwendung       Aufträge ohne Oberfläche (Verschlüsseln, Entschlüsseln, Funk, Dateien)
+                                  Geräte-Sync, eigener Sync-Server, Tresor, Sicherheitsschlüssel, Reisemodus, QR-Codes
+                                  lesen, Dateitypen, Einstellungen, sicheres Schreiben und Löschen
+tropfen/app/      Anwendung       Aufträge ohne Oberfläche (Verschlüsseln, Entschlüsseln, Funk, Dateien), Notfallkarten
+tropfen/laufwerk/ Laufwerke       Windows und Linux: Sektoren, Kopf, Umwandeln, Geheimfach, Zustand der Festplatte,
+                                  Rechenwerk in C (kern/)
 tropfen/gui/, tropfen/cli.py      Oberfläche (Hauptfenster mit Live-Leiste) und Kommandozeile
 ```
 

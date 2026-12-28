@@ -61,7 +61,7 @@ export function wavIma(samples, fs = VOICE_FS) {
   return out;
 }
 export function wavRead(b) {
-  const td = new TextDecoder(), s4 = i => td.decode(b.subarray(i, i + 4)), r32 = i => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0, r16 = i => b[i] | (b[i + 1] << 8);
+  const td = new TextDecoder(), s4 = i => td.decode(b.subarray(i, i + 4)), r32 = i => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
   if (s4(0) !== "RIFF" || s4(8) !== "WAVE") throw new Error("Keine WAV-Datei.");
   let pos = 12, fmt = null, raw = null, fact = null;
   while (pos + 8 <= b.length) {

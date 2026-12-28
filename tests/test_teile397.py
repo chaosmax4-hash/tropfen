@@ -8,7 +8,6 @@ from tropfen import cli
 from tropfen.app import stapel, umschluesseln as U
 from tropfen.core import filecheck as C, filecrypt as F, folder as O, teile as T
 from tropfen.data import kontakte
-from tropfen.errors import DecodeError
 fails = n = 0
 def ok(c, was):
     global fails, n
@@ -87,8 +86,8 @@ def tropfen(*a):
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e): rc = cli.main(list(a))
     return rc, o.getvalue(), e.getvalue()
 kontakte.save("Alt", *K, ""); kontakte.save("Neu", "Neu-1", "Neu-2", "Neu-3", ""); q = neu("cli"); schreib(p("cli", "x.bin"), d)
-rc, o, e = tropfen("datei-verschluesseln", p("cli", "x.bin"), "--teile", "400KB", "--bund", "Alt", "--fehlerschutz", "aus"); zeilen = [z for z in o.split("\n") if z]; ok(rc == 0 and len(zeilen) == 4 and "aufgeteilt in 4 Teile" in e, "datei-verschluesseln --teile 400KB")
-rc, o, e = tropfen("zusammensetzen", zeilen[1]); ok(rc == 0 and auf(o.strip()) == d, "zusammensetzen"); rc, o, e = tropfen("umschluesseln", o.strip(), "--bund", "Neu"); ok(rc == 0 and "1 Dateien umgeschlüsselt" in e, "umschluesseln --bund Neu")
+rc, o, e = tropfen("datei-verschluesseln", p("cli", "x.bin"), "--teile", "400KB", "--bund", "Alt", "--fehlerschutz", "aus", "--unsicher"); zeilen = [z for z in o.split("\n") if z]; ok(rc == 0 and len(zeilen) == 4 and "aufgeteilt in 4 Teile" in e, "datei-verschluesseln --teile 400KB")
+rc, o, e = tropfen("zusammensetzen", zeilen[1]); ok(rc == 0 and auf(o.strip()) == d, "zusammensetzen"); rc, o, e = tropfen("umschluesseln", o.strip(), "--bund", "Neu", "--unsicher"); ok(rc == 0 and "1 Dateien umgeschlüsselt" in e, "umschluesseln --bund Neu")
 os.remove(p("cli", "x.bin")); rc, o, e = tropfen("datei-entschluesseln", p("cli", "x.bin.trpf"), "--bund", "Neu"); ok(rc == 0 and lies(p("cli", "x.bin")) == d, "und geht mit dem neuen auf"); rc, o, e = tropfen("datei-entschluesseln", *zeilen, "--bund", "Alt"); ok(rc == 0 and len(o.strip().split("\n")) == 1, "alle Teile angegeben: einmal entschlüsselt")
 rc, o, e = tropfen("umschluesseln", p("cli", "x.bin.trpf")); ok(rc != 0 and "neue Schlüsselbund fehlt" in e, "ohne Angabe des neuen: klare Meldung"); ok("bitte so angeben" in fehler(lambda: cli._mb("viel")) and cli._mb("20MB") == 20_000_000 and cli._mb("4 gb") == 4_000_000_000 and cli._mb("1,5") == 1_500_000, "Größenangaben")
 

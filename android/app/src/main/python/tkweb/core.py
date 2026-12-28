@@ -183,8 +183,10 @@ def step(timeout: float = 0.05) -> None:
             _t, key = heapq.heappop(RT.timers)
             item = RT.timer_map.pop(key, None)
             if item is not None: due.append(item)
-    for raw in evs:
-        call(_handle, raw)
+    evs = [m for m in (call(_auspacken, raw) for raw in evs) if m is not None]
+    letztes = next((m for m in reversed(evs) if m.get("t") == "hello"), None)      # Solange Python noch startet, meldet sich die Seite alle 1,5 s: ein Bild genügt
+    for m in evs:
+        if m.get("t") != "hello" or m is letztes: call(_handle, m)
     for fn, args in due:
         call(fn, *args)
     flush()
@@ -200,8 +202,11 @@ def run_until(cond, timeout: float = None) -> None:
         step(0.1)
 
 
-def _handle(raw):
-    msg = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+def _auspacken(raw):
+    return json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+
+
+def _handle(msg):
     t = msg.get("t")
     if t in ("ev", "dialog", "fs", "wach"): RT.zuletzt = time.time()         # da ist jemand
     if t == "hello":

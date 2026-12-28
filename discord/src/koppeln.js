@@ -1,6 +1,8 @@
 // (3.9.7) Geräte koppeln: Ein QR-Code bringt ein weiteres Gerät in den Geräte-Sync, ohne dort etwas einzutippen – gleiches Format und
 // gleiche Regeln wie tropfen/data/koppeln.py. Umschlag wie der Einmal-QR (qrbund.js): mit Code, kurz gültig, je Gerät nur einmal.
 export const FORMAT = "tropfen-koppeln", VERSION = 1;
+export const TOKEN_SEITE = "https://github.com/settings/tokens";
+export const TOKEN_HINWEIS = "Im QR-Code steckt auch dein GitHub-Token. Hat jemand Fremdes QR-Code und Code gesehen, erneuere den Token auf GitHub und trage den neuen auf deinen Geräten ein.";
 const FELDER = { gist: ["token", "gist_id"], repo: ["token", "repo"], server: ["url", "token"], ordner: [] };
 const PFLICHT = { gist: ["token", "gist_id"], repo: ["token", "repo"], server: ["url"], ordner: [] };
 export const NAMEN = { gist: "Privater GitHub-Gist", repo: "Privates GitHub-Repository", server: "Eigener Sync-Server", ordner: "Ordner (OneDrive, Dropbox, Google Drive, USB …)" };

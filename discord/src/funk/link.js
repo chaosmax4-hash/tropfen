@@ -6,7 +6,7 @@ import { TEST_PLAN, OFDM_REQ_SNR, noiseSlope, ofdmRecommend, ofdmTestTx } from "
 import { entpacken } from "../entpacken.js";
 import { LiveEngine, probeSeconds } from "./live.js";
 import { FUNK_LEITERN, funkErlaubt, funkProfile, modeText } from "./presets.js";
-import { COMMIT_LEN, KEM_EK_LEN, TAG_LEN, HAS_KEM, PAKE, SCHICHTEN, kemLevel, LinkSession, commitHash, cpaceNew, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
+import { COMMIT_LEN, TAG_LEN, HAS_KEM, PAKE, SCHICHTEN, kemLevel, LinkSession, commitHash, cpaceNew, exchangedBundle, fingerprintText, kemDecaps, kemEncaps, kemNew, sasCode, sessionOkm, transcript, x25519New, x25519Shared } from "./linkkeys.js";
 
 export const TROPFEN_VERSION = "3.9.7";
 const LINK_VERSION = 2;

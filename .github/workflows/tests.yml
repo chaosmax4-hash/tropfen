@@ -14,6 +14,20 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # (3.9.7) Statische Prüfung: Namen, die es nicht gibt, tote Stellen, falsch benutzte Ausnahmen – in einer Minute, lange vor den anderen Prüfungen
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet ruff==0.17.8 && ruff check .
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - run: cd discord && npm run pruefen
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -22,8 +36,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick ntfs-3g gdisk qemu-utils qemu-block-extra libiscsi-bin
-      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow tkinterdnd2 ziglang==0.17.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick ntfs-3g exfatprogs dosfstools qemu-user gdisk qemu-utils qemu-block-extra libiscsi-bin
+      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow tkinterdnd2 fido2 ziglang==0.17.1
       # (3.9.7) hier laufen alle Prüfungen mit der schnellen Laufwerks-Verschlüsselung in C, unter „windows-python“ mit der in Python
       - run: python tools/kern_bauen.py --muss
       - name: Alle schnellen Prüfungen
@@ -61,9 +75,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy
+      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy fido2
       - name: Schlüsselbunde schützen mit dem echten Windows-Konto (DPAPI)
         run: python tests/test_tresor397.py
+      - name: Sicherheitsschlüssel (nachgebaut) und die Windows-Schnittstelle dafür (webauthn.dll)
+        run: python tests/test_schloss397.py
       - name: Update der portablen Fassung wirklich einspielen (auch während Tropfen noch läuft)
         run: python tests/test_update_windows397.py
       - name: PowerShell-Skripte mit dem Windows-PowerShell-Parser prüfen
@@ -120,6 +136,6 @@ jobs:
         with:
           python-version: "3.13"
       # ziglang: der C-Übersetzer, mit dem die Pakete auf dem eigenen Windows-PC entstehen (tests/test_lwkern397.py prüft ihn hier mit)
-      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow tkinterdnd2 ziglang==0.17.1
+      - run: python -m pip install --quiet pynacl argon2-cffi cryptography numpy opencv-python-headless pillow tkinterdnd2 fido2 ziglang==0.17.1
       - name: Alle schnellen Prüfungen unter Windows
         run: python -u tests/run_all.py --schnell --jobs 4

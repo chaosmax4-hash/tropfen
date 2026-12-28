@@ -9,7 +9,8 @@
     papierkorb_beschaedigt: "tropfen.papierkorb_beschaedigt",
     unterschriften: "tropfen.unterschriften",
     unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt",
-    tresor: "tropfen.tresor"
+    tresor: "tropfen.tresor",
+    einmal: "tropfen.einmal"
   };
   var PANEL = { ...GEMEINSAM, sync: "tropfen.sync", sync_beschaedigt: "tropfen.sync_beschaedigt", dc_sync: "tropfen.dc.sync" };
   var sauber = (k) => "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_");

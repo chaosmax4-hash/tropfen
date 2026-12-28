@@ -1,0 +1,21 @@
+{
+  "version": "{{VERSION}}",
+  "description": "Encrypts text, files, folders and whole drives in three layers (S1, S2, S3)",
+  "homepage": "https://github.com/chaosmax4-hash/tropfen",
+  "license": "MIT",
+  "architecture": {
+    "64bit": { "url": "{{URL}}/Tropfen-{{VERSION}}-windows-x64-portable.zip", "hash": "{{SHA:windows-x64-portable.zip}}" },
+    "32bit": { "url": "{{URL}}/Tropfen-{{VERSION}}-windows-x86-portable.zip", "hash": "{{SHA:windows-x86-portable.zip}}" }
+  },
+  "extract_dir": "Tropfen",
+  "bin": [["Tropfen.exe", "tropfen"]],
+  "shortcuts": [["Tropfen.exe", "Tropfen"]],
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": { "url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v$version/Tropfen-$version-windows-x64-portable.zip" },
+      "32bit": { "url": "https://github.com/chaosmax4-hash/tropfen/releases/download/v$version/Tropfen-$version-windows-x86-portable.zip" }
+    },
+    "hash": { "url": "$baseurl/SHA256SUMS.txt" }
+  }
+}

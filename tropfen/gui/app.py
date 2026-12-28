@@ -14,12 +14,12 @@ from tropfen.audio.session import ITYPE_BUNDLE, ITYPE_FILE, ITYPE_RAW, ITYPE_TEX
 from tropfen.audio.channeltest import report_rec, report_text
 from tropfen.core.fehlerschutz import STANDARD as FEHLERSCHUTZ
 from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file, peek_file
-from tropfen.core import signatur
-from tropfen.data import kontakte, signaturen, tresor
+from tropfen.core import angaben, signatur, zusatz
+from tropfen.data import kontakte, lwbunde, reise, signaturen, tresor
 from tropfen.gui import bausteine as B, mass, signdlg, syncdlg, theme, tresordlg
 from tropfen.data.config import SCHEMA, load_config, save_config
 from tropfen.data.filetypes import detect_file, human_size, typ_text
-from tropfen.errors import Cancelled, DecodeError, klartext
+from tropfen.errors import Cancelled, DecodeError, Verfallen, klartext
 from tropfen.audio.bfsk import check_audio_encodable, effective_bps, wav_load
 from tropfen.audio.bits import clean_bits, to_binary
 from tropfen.audio.channeltest import (TEST_PLAN, ofdm_rec_text, ofdm_recommend, ofdm_test_notes,
@@ -63,7 +63,8 @@ FARBEN = {"system": "Wie Windows / System", "hell": "Hell", "dunkel": "Dunkel"}
 DATEI_SCHUTZ = {0: "aus", 1: "5/6 – 20 % größer (Standard)", 2: "3/4 – 33 % größer", 3: "2/3 – 50 % größer", 4: "1/2 – doppelt so groß", 5: "1/3 – dreimal so groß"}
 DATEI_TEILE = {0: "nein", 18: "je 18 MB (E-Mail)", 20: "je 20 MB (Discord)", 50: "je 50 MB (Discord mit Nitro Basic)", 100: "je 100 MB",
                1000: "je 1000 MB (Discord mit Nitro)", 4000: "je 4 GB (USB-Stick mit FAT32)"}
-DATEI_STUFE = {False: "S1 + S2 + S3 – bei Dateien immer", True: "S1 + S2 + S3 + Zusatz-Schichten"}
+GUELTIG = tuple(angaben.GUELTIG)                              # wie lange sich eine Nachricht oder Datei öffnen lässt (core/angaben.py)
+DATEI_STUFE = {0: "S1 + S2 + S3 – bei Dateien immer", 1: "S1 + S2 + S3 + Zusatz-Schichten", 2: "S1 + S2 + S3 + neun Zusatz-Schichten"}
 UPDATES = {"auto": "von selbst laden und einspielen", "hinweis": "nur Bescheid sagen", "aus": "aus"}
 
 
@@ -72,6 +73,18 @@ def _wav_tempi(ri: int) -> list:
 
 
 BUND_STANDARD, BUND_EIGEN = "Standard (öffentlich bekannt)", "eigene Eingabe (nicht gespeichert)"
+
+
+# Fehlermeldung -> Kapitel der Hilfe: das erste Wort, das im Satz oder im Titel vorkommt; sonst „Meldungen und was sie bedeuten“
+_KAPITEL_SATZ = ((23, "numpy"), (20, "Schlüsselbund passt"), (20, "Prüfsumme"), (20, "Unterschrift"), (20, "Es fehl"), (7, "beschädigt"))
+_KAPITEL_TITEL = ((9, "QR"), (11, "koppeln"), (11, "Sync"), (9, "aufteilen"), (9, "Schlüsselbund"), (9, "Zusatzschlüssel"), (7, "prüfen"), (7, "Reparieren"),
+                  (7, "Retten"), (8, "Laufwerk"), (14, "Kanaltest"), (14, "WAV"), (12, "Funk"), (12, "Live"), (17, "Rechtsklick"), (6, "Datei"), (6, "Ordner"),
+                  (6, "Bild"), (5, "schlüsseln"))
+
+
+def hilfe_kapitel(titel: str, satz: str) -> int:
+    """Welches Kapitel der Hilfe zu dieser Fehlermeldung passt (deutscher Titel und deutscher Satz, vor dem Übersetzen)."""
+    return next((k for text, liste in ((satz, _KAPITEL_SATZ), (titel, _KAPITEL_TITEL)) for k, wort in liste if wort in text), 20)
 
 
 class App(_TkBase):
@@ -105,6 +118,8 @@ class App(_TkBase):
         self._status_hooks = []           # Zusatz-Anzeigen: Farbe der Statuszeile
         self._bund_pw = None              # Prüfwert des eingesetzten gespeicherten Schlüsselbunds: von Hand geändert → Name weg
         self._setzt = False               # mehrere Schlüssel werden auf einmal eingesetzt (nur einmal auswerten)
+        from tropfen.gui.serverdlg import Dienst
+        self.sync_server = Dienst()       # (3.9.7) eigener Sync-Server auf diesem PC (gui/serverdlg.py)
         self._variablen()
         self._bauen()
         self._starten()
@@ -127,7 +142,7 @@ class App(_TkBase):
         self.cal_active, self.cal_human = tk.BooleanVar(value=False), tk.StringVar(value="")
         self.bitInvert, self.bitReverse = tk.BooleanVar(value=False), tk.BooleanVar(value=False)
         self.auto_fix = tk.BooleanVar(value=True)
-        self.zusatz = tk.BooleanVar(value=bool(c.get("zusatz_schichten", False)))       # Zusatz-Schichten über S3 (core/zusatz.py)
+        self.zusatz = tk.IntVar(value=zusatz.satz(c.get("zusatz_schichten", 0)))        # Zusatz-Schichten über S3 (core/zusatz.py): 0, 1 oder 2
         self.datei_stufe = tk.StringVar(value=DATEI_STUFE[self.zusatz.get()])
         self._ergebnis_geheim = False                              # steht im Ergebnis-Feld Klartext (True) oder ein Code?
         self.bundle_extras = tk.BooleanVar(value=True)
@@ -186,12 +201,26 @@ class App(_TkBase):
     def _fuss(self, f):
         """Immer sichtbar: Status in Klartext, bei Aufträgen Fortschritt, Restzeit und „Abbrechen“."""
         self.status_lbl = B.text(f, textvariable=self.status, style="Seite.TLabel"); self.status_lbl.pack(fill="x")
+        # (GPT/Grok UI) immer zu sehen: womit gerade verschlüsselt wird. Ein Klick führt zur Seite „Schlüssel“
+        self.zustand_txt = tk.StringVar(value="")
+        z = B.text(f, textvariable=self.zustand_txt, rolle="mut", style="Seite.TLabel", art="klein"); z.pack(side="bottom", fill="x", pady=(4, 0))
+        z.bind("<Button-1>", lambda _e: self.reiter.zeige("schluessel"))
+        for v in (self.kontakt, self.until_wahl): v.trace_add("write", lambda *_a: self._zustand_zeigen())
         self._lauf = l = ttk.Frame(f, style="Seite.TFrame")
         self.progress, self.progress_txt = tk.DoubleVar(value=0.0), tk.StringVar(value="")
         self.cancel_btn = ttk.Button(l, text="Abbrechen", command=self.cancel_job, state="disabled")
         self.cancel_btn.pack(side="right", padx=(10, 0))
         ttk.Progressbar(l, variable=self.progress, maximum=1.0, length=240).pack(side="left", padx=(0, 10))
         ttk.Label(l, textvariable=self.progress_txt, style="Seite.TLabel").pack(side="left", fill="x", expand=True)
+
+    def _zustand_zeigen(self):
+        """Fußzeile: Schlüsselbund, Schutz und ob die gespeicherten Schlüsselbunde auf diesem Gerät geschützt sind."""
+        try: schutz = {"aus": "nicht geschützt", "zu": "gesperrt", "offen": "geschützt, gerade offen"}[tresor.zustand(self._auto_dir)]
+        except (ValueError, OSError): schutz = "nicht lesbar"
+        name = self._bund_name() or _t(self.kontakt.get() or BUND_STANDARD)
+        s = (f"{_t('Schlüsselbund:')} {name}  ·  {_t('Schutz:')} {' + '.join(('S1', 'S2', 'S3')[:self._until_val()])}  ·  "
+             f"{_t('Schlüsselbunde auf diesem Gerät:')} {_t(schutz)}")
+        if self.zustand_txt.get() != s: self.zustand_txt.set(i18n.Text(s, s))
 
     def _wahl_zeile(self, eltern, dateien: bool = False):
         """„Schlüsselbund … Schutz …“ – auf den Seiten Nachricht und Dateien. Die Stufe gilt nur für Nachrichten: Dateien gehen immer
@@ -201,8 +230,15 @@ class App(_TkBase):
         self._kontakt_wahl(z, 26)
         z.dazu(ttk.Label(z, text="Schutz:"), links=16, mit=True)
         if dateien: z.dazu(ttk.Label(z, textvariable=self.datei_stufe))
-        else: z.dazu(ttk.Combobox(z, textvariable=self.until_wahl, values=list(STUFEN.values()), state="readonly", width=33))
+        else:
+            z.dazu(ttk.Combobox(z, textvariable=self.until_wahl, values=list(STUFEN.values()), state="readonly", width=33))
+            self.text_gueltig = tk.StringVar(value=GUELTIG[0]); self._gueltig_wahl(z, self.text_gueltig)
         B.meldung(eltern, self.warnung, "warn", pady=(6, 0))
+
+    def _gueltig_wahl(self, z, var):
+        """„Gültig: …“ – wird nie gemerkt: Eine Frist soll man jedes Mal bewusst wollen."""
+        z.dazu(ttk.Label(z, text="Gültig:"), links=16, mit=True)
+        z.dazu(ttk.Combobox(z, textvariable=var, values=list(GUELTIG), state="readonly", width=17))
 
     def _kontakt_wahl(self, z, breite: int):
         box = z.dazu(ttk.Combobox(z, textvariable=self.kontakt, state="readonly", width=breite))
@@ -256,6 +292,16 @@ class App(_TkBase):
         B.hinweis(k, "Mit Fehlerschutz repariert Tropfen kaputte Stellen beim Öffnen von selbst, zum Beispiel nach einem abgebrochenen Download oder "
                      "auf einem alten USB-Stick. Die Datei wird dafür größer. Aufgeteilte Dateien öffnest du mit irgendeinem Teil; die anderen "
                      "müssen im selben Ordner liegen.", pady=(6, 0))
+        z = B.Fluss(k); z.pack(fill="x", pady=(8, 0))
+        self.datei_mehr, self.mehr_txt = [], tk.StringVar(value=_t("Auch für andere…"))
+        self._buttons.append(z.dazu(ttk.Button(z, textvariable=self.mehr_txt, command=self.mehr_open)))
+        self.datei_gueltig = tk.StringVar(value=GUELTIG[0]); self._gueltig_wahl(z, self.datei_gueltig)
+        self.datei_fuellen = tk.BooleanVar(value=self._config.get("datei_fuellen", False) is True)
+        z.dazu(ttk.Checkbutton(z, text="Größe verbergen", variable=self.datei_fuellen, command=self._fuellen_merken), links=16)
+        self.datei_notiz = tk.StringVar(value=""); B.feldzeile(k, "Notiz dazu:", self.datei_notiz, 60, 11, pady=(8, 0))
+        B.hinweis(k, "„Auch für andere…“: Mehrere Personen öffnen dieselbe Datei, jede mit ihrem eigenen Schlüsselbund. „Gültig“: Danach öffnet Tropfen sie "
+                     "nicht mehr – wer den Inhalt gesehen hat, kann ihn aber behalten. „Größe verbergen“: Von außen sieht man nur noch ungefähr, wie groß "
+                     "sie ist. Die Notiz liest der Empfänger nach dem Öffnen.", pady=(6, 0))
         k = B.karte(s, "Entschlüsseln")
         z = B.Fluss(k); z.pack(fill="x")
         self._knopf(z, "Datei entschlüsseln…", self.file_decrypt, "Haupt.TButton")
@@ -324,6 +370,7 @@ class App(_TkBase):
         z = B.Fluss(k); z.pack(fill="x")
         self._kontakt_wahl(z, 34)
         self._knopf(z, "Neuer Schlüsselbund…", self.bund_neu, "Haupt.TButton", sperren=False)
+        self._knopf(z, "Alle anzeigen…", self.bunde_open, sperren=False)
         self._knopf(z, "Speichern als…", self.kontakt_save, sperren=False)
         self._knopf(z, "Löschen…", self.kontakt_delete, sperren=False)
         self.korb_txt = tk.StringVar(value=_t("Papierkorb…"))
@@ -339,6 +386,7 @@ class App(_TkBase):
         z.dazu(ttk.Label(z, text="Für den Notfall:"), mit=True)
         self._knopf(z, "Aufteilen…", self.teile_open, sperren=False)
         self._knopf(z, "Aus Teilen zusammensetzen…", self.zusammen_open, sperren=False)
+        self._knopf(z, "Notfallkarte…", self.karte_open, sperren=False)
         B.hinweis(k, "„In Datei speichern…“ schreibt alle Schlüssel lesbar in eine Datei: Wer sie bekommt, kann alles lesen. Sicherer sind "
                      "„Einmal-QR…“ und der Geräte-Sync. „Aufteilen…“ verteilt ihn auf mehrere Personen, zum Beispiel so, dass 3 von 5 zusammen ihn "
                      "wiederherstellen können.", pady=(6, 0))
@@ -520,7 +568,9 @@ class App(_TkBase):
         if not mass.web():
             self._knopf(z, "Browser-Erweiterung…", self.browser_dialog, sperren=False)
             self._knopf(z, "Rechtsklick einstellen…", self.explorer_dialog, sperren=False)
+            self._knopf(z, "Reisemodus…", self.reise_open, sperren=False)
         self._knopf(z, "Erweiterungen…", self.ext_open, sperren=False)
+        self._knopf(z, "Für andere Geräte…", lambda: B.webseite("https://chaosmax4-hash.github.io/tropfen/#einstellungen", self), sperren=False)
         self._knopf(z, "Hilfe öffnen", self.show_help, sperren=False)
         s1_ok = _HAS_ARGON2 and _HAS_SCRYPT; s2_ok = s1_ok and _HAS_X; s3_ok = s2_ok and _AES_BACKEND is not None
         bereit = " · ".join(f"S{i}" for i, ok in ((1, s1_ok), (2, s2_ok), (3, s3_ok)) if ok) or "–"
@@ -546,8 +596,12 @@ class App(_TkBase):
             cb = z.dazu(ttk.Combobox(z, textvariable=v, state="readonly", width=20, values=list(texte.values())))
             cb.bind("<<ComboboxSelected>>", lambda _e: (self._config.update({name: next(n for n, t_ in texte.items() if t_ == v.get())}), self.save_settings()))
         k = B.karte(s, "Schutz beim Benutzen")
-        ttk.Checkbutton(k, text="Zusatz-Schichten: Kalyna, Kuznyechik, SM4 und ARIA über S3 legen", variable=self.zusatz, command=self._zusatz_um).pack(anchor="w")
-        B.hinweis(k, "Vier weitere Verfahren aus der Ukraine, Russland, China und Südkorea, jedes mit eigenem Schlüssel. Hätte eines der Verfahren eine "
+        z = B.Fluss(k); z.pack(fill="x")
+        z.dazu(ttk.Label(z, text="Zusatz-Schichten über S3:"), mit=True)
+        texte = {_t(t_): n for n, t_ in zusatz.WAHL.items()}; wahl_z = tk.StringVar(value=next(t_ for t_, n in texte.items() if n == self.zusatz.get()))
+        cb = z.dazu(ttk.Combobox(z, textvariable=wahl_z, state="readonly", width=56, values=list(texte)))
+        cb.bind("<<ComboboxSelected>>", lambda _e: (self.zusatz.set(texte[wahl_z.get()]), self._zusatz_um()))
+        B.hinweis(k, "Weitere Verfahren aus der Ukraine, Russland, China, Südkorea, Japan, Europa und den USA, jedes mit eigenem Schlüssel. Hätte eines der Verfahren eine "
                      "Hintertür, schützen die anderen weiter. Gilt für neue Nachrichten (S3) und Dateien; große Dateien dauern länger. Zum Öffnen "
                      "braucht auch die andere Seite ein aktuelles Tropfen.", pady=(2, 0))
         z = B.Fluss(k); z.pack(fill="x", pady=(12, 0))
@@ -566,8 +620,8 @@ class App(_TkBase):
                   "Wiederherstellungsschlüsseln fehlen dann auf Bildschirmfotos und wenn du deinen Bildschirm teilst.", True, self._foto_schutz)
 
     def _zusatz_um(self):
-        self._config["zusatz_schichten"] = bool(self.zusatz.get()); self.save_settings()
-        self.datei_stufe.set(_t(DATEI_STUFE[bool(self.zusatz.get())]))
+        self._config["zusatz_schichten"] = int(self.zusatz.get()); self.save_settings()
+        self.datei_stufe.set(_t(DATEI_STUFE[self.zusatz.get()]))
 
     def _starten(self):
         """Nach dem Aufbau: Einstellungen übernehmen, Zeitgeber, Tastenkürzel."""
@@ -582,8 +636,7 @@ class App(_TkBase):
         self._apply_config(self._config)
         self.kontakte_refresh(select=self._config.get("bund_name", ""))
         # (3.9.7) gespeicherte Schlüsselbunde entsperren, falls verschlüsselt; danach (3.9) der Geräte-Sync beim Start
-        self.after(60, lambda: tresordlg.beim_start(self, self._auto_dir, danach=lambda: self.after(
-            1400, lambda: syncdlg.auto_sync(self, self._kontakt_dir()))))
+        self.after(60, lambda: tresordlg.beim_start(self, self._auto_dir, danach=lambda: self.after(1400, self._sync_start)))
         if not self._config.get("hinweis_gesehen"): self.after(700, self._first_notice)
         from tropfen.gui.wache import Wache
         self.wache = Wache(self)                            # (3.9.7) Sperren: Knopf, Zeit ohne Eingabe, Bildschirmsperre
@@ -600,6 +653,11 @@ class App(_TkBase):
         self._on_until(); self._refresh_secrets(); self._ofdm_refresh(); self._toggle_details()
         if deps.HAS_NP:                                   # Tabellen für die Kanaltest-Empfehlung vorab (≈ 1 s)
             threading.Thread(target=_warm_up, name="Tropfen-Vorbereitung", daemon=True).start()
+
+    def _sync_start(self):
+        """Eigener Sync-Server auf diesem PC (wenn eingerichtet), danach der Abgleich."""
+        from tropfen.gui import serverdlg
+        serverdlg.autostart(self, self._kontakt_dir(), danach=lambda: syncdlg.auto_sync(self, self._kontakt_dir()))
 
     # ---- Anzeige-Helfer ----
     def _on_wheel(self, e):
@@ -641,6 +699,7 @@ class App(_TkBase):
 
     def _finish_close(self):
         from tropfen.gui import ablage
+        self.sync_server.ende()
         ablage.leeren()                                     # Geheimes nicht in der Zwischenablage zurücklassen
         lage = mass.merken(self)
         if lage: self._config["geometry"] = lage
@@ -681,6 +740,7 @@ class App(_TkBase):
             w = "Achtung: Stufe S1 ist nur Tarnung, keine echte Verschlüsselung."
         else: w = ""
         if self.warnung.get() != _t(w): self.warnung.set(w)
+        self._zustand_zeigen()
 
     def _standard_schluessel(self) -> bool:
         return (self.master2.get() == DEFAULT_MASTER2 and self.master3.get() == DEFAULT_MASTER3
@@ -976,6 +1036,7 @@ class App(_TkBase):
              "master1": self.master1.get(), "master2": self.master2.get(),
              "master3": self.master3.get(), "extra3": self._extra_bytes(), "zusatz": int(self.zusatz.get()),
              "unterschrift": self._unterschrift() if encode and self._until_val() >= 2 else None,
+             "angaben": angaben.aus_wahl(self.text_gueltig.get()) if encode else None,
              "cal_active": cal_active, "cal_ts": cal_ts,
              "inv": self.bitInvert.get(), "rev": self.bitReverse.get(),
              "out_fmt": self.outFormat.get(), "auto_fix": self.auto_fix.get(), **self._audio(),
@@ -1030,7 +1091,8 @@ class App(_TkBase):
         def poll():
             f, text, eta, _el = job.snapshot()
             self.progress.set(f)
-            self.progress_txt.set(f"{_t(text)}  {_t(resources.fmt_eta(eta))}".strip() if not job.cancelled else _t("Breche ab …"))
+            v = job.tempo(); tempo = f"  {human_size(int(v))}/s" if v and v >= 1 << 20 else ""
+            self.progress_txt.set(f"{_t(text)}{tempo}  {_t(resources.fmt_eta(eta))}".strip() if not job.cancelled else _t("Breche ab …"))
             if th.is_alive():
                 self.after(100, poll); return
             self._busy_flag = False; self._job = None
@@ -1116,7 +1178,7 @@ class App(_TkBase):
     def _fail(self, title: str, err: Exception):
         satz = klartext(err)
         self._set_status(f"{_t(title)}: {_t(satz)}", "err")
-        messagebox.showerror(title, satz)
+        B.fehler(self, title, satz, hilfe_kapitel(title, satz))
 
     # ---- Schlüsselbund ----
     def bundle_generate(self):
@@ -1244,6 +1306,7 @@ class App(_TkBase):
         else:
             self.kontakt_txt.set(_t(f"{len(items)} gespeichert") + ", " + schutz if items else "noch keiner gespeichert – „Neuer Schlüsselbund…“ "
                                  "legt einen an")
+        self._zustand_zeigen()
         return items
 
     def kontakt_use(self):
@@ -1289,9 +1352,11 @@ class App(_TkBase):
             from tropfen.app.sicherheit import gleich_in_sich
             satz = gleich_in_sich(self.master1.get(), self.master2.get(), self.master3.get())
             if satz and not messagebox.askyesno("Gleiche Schlüssel", satz + "\n\n" + _t("Trotzdem speichern?")): return
-            if kontakte.exists(name, self._kontakt_dir()) and not messagebox.askyesno(
-                    "Schlüsselbund speichern", f"„{name}“ gibt es schon – durch den aktuellen Schlüsselbund ersetzen?"):
-                return
+            if kontakte.exists(name, self._kontakt_dir()):
+                warnung = lwbunde.warnung(name)
+                if not messagebox.askyesno("Schlüsselbund speichern", _t(f"„{name}“ gibt es schon – durch den aktuellen Schlüsselbund ersetzen?")
+                                           + ("\n\n" + _t(warnung) if warnung else "")):
+                    return
             kontakte.save(name, self.master1.get(), self.master2.get(), self.master3.get(), self.extra3.get(),
                           folder=self._kontakt_dir())
         except (ValueError, OSError) as e:
@@ -1312,20 +1377,28 @@ class App(_TkBase):
                 self.schutz_open()
         return True
 
-    def kontakt_delete(self):
-        name = self._bund_name()
+    def bunde_open(self):
+        """Fenster mit allen gespeicherten Schlüsselbunden: suchen, sortieren, umbenennen."""
+        from tropfen.gui import bundliste
+        if self._entsperrt(self.bunde_open): return bundliste.AlleDialog(self, self._kontakt_dir())
+
+    def kontakt_delete(self, name: str = None, eltern=None):
+        name = name or self._bund_name()
         if not name:
             self._set_status("Zum Löschen erst einen gespeicherten Schlüsselbund auswählen.", "warn"); return
-        if not self._entsperrt(self.kontakt_delete): return
-        if not messagebox.askyesno("Schlüsselbund löschen", f"„{name}“ löschen?\nEr bleibt noch 30 Tage im Papierkorb und lässt sich dort zurückholen."):
+        if not self._entsperrt(lambda: self.kontakt_delete(name)): return
+        warnung = lwbunde.warnung(name)
+        if not messagebox.askyesno("Schlüsselbund löschen", _t(f"„{name}“ löschen?\nEr bleibt noch 30 Tage im Papierkorb und lässt sich dort zurückholen.")
+                                   + ("\n\n" + _t(warnung) if warnung else ""), parent=eltern or self, **({"icon": "warning", "default": "no"} if warnung else {})):
             return
         try:
             kontakte.delete(name, self._kontakt_dir())
         except (ValueError, OSError) as e:
             self._fail("Schlüsselbund löschen", e); return
         if self._config.get("bund_name") == name: self._config.pop("bund_name", None)
-        self._bund_pw = None
-        self.kontakte_refresh(select=""); self._refresh_secrets()
+        if self._bund_name() == name: self._bund_pw = None; self.kontakte_refresh(select="")
+        else: self.kontakte_refresh()
+        self._refresh_secrets()
         self._set_status(f"Schlüsselbund „{name}“ gelöscht. Er liegt noch 30 Tage im Papierkorb.", "ok")
         syncdlg.auto_sync(self, self._kontakt_dir())
 
@@ -1448,8 +1521,9 @@ class App(_TkBase):
            „Tropfen“) und .tlw-Container per Doppelklick – einmal eintragen (nur für diesen Benutzer, ohne
            Adminrechte), bei Sprachwechsel neu beschriftet. Aus: Einstellung „explorer_laufwerke“: false.
            Linux und macOS: Dateien und Ordner im Dateimanager (posixshell.py), Einstellung „explorer_dateien“."""
+        if reise.an(): return                                       # auf dem fremden PC nichts eintragen
         if not sys.platform.startswith("win"):
-            if getattr(tk, "TKWEB", False) or os.environ.get("TROPFEN_CONFIG"): return      # Handy; eigener Ort (Tests, tragbar): nichts eintragen
+            if getattr(tk, "TKWEB", False) or os.environ.get("TROPFEN_CONFIG"): return      # Handy; eigener Ort (Tests): nichts eintragen
             try:
                 from tropfen.gui import posixshell
                 if self._config.get("explorer_dateien", True) is not False and not posixshell.files_installed(): posixshell.install_files()
@@ -1464,6 +1538,11 @@ class App(_TkBase):
                 winshell.install_files(cmd)              # Dateien/Ordner: „Mit Tropfen verschlüsseln“ (wie Laufwerke)
         except Exception:
             pass                                                  # nie den Start stören
+
+    def reise_open(self):
+        """(3.9.7) Einstellungen und Schlüsselbunde neben dem Programm, z. B. auf einem USB-Stick"""
+        from tropfen.gui.reisedlg import ReiseDialog
+        return ReiseDialog(self)
 
     def explorer_dialog(self):
         """(3.9.7) Explorer-Rechtsklick einstellen: Dateien/Ordner, Laufwerke und (Windows 11) das ganze Menü."""
@@ -1618,6 +1697,7 @@ class App(_TkBase):
             self._set_status(f"Tropfen {v} ist geladen und geprüft – wird beim Beenden still eingespielt.", "ok")
 
     def _update_dir(self) -> str:
+        if reise.an(): return os.path.join(reise.ordner(), "updates")
         return os.path.join(os.path.expanduser("~"), ".tropfen-updates") if not getattr(tk, "TKWEB", False) \
             else os.path.join(os.path.expanduser("~"), "updates")
 
@@ -1838,7 +1918,7 @@ class App(_TkBase):
             schwach = self._weak_hint(p)
             note = (f" ({_t(res['note'])})" if res["note"] else "") + schwach
             lvl = "warn" if schwach or hinweise else "ok"
-            note += "".join(" – " + _t(h) for h in hinweise + res["hinweise"])
+            note += "".join(" – " + _t(h) for h in hinweise + res["hinweise"]) + self._wahl_text(dict(mehr=[], angaben=p["angaben"]))
             if p["unterschrift"]: self.sig_text.text(_t("Mit deiner Unterschrift."))
             elif p["until"] < 2 and self._soll_unterschreiben(): self.sig_text.text(_t("Ohne Unterschrift: Die gibt es erst ab S1 + S2."), "warn")
             if fmt == "wav":
@@ -1884,9 +1964,11 @@ class App(_TkBase):
 
         def work():
             try: return dict(decode_auto(p), bund=None)        # welche Stufe es ist, erkennt Tropfen selbst
+            except Verfallen: raise
             except DecodeError as e:
                 for name, m1, m2, m3, x in andere:             # (3.9.7) wie Plugin und Web-App: die anderen gespeicherten probieren
                     try: return dict(decode_auto(dict(p, master1=m1, master2=m2, master3=m3, extra3=x)), bund=name)
+                    except Verfallen: raise
                     except DecodeError: continue
                 if andere: raise DecodeError(_t(str(e)) + " " + _t("Auch kein anderer gespeicherter Schlüsselbund passt.")) from None
                 raise
@@ -1903,7 +1985,7 @@ class App(_TkBase):
             self._set_text(self.output, plain); self._ergebnis_geheim = True; self.sig_text.zeige(res["unterschrift"])
             echt = res["stufe"] >= 2
             self._set_status(satz + _t(f"Entschlüsselt, alle Prüfungen in Ordnung (S{res['stufe']})." if echt else
-                                       "Gelesen. Der Text war nur mit S1 getarnt, nicht wirklich verschlüsselt.") +
+                                       "Gelesen. Der Text war nur mit S1 getarnt, nicht wirklich verschlüsselt.") + self._angaben_text(res["angaben"], False) +
                              (_t("  (Altes Format von Tropfen 2.x – am besten neu verschlüsseln.)") if res["legacy"] else "") +
                              "".join(" – " + _t(h) for h in hinweise), "ok" if echt and not hinweise else "warn")
         self._run_bg("Entschlüssele …", work, done,
@@ -2329,6 +2411,55 @@ class App(_TkBase):
     def _teile_text(info: dict) -> str:
         return " " + _t(f"Aufgeteilt in {len(info['teile'])} Teile – zum Öffnen müssen alle im selben Ordner liegen.") if info.get("teile") else ""
 
+    def _fuellen_merken(self):
+        self._config["datei_fuellen"] = bool(self.datei_fuellen.get()); self.save_settings()
+
+    def _mehr_zeigen(self, namen=None):
+        """Aufschrift des Knopfs „Auch für andere…“"""
+        if namen is not None: self.datei_mehr = list(namen)
+        n = self.datei_mehr
+        self.mehr_txt.set(_t("Auch für andere…") if not n else _t("Auch für: {0}").replace("{0}", ", ".join(n[:3]) + (f" (+{len(n) - 3})" if len(n) > 3 else "")))
+
+    def mehr_open(self):
+        from tropfen.gui import bundliste
+        if self._entsperrt(self.mehr_open): return bundliste.WahlDialog(self, self._kontakt_dir(), self.datei_mehr, self._bund_name(), self._mehr_zeigen)
+
+    def _mehr_bunde(self) -> list:
+        """Schlüsselbunde der Personen, für die neue Dateien außerdem sein sollen: [(Master S1, S2, S3, Zusatz)]"""
+        aus = []
+        for name in self.datei_mehr:
+            if name == self._bund_name(): continue
+            try: d, _w = kontakte.load(name, self._kontakt_dir())
+            except KeyError: raise ValueError(f"Den Schlüsselbund „{name}“ gibt es nicht mehr – wähle neu, für wen die Datei sein soll.") from None
+            aus.append((d["s1_master"], d["s2_master"], d["s3_master"], parse_extra(d["extra_text"])))
+        return aus
+
+    def _datei_wahl(self) -> dict:
+        """Alles, was auf der Seite „Dateien“ für neue Dateien eingestellt ist (die Namen wie bei core.filecrypt.encrypt_file)."""
+        return dict(schutz=self._schutz(), zusatz=int(self.zusatz.get()), teile=self._teile(), unterschrift=self._unterschrift(), mehr=self._mehr_bunde(),
+                    fuellen=bool(self.datei_fuellen.get()), angaben=angaben.aus_wahl(self.datei_gueltig.get(), self.datei_notiz.get()))
+
+    def _klein_wahl(self) -> dict:
+        """Dasselbe für Dateien im Bild und im Funk: Fehlerschutz und Aufteilen gibt es dort auf andere Weise."""
+        return {k: v for k, v in self._datei_wahl().items() if k not in ("schutz", "teile")}
+
+    def _wahl_text(self, wahl: dict) -> str:
+        """Was an der neuen Datei besonders ist, für die Meldung danach."""
+        aus, a = "", wahl["angaben"]
+        if wahl["mehr"]: aus += " " + _t("Öffnen können sie du und: {0}.").replace("{0}", ", ".join(n for n in self.datei_mehr if n != self._bund_name()))
+        if a.get("bis"): aus += " " + _t(f"Sie lässt sich bis {angaben.datum(a['bis'])} öffnen.")
+        if a.get("einmal"): aus += " " + _t("Sie lässt sich auf jedem Gerät nur einmal öffnen.")
+        return aus
+
+    @staticmethod
+    def _angaben_text(a: dict, datei: bool = True) -> str:
+        """Ablauf und Notiz einer geöffneten Nachricht oder Datei."""
+        aus = ""
+        if a.get("bis"): aus += " " + (_t(f"Tropfen öffnet sie noch bis {angaben.datum(a['bis'])}."))
+        if a.get("einmal"): aus += " " + (_t("Sie war nur für einmal gedacht: Noch einmal öffnet Tropfen sie hier nicht.") if datei else
+                                          _t("Sie war nur für einmal gedacht: Noch einmal zeigt Tropfen sie hier nicht."))
+        return aus
+
     def _schutz_merken(self):
         self._config["datei_schutz"] = self._schutz()
         try: self.save_settings()
@@ -2376,6 +2507,11 @@ class App(_TkBase):
         except ValueError as e: self._fail("Schlüsselbund aufteilen", e); return
         return teildlg.AufteilenDialog(self, b, self._bund_name())
 
+    def karte_open(self):
+        """(3.9.7) Wiederherstellungsschlüssel oder Teile eines Schlüsselbunds auf Papier"""
+        from tropfen.gui.kartendlg import KartenDialog
+        return KartenDialog(self)
+
     def zusammen_open(self):
         from tropfen.gui import teildlg
         return teildlg.ZusammenDialog(self)
@@ -2411,15 +2547,15 @@ class App(_TkBase):
         """(3.9.7) Mehrere Dateien und Ordner auf einmal: ein Zielordner, ein Fortschritt."""
         from tropfen.app import stapel
         if not self._unterschrift_bereit(lambda: self.files_encrypt(pfade)): return
-        try: (m1, m2, m3, extra), unter = self._file_keys(), self._unterschrift()
+        try: (m1, m2, m3, extra), wahl = self._file_keys(), self._datei_wahl()
         except ValueError as e: self._fail("Dateien verschlüsseln", e); return
         self._remember_dir(pfade[0])
         ziel = filedialog.askdirectory(title="Wohin mit den verschlüsselten Dateien?", initialdir=os.path.dirname(pfade[0]))
         if not ziel: return
-        loesche, schutz, zusatz, teile, schwach = self._loeschen_ok(pfade), self._schutz(), int(self.zusatz.get()), self._teile(), self._weak_file_hint(m2, m3)
+        loesche, schwach, dazu = self._loeschen_ok(pfade), self._weak_file_hint(m2, m3), self._wahl_text(wahl)
         self._stapel("Dateien verschlüsseln", f"Verschlüssele {len(pfade)} Dateien …",
-                     lambda: dict(stapel.verschluesseln(pfade, ziel, m1, m2, m3, extra, schutz, zusatz, loesche, teile, unter), mit=bool(unter)),
-                     lambda r: _t(f"{len(r['fertig'])} Dateien verschlüsselt → {ziel}.") + (" " + _t(f"{r['geloescht']} Originale verglichen und gelöscht.")
+                     lambda: dict(stapel.verschluesseln(pfade, ziel, m1, m2, m3, extra, loesche, **wahl), mit=bool(wahl["unterschrift"])),
+                     lambda r: _t(f"{len(r['fertig'])} Dateien verschlüsselt → {ziel}.") + dazu + (" " + _t(f"{r['geloescht']} Originale verglichen und gelöscht.")
                                                                                            if loesche else "") + schwach)
 
     def files_decrypt(self, pfade: list):
@@ -2440,7 +2576,7 @@ class App(_TkBase):
         from tropfen.app import umschluesseln as U
         titel = "Schlüsselbund wechseln"
         if not self._entsperrt(lambda: self.umschluesseln(ordner)): return
-        try: neu = (self._bund_name(), *self._file_keys())
+        try: neu, mehr = (self._bund_name(), *self._file_keys()), self._mehr_bunde()
         except ValueError as e: self._fail(titel, e); return
         if self._standard_schluessel():
             messagebox.showwarning(titel, "Wähle oben zuerst den neuen Schlüsselbund. Die Standard-Schlüssel sind öffentlich und schützen nichts.", parent=self); return
@@ -2450,7 +2586,8 @@ class App(_TkBase):
         if not wahl: return
         self._remember_dir(wahl[0]); pfade = U.dateien(wahl)
         if not pfade: messagebox.showinfo(titel, "Dort liegen keine .trpf-Dateien.", parent=self); return
-        if not messagebox.askyesno(titel, _t(f"{len(pfade)} Dateien auf den Schlüsselbund „{neu[0] or _t('eingesetzter Schlüsselbund')}“ umstellen?") + "\n\n" + _t(
+        if not messagebox.askyesno(titel, _t(f"{len(pfade)} Dateien auf den Schlüsselbund „{neu[0] or _t('eingesetzter Schlüsselbund')}“ umstellen?") + (
+                "\n" + _t("Öffnen können sie du und: {0}.").replace("{0}", ", ".join(n for n in self.datei_mehr if n != self._bund_name())) if mehr else "") + "\n\n" + _t(
                 "Tropfen liest jede neue Datei ganz und vergleicht sie, bevor sie die alte ersetzt. Die alte Fassung wird überschrieben und gelöscht.") + "\n" + _t(
                 "Kopien an anderen Orten (Sicherungen, Cloud, schon verschickt) behalten den alten Schlüsselbund."), parent=self): return
         bunde, zusatz = self.alle_bunde(), int(self.zusatz.get())
@@ -2465,7 +2602,7 @@ class App(_TkBase):
             if r["fehler"]:
                 messagebox.showwarning(titel, _t(f"{len(r['fehler'])} Dateien gingen nicht (sie sind unverändert):") + "\n\n" + "\n".join(
                     f"• {os.path.basename(p)}: {_t(g)}" for p, g in r["fehler"][:12]) + ("\n…" if len(r["fehler"]) > 12 else ""), parent=self)
-        self._run_bg(f"Schlüssele {len(pfade)} Dateien um …", lambda: U.umschluesseln(pfade, neu, bunde, zusatz, unter), done)
+        self._run_bg(f"Schlüssele {len(pfade)} Dateien um …", lambda: U.umschluesseln(pfade, neu, bunde, zusatz, unter, mehr), done)
 
     def file_encrypt(self, src: str = None):
         if not src:
@@ -2475,7 +2612,7 @@ class App(_TkBase):
         if not src or not self._unterschrift_bereit(lambda: self.file_encrypt(src)): return
         self._remember_dir(src)
         try:
-            (m1, m2, m3, extra), unter = self._file_keys(), self._unterschrift()
+            (m1, m2, m3, extra), wahl = self._file_keys(), self._datei_wahl()
             size = os.path.getsize(src)
         except (ValueError, OSError) as e:
             self._fail("Datei verschlüsseln", e); return
@@ -2487,10 +2624,10 @@ class App(_TkBase):
         if same_file(dst, src):
             self._fail("Datei verschlüsseln", ValueError("Ziel und Quelle sind dieselbe Datei.")); return
 
-        schutz, zusatz, teile, loesche = self._schutz(), int(self.zusatz.get()), self._teile(), self._loeschen_ok([src])
+        loesche, dazu = self._loeschen_ok([src]), self._wahl_text(wahl)
 
         def work():
-            info = encrypt_file(src, dst, m1, m2, m3, extra, file_type=detect_file(src), schutz=schutz, zusatz=zusatz, teile=teile, unterschrift=unter)
+            info = encrypt_file(src, dst, m1, m2, m3, extra, file_type=detect_file(src), **wahl)
             if loesche:
                 from tropfen.app.stapel import original_loeschen
                 original_loeschen(src, info["path"], m1, m2, m3, extra)
@@ -2503,12 +2640,15 @@ class App(_TkBase):
                 kern = _t(f"Datei verschlüsselt: {info['name']} – {typ_text(info['typ'])}, {von} → {wo} ({nach}, vorher komprimiert)")
             else:
                 kern = _t(f"Datei verschlüsselt: {info['name']} – {typ_text(info['typ'])}, {von} → {wo} ({nach})")
-            kern += self._teile_text(info); schwach = self._weak_file_hint(m2, m3)
+            kern += self._teile_text(info) + dazu; schwach = self._weak_file_hint(m2, m3)
             msg = kern + " " + _t(f"in {_de(info['seconds'])} s.") + (" " + _t("Das Original ist verglichen und gelöscht.") if loesche else "") + schwach
             self.file_info.set(kern); self._set_status(msg, "warn" if schwach else "ok"); self._result(info["path"])
-            self.sig_datei.text(_t("Mit deiner Unterschrift.") if unter else "")
-        self._run_bg(f"Verschlüssele {os.path.basename(src)} ({human_size(size)}) …", work, done,
-                     plan=file_plan(3, size, "enc", zusatz) + (file_plan(3, size, "dec", zusatz)[-1:] if loesche else []))
+            self.sig_datei.text(_t("Mit deiner Unterschrift.") if wahl["unterschrift"] else "")
+        self._run_bg(f"Verschlüssele {os.path.basename(src)} ({human_size(size)}) …", work, done, plan=self._datei_plan(size, wahl, loesche))
+
+    @staticmethod
+    def _datei_plan(size: int, wahl: dict, loesche: bool) -> list:
+        return file_plan(3, size, "enc", wahl["zusatz"], len(wahl["mehr"])) + (file_plan(3, size, "dec", wahl["zusatz"])[-1:] if loesche else [])
 
     def folder_encrypt(self, src: str = None, mode: str = None):
         """(3.9) Ganzer Ordner – als ein Archiv-Strom (beliebig groß, wenig Speicher) oder jede Datei einzeln."""
@@ -2516,13 +2656,13 @@ class App(_TkBase):
         src = src or filedialog.askdirectory(title="Ordner zum Verschlüsseln wählen", initialdir=self._dir())
         if not src or not self._unterschrift_bereit(lambda: self.folder_encrypt(src, mode)): return
         try:
-            (m1, m2, m3, extra), unter = self._file_keys(), self._unterschrift()
+            (m1, m2, m3, extra), wahl = self._file_keys(), self._datei_wahl()
         except ValueError as e:
             self._fail("Ordner verschlüsseln", e); return
         from tropfen.app import stapel
-        schutz, zusatz, teile = self._schutz(), int(self.zusatz.get()), self._teile()
+        dazu = self._wahl_text(wahl); mit = _t("Mit deiner Unterschrift.") if wahl["unterschrift"] else ""
         name = os.path.basename(src.rstrip("/\\")) or _t("Ordner")
-        mode = mode or self._ordner_wie(name)
+        mode = mode or self._ordner_wie(name, src)
         if mode is None: return
         loesche = False
         geloescht = lambda i: " " + _t(f"{i['weg']['geloescht']} Originale verglichen und gelöscht.") + (
@@ -2534,21 +2674,20 @@ class App(_TkBase):
             loesche = self._loeschen_ok([src])
 
             def work(p):
-                info = F.encrypt_folder(src, dst, m1, m2, m3, extra, schutz=schutz, geplant=p, zusatz=zusatz, teile=teile, unterschrift=unter)
+                info = F.encrypt_folder(src, dst, m1, m2, m3, extra, geplant=p, **wahl)
                 if loesche and not info["geaendert"]: info["weg"] = stapel.ordner_loeschen(src, p, info["path"], m1, m2, m3, extra)
                 return info
 
             def gelesen(p, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
-                self._run_bg(f"Verschlüssele Ordner {name} ({human_size(p[1])}) …", lambda: work(p), done,
-                             plan=file_plan(3, p[1], "enc", zusatz) + (file_plan(3, p[1], "dec", zusatz)[-1:] if loesche else []))
+                self._run_bg(f"Verschlüssele Ordner {name} ({human_size(p[1])}) …", lambda: work(p), done, plan=self._datei_plan(p[1], wahl, loesche))
 
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
                 msg = (_t(f"Ordner verschlüsselt: {info['dateien']} Dateien, {human_size(info['size'])} → {os.path.basename(info['path'])}")
-                       + (_t(f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen") if info["uebersprungen"] else "") + "." + self._teile_text(info) + geloescht(info))
-                self.file_info.set(msg); self._set_status(msg, "warn" if info["geaendert"] else "ok"); self._result(info["path"])
-                self.sig_datei.text(_t("Mit deiner Unterschrift.") if unter else "")
+                       + (_t(f" – {info['uebersprungen']} Verknüpfungen o. Ä. übersprungen") if info["uebersprungen"] else "") + "." + self._teile_text(info) + dazu + geloescht(info))
+                self.file_info.set(msg); self._set_status(msg, "warn" if info["geaendert"] or info["gesperrt"] else "ok"); self._result(info["path"])
+                self.sig_datei.text(mit); self._gesperrt_zeigen(info["gesperrt"])
                 if info["geaendert"]:
                     messagebox.showwarning("Ordner verschlüsseln", _t(
                         "Während des Verschlüsselns hat ein Programm in diese Dateien geschrieben. Das Neueste davon fehlt in der verschlüsselten Datei:")
@@ -2560,22 +2699,45 @@ class App(_TkBase):
             out = F._frei(os.path.join(out, name + " (" + _t("verschlüsselt") + ")")); loesche = self._loeschen_ok([src])
 
             def einzeln():
-                info = F.encrypt_folder_each(src, out, m1, m2, m3, extra, schutz=schutz, zusatz=zusatz, teile=teile, unterschrift=unter)
+                info = F.encrypt_folder_each(src, out, m1, m2, m3, extra, **wahl)
                 if loesche: info["weg"] = stapel.einzeln_loeschen(src, info["pfade"], m1, m2, m3, extra)
                 return info
 
             def done(info, err):
                 if err is not None: self._fail("Ordner verschlüsseln", err); return
-                msg = _t(f"{info['dateien']} Dateien einzeln verschlüsselt → {info['ziel']}.") + geloescht(info)
-                self.file_info.set(msg); self._set_status(msg, "ok"); self._result(info["ziel"])
-                self.sig_datei.text(_t("Mit deiner Unterschrift.") if unter else "")
+                msg = _t(f"{info['dateien']} Dateien einzeln verschlüsselt → {info['ziel']}.") + dazu + geloescht(info)
+                self.file_info.set(msg); self._set_status(msg, "warn" if info["fehler"] else "ok"); self._result(info["ziel"])
+                self.sig_datei.text(mit); self._gesperrt_zeigen([os.path.relpath(p, src) for p, _g in info["fehler"]])
             self._run_bg(f"Verschlüssele jede Datei in {name} …", einzeln, done)
 
-    def _ordner_wie(self, name: str):
-        """Als eine Datei („strom“) oder jede einzeln („einzeln“)? None: abgebrochen."""
-        wahl = [None]
+    def _gesperrt_zeigen(self, namen: list):
+        if namen:
+            messagebox.showwarning("Ordner verschlüsseln", _t(
+                "Diese Dateien sind nicht dabei. Ein anderes Programm hält sie gerade fest, oder dein Benutzerkonto darf sie nicht lesen:")
+                + "\n\n" + "\n".join("• " + n for n in namen[:15]) + (f"\n… (+{len(namen) - 15})" if len(namen) > 15 else ""), parent=self)
+
+    def _ordner_wie(self, name: str, src: str):
+        """Als eine Datei („strom“) oder jede einzeln („einzeln“)? None: abgebrochen. Nebenbei zählt Tropfen, was in dem Ordner ist."""
+        wahl, zahl = [None], []
         d = B.Fenster(self, "Ordner verschlüsseln", 560, spaeter=True)
         B.text(d.innen, _t("Wie soll „{0}“ verschlüsselt werden?").replace("{0}", name), art="fett").pack(fill="x")
+        inhalt = tk.StringVar(value=_t("Tropfen zählt, was darin ist …")); B.text(d.innen, textvariable=inhalt, rolle="mut").pack(fill="x", pady=(6, 0))
+
+        def zaehlen():
+            from tropfen.core.folder import plan
+            try: p = plan(src); zahl.append((sum(1 for _ti, x in p[0] if x), sum(ti.size for ti, x in p[0] if x), len(p[4])))
+            except (OSError, ValueError) as e: zahl.append(klartext(e))
+
+        def zeigen():
+            if not d.winfo_exists(): return
+            if not zahl: d.after(150, zeigen); return
+            z = zahl[0]
+            if isinstance(z, str): inhalt.set(_t(z)); return
+            s = sum(x[1] for x in file_plan(3, z[1], "enc", int(self.zusatz.get()), len(self.datei_mehr)))
+            dauer = _t("ein paar Sekunden") if s < 15 else _t(f"{max(1, round(s / 60))} Minuten") if s >= 90 else _t("eine Minute") if s >= 40 else _t("eine halbe Minute")
+            inhalt.set(_t(f"{z[0]} Dateien, zusammen {human_size(z[1])}. Das dauert ungefähr {dauer}.") + (" " + _t(
+                f"{z[2]} davon hält gerade ein anderes Programm fest, die kommen nicht mit.") if z[2] else ""))
+        threading.Thread(target=zaehlen, daemon=True).start(); d.after(150, zeigen)
 
         def nimm(w): wahl[0] = w; d.destroy()
         for w, titel, was, stil in (
@@ -2628,6 +2790,7 @@ class App(_TkBase):
 
         def work():
             try: return dict(decrypt_file(src, out_dir, m2, m3, extra, master1=m1), bund=None)
+            except Verfallen: raise
             except DecodeError:
                 from tropfen.core.filecheck import welcher_bund   # (3.9.7) passt ein anderer gespeicherter Schlüsselbund?
                 name = welcher_bund(src, andere) if andere else None
@@ -2639,12 +2802,14 @@ class App(_TkBase):
             aufraeumen()
             if err is not None: self._fail("Datei entschlüsseln", err); return
             satz = self._passt_zu(info["bund"]) + " " if info["bund"] else ""
-            msg = (f"Datei entschlüsselt und vollständig geprüft: gespeichert als {info['path']} "
-                   f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).")
+            msg = _t(f"Datei entschlüsselt und vollständig geprüft: gespeichert als {info['path']} "
+                     f"({typ_text(info.get('typ') or 'Datei')}, {human_size(int(info.get('size', 0)))}).")
             if info["repariert"]:                                 # der Fehlerschutz hat geholfen – die Quelle ist aber beschädigt
-                msg = _t(msg) + " " + _t(f"{info['repariert']} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie "
+                msg += " " + _t(f"{info['repariert']} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie "
                                          "der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).")
-            self.file_info.set(msg); self._set_status(satz + _t(msg), "warn" if info["repariert"] else "ok"); self._result(info["path"])
+            msg += self._angaben_text(info["angaben"])
+            self.file_info.set(msg + ("\n\n" + _t("Notiz:") + " " + info["angaben"]["notiz"] if info["angaben"].get("notiz") else ""))
+            self._set_status(satz + msg, "warn" if info["repariert"] else "ok"); self._result(info["path"])
             self.sig_datei.zeige(info["unterschrift"])
             self._preview(info["path"])
         self._run_bg(f"Entschlüssele {os.path.basename(src)} …", work, done, plan=file_plan(head["stage"], head["size"], "dec"),
@@ -2683,7 +2848,7 @@ class App(_TkBase):
                                            initialfile=(os.path.splitext(os.path.basename(cov))[0] + "_.png") if cov else "bild.png")
         if not dst: return
         try:
-            (m1, m2, m3, extra), zusatz, unter = self._file_keys(), int(self.zusatz.get()), self._unterschrift()
+            (m1, m2, m3, extra), wahl = self._file_keys(), self._klein_wahl()
             # (3.9.7, Grok C-14) echte Grenze eines Bildes statt pauschal 64 MiB (ein Bild fasst ≈ 14 MiB): gleich hier
             # ablehnen, nicht erst nach dem Verschlüsseln. Lässt sich die Datei packen, darf sie größer sein.
             size, kind = os.path.getsize(src), detect_file(src)
@@ -2696,7 +2861,7 @@ class App(_TkBase):
 
         def work():
             with open(src, "rb") as f: data = f.read()
-            enc = encrypt_bytes(data, os.path.basename(src), m1, m2, m3, extra, file_type=kind, mtime=os.path.getmtime(src), zusatz=zusatz, unterschrift=unter)
+            enc = encrypt_bytes(data, os.path.basename(src), m1, m2, m3, extra, file_type=kind, mtime=os.path.getmtime(src), **wahl)
             cover = None
             if cov:
                 with open(cov, "rb") as f: cover = f.read()
@@ -2708,7 +2873,8 @@ class App(_TkBase):
             if err is not None: self._fail("Im Bild verstecken", err); return
             msg = (f"Datei versteckt: {os.path.basename(src)} ({human_size(info['size'])}) im Bild "
                    f"{os.path.basename(dst)} ({human_size(info['png'])}). Öffnen mit „Datei entschlüsseln…“ (Bild wählen).")
-            self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst); self.sig_datei.text(_t("Mit deiner Unterschrift.") if unter else "")
+            msg = _t(msg) + self._wahl_text(wahl)
+            self.file_info.set(msg); self._set_status(msg, "ok"); self._result(dst); self.sig_datei.text(_t("Mit deiner Unterschrift.") if wahl["unterschrift"] else "")
         self._run_bg(f"Verstecke {os.path.basename(src)} im Bild …", work, done)
 
     def file_radio(self):
@@ -2717,7 +2883,7 @@ class App(_TkBase):
         if not src or not self._unterschrift_bereit(self.file_radio): return
         self._remember_dir(src)
         try:
-            (m1, m2, m3, extra), zusatz, unter = self._file_keys(), int(self.zusatz.get()), self._unterschrift()
+            (m1, m2, m3, extra), wahl = self._file_keys(), self._klein_wahl()
             sr = self._num(self.sr, "sr", int)
             o = self._ofdm_settings(); check_ofdm_settings(sr, o)
             size = os.path.getsize(src)
@@ -2736,7 +2902,7 @@ class App(_TkBase):
         if not fp: return
 
         def work():
-            data, info = file_radio_payload(src, m1, m2, m3, extra, zusatz, unter)
+            data, info = file_radio_payload(src, m1, m2, m3, extra, **wahl)
             sigs, winfo, sess = message_signals(data, ITYPE_FILE, sr, o)
             paths = wav_names(fp, len(sigs))
             for path, x in zip(paths, sigs): write_private_file(path, to_wav_bytes(x, sr))
@@ -2750,7 +2916,7 @@ class App(_TkBase):
                              f"→ {len(paths)} WAV-Datei(en) ab {os.path.basename(paths[0])}: "
                              f"{ofdm_wav_text(w)}. Fehlen beim Empfänger Pakete: „Nachschub-WAV…“.", "ok")
         self._run_bg(f"Bereite {os.path.basename(src)} für den Funk vor …", work, done,
-                     plan=file_plan(3, size, "enc") + [("selftest", 2.0, "Selbsttest")])
+                     plan=self._datei_plan(size, wahl, False) + [("selftest", 2.0, "Selbsttest")])
 
     def more_wav(self):
         if self._last_session is None:

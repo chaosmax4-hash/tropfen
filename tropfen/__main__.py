@@ -7,6 +7,8 @@ VIEWS = {"--einfach": "einfach", "--erweitert": "erweitert"}
 
 
 def main():
+    from tropfen import speicherschutz
+    speicherschutz.start(streng=len(sys.argv) > 1 and sys.argv[1] in ("laufwerke", "laufwerk-arbeit"))      # keine Speicherabbilder mit Schlüsseln
     # (3.9.7) Fenster „Laufwerke verschlüsseln“ (läuft mit Administratorrechten als eigener Prozess)
     if len(sys.argv) > 1 and sys.argv[1] == "laufwerke":
         from tropfen.gui.laufwerke import run as laufwerke_run

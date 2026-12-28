@@ -2,7 +2,7 @@
    Oberfläche läuft über tkweb und wird wie von Hand bedient – Text, Dateien mit Dateiauswahl, Schlüsselbund,
    Ton-Datei, Meldungen, Hilfe, Live-Leiste und Live-Funk-Fenster („Mehr…“), Zurück-Taste, Beenden.
    Aufruf: python3 test_ui.py [Tropfen-Ordner]   (braucht: pip install playwright; playwright install chromium)"""
-import hashlib, os, re, shutil, sys, time
+import os, re, shutil, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 if len(sys.argv) > 1: os.environ["TROPFEN_SRC"] = os.path.abspath(sys.argv[1])
@@ -167,6 +167,33 @@ finally:
 ok(not u.errs, f"keine JavaScript-Fehler ({len(u.errs)}) {u.errs[:3]}")
 log = u.devlog()
 ok("Traceback" not in log, "kein Python-Traceback" + ("" if "Traceback" not in log else ":\n" + log[-3000:]))
+
+# ======================================================================== altes Handy: „Android System WebView“ ohne Updates
+if os.path.exists(CFG): os.remove(CFG)
+save_config({"hinweis_gesehen": True, "updates": "aus"}, CFG)
+u = UI(8782, view="-", home=HOME, cfg=CFG, alt=True); pg = u.pg
+try:
+    ok(pg.evaluate("document.documentElement.classList.contains('ohne-gap') && 'replaceChildren' in Element.prototype"), "altes Handy: fehlende Funktionen erkannt und nachgerüstet")
+    ok(f"Tropfen {VER}" in pg.locator(".tkwin:not(.hidden) .tktitle").inner_text(), "altes Handy: das Fenster steht da")
+    ENG = """() => { const w = [...document.querySelectorAll('.tkwin:not(.hidden)')].pop(), eng = [];      // Knöpfe und Felder, die sich (fast) berühren
+        for (const z of w.querySelectorAll('.k-Fluss')) { const k = [...z.querySelectorAll('.tkbtn, .tkcheck, .tkradio, .tkcombo, .tkentry')].filter(e => e.offsetParent).map(e => [e, e.getBoundingClientRect()]);
+          for (const [a, x] of k) for (const [b, y] of k) if (a !== b && y.left >= x.right - 1 && y.top < x.bottom && x.top < y.bottom && y.left - x.right < 5) eng.push(a.textContent.trim().slice(0, 20) + '|' + b.textContent.trim().slice(0, 20)); }
+        const f = w.getBoundingClientRect(); return [eng, f.width === innerWidth && f.height === innerHeight, document.documentElement.scrollWidth <= innerWidth]; }"""
+    for seite in ("Nachricht", "Dateien", "Schlüssel", "Ton", "Einstellungen"):
+        u.seite(seite); u.wait(300); eng, voll, breit = pg.evaluate(ENG); ok(not eng and voll and breit, f"altes Handy, Seite „{seite}“: füllt den Bildschirm, Abstände stimmen {eng[:4]}"); u.shot(f"ui_alt_{seite}")
+    u.seite("Hilfe"); u.wait(700); u.shot("ui_alt_hilfe"); ok(pg.locator(".tkwin:not(.hidden) .tkrich .t-h1").count() >= 1, "altes Handy: Hilfe")
+finally:
+    u.close()
+ok(not u.errs, f"altes Handy: keine JavaScript-Fehler {u.errs[:3]}")
+
+# ======================================================================== noch älter: ein Satz statt eines Startbilds, das nie verschwindet
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b = pw.chromium.launch(); c = b.new_context(viewport={"width": 360, "height": 640}, locale="de-DE"); pg = c.new_page(); fehler = []; pg.on("pageerror", lambda e: fehler.append(str(e)))
+    pg.add_init_script("CSS.supports = () => false; window.TkBridge = { post() { window.GESENDET = 1; }, anzeigeAktualisieren() { window.LADEN = 1; } };")
+    pg.goto("file://" + os.path.join(HERE, "..", "app", "src", "main", "assets", "web", "index.html")); pg.wait_for_timeout(600)
+    ok("Android System WebView" in pg.locator("#splash").inner_text(), "viel zu alte Anzeige: das Startbild sagt, was zu tun ist"); pg.screenshot(path=os.path.join(S, "shots", "ui_zu_alt.png"))
+    pg.get_by_role("button", name="Play Store öffnen").click(); ok(pg.evaluate("window.LADEN === 1 && !window.GESENDET") and not fehler, f"… der Knopf öffnet den Laden, sonst läuft nichts {fehler[:2]}"); b.close()
 
 print(f"\n{'ALLE OK' if not fails else f'{fails} FEHLER'}  ({time.time() - T0:.0f} s)")
 sys.exit(1 if fails else 0)

@@ -25,7 +25,7 @@ ok(set(SPRACHEN) == {"en", "ja", "zh"} and all(d["format"] == "tropfen-sprache" 
    "eingebaut: " + ", ".join(f"{c} ({d['name']})" for c, d in SPRACHEN.items()))
 DEUTSCH = re.compile(r"[äöüÄÖÜß„]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|"
                      r"nur|alle|wie|als|bei|nach|Datei|Schlüssel|Fehler|Stufe|Ordner|Nachricht)\b")
-GLEICH = {k for k, v in EN["texte"].items() if not re.search(r"[A-Za-z]{2}", re.sub(r"\{\d+\}|Tropfen|BitLocker|Gist|ID|kbit/s|Web|Anna|Bert|DELETE|Ctrl|Shift|Enter|Alt|Cmd|\d to \d", "", v))}
+GLEICH = {k for k, v in EN["texte"].items() if not re.search(r"[A-Za-z]{2}", re.sub(r"\{\d+\}|Tropfen|BitLocker|Gist|ID|kbit/s|Web|Anna|Bert|DELETE|Ctrl|Shift|Enter|Alt|Cmd|\d to \d|Debian|Ubuntu|Mint|Chrome|Edge|Brave|Firefox|\.deb|\.zip", "", v))}
 CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 for c in ("ja", "zh"):
     tx = SPRACHEN[c]["texte"]

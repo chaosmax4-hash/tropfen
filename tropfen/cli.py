@@ -106,13 +106,15 @@ def _schutz(a) -> int:
 
 
 def _zusatz_wahl(p, was: str = "Dateien"):
-    p.add_argument("--zusatzschichten", choices=["an", "aus"], help=f"vier Zusatz-Schichten über S3 legen (Kalyna, Kuznyechik, SM4, ARIA) – {was} (Standard: wie in der App eingestellt, sonst aus)")
+    p.add_argument("--zusatzschichten", choices=["aus", "an", "alle"], help=f"über S3 Zusatz-Schichten legen: an = vier (Kalyna, Kuznyechik, SM4, ARIA), alle = neun (dazu Camellia, SEED, LEA, Serpent, "
+                   f"Twofish) – {was} (Standard: wie in der App eingestellt, sonst aus)")
 
 
 def _zusatz(a) -> int:
     from tropfen.data.config import load_config
     wahl = getattr(a, "zusatzschichten", None)
-    return int(wahl == "an" if wahl else load_config().get("zusatz_schichten", False))
+    from tropfen.core import zusatz
+    return ("aus", "an", "alle").index(wahl) if wahl else zusatz.satz(load_config().get("zusatz_schichten", 0))
 
 
 def _unterschrift_wahl(p):
@@ -158,6 +160,76 @@ def _loesch_wahl(p):
                    "(auf SSDs und USB-Sticks können Reste bleiben)")
 
 
+def _dauer(text: str) -> int:
+    """„7d“, „12h“, „30min“ oder ein Datum („2026-12-31“, „2026-12-31 18:00“) → Zeitpunkt in ms"""
+    t = text.strip().lower(); m = re.fullmatch(r"(\d+)\s*(min|h|d|w)", t)
+    if m: return int((time.time() + int(m[1]) * {"min": 60, "h": 3600, "d": 86400, "w": 7 * 86400}[m[2]]) * 1000)
+    for muster in ("%Y-%m-%d %H:%M", "%Y-%m-%dt%H:%M", "%d.%m.%Y %H:%M", "%Y-%m-%d", "%d.%m.%Y"):
+        try: z = time.strptime(t, muster)
+        except ValueError: continue
+        return int((time.mktime(z) + (0 if "%H" in muster else 86399)) * 1000)      # ohne Uhrzeit: der ganze Tag gilt noch
+    raise argparse.ArgumentTypeError("bitte so angeben: 12h, 7d oder 2026-12-31 18:00")
+
+
+def _angaben_wahl(p, datei: bool = True):
+    p.add_argument("--gueltig-bis", type=_dauer, metavar="WANN", help="danach öffnet Tropfen sie nicht mehr: 30min, 12h, 7d, 2026-12-31 oder „2026-12-31 18:00“")
+    p.add_argument("--einmal", action="store_true", help="auf jedem Gerät nur einmal zu öffnen")
+    if not datei: return
+    p.add_argument("--notiz", help="Text für den Empfänger, steckt verschlüsselt mit in der Datei")
+    p.add_argument("--groesse-verbergen", choices=["an", "aus"], help="auf eine Größenstufe auffüllen, höchstens 6 %% mehr (Standard: wie in der App eingestellt, sonst aus)")
+    _mehr_wahl(p)
+
+
+def _mehr_wahl(p):
+    p.add_argument("--auch-fuer", action="append", metavar="NAME", help="weiterer Schlüsselbund, der sie öffnen soll – gespeicherter Name oder Datei, auch mehrmals")
+
+
+def _angaben(a) -> dict:
+    from tropfen.core import angaben
+    return angaben.neu(a.gueltig_bis or 0, a.einmal, getattr(a, "notiz", None) or "")
+
+
+def _mehr(a) -> list:
+    """Schlüsselbunde aus --auch-fuer: [(S1, S2, S3, Zusatz)]"""
+    from tropfen.core.keys import parse_extra
+    from tropfen.data import kontakte
+    from tropfen.data.bundle import bundle_load
+    aus = []
+    for name in getattr(a, "auch_fuer", None) or ():
+        if os.path.exists(name): d, warn, _how = bundle_load(name, 1000, 750.0, 2500.0)
+        elif _gespeichert(name): d, warn = kontakte.load(_gespeichert(name))
+        else: raise ValueError(f"Den Schlüsselbund „{name}“ (--auch-fuer) gibt es nicht – weder als Datei noch unter den gespeicherten.")
+        if warn: raise ValueError(f"Schlüsselbund „{name}“: {warn}".replace("\n", " "))
+        aus.append((d["s1_master"], d["s2_master"], d["s3_master"], parse_extra(d["extra_text"])))
+    return aus
+
+
+def _datei_wahl(a, klein: bool = False) -> dict:
+    """Alles für core.filecrypt.encrypt_file, was im Aufruf oder in den Einstellungen steht. klein: Funk (ohne Fehlerschutz und Teile)"""
+    from tropfen.data.config import load_config
+    g = getattr(a, "groesse_verbergen", None)
+    aus = dict(zusatz=_zusatz(a), unterschrift=_unterschrift(a), mehr=_mehr(a), angaben=_angaben(a), fuellen=g == "an" if g else load_config().get("datei_fuellen", False))
+    return aus if klein else dict(aus, schutz=_schutz(a), teile=a.teile or 0)
+
+
+def _angaben_sagen(d: dict, datei: bool = True):
+    from tropfen.core import angaben
+    if d.get("notiz"): _say(f"Notiz: {d['notiz']}")
+    if d.get("bis"): _say(f"Gültig bis {angaben.datum(d['bis'])}.")
+    if d.get("einmal"): _say("Nur für einmal gedacht – noch einmal öffnet Tropfen sie auf diesem Gerät nicht.")
+
+
+def _stark(a, k: dict, bis: int = 3):
+    """Verschlüsseln mit leicht zu erratenden Schlüsseln nur ausdrücklich (--unsicher) – die Oberfläche warnt an derselben Stelle."""
+    if getattr(a, "unsicher", False): return
+    from tropfen.core.keys import SCHWACH, estimate_bits, s3_bits
+    werte = [("Master S1", estimate_bits(k["master1"])), ("Master S2", estimate_bits(k["master2"]))][:bis]
+    if bis == 3: werte.append(("Master S3 mit Zusatzschlüssel", s3_bits(k["master3"], k["zusatz"] or "")[0]))
+    name, bit = min(werte, key=lambda x: x[1])
+    if bit < SCHWACH:
+        raise ValueError(f"{name} ist leicht zu erraten (≈ {bit:.0f} Bit). Nimm einen gewürfelten Schlüsselbund („tropfen bund-erzeugen“) – oder mit --unsicher trotzdem.")
+
+
 def _mit_schutz(stufe: int) -> str:
     from tropfen.core.fehlerschutz import STUFEN
     return f", Fehlerschutz {STUFEN[stufe][0]}" if stufe else ""
@@ -180,7 +252,7 @@ def build_parser():
     p.add_argument("--format", default="text", choices=["text", "bin", "wav"], help="Ausgabe: Text/Code, Bits oder WAV")
     p.add_argument("--audio", default="ofdm", choices=["bfsk", "ofdm"], help="WAV-Verfahren (Standard OFDM)")
     p.add_argument("--ausgabe", help="Ausgabedatei (bei WAV Pflicht; sonst stdout)")
-    _zusatz_wahl(p, "nur mit Stufe 3"); _unterschrift_wahl(p); _keys(p); _audio(p)
+    _zusatz_wahl(p, "nur mit Stufe 3"); _unterschrift_wahl(p); _angaben_wahl(p, False); _keys(p); _audio(p)
 
     p = sub.add_parser("entschluesseln", help="Text, Bits oder WAV-Aufnahmen entschlüsseln")
     p.add_argument("--stufe", type=int, default=0, choices=[0, 1, 2, 3], help="0 = automatisch (Standard)")
@@ -196,17 +268,17 @@ def build_parser():
     p.add_argument("datei", nargs="+", help="eine oder mehrere Dateien"); p.add_argument("--ziel", help="Ausgabedatei (Standard: <datei>.trpf); bei mehreren Dateien ein Ordner")
     _immer_alle(p)
     p.add_argument("--kompression", choices=["auto", "an", "aus"], default="auto", help="nur bei einer einzelnen Datei")
-    _ersetzen(p); _schutz_wahl(p); _zusatz_wahl(p); _teile_wahl(p); _unterschrift_wahl(p); _loesch_wahl(p); _keys(p)
+    _ersetzen(p); _schutz_wahl(p); _zusatz_wahl(p); _teile_wahl(p); _unterschrift_wahl(p); _angaben_wahl(p); _loesch_wahl(p); _keys(p)
 
     p = sub.add_parser("ordner-verschluesseln", help="(3.9) ganzen Ordner verschlüsseln – als ein Strom (beliebig groß) oder einzeln")
     p.add_argument("ordner"); p.add_argument("--ziel", help="Ausgabe: .trpf (Strom) bzw. Zielordner (--einzeln)")
     p.add_argument("--einzeln", action="store_true", help="jede Datei einzeln als .trpf (gleiche Unterordner)")
     _immer_alle(p)
-    _ersetzen(p); _schutz_wahl(p); _zusatz_wahl(p); _teile_wahl(p); _unterschrift_wahl(p); _loesch_wahl(p); _keys(p)
+    _ersetzen(p); _schutz_wahl(p); _zusatz_wahl(p); _teile_wahl(p); _unterschrift_wahl(p); _angaben_wahl(p); _loesch_wahl(p); _keys(p)
 
     p = sub.add_parser("umschluesseln", help="(3.9.7) vorhandene .trpf-Dateien auf einen neuen Schlüsselbund umstellen (--bund: der neue; geöffnet werden sie mit "
                                              "den gespeicherten)")
-    p.add_argument("datei", nargs="+", help="Dateien oder Ordner (mit allen Unterordnern)"); _zusatz_wahl(p); _keys(p)
+    p.add_argument("datei", nargs="+", help="Dateien oder Ordner (mit allen Unterordnern)"); _zusatz_wahl(p); _mehr_wahl(p); _keys(p)
 
     p = sub.add_parser("zusammensetzen", help="(3.9.7) aus den Teilen einer aufgeteilten .trpf wieder eine Datei machen (braucht keinen Schlüssel)")
     p.add_argument("datei", help="irgendein Teil; die anderen liegen daneben"); p.add_argument("--ziel", help="Ausgabedatei"); _ersetzen(p)
@@ -234,7 +306,7 @@ def build_parser():
     p = sub.add_parser("datei-funk", help="Datei verschlüsseln und als OFDM-WAV(s) für den Funk ausgeben")
     p.add_argument("datei"); p.add_argument("--ausgabe", required=True, help="WAV-Datei (bei mehreren Teilen _1von3 …)")
     _immer_alle(p)
-    _zusatz_wahl(p); _unterschrift_wahl(p); _keys(p); _audio(p)
+    _zusatz_wahl(p); _unterschrift_wahl(p); _angaben_wahl(p); _keys(p); _audio(p)
 
     p = sub.add_parser("kanaltest-erzeugen", help="Kanaltest-WAV erzeugen")
     p.add_argument("--ausgabe", required=True); p.add_argument("--sr", type=int, default=48000)
@@ -274,7 +346,7 @@ def build_parser():
     g.add_argument("--ordner", help="Cloud-/USB-Ordner für tropfen-sync.trps")
     g.add_argument("--gist", nargs="?", const="", metavar="GIST_ID", help="privater GitHub-Gist (ohne ID: neu anlegen)")
     g.add_argument("--repo", metavar="BESITZER/NAME", help="privates GitHub-Repository")
-    g.add_argument("--server", metavar="URL", help="eigener Sync-Server (tools/sync_server.py)")
+    g.add_argument("--server", metavar="URL", help="eigener Sync-Server (siehe sync-server)")
     g.add_argument("--export", metavar="DATEI", help="Tresor in eine Datei schreiben (Gerät zu Gerät)")
     g.add_argument("--import", dest="import_", metavar="DATEI", help="Tresor aus einer Datei übernehmen")
     g.add_argument("--fassungen", action="store_true", help="(3.9.7) die letzten 5 überschriebenen Tresore auflisten")
@@ -287,6 +359,8 @@ def build_parser():
     g.add_argument("--zurueck", type=int, metavar="NR", help="diesen Eintrag zurückholen")
     g.add_argument("--weg", type=int, metavar="NR", help="diesen Eintrag endgültig löschen")
     g.add_argument("--leeren", action="store_true", help="alle endgültig löschen")
+
+    sub.add_parser("sync-server", help="(3.9.7) eigener Server für den Geräte-Sync (speichert nur verschlüsselte Tresore)")
 
     sub.add_parser("benchmark", help="Geschwindigkeit messen (Schlüsselableitung, LDPC, Modem, Fountain)")
     sub.add_parser("selbsttest", help="kurzer Rundweg aller Stufen, Datei-Container und OFDM")
@@ -349,6 +423,17 @@ def _tresor_auf():
     """Sind die gespeicherten Schlüsselbunde auf diesem Gerät geschützt: über das Benutzerkonto öffnen, sonst mit $TROPFEN_TRESOR_PASSWORT oder fragen."""
     from tropfen.data import tresor
     if tresor.zustand() != "zu" or tresor.oeffnen_konto(): return
+    if tresor.fido_liste() and "TROPFEN_TRESOR_PASSWORT" not in os.environ and sys.stdin is not None and sys.stdin.isatty():
+        from tropfen.data import fido
+
+        class Frage(fido.Rueckfrage):
+            def pin(self): return getpass.getpass("PIN des Sicherheitsschlüssels: ")
+            def beruehren(self): _say("Bitte den Sicherheitsschlüssel berühren …")
+        if fido.geht():
+            try:
+                if tresor.oeffnen_fido(Frage()): return
+            except ValueError as ex: _say(str(ex))
+            if "passwort" not in tresor.arten(): raise ValueError("Die gespeicherten Schlüsselbunde sind gesperrt.")
     pw = os.environ.get("TROPFEN_TRESOR_PASSWORT")
     if pw is None and sys.stdin is not None and sys.stdin.isatty():
         import getpass
@@ -457,8 +542,9 @@ def cmd_verschluesseln(a):
     elif a.eingabe:
         with open(a.eingabe, "r", encoding="utf-8-sig") as f: raw = f.read()
     else: raw = _stdin()
-    p = dict(_secrets(a), raw=raw, in_fmt="text", until=a.stufe, inv=False, rev=False, out_fmt=a.format, auto_fix=True,
-             sr=a.sr, bps=a.bps, f0=a.f0, f1=a.f1, audio_mode=a.audio, zusatz=_zusatz(a), unterschrift=_unterschrift(a) if a.stufe >= 2 else None)
+    k = _secrets(a, True); _stark(a, k, a.stufe)
+    p = dict(k, raw=raw, in_fmt="text", until=a.stufe, inv=False, rev=False, out_fmt=a.format, auto_fix=True,
+             sr=a.sr, bps=a.bps, f0=a.f0, f1=a.f1, audio_mode=a.audio, zusatz=_zusatz(a), unterschrift=_unterschrift(a) if a.stufe >= 2 else None, angaben=_angaben(a))
     if a.format == "wav":
         if not a.ausgabe: raise ValueError("WAV braucht --ausgabe DATEI.wav")
         if a.audio == "ofdm":
@@ -486,7 +572,7 @@ def _decode_text(a, raw: str, until: int, extra=None) -> str:
     job = decode_job if a.stufe else decode_auto           # --stufe 0: passt die vermutete Stufe nicht, die andere probieren
     res = _run(a, lambda: job(p), text_plan(until, len(raw), False))
     _say(f"OK – {res['info']}" + ("  (Altformat 2.x)" if res.get("legacy") else ""))
-    _unterschrift_sagen(res["unterschrift"])
+    _unterschrift_sagen(res["unterschrift"]); _angaben_sagen(res["angaben"], False)
     return res["plain"]
 
 
@@ -586,25 +672,25 @@ def cmd_datei_verschluesseln(a):
         from tropfen.app import stapel
         ziel = a.ziel or "."
         if not os.path.isdir(ziel): raise ValueError(f"„{ziel}“ ist kein Ordner – bei mehreren Dateien muss --ziel ein Ordner sein")
-        k = _secrets(a)
-        return _viele(a, _run(a, lambda: stapel.verschluesseln(a.datei, ziel, k["master1"], k["master2"], k["master3"], k["extra3"], _schutz(a), _zusatz(a),
-                                                               a.original_loeschen, a.teile or 0, _unterschrift(a))), "verschlüsselt (S1 + S2 + S3)")
+        k = _secrets(a, True); _stark(a, k); wahl = _datei_wahl(a)
+        return _viele(a, _run(a, lambda: stapel.verschluesseln(a.datei, ziel, k["master1"], k["master2"], k["master3"], k["extra3"], a.original_loeschen,
+                                                               **wahl)), "verschlüsselt (S1 + S2 + S3)")
     a.datei = a.datei[0]
     dst = a.ziel or a.datei + FILE_EXT
     from tropfen.data.fileio import same_file
     if same_file(dst, a.datei): raise ValueError("Ziel und Quelle sind dieselbe Datei")   # vor dem (evtl. fragenden) Schlüssel
     _nicht_da(dst, a)
-    k = _secrets(a)
+    k = _secrets(a, True); _stark(a, k); wahl = _datei_wahl(a)
     from tropfen.app.jobs import file_plan
     kind = detect_file(a.datei)
     comp = None if a.kompression == "auto" else (a.kompression == "an")
     t0 = time.monotonic()
-    info = _run(a, lambda: encrypt_file(a.datei, dst, k["master1"], k["master2"], k["master3"], k["extra3"], comp, kind, schutz=_schutz(a), zusatz=_zusatz(a),
-                                        teile=a.teile or 0, unterschrift=_unterschrift(a)),
-                file_plan(3, os.path.getsize(a.datei), "enc", _zusatz(a)))
+    info = _run(a, lambda: encrypt_file(a.datei, dst, k["master1"], k["master2"], k["master3"], k["extra3"], comp, kind, **wahl),
+                file_plan(3, os.path.getsize(a.datei), "enc", wahl["zusatz"], len(wahl["mehr"])))
     dst = info["path"]
     _say(f"verschlüsselt ({STUFE3[info['zusatz']]}): {info['name']} – {info['typ']}, {human_size(info['size'])} → {dst} "
-         f"({human_size(info['out_size'])}{', komprimiert' if info['komprimiert'] else ''}{_mit_schutz(info['schutz'])}{', unterschrieben' if info.get('unterschrift') else ''}) in {time.monotonic() - t0:.1f} s")
+         f"({human_size(info['out_size'])}{', komprimiert' if info['komprimiert'] else ''}{_mit_schutz(info['schutz'])}{', unterschrieben' if info.get('unterschrift') else ''}"
+         f"{', für ' + str(info['mehrere'] + 1) + ' Schlüsselbunde' if info['mehrere'] else ''}) in {time.monotonic() - t0:.1f} s")
     _teile_sagen(info)
     if a.original_loeschen:
         from tropfen.app.stapel import original_loeschen
@@ -621,11 +707,11 @@ def _teile_sagen(info: dict):
 def cmd_umschluesseln(a):
     from tropfen.app import umschluesseln as U
     if not _angegeben(a): raise ValueError("Der neue Schlüsselbund fehlt: --bund NAME (oder --masterN, --fragen).")
-    k = _secrets(a); neu = ("", k["master1"], k["master2"], k["master3"], k["extra3"])
+    k = _secrets(a, True); _stark(a, k); neu, mehr = ("", k["master1"], k["master2"], k["master3"], k["extra3"]), _mehr(a)
     pfade = U.dateien(a.datei)
     if not pfade: raise ValueError("Dort liegen keine .trpf-Dateien.")
     from tropfen.data import signaturen
-    r = _run(a, lambda: U.umschluesseln(pfade, neu, _alle_bunde(a), _zusatz(a), signaturen.geheim() if signaturen.vorhanden() else None))
+    r = _run(a, lambda: U.umschluesseln(pfade, neu, _alle_bunde(a), _zusatz(a), signaturen.geheim() if signaturen.vorhanden() else None, mehr))
     for p in r["fertig"]: print(p)
     for p, grund in r["fehler"]: _say(f"FEHLER {p}: {grund}")
     _say(f"{len(r['fertig'])} Dateien umgeschlüsselt, {len(r['schon'])} hatten den neuen Schlüsselbund schon, {len(r['fehler'])} gingen nicht")
@@ -639,7 +725,7 @@ def cmd_zusammensetzen(a):
     print(_run(a, lambda: teile.zusammensetzen(a.datei, a.ziel))); return 0
 
 
-STUFE3 = ("S1 + S2 + S3", "S1 + S2 + S3 + Zusatz-Schichten")
+STUFE3 = ("S1 + S2 + S3", "S1 + S2 + S3 + Zusatz-Schichten", "S1 + S2 + S3 + neun Zusatz-Schichten")
 
 
 def cmd_ordner_verschluesseln(a):
@@ -649,29 +735,28 @@ def cmd_ordner_verschluesseln(a):
     from tropfen.app.jobs import file_plan
     out = a.ziel or a.ordner.rstrip("/\\") + ("_verschluesselt" if a.einzeln else FILE_EXT)
     if not a.einzeln: _nicht_da(out, a)
-    k = _secrets(a)
+    k = _secrets(a, True); _stark(a, k); wahl = _datei_wahl(a)
     if a.einzeln:
-        info = F.encrypt_folder_each(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], log=_say, schutz=_schutz(a), ueberschreiben=a.ueberschreiben, zusatz=_zusatz(a),
-                                     teile=a.teile or 0, unterschrift=_unterschrift(a))
+        info = F.encrypt_folder_each(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], log=_say, ueberschreiben=a.ueberschreiben, **wahl)
         _say(f"{info['dateien']} Dateien einzeln verschlüsselt → {out}")
+        for p, grund in info["fehler"]: _say(f"FEHLER {p}: {grund}")
         if a.original_loeschen:
             from tropfen.app.stapel import einzeln_loeschen
             r = _run(a, lambda: einzeln_loeschen(a.ordner, info["pfade"], k["master1"], k["master2"], k["master3"], k["extra3"]))
             _say(f"{r['geloescht']} Originale verglichen und gelöscht, {r['geblieben']} geblieben")
-        return 0
+        return 1 if info["fehler"] else 0
     p = F.plan(a.ordner)
-    info = _run(a, lambda: F.encrypt_folder(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], schutz=_schutz(a), geplant=p, zusatz=_zusatz(a), teile=a.teile or 0,
-                                               unterschrift=_unterschrift(a)),
-                file_plan(3, p[1], "enc", _zusatz(a)))
+    info = _run(a, lambda: F.encrypt_folder(a.ordner, out, k["master1"], k["master2"], k["master3"], k["extra3"], geplant=p, **wahl), file_plan(3, p[1], "enc", wahl["zusatz"], len(wahl["mehr"])))
     out = info["path"]
     _say(f"Ordner verschlüsselt ({STUFE3[info['zusatz']]}): {info['dateien']} Dateien, {human_size(info['size'])} → {out}{_mit_schutz(info['schutz'])}")
     _teile_sagen(info)
+    for n in info["gesperrt"]: _say(f"FEHLER {n}: gerade gesperrt oder nicht lesbar – nicht dabei")
     if info["geaendert"]: _say("Achtung: Währenddessen hat ein Programm in diese Dateien geschrieben, das Neueste fehlt darin: " + ", ".join(info["geaendert"][:20]))
     elif a.original_loeschen:
         from tropfen.app.stapel import ordner_loeschen
         r = _run(a, lambda: ordner_loeschen(a.ordner, p, out, k["master1"], k["master2"], k["master3"], k["extra3"]))
         _say(f"{r['geloescht']} Originale verglichen und gelöscht, {r['geblieben']} geblieben")
-    return 0
+    return 1 if info["gesperrt"] else 0
 
 
 def cmd_datei_entschluesseln(a):
@@ -697,7 +782,7 @@ def cmd_datei_entschluesseln(a):
                 file_plan(head["stage"], head["size"], "dec"))
     _say(f"entschlüsselt und geprüft (Stufe {info['stage']}): {info['path']} ({info.get('typ') or 'Datei'}, "
          f"{human_size(int(info.get('size', 0)))})" + (f" – {info['repariert']} beschädigte Stellen repariert" if info["repariert"] else ""))
-    _unterschrift_sagen(info["unterschrift"])
+    _unterschrift_sagen(info["unterschrift"]); _angaben_sagen(info["angaben"])
     print(info["path"])
     return 0
 
@@ -707,11 +792,11 @@ def cmd_datei_funk(a):
     from tropfen.app.radio import file_radio_payload, message_signals, wav_names
     from tropfen.audio.session import ITYPE_FILE
     from tropfen.audio.wavio import to_wav_bytes
-    k = _secrets(a)
+    k = _secrets(a, True); _stark(a, k); wahl = _datei_wahl(a, klein=True)
     o = _ofdm_opts(a); check_ofdm_settings(a.sr, o)
 
     def work():
-        data, info = file_radio_payload(a.datei, k["master1"], k["master2"], k["master3"], k["extra3"], _zusatz(a), _unterschrift(a))
+        data, info = file_radio_payload(a.datei, k["master1"], k["master2"], k["master3"], k["extra3"], **wahl)
         sigs, w, _sess = message_signals(data, ITYPE_FILE, a.sr, o)
         return [to_wav_bytes(x, a.sr) for x in sigs], w
     wavs, w = _run(a, work)
@@ -863,6 +948,11 @@ def cmd_selbsttest(a):
     except RuntimeError as e:                                      # in den Paketen für Windows und macOS ist sie immer dabei
         if getattr(sys, "frozen", False) and sys.platform in ("win32", "darwin"): ok(False, f"Ton: {e}")
         else: print(f"–      Ton: {e}")
+    from tropfen.data import fido                                  # (3.9.7) Sicherheitsschlüssel und Windows Hello für den Tresor
+    grund = fido.bibliothek()
+    if not grund: ok(True, "Sicherheitsschlüssel: Bibliothek geladen" + (", hier benutzbar" if fido.geht() else ""))
+    elif getattr(sys, "frozen", False): ok(False, f"Sicherheitsschlüssel: {grund}")
+    else: print(f"–      Sicherheitsschlüssel: {grund}")
     from tropfen.laufwerk import kern                              # (3.9.7) Laufwerke gibt es unter Windows und Linux
     if kern.bibliothek() is not None:
         ok(True, "Laufwerke: schnelle Verschlüsselung (S1 → S2 → S3 in C) rechnet wie Python")
@@ -892,7 +982,8 @@ def cmd_pruefen(a):
         wort = {"ok": "in Ordnung", "reparierbar": "BESCHÄDIGT, ABER REPARIERBAR", "beschaedigt": "BESCHÄDIGT", "abgeschnitten": "ABGESCHNITTEN", "schluessel": "KEIN SCHLÜSSEL PASST", "keine": "keine Tropfen-Datei"}[b["zustand"]]
         print(f"{wort}: {p}" + (f" – Schlüsselbund „{b['bund']}“" if b["bund"] else "") + (f", {b['name']} ({human_size(b['groesse'])})" if b["name"] else "")
               + (f" – {b['grund']}" if b["grund"] else "") + (f" Verloren: {human_size(b['verloren'])}." if b["verloren"] else ""))
-        _unterschrift_sagen(b["unterschrift"])
+        _unterschrift_sagen(b["unterschrift"]); _angaben_sagen({k: v for k, v in b["angaben"].items() if k != "einmal"})
+        if b["angaben"].get("einmal"): _say("Lässt sich auf jedem Gerät nur einmal öffnen.")
     _say(f"{gut} von {len(liste)} Dateien in Ordnung.")
     return 0 if gut == len(liste) else 1
 
@@ -1050,6 +1141,7 @@ def cmd_sync(a):
     except sync.SyncError as e:
         raise ValueError(str(e)) from None
     _say(f"Abgeglichen: {st['neu']} neu, {st['geaendert']} geändert, {st['geloescht']} gelöscht.")
+    if sync.beide_satz(st): _say(sync.beide_satz(st))
     return 0
 
 
@@ -1062,13 +1154,20 @@ COMMANDS = {"unterschrift": cmd_unterschrift, "bund-aufteilen": cmd_bund_aufteil
             "benchmark": cmd_benchmark, "selbsttest": cmd_selbsttest}
 
 
+def cmd_sync_server(angaben: list) -> int:
+    """Hat seine eigenen Angaben (data/syncserver.py) und läuft, bis man ihn mit Strg+C beendet."""
+    from tropfen.data import syncserver
+    return syncserver.main(angaben) or 0
+
+
 def main(argv=None) -> int:
     ausgabe_utf8()
-    ap = build_parser()
-    a = ap.parse_args(argv)
+    ap, argv = build_parser(), sys.argv[1:] if argv is None else list(argv)
+    a = ap.parse_args(argv[:1] if argv[:1] == ["sync-server"] else argv)
     if not a.befehl:
         ap.print_help(); return 0
     try:
+        if a.befehl == "sync-server": return cmd_sync_server(argv[1:])
         if getattr(a, "master_stdin", False):               # zuerst die Schlüssel-Zeilen, der Rest von stdin bleibt Eingabe
             zeilen = [_stdin(zeile=True) for _ in range(4)]
             if not all(z.endswith("\n") for z in zeilen[:3]):

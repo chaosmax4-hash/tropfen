@@ -5,6 +5,7 @@
    $XDG_CONFIG_HOME). Kaputte oder fremde Einträge werden still verworfen (Standardwerte)."""
 import json, math, os, sys
 
+from tropfen.data import reise
 from tropfen.data.fileio import write_private_file
 
 CONFIG_NAME = "einstellungen.json"
@@ -35,6 +36,7 @@ SCHEMA = {
                                                                      # immer durch S1, S2 und S3 – dafür ist nichts zu speichern
     "datei_schutz": _ONE(0, 1, 2, 3, 4, 5),                          # Fehlerschutz neuer .trpf-Dateien (core/fehlerschutz.py), 0 = aus
     "datei_teile": _ONE(0, 18, 20, 50, 100, 1000, 4000),             # neue .trpf-Dateien in Teile dieser Größe (MB) aufteilen (core/teile.py), 0 = nein
+    "datei_fuellen": _BOOL,                                          # 3.9.7: Größe neuer .trpf-Dateien verbergen (core/filecrypt.py)
     "link_dir": _STR(1000),                                          # 3.5: Ordner für Dateien aus der Direktverbindung
     # 3.6: Direktverbindung; s_* und „ansicht“: einfache Ansicht von 3.6 (nur noch geduldet)
     "link_stufen": _ONE("frei", "walkie", "fm", "am", "chat"), "link_duplex": _BOOL, "link_kex": _BOOL,
@@ -65,6 +67,11 @@ SCHEMA = {
 
 
 def config_dir() -> str:
+    return reise.ordner() or benutzer_dir()
+
+
+def benutzer_dir() -> str:
+    """Einstellungsordner im Benutzerordner (ohne Reisemodus)."""
     if sys.platform.startswith("win"):
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
         return os.path.join(base, "Tropfen")

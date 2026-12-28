@@ -27,5 +27,5 @@ export function pruefen(block, art, bind, inhalt) {
 }
 const nachricht = (root1, c1) => { const h = sha512(u(c1)); return [h, new S1Daten(hkdf512(root1, h, u(CTX + "S1"), 32), u(CTX + "S1"))]; };
 /** Unterschrift zu einem S1-Text, schon durch S1 geschickt – so kommt sie mit in den S2-Umschlag */
-export function inNachricht(geheim, c1, root1, bind, zeit) { const [h, s1] = nachricht(root1, c1); return s1.verschluesseln(unterschreiben(geheim, NACHRICHT, bind, h, zeit), h.subarray(0, 16)); }
-export function ausNachricht(block, c1, root1, bind) { const [h, s1] = nachricht(root1, c1); return pruefen(s1.entschluesseln(block, h.subarray(0, 16)), NACHRICHT, bind, h); }
+export function inNachricht(geheim, c1, root1, bind, zeit, angaben = leer) { const [h, s1] = nachricht(root1, c1); return s1.verschluesseln(unterschreiben(geheim, NACHRICHT, bind, cat(h, angaben), zeit), h.subarray(0, 16)); }
+export function ausNachricht(block, c1, root1, bind, angaben = leer) { const [h, s1] = nachricht(root1, c1); return pruefen(s1.entschluesseln(block, h.subarray(0, 16)), NACHRICHT, bind, cat(h, angaben)); }
