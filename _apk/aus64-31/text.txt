@@ -1,4 +1,15 @@
 NICHT DA: ('Entsperren',) None
+NICHT DA: ('Nein',) None
+getippt: ('Später',) (272, 631)
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
 NICHT DA: ('Später',) None
 NICHT DA: ('Schlüssel',) None
 NICHT DA: ('Schlüssel',) None
@@ -9,13 +20,16 @@ NICHT DA: ('Schlüssel',) None
 NICHT DA: ('Schlüssel',) None
 NICHT DA: ('Schlüssel',) None
 NICHT DA: ('Neuer Schlüsselbund…',) None
+Felder: []
+getippt: []
 NICHT DA: ('OK',) None
+danach: Welcome to Tropfen
 FEHLER Schlüsselbund Anna angelegt
-   da: Tropfen 3.9.7
+   da: Welcome to Tropfen
 Serving...
 Performing Incremental Install
 Success
-Install command complete in 61 ms
+Install command complete in 39 ms
 
 FEHLER markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
    da: Tropfen | There is no keyring of your own yet. Cre | Close
@@ -29,6 +43,5 @@ FEHLER mit dem Namen des Schlüsselbunds
 NICHT DA: ('Kopieren',) None
 getippt: ('Schließen',) (236, 386)
 FEHLER Kachel: nimmt den kopierten Text und fragt nach dem Schlüsselbund
-   da: Tropfen 3.9.7
-NICHT DA: ('Verschlüsseln',) None
+   da: Tropfen | There is no text in the clipboard. | Close
 text: 124
