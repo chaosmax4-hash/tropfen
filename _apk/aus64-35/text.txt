@@ -1,35 +1,45 @@
 NICHT DA: ('Entsperren',) None
+NICHT DA: ('Nein',) None
 NICHT DA: ('Später',) None
-getippt: ('Neuer Schlüsselbund…',) (89, 269)
-getippt: ('OK',) (242, 397)
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Neuer Schlüsselbund…',) None
+Felder: []
+getippt: []
+NICHT DA: ('OK',) None
+danach: Pixel Launcher isn't responding | Close app | Wait
 FEHLER Schlüsselbund Anna angelegt
-   da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in t | Include calendar and sound settings in t | For emergencies: | Split… | Rebuild from parts… | 
+   da: Pixel Launcher isn't responding | Close app | Wait
 Serving...
 Performing Incremental Install
 Success
-Install command complete in 78 ms
+Install command complete in 86 ms
 
 FEHLER markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
+   da: Pixel Launcher isn't responding | Close app | Wait
 NICHT DA: ('Verschlüsseln',) None
 FEHLER der Code kommt in die andere App zurück (0 Zeichen)
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
+   da: Pixel Launcher isn't responding | Close app | Wait
 FEHLER markierter Code: wird gleich gelesen
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
+   da: Pixel Launcher isn't responding | Close app | Wait
 FEHLER mit dem Namen des Schlüsselbunds
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
+   da: Pixel Launcher isn't responding | Close app | Wait
 NICHT DA: ('Kopieren',) None
-getippt: ('Schließen',) (236, 374)
-FEHLER Kachel: nimmt den kopierten Text und fragt nach dem Schlüsselbund
-   da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in t | Include calendar and sound settings in t | For emergencies: | Split… | Rebuild from parts… | 
-NICHT DA: ('Verschlüsseln',) None
-FEHLER Kachel: verschlüsselt und kopiert
-   da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in t | Include calendar and sound settings in t | For emergencies: | Split… | Rebuild from parts… | 
-getippt: ('Schließen',) (293, 52)
-FEHLER Kachel noch einmal: liest den kopierten Code
-   da: Mon, Dec 28 | Phone | Messages | Probe | Chrome | Camera
 NICHT DA: ('Schließen',) None
-OK   kein Absturz
-
-DIREKT IN ANDEREN APPS: 8 FEHLER
-text: 0
+text: 124
