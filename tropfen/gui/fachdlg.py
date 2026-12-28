@@ -30,7 +30,7 @@ def neu(f):
     def work():
         from tropfen.laufwerk import kopf as K
         try:
-            if g is not None and not f.v.entsperren(e, g): raise PermissionError(f._falsch_text(e))
+            if g is not None and not f.v.versuchen(e, g): raise PermissionError(f._falsch_text(e))
             if e.fach: raise K.KopfFehler(_t("Dieser Schlüsselbund öffnet schon ein Geheimfach in diesem Laufwerk."))
             platz = f.v.fach_platz(e)
             if platz < 80 << 20: raise K.KopfFehler(_t("Am Ende des Laufwerks ist zu wenig Platz frei (nötig sind mindestens 80 MB)."))

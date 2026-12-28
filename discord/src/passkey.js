@@ -1,6 +1,7 @@
 // (3.9.7) Fingerabdruck, Gesicht, Windows Hello oder Sicherheitsschlüssel (YubiKey …) als Schloss für die gespeicherten Schlüsselbunde (tresor.js) in der
 // Web-App und der Browser-Erweiterung. Der Browser fragt danach; heraus kommt über die WebAuthn-Erweiterung „prf“ ein Geheimnis, das es ohne genau dieses
-// Gerät nicht gibt. Derselbe Aufbau wie am PC (tropfen/data/fido.py). Im Discord-Plugin geht es nicht: Dort gehörte der Schlüssel zu discord.com.
+// Gerät nicht gibt. Derselbe Aufbau wie am PC (tropfen/data/fido.py). Ein solcher Schlüssel gehört immer zu einer Internetadresse: in der Web-App und der
+// Erweiterung zu ihrer eigenen, im Plugin für BetterDiscord und Vencord zu discord.com – das sagt Tropfen dort dazu (DISCORD).
 import { hex, utf8 } from "./core.js";
 import { unb64, TresorFehler } from "./tresor.js";
 
@@ -19,16 +20,20 @@ function deutsch(e) {
   return e instanceof TresorFehler ? e : new TresorFehler(`Der Browser meldet einen Fehler: ${(e && e.message) || e}`);
 }
 
-/** null, wenn es hier nicht geht (alter Browser, unsichere Adresse, Discord). Sonst { anlegen(tid, vorhandene), rechnen(tid, kennungen) } → {kennung, geheim} */
-export function passkey(g = globalThis) {
+export const DISCORD = "Gut zu wissen: Hier im Plugin gehört dieser Schlüssel technisch zu discord.com und gilt nur für Tropfen in Discord. Ohne deinen Finger, dein Gesicht oder die PIN gibt das Gerät nichts heraus. Löschst du ihn bei Windows oder auf dem Sicherheitsschlüssel (Eintrag „discord.com“), öffnet nur noch der Ersatz.";
+
+/** null, wenn es hier nicht geht (alter Browser, unsichere Adresse). Sonst { anlegen(tid, vorhandene), rechnen(tid, kennungen) } → {kennung, geheim}.
+ *  discord: im Plugin – auf dem Gerät soll er nicht unter den Anmeldungen für Discord erscheinen */
+export function passkey(g = globalThis, { discord = false } = {}) {
   const c = g.navigator && g.navigator.credentials;
   if (!g.isSecureContext || typeof g.PublicKeyCredential !== "function" || !c || typeof c.create !== "function") return null;
+  const ort = discord && /(^|\.)discord\.com$/.test(g.location && g.location.hostname || "") ? { id: "discord.com" } : {}, wo = ort.id ? { rpId: ort.id } : {};      // gilt so auch für ptb. und canary.
   const mit = async tid => ({ prf: { eval: { first: await wert(tid) } } });
   const geheim = r => { const p = r.getClientExtensionResults().prf, x = p && p.results && p.results.first; return x ? new Uint8Array(x.buffer || x, x.byteOffset || 0, x.byteLength).slice() : null; };
   async function rechnen(tid, kennungen) {
     let r; const extensions = await mit(tid);
     try {
-      r = await c.get({ publicKey: { challenge: zufall(32), timeout: ZEIT, userVerification: "required", allowCredentials: kennungen.map(id => ({ type: "public-key", id })), extensions } });
+      r = await c.get({ publicKey: { challenge: zufall(32), timeout: ZEIT, ...wo, userVerification: "required", allowCredentials: kennungen.map(id => ({ type: "public-key", id })), extensions } });
     } catch (e) { throw deutsch(e); }
     const x = geheim(r); if (!x || x.length !== 32) throw new TresorFehler(KANN_NICHT);
     return { kennung: new Uint8Array(r.rawId), geheim: x };
@@ -36,15 +41,15 @@ export function passkey(g = globalThis) {
   async function anlegen(tid, vorhandene = []) {
     let r; const extensions = await mit(tid);
     try {
-      r = await c.create({ publicKey: { challenge: zufall(32), rp: { name: "Tropfen" }, user: { id: zufall(16), name: "Tropfen", displayName: "Tropfen" }, timeout: ZEIT,
+      r = await c.create({ publicKey: { challenge: zufall(32), rp: { name: "Tropfen", ...ort }, user: { id: zufall(16), name: "Tropfen", displayName: "Tropfen" }, timeout: ZEIT,
         pubKeyCredParams: [-7, -8, -257].map(alg => ({ type: "public-key", alg })), excludeCredentials: vorhandene.map(id => ({ type: "public-key", id })),
-        authenticatorSelection: { userVerification: "required", residentKey: "preferred" }, extensions } });
+        authenticatorSelection: { userVerification: "required", residentKey: discord ? "discouraged" : "preferred" }, extensions } });
     } catch (e) { throw deutsch(e); }
     const p = r.getClientExtensionResults().prf; if (!p || !p.enabled) throw new TresorFehler(KANN_NICHT);
     const x = geheim(r), kennung = new Uint8Array(r.rawId);
     return x && x.length === 32 ? { kennung, geheim: x } : rechnen(tid, [kennung]);        // ältere Browser geben es erst beim ersten Benutzen heraus
   }
-  return { anlegen, rechnen };
+  return { anlegen, rechnen, hinweis: discord ? DISCORD : "" };
 }
 
 /** Schloss-Eintrag → { art, kennung (Bytes), name, zeit } */

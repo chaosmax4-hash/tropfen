@@ -1,7 +1,8 @@
 // Tropfen-Kern in JavaScript – byte-genau wie Tropfen 3.9 (tropfen/core/*.py, app/jobs.py, core/filecrypt.py,
 // data/bundle.py). Schwere Teile (Argon2id, scrypt, Hashes, XChaCha20-Poly1305) laufen als WebAssembly (tcore.c),
 // AES-256-CTR kommt aus WebCrypto.
-import { abnehmen, erkennen, schuetzen } from "./fehlerschutz.js";
+import { Geschuetzt, Huelle, rechner } from "./fehlerschutz.js";
+import { atem, Ausgabe, Fluss, quelle } from "./quelle.js";
 import * as SIG from "./signatur.js";
 import * as ANG from "./angaben.js";
 const TE = new TextEncoder();
@@ -17,6 +18,7 @@ export async function initCore(wasmBytes) {
   if (MOD) return;
   MOD = await WebAssembly.compile(wasmBytes);
   SMALL = new WebAssembly.Instance(MOD, {}).exports;
+  rechner((daten, n, m, faktoren) => call(SMALL, io => { const o = io.out(m * n); SMALL.rs_zusatz(io.put(daten), n, m, io.put(faktoren), o); return io.get(o, m * n); }));
 }
 function inst() { return new WebAssembly.Instance(MOD, {}).exports; }   // eigene Instanz -> Speicher wird wieder frei
 
@@ -86,6 +88,12 @@ export class Sha512 {
   constructor() { this.ctx = call(SMALL, io => { const n = SMALL.sha512_size(), c = io.out(n); SMALL.sha512_start(c); return io.get(c, n); }); }
   update(d) { this.ctx = call(SMALL, io => { const c = io.put(this.ctx); SMALL.sha512_weiter(c, io.put(d), d.length); return io.get(c, this.ctx.length); }); return this; }
   digest() { return call(SMALL, io => { const c = io.put(this.ctx), o = io.out(64); SMALL.sha512_ende(c, o); return io.get(o, 64); }); }
+}
+/** SHA-256 in Stücken (Prüfsumme des Originals, aufgeteilte Dateien) */
+export class Sha256 {
+  constructor() { this.ctx = call(SMALL, io => { const n = SMALL.sha256_size(), c = io.out(n); SMALL.sha256_start(c); return io.get(c, n); }); }
+  update(d) { this.ctx = call(SMALL, io => { const c = io.put(this.ctx); SMALL.sha256_weiter(c, io.put(d), d.length); return io.get(c, this.ctx.length); }); return this; }
+  digest() { return call(SMALL, io => { const c = io.put(this.ctx), o = io.out(32); SMALL.sha256_ende(c, o); return io.get(o, 32); }); }
 }
 /** Ed25519 (RFC 8032): öffentlicher Teil, unterschreiben, prüfen – geheim: 32 Byte */
 export const edPk = geheim => call(SMALL, io => { const g = io.put(geheim), o = io.out(32); SMALL.ed25519_pk(g, o); io.wipe(g, 32); return io.get(o, 32); });
@@ -238,15 +246,21 @@ export class S1Daten {
       this.T[b] = (L << 4) | R;
     }
     for (let b = 0; b < 256; b++) this.Ti[this.T[b]] = b;
-    this.kTrans = sub("1d-transpo"); this.kMask = sub("1d-mask");
+    this.kTrans = sub("1d-transpo"); this.kMask = sub("1d-mask"); this.tab = cat(this.T, this.Ti, this.kTrans, this.kMask);
+  }
+  /** Derselbe Weg in WebAssembly (wasm/tcore.c s1_daten) – null: Das kann es nicht, dann rechnet JavaScript */
+  _schnell(d, ab, ent) {
+    if (ab.length > 16 || d.length < 32) return null;
+    return call(SMALL, io => { const t = io.put(this.tab), o = io.out(d.length), r = SMALL.s1_daten(t, io.put(ab), ab.length, d.length, io.put(d), o, ent ? 1 : 0); io.wipe(t, 576); return r ? null : io.get(o, d.length); });
   }
   _spalten(n, ab) {
     const ks = new KeyStream(this.kTrans, `abschnitt=${hexOf(ab)}|n=${n}`);
     const cols = 5 + ks.randbelow(8), perm = Array.from({ length: cols }, (_, i) => i); ks.shuffle(perm);
     return [cols, perm];
   }
-  verschluesseln(data, ab) {
+  verschluesseln(data, ab, schnell = true) {
     const n = data.length; if (!n) return new Uint8Array(0);
+    const f = schnell && this._schnell(data, ab, false); if (f) return f;
     const [cols, perm] = this._spalten(n, ab), m = new KeyStream(this.kMask, `abschnitt=${hexOf(ab)}`).take(n);
     const out = new Uint8Array(n); let k = 0;
     for (const c of perm) for (let j = c; j < n; j += cols) {                                             // 1d Transposition
@@ -255,8 +269,9 @@ export class S1Daten {
     }
     return out;
   }
-  entschluesseln(data, ab) {
+  entschluesseln(data, ab, schnell = true) {
     const n = data.length; if (!n) return new Uint8Array(0);
+    const f = schnell && this._schnell(data, ab, true); if (f) return f;
     const [cols, perm] = this._spalten(n, ab), m = new KeyStream(this.kMask, `abschnitt=${hexOf(ab)}`).take(n);
     const out = new Uint8Array(n); let k = 0;
     for (const c of perm) for (let j = c; j < n; j += cols) {
@@ -562,11 +577,29 @@ const S2_BLOCK = 64, S2_KOPF = 1 + 32 + 1, S2_UNTERSCHRIFT = 102, S2_ANGABEN = 8
 const s2Key = (root2, nonce, ctx) => hkdf512(root2, nonce, cat(ctx, utf8("|msg")), 32);
 const s2Bindung = (root2, nonce) => hkdf512(root2, nonce, cat(S2_CONTEXT, utf8("|bindung")), 32);
 const kennzeichen = z => sha256(cat(utf8("Tropfen4/S2|Nonce|"), z)).subarray(0, 2);
+// ---------------- Merkzeichen (tropfen/core/merkzeichen.py) ----------------
+// Welcher meiner Schlüsselbunde gehört zu dieser Nachricht oder Datei? Die letzten 4 Bytes der öffentlichen Nonce sind HMAC-SHA-512(Merkschlüssel, Art | Anfang
+// der Nonce | Salt). Wer denselben Schlüsselbund hat, erkennt es sofort; für alle anderen ist es Zufall wie der Rest. Der Merkschlüssel (16 Zufallsbytes, Feld
+// „merkzeichen“, hier kr.merk) hat mit den Mastern nichts zu tun. Nur ein Hinweis: Passt keiner, wird wie immer probiert.
+const MERK_RE = /^[0-9a-f]{32}$/;
+const merkVon = kr => (kr && typeof kr.merk === "string" && MERK_RE.test(kr.merk) ? unhex(kr.merk) : null);
+const merkWert = (merk, art, vorn, salz) => hmac512(merk, cat(utf8(`Tropfen/Merkzeichen|${art}|`), vorn, salz)).subarray(0, 4);
+function merkNonce(n, art, merk, salz = new Uint8Array(0)) { const b = randomBytes(n); if (merk) b.set(merkWert(merk, art, b.subarray(0, n - 4), salz), n - 4); return b; }
+const merkSuche = (bunde, art, b, salz = new Uint8Array(0)) => bunde.findIndex(kr => { const m = merkVon(kr); return !!m && eq(b.subarray(b.length - 4), merkWert(m, art, b.subarray(0, b.length - 4), salz)); });
+/** Stelle des Schlüsselbunds, dessen Merkzeichen in dieser Nachricht steht, oder -1 */
+export function merkText(text, bunde) {
+  const t = String(text || "").trim(); if (t.length > MAX_INPUT_CHARS || !looksLikeQ32(t)) return -1;
+  let raw; try { raw = b32Decode(t.toLowerCase(), true); } catch { return -1; }
+  if (s3FormatOk(raw.length)) { const { salt, diff } = s3Salt(raw); if (diff <= 96) return merkSuche(bunde, "S3", raw.subarray(96, 120), salt); }
+  return s2Neu(raw) ? merkSuche(bunde, "S2", raw.subarray(0, 22)) : -1;
+}
+/** Dasselbe für eine Datei; k aus kopfAus/dateiKopf */
+export const merkKopf = (k, bunde) => (k.stage === 3 ? merkSuche(bunde, "Datei", k.n3, k.salt3) : -1);
 /** Trägt die Nonce das Kennzeichen von Generation 4? (Fehlt es, ist es sicher Generation 3.) */
 export const s2Neu = raw => raw.length >= 24 && eq(raw.subarray(22, 24), kennzeichen(raw.subarray(0, 22)));
 /** root2 = kdfRoot2(Master S2, Master S1); unterschrift: aus signatur.js inNachricht (102 Byte), angaben: aus angaben.js inNachricht (8), leer = ohne */
-export function s2Seal(c1, root2, unterschrift = LEER, angaben = LEER) {
-  const z = randomBytes(22), nonce = cat(z, kennzeichen(z)), text = utf8(c1), mit = cat(unterschrift, angaben);
+export function s2Seal(c1, root2, unterschrift = LEER, angaben = LEER, merk = null) {
+  const z = merkNonce(22, "S2", merk), nonce = cat(z, kennzeichen(z)), text = utf8(c1), mit = cat(unterschrift, angaben);
   if (![0, S2_UNTERSCHRIFT].includes(unterschrift.length) || ![0, S2_ANGABEN].includes(angaben.length)) throw new Error("S2: Unterschrift oder Angaben haben die falsche Länge");
   const pad = (S2_BLOCK - (S2_KOPF + mit.length + text.length) % S2_BLOCK) % S2_BLOCK;
   const payload = cat(Uint8Array.of(4 | (unterschrift.length ? 1 : 0) | (angaben.length ? 2 : 0)), s2Bindung(root2, nonce), Uint8Array.of(pad), randomBytes(pad), mit, text);
@@ -620,6 +653,17 @@ export const zusatzAuflegen = (mat, zaehler, daten) => call(SMALL, io => {
   return io.get(p, daten.length);
 });
 
+/** Laufwerk-Dateien (lwdatei.js): ganze Sektoren zu bs Byte durch S1 → S2 → S3 (und die Zusatz-Schichten) – wasm/tcore.c lw_sektoren */
+export const lwSektoren = (tab, xts, mehr, sektor, bs, daten, ent) => {
+  if (tab.length !== 576 || xts.length !== 128 || mehr && mehr.length !== 256 || daten.length % bs || !Number.isSafeInteger(sektor)) throw new TropfenError("Sektorgröße passt nicht", "input");
+  return daten.length ? call(SMALL, io => {
+    const t = io.put(tab), x = io.put(xts), m = mehr ? io.put(mehr) : 0, p = io.put(daten), r = SMALL.lw_sektoren(t, x, m, Math.floor(sektor / 2 ** 32), sektor % 2 ** 32, daten.length / bs, bs, p, ent ? 1 : 0);
+    io.wipe(t, 576); io.wipe(x, 128); if (m) io.wipe(m, 256);
+    if (r) throw new Error(`Sektor-Verschlüsselung: Fehler ${r}`);
+    return io.get(p, daten.length);
+  }) : daten;
+};
+
 // ---------------- S3 (s3.py) ----------------
 const S3_CONTEXT = utf8("Tropfen3/S3|Argon2id(t=4,m=320MiB,p=4)+scrypt(N=2^17,r=8)|HKDF-SHA512|SHAKE256>XChaCha20-Poly1305>AES-256-CTR|HMAC-SHA512-256");
 const S3_KONTEXTE = [S3_CONTEXT, ...[ZUSATZ_NAME, `${ZUSATZ_NAME} > ${ZUSATZ2_NAME}`].map(n => utf8("Tropfen3.9.7/S3+Zusatz|" + n + "|CTR|HMAC-SHA512-256"))];
@@ -646,9 +690,9 @@ const s3Stream = (kShake, nonce, n) => shake256(cat(utf8("Tropfen3/S3/shake|"), 
 const s3Tag = (K, satz, salt, nonce, c) => hmac512(K.mac, cat(S3_KONTEXTE[satz], salt, nonce, c)).subarray(0, 32);
 const s3Zusatz = (K, nonce, c, satz) => zusatzAuflegen(zusatzMaterial(hkdf512(K.zusatz, nonce, utf8("Tropfen/extra|Nachricht"), 64), satz), 0, c);
 /** zusatz: 1 = Kalyna, Kuznyechik, SM4 und ARIA kommen über S3, 2 = dazu noch fünf, 0 = ohne. Von außen ist der Unterschied nicht zu sehen. */
-export async function s3Seal(inner, secret, zusatz = 0) {
+export async function s3Seal(inner, secret, zusatz = 0, merk = null) {
   zusatz = zusatzSatz(zusatz);
-  const salt = randomBytes(32), nonce = randomBytes(24), K = kdfS3(secret, salt);
+  const salt = randomBytes(32), nonce = merkNonce(24, "S3", merk, salt), K = kdfS3(secret, salt);
   let body = cat(utf8("T3"), u32be(inner.length), inner);
   body = cat(body, new Uint8Array((256 - (body.length % 256)) % 256));
   const c1 = xor(body, s3Stream(K.shake, nonce, body.length));
@@ -795,7 +839,7 @@ function halbesZeichenIn(obj) {
 export const KAL_OHNE_DATUM = "Schlüsselbund: Kalender ist aktiv, aber ohne Datum – bitte ein Datum eintragen oder den Kalender ausschalten.";
 /** Schlüsselbund-JSON wie Tropfen (bundle_make + Feld „name“ wie in kontakte.save) */
 export function bundleToJson(kr) {
-  const b = { format: "Tropfen-Schluesselbund", version: 4, erstellt: isoNow(kr.seit), s1_master: kr.s1_master, s2_master: kr.s2_master,
+  const b = { format: "Tropfen-Schluesselbund", version: 4, ...(merkVon(kr) ? { merkzeichen: kr.merk } : {}), erstellt: isoNow(kr.seit), s1_master: kr.s1_master, s2_master: kr.s2_master,
     s3_master: kr.s3_master, s3_zusatzschluessel: kr.s3_zusatzschluessel || "", kalender: kr.kalender ? { aktiv: !!kr.kalender.aktiv, datum: kr.kalender.datum || "" } : null,
     audio: null, fingerabdruck: pruefwert(kr) };                 // (Feldname seit 3.0 – E4: nur der Prüfwert)
   if (kr.name) b.name = kr.name;
@@ -820,6 +864,7 @@ export function bundleParse(text, fallbackName = "", withFp = false) {
   if (obj.version === 3) { kr.s3_master = need("s3_passphrase"); const ex = need("s3_zusatzschluessel", true); kr.s3_zusatzschluessel = ex ? "hex:" + ex : ""; }
   else { kr.s3_master = need("s3_master"); kr.s3_zusatzschluessel = need("s3_zusatzschluessel"); }
   parseExtra(kr.s3_zusatzschluessel);
+  if (typeof obj.merkzeichen === "string" && MERK_RE.test(obj.merkzeichen)) kr.merk = obj.merkzeichen;
   const cal = obj.kalender;
   kr.kalender = null;
   if (cal != null) {
@@ -869,9 +914,9 @@ export async function encodeText(text, kr, until = 3, zusatz = 0, ich = null, an
   const root2 = kdfRoot2(kr.s2_master, kr.s1_master);
   const geheim3 = until === 3 ? s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel)) : null;
   const root1 = kdfRoot("S1", kr.s1_master), [offen, ang] = ANG.inNachricht(angaben, code, root1);
-  const mit = ich ? SIG.inNachricht(ich, code, root1, SIG.bindung(root2, geheim3), undefined, offen) : LEER, raw2 = s2Seal(code, root2, mit, ang), probe = s2OpenMit(raw2, root2);
+  const mit = ich ? SIG.inNachricht(ich, code, root1, SIG.bindung(root2, geheim3), undefined, offen) : LEER, raw2 = s2Seal(code, root2, mit, ang, merkVon(kr)), probe = s2OpenMit(raw2, root2);
   if (probe[0] !== code || !eq(probe[1], mit) || !eq(probe[2], ang)) throw new Error("Selbsttest S2 fehlgeschlagen.");
-  const out = until === 3 ? await s3Seal(raw2, geheim3, zusatz) : raw2;
+  const out = until === 3 ? await s3Seal(raw2, geheim3, zusatz, merkVon(kr)) : raw2;
   return b32Encode(out);
 }
 /** Nur QWERTZ32 (+Leerraum), mind. eine Ziffer 2–7, lang genug: sieht nach S2/S3 aus */
@@ -894,30 +939,32 @@ export async function decodeText(s, kr, allowS1 = true) {
   const t = (s || "").trim();
   if (!t) throw new TropfenError("Eingabe ist leer.", "input");
   if (t.length > MAX_INPUT_CHARS) throw new TropfenError("Eingabe zu groß (über 16 Mio. Zeichen).", "input");
-  if (looksLikeQ32(t)) {
-    const raw = b32Decode(t.toLowerCase(), true);
-    let inner = null, stage = 2, zusatz = 0;
-    if (s3FormatOk(raw.length) && s3Salt(raw).diff <= 96) {
-      // drei gleiche Salt-Kopien = sicher S3 (Zufall läge bei ≈384 Bits): ein Fehler hier zählt, S2 nicht erst versuchen
-      ({ inner, satz: zusatz } = await s3Oeffnen(raw, s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel)))); stage = 3;
-    }
-    let c1, gen, sig, ang, angaben = {}, offen = LEER;
-    try { [c1, gen, sig, ang] = s2Oeffnen(inner || raw, kr); }
-    catch (e) {                                                        // wie Python
-      if (!inner) throw e;
-      throw new TropfenError(s2Neu(inner) ? "S3 stimmt, aber S2 passt nicht – Master S1 oder Master S2 falsch." : "S3 stimmt, aber S2 passt nicht – Master S2 falsch.", "auth");
-    }
-    let plain;
-    try { plain = s1Decode(c1, k1For(kr), true); }
-    catch { throw new TropfenError(gen === 4 ? "S2 stimmt, aber S1 passt nicht – Kalender falsch." : "S2 stimmt, aber S1 passt nicht – Master S1 oder Kalender falsch.", "auth"); }
-    if (ang.length) { [offen, angaben] = ANG.ausNachricht(ang, c1, kdfRoot("S1", kr.s1_master)); ANG.pruefen(angaben); }
-    const bind = sig.length && SIG.bindung(kdfRoot2(kr.s2_master, kr.s1_master), stage === 3 ? s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel)) : null);
-    return { plain, stage, zusatz, unterschrift: sig.length ? SIG.ausNachricht(sig, c1, kdfRoot("S1", kr.s1_master), bind, offen) : null, angaben,
-      einmalId: angaben.einmal ? ANG.kennung((inner || raw).subarray(0, 24)) : "" };
-  }
+  if (looksLikeQ32(t)) return rohAuf(b32Decode(t.toLowerCase(), true), kr);
   if (!allowS1) throw new TropfenError("Kein Tropfen-Text.");
   try { return { plain: s1Decode(s, k1For(kr), true), stage: 1, zusatz: 0, unterschrift: null, angaben: {}, einmalId: "" }; }
   catch { throw new TropfenError("Passt zu keinem Schlüssel dieses Schlüsselbunds (S1/S2/S3).", "auth"); }
+}
+
+/** S2 oder S3 aus den rohen Bytes (QWERTZ32 zurückgerechnet) – Ergebnis wie decodeText */
+export async function rohAuf(raw, kr) {
+  let inner = null, stage = 2, zusatz = 0;
+  if (s3FormatOk(raw.length) && s3Salt(raw).diff <= 96) {
+    // drei gleiche Salt-Kopien = sicher S3 (Zufall läge bei ≈384 Bits): ein Fehler hier zählt, S2 nicht erst versuchen
+    ({ inner, satz: zusatz } = await s3Oeffnen(raw, s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel)))); stage = 3;
+  }
+  let c1, gen, sig, ang, angaben = {}, offen = LEER;
+  try { [c1, gen, sig, ang] = s2Oeffnen(inner || raw, kr); }
+  catch (e) {                                                          // wie Python
+    if (!inner) throw e;
+    throw new TropfenError(s2Neu(inner) ? "S3 stimmt, aber S2 passt nicht – Master S1 oder Master S2 falsch." : "S3 stimmt, aber S2 passt nicht – Master S2 falsch.", "auth");
+  }
+  let plain;
+  try { plain = s1Decode(c1, k1For(kr), true); }
+  catch { throw new TropfenError(gen === 4 ? "S2 stimmt, aber S1 passt nicht – Kalender falsch." : "S2 stimmt, aber S1 passt nicht – Master S1 oder Kalender falsch.", "auth"); }
+  if (ang.length) { [offen, angaben] = ANG.ausNachricht(ang, c1, kdfRoot("S1", kr.s1_master)); ANG.pruefen(angaben); }
+  const bind = sig.length && SIG.bindung(kdfRoot2(kr.s2_master, kr.s1_master), stage === 3 ? s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel)) : null);
+  return { plain, stage, zusatz, unterschrift: sig.length ? SIG.ausNachricht(sig, c1, kdfRoot("S1", kr.s1_master), bind, offen) : null, angaben,
+    einmalId: angaben.einmal ? ANG.kennung((inner || raw).subarray(0, 24)) : "" };
 }
 
 // ---------------- Datei-Container .trpf (filecrypt.py) ----------------
@@ -942,13 +989,14 @@ function fileKeys(stage, kr, n2, salt3, n3, n1, ver = FILE_VERSION, satz = 0) {
     K.k1 = hkdf512(kdfRoot("S1", kr.s1_master), n1, cat(FCTX, utf8("/S1")), 32); K.n1 = n1;
     if (ver >= 3) K.s1d = new S1Daten(K.k1, cat(FCTX, utf8("/S1-Daten")));
   }
-  if (stage === 3) {
-    const b = kdfS3(geheim3, salt3);
-    const sub = (k, lab, n) => hkdf512(k, n3, cat(FCTX, utf8("/S3|" + lab)), n);
-    K.aead = sub(b.aead, "aead", 32); K.shake = sub(b.shake, "shake", 32); K.aes = sub(b.aes, "aes", 32); K.mac = sub(b.mac, "mac", 64); K.n3 = n3;
-    if (satz) K.zusatz = zusatzMaterial(sub(b.zusatz, "zusatz", 64), satz);
-  }
+  if (stage === 3) s3File(K, kr, salt3, n3, satz, geheim3);
   return K;
+}
+/** Schlüssel der äußeren Schicht (S3) in K eintragen */
+function s3File(K, kr, salt3, n3, satz, geheim3 = s3Secret(kr.s3_master, parseExtra(kr.s3_zusatzschluessel))) {
+  const b = kdfS3(geheim3, salt3), sub = (k, lab, n) => hkdf512(k, n3, cat(FCTX, utf8("/S3|" + lab)), n);
+  K.aead = sub(b.aead, "aead", 32); K.shake = sub(b.shake, "shake", 32); K.aes = sub(b.aes, "aes", 32); K.mac = sub(b.mac, "mac", 64); K.n3 = n3;
+  if (satz) K.zusatz = zusatzMaterial(sub(b.zusatz, "zusatz", 64), satz);
 }
 /** Schlüssel einer Datei für mehrere: aus ihrem Zufalls-Geheimnis statt aus Mastern */
 function geheimKeys(g, hh, n2, n1, n3, satz) {
@@ -978,11 +1026,12 @@ async function zu(K, n2, i, last, b, hh) {
   }
   return c;
 }
+/** Äußere Schichten von S3 ab: Zusatz-Schichten, AES, XChaCha20-Poly1305 – null, wenn die Prüfsumme nicht stimmt */
+const s3Ab = async (K, i, last, ct, hh) => xcDec(await aesCtr(K.aes, sha256(cat(K.n3, be64(i))).subarray(0, 16), zusatzBlock(K, i, ct)), aadFor(hh, i, last), cat(K.n3.subarray(0, 16), be64(i)), K.aead);
 /** Umkehrung von zu – null, wenn etwas nicht stimmt. gebunden: vorn steht die Schlüssel-Bindung, sie muss stimmen und fällt weg. */
 async function offen(K, n2, i, last, ct, hh, gebunden) {
   if (K.stage === 3) {
-    const e = await aesCtr(K.aes, sha256(cat(K.n3, be64(i))).subarray(0, 16), zusatzBlock(K, i, ct));
-    const d = xcDec(e, aadFor(hh, i, last), cat(K.n3.subarray(0, 16), be64(i)), K.aead);
+    const d = await s3Ab(K, i, last, ct, hh);
     if (!d) return null;
     ct = xor(d, shake256(cat(K.shake, K.n3, be64(i)), d.length));
   }
@@ -1038,62 +1087,70 @@ const zlibCompress = d => streamAll(new CompressionStream("deflate"), d);
 const zlibDecompress = (d, limit) => streamAll(new DecompressionStream("deflate"), d, limit);
 const NO_ZIP = /\.(zip|7z|rar|gz|xz|bz2|zst|jpe?g|png|gif|webp|avif|heic|mp4|mkv|webm|mov|avi|m4v|mp3|ogg|opus|m4a|aac|flac|pdf|docx|xlsx|pptx|odt|apk|jar|trpf)$/i;
 
-/** Datei (Bytes) -> .trpf-Bytes, immer durch S1 → S2 → S3 (Teng, 23.12.) – eine Wahl gibt es nicht; fehlt ein Master, bricht es ab.
+/** Datei (Bytes, Blob oder eine Quelle aus quelle.js) -> .trpf, immer durch S1 → S2 → S3 (Teng, 23.12.) – eine Wahl gibt es nicht; fehlt ein Master,
+ *  bricht es ab. Rückgabe: Bytes, bei großen Dateien ein Blob – gerechnet wird Block für Block, im Arbeitsspeicher liegt nie die ganze Datei.
  *  opts.salt3: gemeinsames Salz für viele Dateien EINES Auftrags – die langsame Ableitung läuft dann nur einmal (die Schlüssel jeder
  *  Datei hängen zusätzlich an ihrer zufälligen Nonce). opts.schutz: Fehlerschutz-Stufe 1–5 (fehlerschutz.js), 0 = ohne.
  *  opts.zusatz: Zusatz-Schichten über S3, 1 = vier, 2 = neun. opts.unterschrift: geheimer Teil der eigenen Unterschrift (signatur.js).
  *  opts.mehr: weitere Schlüsselbunde, die sie öffnen sollen; opts.fuellen: Größe verbergen; opts.angaben: Ablauf, einmal, Notiz (angaben.js).
+ *  opts.sha256: Prüfsumme des Originals, wenn sie schon bekannt ist; false = keine (sonst liest Tropfen die Datei vorher einmal durch und schreibt sie zu den Angaben).
  *  opts.alt: nur für Prüfungen – baut eine alte Datei der Stufe 2 nach.
  *  onProgress(anteil) optional. */
 export async function encryptFile(data, name, kr, opts = {}) {
-  const stage = opts.alt === 2 ? 2 : 3, satz = stage === 3 ? zusatzSatz(opts.zusatz) : 0;
+  const stage = opts.alt === 2 ? 2 : 3, satz = stage === 3 ? zusatzSatz(opts.zusatz) : 0, q = quelle(data), melde = opts.onProgress || (() => {});
   for (const [n, w] of [["Master S1", kr && kr.s1_master], ["Master S2", kr && kr.s2_master], ["Master S3", stage === 2 || kr && kr.s3_master]])
     if (!w) throw new TropfenError(`${n} fehlt. Dateien gehen immer durch S1, S2 und S3 – dafür braucht Tropfen alle drei Schlüssel.`, "input");
   let compress = opts.compress;
   if (compress == null) {
     compress = !NO_ZIP.test(name || "");
-    if (compress && data.length) { const pr = data.subarray(0, 256 << 10); compress = (await zlibCompress(pr)).length < 0.9 * pr.length; }
+    if (compress && q.laenge) { const pr = await q.lesen(0, 256 << 10); compress = (await zlibCompress(pr)).length < 0.9 * pr.length; }
     else compress = false;
   }
+  let sha = opts.sha256 || null, vorher = 0; const doppelt = sha == null && opts.sha256 !== false && !(opts.metaExtra && opts.metaExtra.ordner) && q.laenge <= SUMME_BIS;
+  if (doppelt) { const h = new Sha256(); vorher = 0.08; for (let ab = 0; ab < q.laenge; ab += 4 * CHUNK) { await atem(); h.update(await q.lesen(ab, 4 * CHUNK)); melde(vorher * Math.min(1, (ab + 4 * CHUNK) / q.laenge)); } sha = hex(h.digest()); }
   const n2 = randomBytes(24), n1 = randomBytes(24);
-  const salt3 = stage === 3 ? opts.salt3 || randomBytes(32) : new Uint8Array(0), n3 = stage === 3 ? randomBytes(24) : new Uint8Array(0);
+  const salt3 = stage === 3 ? opts.salt3 || randomBytes(32) : new Uint8Array(0), n3 = stage === 3 ? merkNonce(24, "Datei", merkVon(kr), salt3) : new Uint8Array(0);
   const alle = stage === 3 ? empfaenger(kr, opts.mehr) : [kr], mehrere = alle.length > 1, fuellen = !!opts.fuellen && stage === 3;
   const version = mehrere || fuellen ? FILE_VERSION_PLUS : satz ? FILE_VERSION_ZUSATZ : FILE_VERSION;
   let head = cat(utf8("TRPF"), Uint8Array.of(version, stage, (compress ? FLAG_ZLIB : 0) | (mehrere ? FLAG_MEHRERE : 0), satz), u32be(CHUNK), n2, n1, salt3, n3), g = null;
   if (mehrere) { g = randomBytes(64); head = cat(head, await umschlaege(alle, g, head, n2, n1, salt3, n3, satz)); }
   const hh = kopfSumme(head), K = mehrere ? geheimKeys(g, hh, n2, n1, n3, satz) : fileKeys(stage, kr, n2, salt3, n3, n1, version, satz);
-  const meta = { name: (name || "datei.bin").split(/[\\/]/).pop(), size: data.length, mtime: Math.floor((opts.mtime ?? Date.now()) / 1000), typ: opts.typ || "", komprimiert: !!compress };
+  const meta = { name: (name || "datei.bin").split(/[\\/]/).pop(), size: q.laenge, mtime: Math.floor((opts.mtime ?? Date.now()) / 1000), typ: opts.typ || "", komprimiert: !!compress };
   if (opts.metaExtra) Object.assign(meta, opts.metaExtra);              // (3.9) z. B. {ordner: true, dateien: n}
   for (const k of ["bis", "einmal", "notiz"]) if (opts.angaben && opts.angaben[k]) meta[k] = opts.angaben[k];
-  const ich = stage === 3 && opts.unterschrift || null, danach = ich || fuellen; delete meta.unterschrift; delete meta.fuellung;
+  const ich = stage === 3 && opts.unterschrift || null, danach = ich || fuellen; delete meta.unterschrift; delete meta.fuellung; delete meta.sha256;
   if (ich) meta.unterschrift = 1;
   if (fuellen) meta.fuellung = 1;
+  if (sha) meta.sha256 = sha;
   let mb = utf8(pyDump(meta, null));
   mb = cat(mb, new Uint8Array((64 - (mb.length % 64)) % 64).fill(0x20));
   if (mb.length > (64 << 10)) throw new TropfenError("Datei: Metadaten zu groß.", "input");
-  const mac = stage === 3 ? new Hmac512(K.mac).update(cat(FCTX, utf8("/mac|"), head)) : null;
-  const out = [head]; let lang = head.length;
-  const put = async (i, last, plain) => {
-    const c = await sealBlock(K, n2, i, last, plain, hh);
-    const rec = cat(u32be(c.length), c); out.push(rec); lang += rec.length; if (mac) mac.update(rec);
-  };
-  const nblk = Math.ceil(data.length / CHUNK);
-  await put(0, nblk === 0 && !danach, mb);
-  let i = 1; const summe = ich && new Sha512();
-  for (let off = 0; off < data.length; off += CHUNK, i++) {
-    const cur = data.subarray(off, off + CHUNK); if (summe) summe.update(cur);
-    await put(i, off + CHUNK >= data.length && !danach, compress ? await zlibCompress(cur) : cur);
-    opts.onProgress && opts.onProgress(Math.min(1, (off + cur.length) / data.length));
-  }
-  if (fuellen) {                                                       // Nullen, bis samt Unterschrift und Ende genau die Stufe erreicht ist
-    const rand = 36, rest = 4 + 32 + (ich ? rand + SIG.SIEGEL_LAENGE : 0); let fehlt = groessenstufe(lang + rand + rest) - lang - rest;
-    while (fehlt) { let n = Math.min(CHUNK, fehlt - rand); fehlt -= n + rand; if (fehlt > 0 && fehlt < rand) { n -= rand; fehlt += rand; } await put(i++, !fehlt && !ich, new Uint8Array(n)); }
-  }
-  if (ich) await put(i++, true, cat(SIG.SIEGEL, SIG.unterschreiben(ich, SIG.DATEI, K.siegel, cat(sha512(mb), summe.digest()))));
-  const end = u32be(0); out.push(end);
-  if (mac) { mac.update(cat(end, be64(i))); out.push(mac.digest().subarray(0, 32)); }
-  return opts.schutz ? schuetzen(cat(...out), opts.schutz) : cat(...out);
+  const mac = stage === 3 ? new Hmac512(K.mac).update(cat(FCTX, utf8("/mac|"), head)) : null, aus = await Ausgabe.neu(q.laenge * 1.01 + head.length), raus = opts.schutz ? new Huelle(opts.schutz, aus) : aus;
+  try {
+    raus.dazu(head); let lang = head.length;
+    const put = async (i, last, plain) => { const c = await sealBlock(K, n2, i, last, plain, hh), rec = cat(u32be(c.length), c); raus.dazu(rec); lang += rec.length; if (mac) mac.update(rec); };
+    await put(0, q.laenge === 0 && !danach, mb);
+    let i = 1; const summe = ich && new Sha512(), probe = sha && new Sha256();
+    for (let off = 0; off < q.laenge; off += CHUNK, i++) {
+      await atem(); const cur = await q.lesen(off, CHUNK); if (cur.length !== Math.min(CHUNK, q.laenge - off)) throw new TropfenError(GEAENDERT, "input");
+      if (summe) summe.update(cur); if (probe) probe.update(cur);
+      await put(i, off + CHUNK >= q.laenge && !danach, compress ? await zlibCompress(cur) : cur);
+      melde(vorher + (1 - vorher) * Math.min(1, (off + cur.length) / q.laenge));
+    }
+    if (probe && hex(probe.digest()) !== sha) throw new TropfenError(GEAENDERT, "input");
+    if (fuellen) {                                                       // Nullen, bis samt Unterschrift und Ende genau die Stufe erreicht ist
+      const rand = 36, rest = 4 + 32 + (ich ? rand + SIG.SIEGEL_LAENGE : 0); let fehlt = groessenstufe(lang + rand + rest) - lang - rest;
+      while (fehlt) { let n = Math.min(CHUNK, fehlt - rand); fehlt -= n + rand; if (fehlt > 0 && fehlt < rand) { n -= rand; fehlt += rand; } await put(i++, !fehlt && !ich, new Uint8Array(n)); }
+    }
+    if (ich) await put(i++, true, cat(SIG.SIEGEL, SIG.unterschreiben(ich, SIG.DATEI, K.siegel, cat(sha512(mb), summe.digest()))));
+    const end = u32be(0); raus.dazu(end);
+    if (mac) { mac.update(cat(end, be64(i))); raus.dazu(mac.digest().subarray(0, 32)); }
+    if (raus !== aus) raus.ende();
+    return await aus.fertig();
+  } catch (e) { aus.weg(); throw e; }
 }
+const SUMME_BIS = 2 ** 31;                                     // darüber dauerte zweimal lesen zu lange (filecrypt.py)
+const GEAENDERT = "Die Datei hat sich geändert, während Tropfen sie gelesen hat. Bitte noch einmal versuchen.";
 export function peekFile(b) {
   if (b.length < 12 || b[0] !== 0x54 || b[1] !== 0x52 || b[2] !== 0x50 || b[3] !== 0x46) return null;
   if (b[4] === 4) return { stage: 3, compressed: false, version: 4, s1: true };                   // mit Fehlerschutz: innen steckt immer Stufe 3
@@ -1123,6 +1180,16 @@ export function dateiKopf(b) {
   const salt3 = stage === 3 ? b.subarray(o3, o3 + 32) : null, n3 = stage === 3 ? b.subarray(o3 + 32, o3 + 56) : null;
   return { ver, stage, satz: b[7], flags, chunk, hl, head, basis, briefe, n2, n1, salt3, n3, dv, hh: kopfSumme(head), maxct: chunk + Math.floor(chunk / 100) + 1024 + 32 };
 }
+/** Kopf aus einer Quelle (Anfang der Datei genügt) */
+export const kopfAus = async q => dateiKopf(await q.lesen(0, 128 + PLAETZE[PLAETZE.length - 1] * UMSCHLAG), q.laenge);
+/** Schneller Blick, ob Master S3 und Zusatzschlüssel passen: nur die äußere Schicht eines Umschlags oder eines der ersten Blöcke [[Nummer, Chiffrat]] (der erste
+ *  kann beschädigt sein). Spart beim Suchen die Ableitungen für S1 und S2. true heißt nur: genauer ansehen (filecrypt.py aussen_passt). */
+export async function aussenPasst(k, kr, bloecke) {
+  if (k.stage !== 3) return true;
+  const K = { stage: 3 }; s3File(K, kr, k.salt3, k.n3, k.satz); const hh = k.briefe.length ? kopfSumme(k.basis) : k.hh;
+  for (const [i, ct] of k.briefe.length ? k.briefe.entries() : bloecke) for (const last of k.briefe.length ? [false] : [false, true]) if (await s3Ab(K, i, last, ct, hh)) return true;
+  return false;
+}
 /** Schlüssel zu einer gelesenen Datei. Ist sie für mehrere und dieser Schlüsselbund gehört nicht dazu, wirft es (kind „auth“). */
 export async function dateiSchluessel(k, kr) {
   const K = fileKeys(k.stage, kr, k.n2, k.salt3, k.n3, k.n1, k.ver, k.satz);
@@ -1141,20 +1208,19 @@ export function sichererName(name, ersatz = "entschluesselt.bin") {
   n = Array.from(n, c => ('<>:"/\\|?*\0'.includes(c) || c.charCodeAt(0) < 32 ? "_" : c)).join("").slice(0, 200);
   return n === "." || n === ".." || !n ? ersatz : n;
 }
-/** .trpf-Bytes -> {name, size, mtime, typ, data, stage, schutz, repariert, mehrere, angaben, einmalId}. opts.probe: nur zum Vergleichen (Ablauf egal). Mit Fehlerschutz werden kaputte Stellen dabei von selbst wieder ganz. */
-export async function decryptFile(b, kr, opts = {}) {
-  let schutz = 0, repariert = 0;
-  if (erkennen(b)) { const h = abnehmen(b); b = h.inhalt; schutz = h.stufe; repariert = h.repariert; }
-  const k = dateiKopf(b), { ver, stage, flags, chunk, hl, n2, n1, dv, hh, maxct } = k;
+/** .trpf der Reihe nach entschlüsseln: liefert zuerst {name, size, meta}, dann den Inhalt in Stücken; return: alle Angaben. Echt und vollständig ist er erst,
+ *  wenn der Generator ohne Fehler zu Ende ist. opts.probe: nur zum Vergleichen (Ablauf egal). Mit Fehlerschutz werden kaputte Stellen dabei von selbst wieder ganz. */
+export async function* dateiStrom(b, kr, opts = {}) {
+  let q = quelle(b); const g = await Geschuetzt.von(q); if (g) q = g;
+  const k = await kopfAus(q), { ver, stage, flags, chunk, hl, n2, n1, hh, maxct } = k;
   const K = await dateiSchluessel(k, kr), mac = stage === 3 ? dateiMac(K, k) : null;
   let pos = hl;
-  const readRec = () => {
-    if (pos + 4 > b.length) throw new TropfenError("Tropfen-Datei ist abgeschnitten (Ende fehlt).");
-    const lb = b.subarray(pos, pos + 4), n = dv.getUint32(pos); pos += 4;
+  const readRec = async () => {
+    const lb = await q.lesen(pos, 4); if (lb.length < 4) throw new TropfenError("Tropfen-Datei ist abgeschnitten (Ende fehlt).");
+    const n = lb[0] * 2 ** 24 + (lb[1] << 16 | lb[2] << 8 | lb[3]); pos += 4;
     if (n === 0) { if (mac) mac.update(lb); return null; }
     if (n > maxct) throw new TropfenError("Tropfen-Datei: Blocklänge ungültig (Datei beschädigt).");
-    if (pos + n > b.length) throw new TropfenError("Tropfen-Datei ist abgeschnitten (Ende fehlt).");
-    const c = b.subarray(pos, pos + n); pos += n;
+    const c = await q.lesen(pos, n); pos += n; if (c.length < n) throw new TropfenError("Tropfen-Datei ist abgeschnitten (Ende fehlt).");
     if (mac) mac.update(cat(lb, c));
     return c;
   };
@@ -1165,9 +1231,9 @@ export async function decryptFile(b, kr, opts = {}) {
       : stage === 2 ? "Master S2" : "Master S2, Master S3 oder Zusatzschlüssel") + " falsch, oder die Datei ist beschädigt.", "auth");
     throw new TropfenError(`Tropfen-Datei: Block ${i} ist beschädigt oder verändert (Prüfsumme falsch).`);
   };
-  let cur = readRec();
+  let cur = await readRec();
   if (!cur) throw new TropfenError("Tropfen-Datei: keine Metadaten (beschädigt).");
-  let nxt = readRec();
+  let nxt = await readRec();
   const metaRaw = await openRec(0, cur, nxt === null);
   let meta;
   try { meta = JSON.parse(fromUtf8(metaRaw)); if (typeof meta.size !== "number") throw 0; }
@@ -1176,33 +1242,41 @@ export async function decryptFile(b, kr, opts = {}) {
                                                : "Tropfen-Datei: Master S1 falsch (S2 hat gepasst) – es wurde nichts gespeichert.", "auth");
     throw new TropfenError("Tropfen-Datei: Metadaten unlesbar.");
   }
-  const name = sichererName(meta.name), angaben = ANG.ausMeta(meta), gefuellt = hatFuellung(k, meta);
+  const name = sichererName(meta.name), angaben = ANG.ausMeta(meta), gefuellt = hatFuellung(k, meta), sha = /^[0-9a-f]{64}$/.test(meta.sha256) ? meta.sha256 : "";
   if (!opts.probe) ANG.pruefen(angaben, true);
-  const parts = [], mit = meta.unterschrift === 1 && !!K.siegel, summe = mit && new Sha512(); let i = 1, done = 0, unterschrift = null;
+  yield { name, size: meta.size, meta };
+  const mit = meta.unterschrift === 1 && !!K.siegel, summe = mit && new Sha512(), orig = sha && new Sha256(); let i = 1, done = 0, unterschrift = null;
   if (mit && nxt === null) throw new TropfenError("Tropfen-Datei: Die Unterschrift fehlt oder ist unlesbar.");
   cur = nxt;
   while (cur !== null) {
-    nxt = readRec();
+    await atem(); nxt = await readRec();
     let p = await openRec(i, cur, nxt === null);
     if (mit && nxt === null) { unterschrift = siegelPruefen(K, p, metaRaw, summe); i++; break; }
     if (gefuellt && done === meta.size) { i++; cur = nxt; continue; }                // nur zum Verbergen der Größe da
     if (flags & 1) {
       try { p = await zlibDecompress(p, chunk); } catch (e) { throw e instanceof TropfenError ? e : new TropfenError(`Tropfen-Datei: Block ${i} lässt sich nicht entpacken.`); }
     }
-    parts.push(p); done += p.length; i++; if (summe) summe.update(p);
+    done += p.length; i++; if (summe) summe.update(p); if (orig) orig.update(p);
     if (done > meta.size) throw new TropfenError("Tropfen-Datei: mehr Daten als angegeben (verändert).");
-    opts.onProgress && opts.onProgress(meta.size ? done / meta.size : 1);
+    yield p; opts.onProgress && opts.onProgress(meta.size ? done / meta.size : 1);
     cur = nxt;
   }
   if (mac) {
     mac.update(be64(i));
-    const tag = b.subarray(pos, pos + 32); pos += 32;
+    const tag = await q.lesen(pos, 32); pos += 32;
     if (tag.length !== 32 || !eq(mac.digest().subarray(0, 32), tag)) throw new TropfenError("Tropfen-Datei: Gesamtprüfung (HMAC-SHA-512) fehlgeschlagen – Datei verändert.");
   }
-  if (pos !== b.length) throw new TropfenError("Tropfen-Datei: Daten nach dem Ende (verändert oder zusammengeklebt).");
+  if (pos !== q.laenge) throw new TropfenError("Tropfen-Datei: Daten nach dem Ende (verändert oder zusammengeklebt).");
   if (done !== meta.size) throw new TropfenError("Tropfen-Datei: Größe stimmt nicht (abgeschnitten oder verändert).");
-  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, version: ver, zusatz: k.satz, unterschrift, schutz, repariert, ordner: meta.ordner === true, mehrere: k.briefe.length, angaben,
-    einmalId: angaben.einmal && !opts.probe ? ANG.kennung(n2) : "", data: cat(...parts), ...(opts.meta ? { meta } : {}) };
+  if (orig && hex(orig.digest()) !== sha) throw new TropfenError("Tropfen-Datei: Die Prüfsumme des Originals stimmt nicht – es wurde nichts gespeichert.");
+  if (g) await g.alles();
+  return { name, size: meta.size, mtime: meta.mtime, typ: meta.typ || "", stage, version: ver, zusatz: k.satz, unterschrift, schutz: g ? g.stufe : 0, repariert: g ? g.repariert : 0, ordner: meta.ordner === true, mehrere: k.briefe.length, angaben, sha256: sha,
+    einmalId: angaben.einmal && !opts.probe ? ANG.kennung(n2) : "", ...(opts.meta ? { meta } : {}) };
+}
+/** .trpf (Bytes, Blob, Quelle) -> {name, size, mtime, typ, data (Bytes, bei großen Dateien ein Blob), stage, schutz, repariert, mehrere, angaben, einmalId, sha256} */
+export async function decryptFile(b, kr, opts = {}) {
+  const g = dateiStrom(b, kr, opts), kopf = (await g.next()).value, aus = await Ausgabe.neu(kopf.size);
+  try { for (;;) { const x = await g.next(); if (x.done) return { ...x.value, data: await aus.fertig() }; aus.dazu(x.value); } } catch (e) { aus.weg(); throw e; }
 }
 /** Unterschrift am Ende einer Datei prüfen: block = Klartext des letzten Blocks, summe = Sha512 über den ganzen Inhalt */
 export function siegelPruefen(K, block, metaRaw, summe) {
@@ -1213,17 +1287,25 @@ export function siegelPruefen(K, block, metaRaw, summe) {
  *  Art (auch Ordner), Packen und Fehlerschutz bleiben; Zusatz-Schichten hat sie, wenn die alte sie hatte oder zusatz gesetzt ist. Eine Unterschrift
  *  gilt nur im alten Schlüsselbund: Die eigene (ich: ihr geheimer Teil) wird neu gesetzt, eine fremde fällt weg. empf: für wen sie außerdem sein soll. -> {data, weg: öffentlicher Teil der fremden|null} */
 export async function umschluesseln(b, alt, neu, zusatz = 0, ich = null, empf = [], fort = []) {
-  const r = await decryptFile(b, alt, { meta: true, probe: true, onProgress: fort[0] }), m = r.meta, mehr = {}, sig = r.unterschrift, eigene = !!(sig && ich && SIG.oeffentlich(ich) === sig.pk);
+  // 1. ganz prüfen: Unterschrift und alles andere, bevor etwas geschrieben wird (der Klartext geht nirgends hin)
+  let r, meta = null; const sha = new Sha256(), g1 = dateiStrom(b, alt, { probe: true, onProgress: fort[0] });
+  for (;;) { const x = await g1.next(); if (x.done) { r = x.value; break; } if (x.value.meta) meta = x.value.meta; else sha.update(x.value); }
+  const m = meta, mehr = {}, sig = r.unterschrift, eigene = !!(sig && ich && SIG.oeffentlich(ich) === sig.pk), summe = hex(sha.digest());
   if (sig && !sig.ok) throw new TropfenError("Die Unterschrift dieser Datei stimmt nicht – sie bleibt, wie sie ist.");
-  for (const [k, v] of Object.entries(m)) if (!["name", "size", "mtime", "typ", "komprimiert"].includes(k)) mehr[k] = v;
-  const aus = await encryptFile(r.data, m.name, neu, { compress: m.komprimiert === true, typ: m.typ || "", mtime: (m.mtime || 0) * 1000, metaExtra: mehr, schutz: r.schutz, zusatz: Math.max(zusatzSatz(zusatz), r.zusatz), unterschrift: eigene ? ich : null,
-    mehr: empf, fuellen: m.fuellung === 1, onProgress: fort[1] });
-  if (!eq((await decryptFile(aus, neu, { probe: true, onProgress: fort[2] })).data, r.data)) throw new TropfenError("Die Gegenprobe ist fehlgeschlagen – die alte Datei bleibt.");
+  for (const [k, v] of Object.entries(m)) if (!["name", "size", "mtime", "typ", "komprimiert", "sha256"].includes(k)) mehr[k] = v;
+  // 2. aus der alten lesen und gleich mit dem neuen verschlüsseln
+  const g2 = dateiStrom(b, alt, { probe: true }); await g2.next();
+  const aus = await encryptFile(new Fluss(g2, m.size), m.name, neu, { compress: m.komprimiert === true, typ: m.typ || "", mtime: (m.mtime || 0) * 1000, metaExtra: mehr, schutz: r.schutz, zusatz: Math.max(zusatzSatz(zusatz), r.zusatz), unterschrift: eigene ? ich : null,
+    mehr: empf, fuellen: m.fuellung === 1, sha256: m.ordner === true ? false : summe, onProgress: fort[1] });
+  // 3. zur Probe wieder öffnen
+  const probe = new Sha256(), g3 = dateiStrom(aus, neu, { probe: true, onProgress: fort[2] });
+  for (;;) { const x = await g3.next(); if (x.done) break; if (!x.value.meta) probe.update(x.value); }
+  if (hex(probe.digest()) !== summe) throw new TropfenError("Die Gegenprobe ist fehlgeschlagen – die alte Datei bleibt.");
   return { data: aus, weg: sig && !eigene ? sig.pk : null };
 }
 
 
-// (3.9) Ordner als tar (POSIX/PAX, UTF-8-Namen) – wie tropfen/core/folder.py; files: [{path: "Ordner/a/b.txt", data, mtime}]
+// (3.9) Ordner als tar (POSIX/PAX, UTF-8-Namen) – wie tropfen/core/folder.py; files: [{path: "Ordner/a/b.txt", data (Bytes oder Datei), mtime}]
 export function tarBuild(files, dirs = []) {
   const parts = [], enc = s => utf8(s);
   const oct = (n, len) => utf8(n.toString(8).padStart(len - 1, "0") + "\0");
@@ -1243,12 +1325,12 @@ export function tarBuild(files, dirs = []) {
     return { h, pax };
   }
   const add = (name, data, mtime, type) => {
-    const { h, pax } = header(name, data.length, mtime, type);
+    const n = data.size ?? data.length, { h, pax } = header(name, n, mtime, type);
     if (pax) { const ph = header("././@PaxHeader", pax.length, mtime, "x").h; parts.push(ph, pax, new Uint8Array((512 - pax.length % 512) % 512)); }
-    parts.push(h, data, new Uint8Array((512 - data.length % 512) % 512));
+    parts.push(h, data, new Uint8Array((512 - n % 512) % 512));
   };
   for (const d of dirs) add(d.path.replace(/\/?$/, "/"), new Uint8Array(0), d.mtime || Date.now() / 1000, "5");
   for (const f of files) add(f.path, f.data, f.mtime || Date.now() / 1000, "0");
   parts.push(new Uint8Array(1024));
-  return cat(...parts);
+  return parts.some(x => x.size !== undefined) ? new Blob(parts) : cat(...parts);      // sind Dateien selbst dabei, wird nichts davon in den Arbeitsspeicher geholt
 }

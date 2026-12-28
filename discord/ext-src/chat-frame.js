@@ -21,15 +21,15 @@ async function kernRolle() {
   const wer = e => (e ? [...sig.kurz(e, { T, fill }), sig.satz(e, { T, fill })[0]] : null), ich = an => (an ? sig.geheim : null);
   const laden = async () => { try { zu = await tresor.start() === "zu"; bunde = zu ? [] : await tresor.lesen("keyrings", []); } catch { zu = true; bunde = []; } await sig.laden(); if (zu) da.clear(); };
   const merken = (code, x) => { da.set(code, x); if (da.size > MAX) da.delete(da.keys().next().value); };
-  const strip = k => ({ name: k.name, s1_master: k.s1_master, s2_master: k.s2_master, s3_master: k.s3_master, s3_zusatzschluessel: k.s3_zusatzschluessel || "", kalender: k.kalender || null });
+  const strip = k => ({ name: k.name, s1_master: k.s1_master, s2_master: k.s2_master, s3_master: k.s3_master, s3_zusatzschluessel: k.s3_zusatzschluessel || "", kalender: k.kalender || null, ...(k.merk ? { merk: k.merk } : {}) });
   const einmal = einmalSpeicher({ laden: () => A.laden("panel", "einmal"), speichern: v => A.speichern("panel", "einmal", v) }), SCHON = "Einmal-Nachricht – auf diesem Gerät schon geöffnet.";
   await engine.start(() => new Worker("worker.js")); await A.umzug(); await laden(); let zuletzt = "";
   const tun = {
     /** zeigen: Eine Einmal-Nachricht wirklich öffnen – ohne das sagt die Antwort nur, dass es eine ist */
     async auf({ code, zeigen = false }) {
       const alt = da.get(code); if (alt && !(alt.bis && Date.now() >= alt.bis)) return alt; da.delete(code); if (zu) return { zu: true };
-      const reihe = [...bunde.filter(k => k.id === zuletzt), ...bunde.filter(k => k.id !== zuletzt), STD];
-      for (const k of reihe) {
+      const reihe = [...bunde.filter(k => k.id === zuletzt), ...bunde.filter(k => k.id !== zuletzt), STD], t = bunde.length > 1 ? await engine.call("merk", "text", code, reihe.map(strip)).catch(() => -1) : -1;      // steht darin, welcher es ist
+      for (const k of t >= 0 ? [reihe[t]] : reihe) {
         try {
           const r = await engine.call("decode", code, strip(k), false), x = { klar: r.plain, stufe: r.stage, bund: k === STD ? T(STD.name) : k.name, wer: wer(r.unterschrift), bis: r.angaben.bis || 0 }; zuletzt = k.id;
           if (!r.einmalId) { merken(code, x); return x; }

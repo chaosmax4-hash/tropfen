@@ -112,6 +112,51 @@ class AndroidPlatform:
     def resumed(self):
         pass
 
+    # ---- eine einzelne Datei in einer Cloud-App (Geräte-Sync, data/sync.py DokumentTarget)
+    def dokument_waehlen(self, neu, name) -> bool:
+        """Auswahl des Systems zeigen – die Antwort kommt über main.on_dokument."""
+        a = self._act()
+        if a is not None: a.waehleDokument(bool(neu), str(name))
+        return a is not None
+
+    def dokument_lesen(self, adresse, hoechstens) -> bytes:
+        return bytes(self._act().liesDokument(str(adresse), int(hoechstens)))
+
+    def dokument_schreiben(self, adresse, inhalt):
+        self._act().schreibDokument(str(adresse), bytes(inhalt))
+
+    # ---- eigener Sync-Server im WLAN (gui/serverdlg.py): Bildschirm an, sonst hält Android die App an
+    def server_an(self, an):
+        from tropfen_android import main
+        if an and main.sdk() >= 37: main.need_permission("android.permission.ACCESS_LOCAL_NETWORK")
+        a = self._act()
+        if a is not None: a.keepScreenOn(bool(an))
+
+    # ---- Sicherheits-Übersicht (data/systemplatte.py)
+    def speicher_schutz(self):
+        a = self._act()
+        return tuple(bool(x) for x in a.speicherSchutz()) if a is not None else None
+
+    def kachel_anbieten(self, text: bool = False) -> bool:
+        """Kachel „Tropfen sperren“ (text: „Kopierter Text“) in die Schnelleinstellungen – Android fragt nach (ab 13). False: muss man selbst tun"""
+        from tropfen_android import main
+        a = self._act()
+        if a is None or main.sdk() < 33: return False
+        a.kachelAnbieten(bool(text)); return True
+
+    # ---- ganze USB-Sticks, die am PC verschlüsselt wurden (laufwerk/platte.py)
+    def usb_sticks(self) -> list:
+        from tropfen_android import usbplatte
+        a = self._act(); return usbplatte.sticks(a) if a is not None else []
+
+    def usb_oeffnen(self, kennung):
+        from tropfen_android import usbplatte
+        return usbplatte.UsbTraeger(self._act(), str(kennung), dict(self.usb_sticks()).get(str(kennung), ""))
+
+    def sicherheit_oeffnen(self):
+        a = self._act()
+        if a is not None: a.sicherheitOeffnen()
+
     # ---- Öffnen / Teilen
     def open_path(self, path) -> bool:
         a = self._act()

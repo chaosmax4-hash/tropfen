@@ -1,13 +1,12 @@
 // Steganografie (Punkt 32) – gleiches Verfahren wie tropfen/core/stego.py der App: .trpf-Daten in den niedrigsten Bits
 // von R, G, B eines PNG ("TRSG" ‖ u32 n ‖ Daten ‖ u32 CRC-32). PNG-Lesen/-Schreiben hier ohne Canvas (exakt, auch mit Alpha).
+import { crc32 } from "./crc.js";
 import pako from "pako";
 
 export const MAGIC = [0x54, 0x52, 0x53, 0x47];
 const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
 export class StegoError extends Error { constructor(m) { super(m); this.kind = "stego"; } }
 
-const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-export function crc32(b, c = 0xFFFFFFFF) { for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return c >>> 0; }
 const u32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
 const put32 = v => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
 const isPng = d => SIG.every((v, i) => d[i] === v);
@@ -82,7 +81,7 @@ export function pngWrite(w, h, px, verlauf = false) {
   }
   const chunk = (t, b) => {                             // (Byte-Feld statt JS-Liste: bei 30 MB wären das 30 Mio. Einträge)
     const c = new Uint8Array(12 + b.length); c.set(put32(b.length)); c.set([...t].map(x => x.charCodeAt(0)), 4); c.set(b, 8);
-    c.set(put32((crc32(c.subarray(4, 8 + b.length)) ^ 0xFFFFFFFF) >>> 0), 8 + b.length); return c;
+    c.set(put32(crc32(c.subarray(4, 8 + b.length))), 8 + b.length); return c;
   };
   const ihdr = new Uint8Array([...put32(w), ...put32(h), 8, 6, 0, 0, 0]), z = pako.deflate(raw, verlauf ? { level: 6, strategy: 2 } : { level: 6 });
   const parts = [SIG, chunk("IHDR", ihdr), chunk("IDAT", z), chunk("IEND", new Uint8Array(0))];
@@ -116,7 +115,7 @@ export function embed(img, data, strict = false) {
   if (!strict) img = fit(img, data.length);
   const { w, h } = img, px = new Uint8Array(img.px);
   if (data.length > capacity(w, h)) throw new StegoError(`Bild zu klein: ${w}×${h} fasst ${capacity(w, h)} Byte, gebraucht ${data.length} – mindestens ${bildpunkte(data.length)} Pixel.`);
-  const c = crc32(data) ^ 0xFFFFFFFF;
+  const c = crc32(data);
   const pay = new Uint8Array(12 + data.length); pay.set(MAGIC); pay.set(put32(data.length), 4); pay.set(data, 8); pay.set(put32(c >>> 0), 8 + data.length);
   let bit = 0;
   for (const byte of pay) for (let k = 7; k >= 0; k--) { const p = Math.floor(bit / 3), i = 4 * p + bit % 3; px[i] = (px[i] & 0xFE) | ((byte >> k) & 1); bit++; }
@@ -137,7 +136,7 @@ export function extract(png) {
   const n = u32(head, 4);
   if (n > capacity(w, h)) throw new StegoError("Verstecktes Bild beschädigt (Länge).");
   const body = readBytes(px, 64, n + 4), data = body.slice(0, n);
-  if (((crc32(data) ^ 0xFFFFFFFF) >>> 0) !== u32(body, n)) throw new StegoError("Verstecktes Bild beschädigt (Prüfsumme) – wurde das Bild verändert oder neu gespeichert?");
+  if (crc32(data) !== u32(body, n)) throw new StegoError("Verstecktes Bild beschädigt (Prüfsumme) – wurde das Bild verändert oder neu gespeichert?");
   return data;
 }
 

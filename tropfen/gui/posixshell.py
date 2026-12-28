@@ -108,7 +108,13 @@ Icon=tropfen
 Terminal=false
 Categories=Utility;Security;
 MimeType={MIME};
+Actions=sperren;
 X-Tropfen=1
+
+[Desktop Action sperren]
+Name={t("Alles sperren")}
+Icon=tropfen
+Exec={_exec(cmd, "sperren")}
 '''
 
 

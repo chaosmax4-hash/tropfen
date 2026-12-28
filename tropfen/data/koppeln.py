@@ -27,6 +27,7 @@ def ist_paket(obj) -> bool:
 def paket(ziele: dict, pw: str, auto: bool = True) -> dict:
     """Inhalt des QR-Codes aus den Sync-Einstellungen dieses Geräts."""
     art = (ziele or {}).get("art")
+    if art == "dokument": art = "ordner"                   # die Datei in der Cloud-App liegt für andere Geräte in einem Ordner
     if art not in FELDER: raise KoppelnFehler("Erst den Geräte-Sync hier einrichten: Ablageort wählen und einmal abgleichen.")
     if not pw: raise KoppelnFehler("Bitte erst das Sync-Passwort eingeben.")
     if any(not str(ziele.get(k) or "").strip() for k in PFLICHT[art]):

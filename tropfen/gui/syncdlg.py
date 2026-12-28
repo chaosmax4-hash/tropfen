@@ -12,6 +12,12 @@ from tropfen.errors import klartext
 
 ARTEN = [("ordner", "Ordner (OneDrive, Dropbox, Google Drive, USB …)"), ("gist", "Privater GitHub-Gist"),
          ("repo", "Privates GitHub-Repository"), ("server", "Eigener Sync-Server")]
+HANDY = [("dokument", "Datei in einer Cloud-App (Google Drive, OneDrive …)"), ("ordner", "Ordner auf dem Handy (zum Beispiel mit Syncthing)")]
+
+
+def arten() -> list:
+    """Auf dem Handy geben die Cloud-Apps keinen Ordner her, nur eine einzelne Datei."""
+    return HANDY + ARTEN[1:] if mass.web() else ARTEN
 
 
 class SyncDialog:
@@ -25,11 +31,11 @@ class SyncDialog:
                   "Sync-Passwort ein – Änderungen und Löschungen wandern dann mit.").pack(fill="x", pady=(0, 10))
         r = B.Fluss(f); r.pack(fill="x", pady=3)
         r.dazu(ttk.Label(r, text="Ablageort:", width=16), mit=True)
-        self.art = tk.StringVar(value=dict(ARTEN).get(z.get("art", "ordner"), ARTEN[0][1]))
-        cb = r.dazu(ttk.Combobox(r, textvariable=self.art, state="readonly", values=[a[1] for a in ARTEN], width=46), links=0)
+        self.arten = arten(); self.art = tk.StringVar(value=dict(self.arten).get(z.get("art"), self.arten[0][1]))
+        cb = r.dazu(ttk.Combobox(r, textvariable=self.art, state="readonly", values=[a[1] for a in self.arten], width=46), links=0)
         cb.bind("<<ComboboxSelected>>", lambda e: self._show())
 
-        self.v = {k: tk.StringVar(value=str(z.get(k, ""))) for k in ("ordner", "token", "gist_id", "repo", "url", "pfad")}
+        self.v = {k: tk.StringVar(value=str(z.get(k, ""))) for k in ("ordner", "token", "gist_id", "repo", "url", "pfad", "dokument", "dokument_name")}
         self.rows = {}
         self.box = ttk.Frame(f); self.box.pack(fill="x")
 
@@ -40,14 +46,17 @@ class SyncDialog:
             if browse: fr.dazu(ttk.Button(fr, text="Wählen…", command=self._pick_dir))
             self.rows.setdefault(key, []).append(fr)
         row("ordner", "Ordner:", self.v["ordner"], browse=True)
+        if mass.web():
+            fr = B.Fluss(self.box); fr.dazu(ttk.Label(fr, text="Datei:", width=16), mit=True); fr.dazu(B.text(fr, textvariable=self.v["dokument_name"], art="fett"), links=0)
+            fr2 = B.Fluss(self.box); fr2.dazu(ttk.Button(fr2, text="Vorhandene wählen…", command=lambda: self._pick_doc(False)), links=0)
+            fr2.dazu(ttk.Button(fr2, text="Neu anlegen…", command=lambda: self._pick_doc(True))); self.rows["dokument"] = [fr, fr2]
         for k in ("gist", "repo"): row(k, "GitHub-Token:", self.v["token"], secret=True)
         row("gist", "Gist-ID:", self.v["gist_id"])
         row("repo", "Repository:", self.v["repo"])
         row("server", "Server-Adresse:", self.v["url"])
         row("server", "Token:", self.v["token"], secret=True)
-        if not mass.web():                                 # Handys schlafen ein – ein Server gehört auf den PC
-            fr = B.Fluss(self.box); fr.dazu(ttk.Label(fr, text="", width=16), mit=True)
-            fr.dazu(ttk.Button(fr, text="Server auf diesem PC…", command=self.server), links=0); self.rows["server"].append(fr)
+        fr = B.Fluss(self.box); fr.dazu(ttk.Label(fr, text="", width=16), mit=True)
+        fr.dazu(ttk.Button(fr, text="Server auf diesem Handy…" if mass.web() else "Server auf diesem PC…", command=self.server), links=0); self.rows["server"].append(fr)
         self.hint = tk.StringVar(); self.hint_lbl = B.hinweis(f, textvariable=self.hint, pady=(2, 8))
 
         self.pw = tk.StringVar(value=self.dev.get("pw", ""))
@@ -69,7 +78,7 @@ class SyncDialog:
 
     # ---------------------------------------------------------------- Anzeige
     def _kind(self):
-        return next((k for k, lbl in ARTEN if lbl == self.art.get()), "ordner")
+        return next((k for k, lbl in self.arten if lbl == self.art.get()), self.arten[0][0])
 
     def _show(self):
         k = self._kind()
@@ -80,12 +89,15 @@ class SyncDialog:
         self.hint.set({
             "ordner": "Nimm einen Ordner, den dein Cloud-Programm auf allen Geräten abgleicht (z. B. OneDrive\\Tropfen) – oder einen "
                       "USB-Stick. Tropfen legt dort die Datei „tropfen-sync.trps“ an.",
+            "dokument": "Gleicht dein PC schon über einen Cloud-Ordner ab? Dann wähle hier die Datei „tropfen-sync.trps“ aus diesem Ordner. Sonst lege sie neu an "
+                        "und nimm am PC den Ordner, in dem sie liegt. Tropfen sieht nur diese eine Datei.",
             "gist": "Lass die Gist-ID beim ersten Gerät leer: Tropfen legt einen privaten Gist an. Trage seine ID dann auf den anderen "
                     "Geräten ein. Den Token gibt es auf github.com unter Settings → Developer settings → Personal access tokens (Recht „gist“).",
             "repo": "Als „besitzer/name“, zum Beispiel „anna/tropfen-sync“. Den Token gibt es auf github.com unter Settings → Developer "
                     "settings → Personal access tokens (feingranular, nur dieses Repository, „Contents: read & write“).",
             "server": "„Server auf diesem PC…“ startet einen eigenen Server mit einem Klick und trägt hier alles ein." if not mass.web() else
-                      "Den Server startest du in der Tropfen-App am PC: Geräte-Sync, „Eigener Sync-Server“, „Server auf diesem PC…“."}[k])
+                      "Am besten läuft der Server am PC: dort Geräte-Sync, „Eigener Sync-Server“, „Server auf diesem PC…“. Im selben WLAN geht es auch über dieses Handy, "
+                      "solange Tropfen offen ist."}[k])
 
     def server(self):
         """(3.9.7) Eigener Server mit einem Klick: läuft in diesem Tropfen (gui/serverdlg.py)."""
@@ -102,11 +114,16 @@ class SyncDialog:
         d = filedialog.askdirectory(title="Sync-Ordner wählen", initialdir=self.v["ordner"].get() or None)
         if d: self.v["ordner"].set(d)
 
+    def _pick_doc(self, neu: bool):
+        """Handy: die Auswahl des Systems, in der auch Google Drive, OneDrive, Dropbox … stehen"""
+        d = filedialog.askdocument(neu, sync.FILE_NAME)
+        if d: self.v["dokument"].set(d[0]); self.v["dokument_name"].set(d[1])
+
     # ---------------------------------------------------------------- Speichern / Ziel
     def _config(self) -> dict:
         k = self._kind()
         z = {"art": k}
-        for key in {"ordner": ("ordner",), "gist": ("token", "gist_id"), "repo": ("token", "repo"),
+        for key in {"ordner": ("ordner",), "dokument": ("dokument", "dokument_name"), "gist": ("token", "gist_id"), "repo": ("token", "repo"),
                     "server": ("url", "token")}[k]:
             z[key] = self.v[key].get().strip()
         return z
@@ -158,7 +175,7 @@ class SyncDialog:
         if not pw: self.status.set("Achtung: Bitte erst das Sync-Passwort eingeben."); return
         self._wahl_merken()
         self.status.set("Gleiche ab …")
-        self.app._run_bg("Geräte-Sync …", lambda: sync.sync_once(target, pw, self.folder), lambda st, e: self._done(st, e, pw), sonst=self._nichts)
+        self.app._run_bg("Geräte-Sync …", lambda: sync.sync_once(target, pw, self.folder), lambda st, e: self._done(st, e, pw), sonst=self._nichts, pause=False)
 
     def koppeln(self):
         """(3.9.7) QR-Code, mit dem ein weiteres Gerät ohne Eintippen in diesen Geräte-Sync kommt."""
@@ -211,7 +228,11 @@ def koppeln_annehmen(app, paket: dict) -> bool:
     if paket["auto"]: frage += "\n" + _t("Danach gleicht Tropfen beim Start und nach jeder Änderung von selbst ab.")
     if any((alt["ziele"] or {}).values()) and alt.get("pw"): frage += "\n\n" + _t("Der bisherige Geräte-Sync auf diesem Gerät wird dadurch ersetzt. Deine Schlüsselbunde bleiben.")
     if not messagebox.askyesno("Gerät koppeln", frage, parent=app): return False
-    if z["art"] == "ordner":                               # liegt auf jedem Gerät woanders
+    if z["art"] == "ordner" and mass.web():                # Handy: die Datei in der Cloud-App
+        d = filedialog.askdocument(False, sync.FILE_NAME)
+        if not d: return False
+        z = {"art": "dokument", "dokument": d[0], "dokument_name": d[1]}
+    elif z["art"] == "ordner":                             # liegt auf jedem Gerät woanders
         z["ordner"] = filedialog.askdirectory(title="Den gemeinsamen Sync-Ordner auf diesem Gerät wählen", parent=app)
         if not z["ordner"]: return False
     alt.update(ziele=z, pw=paket["pw"], auto=paket["auto"])
@@ -221,7 +242,7 @@ def koppeln_annehmen(app, paket: dict) -> bool:
         if err is not None: app._fail("Gerät koppeln", err); return
         app.kontakte_refresh()
         app._set_status(f"Gerät gekoppelt: {st['eintraege']} Schlüsselbunde sind jetzt auch hier.", "ok")
-    app._run_bg("Gleiche ab …", lambda: sync.sync_once(sync.target_from_config(z), paket["pw"], folder), fertig)
+    app._run_bg("Gleiche ab …", lambda: sync.sync_once(sync.target_from_config(z), paket["pw"], folder), fertig, pause=False)
     return True
 
 

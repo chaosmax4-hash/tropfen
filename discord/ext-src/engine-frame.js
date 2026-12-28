@@ -11,6 +11,7 @@ import * as A from "./ablage.js";
   const ops = {
     async load(k) {
       if (k === "tresor_sitzung") return A.sitzung ? A.sitzung.laden() : null;
+      if (k === "tresor_gesperrt") return A.sitzung ? A.sitzung.gesperrt() : null;
       if (k === "keyrings") await A.umzug();
       return A.laden("discord", k);
     },

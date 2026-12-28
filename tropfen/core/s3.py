@@ -1,7 +1,7 @@
 """Krypto-Schicht: S3 = SHAKE256 -> XChaCha20-Poly1305 -> AES-256-CTR, HMAC-SHA-512, Salt dreifach. Auf Wunsch vier Zusatz-Schichten darüber."""
 import hashlib, hmac, secrets
 from typing import Optional, Tuple
-from tropfen.core import zusatz as Z
+from tropfen.core import merkzeichen, zusatz as Z
 from tropfen.core.backends import _NPUBBYTES, _need_x, _xdec, _xenc, aes256_ctr
 from tropfen.core.kdf import KDF_S3_A2, KDF_S3_SCRYPT, _kdf_chain
 from tropfen.core.primitives import _secret_cache, _xor, hkdf_sha512
@@ -84,7 +84,7 @@ def s3_seal(inner: bytes, secret: bytes, zusatz: int = 0) -> bytes:
     _need_x(); zusatz = Z.satz(zusatz)
     if len(inner) > 0xFFFFFFFF:                          # (3.9.7, Grok C-26) die Länge steht in 4 Byte
         raise ValueError("S3: Text zu groß (über 4 GiB) – bitte als Datei verschlüsseln.")
-    salt = secrets.token_bytes(S3_SALT_LEN); nonce = secrets.token_bytes(_NPUBBYTES)
+    salt = secrets.token_bytes(S3_SALT_LEN); nonce = merkzeichen.nonce(_NPUBBYTES, merkzeichen.S3, salt)
     k_aead, k_shake, k_aes, k_mac, k_zusatz = kdf_s3(secret, salt)
     body = b"T3" + len(inner).to_bytes(4, "big") + inner
     body += b"\x00" * ((-len(body)) % S3_BUCKET)

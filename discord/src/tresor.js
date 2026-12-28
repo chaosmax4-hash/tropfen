@@ -6,6 +6,7 @@
 //   seine eigene Anmeldung ablegt (safeStorage: Windows DPAPI, macOS Schlüsselbund, Linux Secret Service).
 //   Dazu in Web-App und Erweiterung (3.9.7) Fingerabdruck, Windows Hello, Passkey oder Sicherheitsschlüssel: „fido:…“, siehe passkey.js.
 // Die Rechenteile laufen im Worker (OPS.tresor), die Klasse Tresor im Fenster.
+import { Bremse } from "./bremse.js";
 import * as T from "./core.js";
 import { schaetzen } from "./staerke.js";
 import { eintrag, kurz } from "./passkey.js";
@@ -108,7 +109,7 @@ function pruefeRest(schloesser) {
 }
 
 // ---------- Tresor im Fenster ----------
-const ART = { keyrings: "bund", papierkorb: "papierkorb", unterschriften: "unterschrift", sync: "sync" };
+const ART = { keyrings: "bund", papierkorb: "papierkorb", unterschriften: "unterschrift", sync: "sync", protokoll: "protokoll" };
 const zuFormat = v => !!v && typeof v === "object" && typeof v.trpk === "string";
 
 /** laden(k)/speichern(k, v): Ablage von Plugin, Web-App oder Erweiterung. sitzung (nur Erweiterung): {laden, speichern} im
@@ -117,7 +118,7 @@ const zuFormat = v => !!v && typeof v === "object" && typeof v.trpk === "string"
 export class Tresor {
   constructor({ engine, laden, speichern, sitzung = null, konto = null, weitere = null, passkey = null }) {
     Object.assign(this, { engine, laden, speichern, sitzung, konto, passkey, namen: ["keyrings", "papierkorb", "unterschriften", "sync", ...(weitere || [])], d: null, k: null, fehler: "", vonHand: false, kdf: KDF });
-    this.kette = Promise.resolve();
+    this.kette = Promise.resolve(); this.bremse = new Bremse(laden, speichern);
   }
   get zustand() { return this.fehler ? "zu" : !this.d ? "aus" : this.k ? "offen" : "zu"; }
   get arten() { return this.d ? this.d.schloesser.map(s => s.art) : []; }
@@ -148,32 +149,37 @@ export class Tresor {
     if (this.d && !this.k) await this.oeffnenKonto();
     return this.zustand;
   }
-  async _offen(k) {
+  /** womit: fürs Protokoll; leer, wenn ein anderes Fenster entsperrt hat */
+  async _offen(k, womit = "") {
     if (!k || await this._rechne("probe", k, this.d.id) !== this.d.probe) return false;
-    this.k = k; this.vonHand = false;
+    this.k = k; this.vonHand = false; const falsche = await this.bremse.anzahl("tresor"); await this.bremse.ergebnis("tresor", true);
     if (this.sitzung) { try { await this.sitzung.speichern({ id: this.d.id, k: b64(k) }); } catch {} }
     await this._reihe(() => this._umziehen());
+    if (womit && this.melden) {
+      if (this.sitzung && this.sitzung.gesperrt) { const g = await this.sitzung.gesperrt().catch(() => null); if (g) this.melden("zu", g.grund, { t: g.t }); }      // der Browser hatte gesperrt, als kein Fenster offen war
+      if (falsche) this.melden("falsch", falsche); this.melden("auf", womit);
+    }
     return true;
   }
   async oeffnenKonto() {
     const s = this.d && this.d.schloesser.find(x => x.art === "konto");
     if (!s || !this.konto || s.dienst !== this.konto.dienst) return false;
-    try { return await this._offen(await this._kontoAuf(s.daten)); } catch { return false; }
+    try { return await this._offen(await this._kontoAuf(s.daten), "mit dem Benutzerkonto"); } catch { return false; }
   }
   async _kontoAuf(daten) {
     const [marke, id, k] = String(await this.konto.auf(daten)).split("|");
     if (marke !== "Tropfen-Tresor" || id !== this.d.id) throw new TresorFehler("Der Konto-Schutz passt nicht.");
     return unb64(k, 32);
   }
-  /** Mit Passwort oder Wiederherstellungsschlüssel öffnen. */
+  /** Mit Passwort oder Wiederherstellungsschlüssel öffnen. Nach drei falschen muss man warten (bremse.js) */
   async oeffnen(geheim) {
     if (!this.d) return true;
-    const wh = wh2Lesen(geheim);
+    await this.bremse.pruefen("tresor"); const wh = wh2Lesen(geheim);
     for (const s of this.d.schloesser) {
       const g = s.art === "wiederherstellung" ? wh : s.art === "passwort" && !wh ? geheim : "";
-      if (g && await this._offen(await this._rechne("schlossAuf", s, g, this.d.id))) return true;
+      if (g && await this._offen(await this._rechne("schlossAuf", s, g, this.d.id), wh ? "mit dem Wiederherstellungsschlüssel" : "mit dem Passwort")) return true;
     }
-    return false;
+    await this.bremse.ergebnis("tresor", false); return false;
   }
   /** Eingerichtete Sicherheitsschlüssel und Passkeys */
   get schluessel() { return this.d ? this.d.schloesser.filter(s => fidoArt(s.art)).map(eintrag) : []; }
@@ -182,7 +188,7 @@ export class Tresor {
     if (!this.d) return true;
     const da = this.schluessel; if (!da.length || !this.passkey) return false;
     const { kennung, geheim } = await this.passkey.rechnen(this.d.id, da.map(x => x.kennung)), art = await kurz(kennung), s = this.d.schloesser.find(x => x.art === art);
-    return !!s && this._offen(await this._rechne("schlossAuf", s, geheim, this.d.id));
+    return !!s && this._offen(await this._rechne("schlossAuf", s, geheim, this.d.id), "mit dem Sicherheitsschlüssel");
   }
   async _fidoSchloss(tid, k, da, name) {
     if (!this.passkey) throw new TresorFehler("Das geht hier nicht.");
@@ -202,7 +208,10 @@ export class Tresor {
       const d = { ...this.d, schloesser }; await this.speichern("tresor", d); this.d = d;
     });
   }
-  async sperren() { this.k = null; this.vonHand = !!this.d; if (this.sitzung) { try { await this.sitzung.speichern(null); } catch {} } }
+  /** grund: fürs Protokoll. Das darf das Sperren nicht aufhalten: Dauert der Eintrag länger, kommt er beim nächsten Entsperren hinein */
+  async sperren(grund = "") {
+    if (this.k && this.melden) await Promise.race([this.melden("zu", grund), new Promise(r => setTimeout(r, 400))]);
+    this.k = null; this.vonHand = !!this.d; if (this.sitzung) { try { await this.sitzung.speichern(null); } catch {} } }
 
   async _auspacken(name, v) {
     if (!zuFormat(v)) return v;
@@ -291,7 +300,7 @@ export class Tresor {
       await this._beschreibung();
       if (!this.d) return 0;
       if (!this.k) throw new TresorZu();
-      const klar = [];
+      const klar = []; await this.speichern("protokoll", null);                 // (protokoll.js) nie lesbar ablegen: Mit dem Schutz geht auch das Protokoll
       for (const name of this.namen) { const v = await this.laden(name); if (zuFormat(v)) klar.push([name, await this._auspacken(name, v)]); }   // erst ALLE öffnen
       for (const [name, v] of klar) await this.speichern(name, v);
       await this.speichern("tresor", null);                  // zuletzt: bricht es vorher ab, verschlüsselt das nächste Öffnen wieder

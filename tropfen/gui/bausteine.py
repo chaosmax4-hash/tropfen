@@ -162,6 +162,35 @@ def meldung(eltern, var, rolle="", pady=(4, 0), **kw):
     return l
 
 
+class Ansicht:
+    """Einfache Ansicht (3.9.7, Grok 87): Angemeldete Teile verschwinden, solange sie an ist – außer, sie sind gerade in Gebrauch (aktiv() sagt ja):
+       Was gilt, muss man auch sehen. Umgeschaltet wird sofort, ohne Neustart; jedes Teil kommt genau an seine Stelle zurück."""
+
+    def __init__(self, an: bool = False): self.an, self._teile, self._folge = an, [], {}
+
+    def nur_alles(self, *teile, zeile=None, aktiv=None):
+        """zeile: Die Teile stecken in diesem Fluss (sonst sind sie einzeln gepackt). Rückgabe: das erste Teil"""
+        self._teile += [dict(w=w, zeile=zeile, zeigen=lambda: not self.an or bool(aktiv and aktiv()), info=None) for w in teile]; return teile[0]
+
+    def nur_einfach(self, w): self._teile.append(dict(w=w, zeile=None, zeigen=lambda: self.an, info=None)); return w
+
+    def versteckt(self, w) -> bool: return any(t["w"] is w and not t["zeigen"]() for t in self._teile)
+
+    def setzen(self, an: bool = None):
+        """Neu entscheiden, was zu sehen ist (nach dem Umschalten und bevor eine Seite aufgeht)"""
+        if an is not None: self.an = an
+        for t in self._teile:                                      # die Reihenfolge der Geschwister, solange noch alle da sind
+            if t["zeile"] is None and t["w"].master not in self._folge: self._folge[t["w"].master] = t["w"].master.pack_slaves()
+        for t in self._teile:
+            w, da = t["w"], t["zeigen"]()
+            if t["zeile"] is not None: (t["zeile"].zeigen if da else t["zeile"].weg)(w)
+            elif da and t["info"] is not None:
+                folge = self._folge[w.master]; gepackt = w.master.pack_slaves(); danach = next((x for x in folge[folge.index(w) + 1:] if x in gepackt), None)
+                w.pack(**t["info"], **({"before": danach} if danach is not None else {})); t["info"] = None
+            elif not da and t["info"] is None:
+                i = w.pack_info(); t["info"] = {k: i[k] for k in ("side", "fill", "expand", "padx", "pady", "anchor")}; w.pack_forget()
+
+
 def karte(eltern, titel: str, pady=(0, 12), **kw):
     """Rahmen mit Überschrift, direkt eingesetzt."""
     k = ttk.LabelFrame(eltern, text=titel, **kw)
@@ -252,22 +281,24 @@ class Fenster(tk.Toplevel if tk is not None else object):
     """Neues Fenster, das erst gezeigt wird, wenn es fertig gebaut ist: richtige Farben, mittig, nie größer als der Bildschirm.
        .innen = Rahmen für den Inhalt. Ohne breite/hoehe: so groß wie der Inhalt. rollen=True: Inhalt rollbar. Esc schließt.
        spaeter=True: erst modal() zeigt es (Fragen, auf deren Antwort gewartet wird). geheim=True: Es zeigt Schlüssel und fehlt darum auf
-       Bildschirmfotos (abschaltbar)."""
+       Bildschirmfotos (abschaltbar). allein=True: gehört zu keinem Fenster, erscheint beim Mauszeiger und bleibt vor allen Programmen."""
 
     def __init__(self, eltern, titel: str, breite: int = None, hoehe: int = None, polster=16, rollen=False, mindest=None, app=None, spaeter=False,
-                 geheim=False):
+                 geheim=False, allein=False):
         super().__init__(eltern)
-        self.geheim = geheim
+        self.geheim, self.allein = geheim, allein and echt()
         if echt(): self.withdraw()
         elif geheim: self.after(1, self.schuetzen)                 # Handy: gilt für die ganze App, solange das Fenster offen ist
         self.title(titel)
-        try: self.transient(eltern)
+        try:
+            if self.allein: self.zeiger = self.winfo_pointerxy(); self.attributes("-topmost", True)
+            else: self.transient(eltern)
         except (tk.TclError, AttributeError): pass
         if rollen: self.innen, self.leinwand = roller(self, app or eltern, polster)
         else:
             self.innen = ttk.Frame(self, padding=polster); self.innen.pack(fill="both", expand=True)
         self.bind("<Escape>", lambda e: _schliessen(self))
-        self._masse = (eltern, breite, hoehe, mindest)
+        self._masse = (None if self.allein else eltern, breite, hoehe, mindest)
         # nicht after_idle: Das liefe noch, während Tk das neue Fenster anlegt – dann lässt es sich weder zeigen noch messen
         if not spaeter: self.after(1, lambda: zeigen(self, *self._masse))
 
@@ -400,7 +431,7 @@ def zeigen(t, eltern=None, breite=None, hoehe=None, mindest=None):
         ruhig(t, 0.3); theme.titelleiste(t)
         if getattr(t, "geheim", False): t.schuetzen()
         _durchsicht(t, 1.0)
-        t.lift(); t.focus_set()
+        t.lift(); (t.focus_force if getattr(t, "allein", False) else t.focus_set)()
     except tk.TclError:
         pass
 
@@ -412,7 +443,7 @@ def anpassen(t, nur_groesser: bool = False):
     t.update_idletasks()
     if getattr(t, "leinwand", None) is not None:                   # rollbarer Inhalt: so hoch wie er selbst
         t.leinwand.configure(height=t.innen.winfo_reqheight()); t.update_idletasks()
-    ax, ay, ab, ah = mass.arbeitsflaeche(t)
+    ax, ay, ab, ah = mass._bildschirm_bei(t, *t.zeiger) if getattr(t, "allein", False) else mass.arbeitsflaeche(t)
     unten = ay + ah - px(38)
     h = min(max(t.winfo_reqheight(), t.winfo_height() if nur_groesser else 0), unten - ay)
     x, y = (int(n) for n in re.search(r"\+(-?\d+)\+(-?\d+)$", t.geometry()).groups())

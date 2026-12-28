@@ -4,12 +4,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { tarBuild } from "../src/core.js";
-import { auspacken, crc32, einordnen, einsammeln, inOrdner, nameHier, tarLesen, zipBauen } from "../src/ordner.js";
+import { crc32 } from "../src/crc.js"; import { auspacken, einordnen, einsammeln, inOrdner, nameHier, tarLesen, zipBauen } from "../src/ordner.js";
 
 let fehler = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fehler++; };
 const T = mkdtempSync(path.join(tmpdir(), "tropfen-ordner-")), u8 = s => new TextEncoder().encode(s), text = b => new TextDecoder().decode(b);
 const py = (code, ...a) => execFileSync("python3", ["-c", code, ...a], { encoding: "utf8", maxBuffer: 1 << 28 });
 const wirft = f => { try { f(); return ""; } catch (e) { return e.message; } };
+const wirftA = async f => { try { await f(); } catch (e) { return e.message; } return ""; };
 const bytes = async b => new Uint8Array(await b.arrayBuffer());
 
 // 1) von Python geschrieben (so macht es die App), hier gelesen
@@ -31,21 +32,21 @@ for name, fmt in (("gnu", tarfile.GNU_FORMAT), ("ustar", tarfile.USTAR_FORMAT)):
         l = tarfile.TarInfo("Ordner/verweis"); l.type = tarfile.SYMTYPE; l.linkname = "/etc/passwd"; t.addfile(l)
 `, path.resolve(import.meta.dirname, "../.."), T);
 const lies = n => new Uint8Array(readFileSync(path.join(T, n)));
-const a = auspacken({ name: "Urlaub ÄÖÜ.tar", data: lies("a.tar") }), pf = a.dateien.map(d => d.pfad);
+const a = await auspacken({ name: "Urlaub ÄÖÜ.tar", data: lies("a.tar") }), pf = a.dateien.map(d => d.pfad);
 ok(a.name === "Urlaub ÄÖÜ" && pf.length === 3 && pf.includes("Grüße 😀.txt") && pf.includes(`tief/${"x".repeat(120)}/${"y".repeat(120)}/${"z".repeat(100)}.bin`) && a.ordner.includes("leer"),
   `Ordner der App gelesen: ${pf.length} Dateien, ${a.ordner.length} Ordner, lange Namen und Umlaute`);
 ok(text(a.dateien.find(d => d.pfad.startsWith("Gr")).data) === "Hallo".repeat(1000) && a.dateien.find(d => d.pfad === "leere.txt").mtime === 1500000000, "Inhalt und Datum stimmen");
 for (const n of ["gnu", "ustar"]) {
-  const r = tarLesen(lies(n + ".tar"));
+  const r = await tarLesen(lies(n + ".tar"));
   ok(r.eintraege.length === 1 && text(r.eintraege[0].data) === "abc" && r.eintraege[0].teile.join("/").length > 100 && r.uebersprungen === 1, `${n}: langer Name, Verknüpfung nicht übernommen`);
 }
 // 2) hin und zurück mit dem eigenen Schreiber
 const eigene = tarBuild([{ path: "O/a.txt", data: u8("eins"), mtime: 1.7e9 }, { path: "O/ü/" + "n".repeat(150), data: new Uint8Array(3000).fill(7), mtime: 1.7e9 }], [{ path: "O" }, { path: "O/ü" }]);
-ok(auspacken({ name: "O.tar", data: eigene }).dateien.map(d => d.data.length).join() === "4,3000", "tarBuild → tarLesen");
+ok((await auspacken({ name: "O.tar", data: eigene })).dateien.map(d => d.data.length).join() === "4,3000", "tarBuild → tarLesen");
 // 3) Angriffe und Schäden
-for (const p of ["O/../../böse.txt", "/etc/passwd", "O\\..\\x", "nur-eine-datei"]) ok(/Unsicherer Pfad/.test(wirft(() => tarLesen(tarBuild([{ path: p, data: u8("x"), mtime: 1 }])))), `abgelehnt: ${p}`);
-const kaputt = eigene.slice(); kaputt[512 + 150] ^= 1; ok(/beschädigt/.test(wirft(() => tarLesen(kaputt))), "veränderter Kopf: abgelehnt");
-ok(/beschädigt/.test(wirft(() => tarLesen(eigene.slice(0, eigene.length - 2500)))), "abgeschnitten: abgelehnt");
+for (const p of ["O/../../böse.txt", "/etc/passwd", "O\\..\\x", "nur-eine-datei"]) ok(/Unsicherer Pfad/.test(await wirftA(() => tarLesen(tarBuild([{ path: p, data: u8("x"), mtime: 1 }])))), `abgelehnt: ${p}`);
+const kaputt = eigene.slice(); kaputt[512 + 150] ^= 1; ok(/beschädigt/.test(await wirftA(() => tarLesen(kaputt))), "veränderter Kopf: abgelehnt");
+ok(/beschädigt/.test(await wirftA(() => tarLesen(eigene.slice(0, eigene.length - 2500)))), "abgeschnitten: abgelehnt");
 // 4) Namen: nie überschreiben, unter Windows erlaubte Namen
 const e = (...t) => ({ teile: ["O", ...t], ordner: false, data: u8(t.join("/")), mtime: 0 });
 const w = einordnen([e("Datei.txt"), e("datei.TXT"), e("a:b.txt"), e("a_b.txt"), e("CON"), e("nul.tar.gz"), e("punkt."), { teile: ["O", "Sub"], ordner: true }, e("sub", "x"), e("sub"), e("SUB", "x")], true);
@@ -70,16 +71,16 @@ ok(crc32(u8("123456789")) === 0xcbf43926 && crc32(u8("56789"), crc32(u8("1234"))
 const gross = new Uint8Array(200 << 20); for (let i = 0; i < gross.length; i += 4096) gross[i] = i >>> 12; let t0 = performance.now(), melden = 0; await zipBauen({ ordner: [], dateien: [{ pfad: "g", data: gross, mtime: 1 }] }, () => { melden++; });
 ok(performance.now() - t0 < 4000 && melden >= 4, `200 MB: ${((performance.now() - t0) / 1000).toFixed(1)} s, ${melden} Zwischenstände`);
 // 6) gerettet: heile Dateien ja, angeknackste nicht
-const drei = tarBuild(["a", "b", "c"].map(n => ({ path: `O/${n}.bin`, data: new Uint8Array(5000).fill(n.charCodeAt(0)), mtime: 1 })), [{ path: "O" }]), stelle = tarLesen(drei).eintraege[2].data.byteOffset, lueck = drei.slice(); lueck.fill(0, stelle + 100, stelle + 900);
-let r = auspacken({ name: "O (gerettet).tar", data: lueck, luecken: [[stelle + 100, stelle + 900]] });
+const drei = tarBuild(["a", "b", "c"].map(n => ({ path: `O/${n}.bin`, data: new Uint8Array(5000).fill(n.charCodeAt(0)), mtime: 1 })), [{ path: "O" }]), stelle = (await tarLesen(drei)).eintraege[2].data.byteOffset, lueck = drei.slice(); lueck.fill(0, stelle + 100, stelle + 900);
+let r = await auspacken({ name: "O (gerettet).tar", data: lueck, luecken: [[stelle + 100, stelle + 900]] });
 ok(r.dateien.map(d => d.pfad).join() === "a.bin,c.bin" && r.fehlt.join() === "b.bin" && r.name === "O (gerettet)", "Lücke in einer Datei: die anderen beiden sind da, die kaputte wird genannt");
-const kopf = stelle - 512; lueck.fill(0, kopf, kopf + 512); r = auspacken({ name: "O.tar", data: lueck, luecken: [[kopf, stelle + 900]] });
+const kopf = stelle - 512; lueck.fill(0, kopf, kopf + 512); r = await auspacken({ name: "O.tar", data: lueck, luecken: [[kopf, stelle + 900]] });
 ok(r.dateien.map(d => d.pfad).join() === "a.bin,c.bin", "Lücke über einem Kopf: danach geht es weiter");
-r = auspacken({ name: "O.tar", data: drei.slice(0, drei.length - 4000), luecken: [] }); ok(r.dateien.length === 2, "Ende fehlt: was ganz da ist, kommt heraus");
+r = await auspacken({ name: "O.tar", data: drei.slice(0, drei.length - 4000), luecken: [] }); ok(r.dateien.length === 2, "Ende fehlt: was ganz da ist, kommt heraus");
 // 7) einsammeln (webkitdirectory) und in einen Ordner schreiben (File System Access, hier nachgebaut)
-const datei = (pfad, inhalt) => ({ name: pfad.split("/").pop(), webkitRelativePath: pfad, lastModified: 1.7e12, arrayBuffer: async () => u8(inhalt).buffer });
+const datei = (pfad, inhalt) => Object.defineProperty(new File([inhalt], pfad.split("/").pop(), { lastModified: 1.7e12 }), "webkitRelativePath", { value: pfad });
 const g = await einsammeln([datei("F/a.txt", "A"), datei("F/u/v/b.txt", "B")]);
-ok(g.ordner.map(o => o.path).join() === "F,F/u,F/u/v" && auspacken({ name: "F.tar", data: tarBuild(g.liste, g.ordner) }).dateien.map(d => d.pfad).join() === "a.txt,u/v/b.txt", "gewählter Ordner: alle Unterordner dabei");
+ok(g.ordner.map(o => o.path).join() === "F,F/u,F/u/v" && (await auspacken({ name: "F.tar", data: tarBuild(g.liste, g.ordner) })).dateien.map(d => d.pfad).join() === "a.txt,u/v/b.txt", "gewählter Ordner: alle Unterordner dabei");
 class Griff { constructor(n) { this.name = n; this.d = new Map(); this.f = new Map(); }
   async getDirectoryHandle(n, o = {}) { if (this.f.has(n)) throw Object.assign(new Error("x"), { name: "TypeMismatchError" }); if (!this.d.has(n)) { if (!o.create) throw Object.assign(new Error("x"), { name: "NotFoundError" }); this.d.set(n, new Griff(n)); } return this.d.get(n); }
   async getFileHandle(n) { const t = this; return { async createWritable() { if (n === "voll") return { async write() { throw new Error("Datenträger voll"); }, async abort() {} }; return { async write(b) { t.f.set(n, text(b)); }, async close() {} }; } }; }

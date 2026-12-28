@@ -4,7 +4,7 @@
 // Webseiten nicht erreichbar.
 const S = chrome.storage.local, SITZUNG = "tropfen.tresor_sitzung";
 const GEMEINSAM = { keyrings: "tropfen.keyrings", keyrings_beschaedigt: "tropfen.keyrings_beschaedigt", papierkorb: "tropfen.papierkorb", papierkorb_beschaedigt: "tropfen.papierkorb_beschaedigt",
-  unterschriften: "tropfen.unterschriften", unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt", tresor: "tropfen.tresor", einmal: "tropfen.einmal" };
+  unterschriften: "tropfen.unterschriften", unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt", tresor: "tropfen.tresor", einmal: "tropfen.einmal", versuche: "tropfen.versuche", protokoll: "tropfen.protokoll" };
 const PANEL = { ...GEMEINSAM, sync: "tropfen.sync", sync_beschaedigt: "tropfen.sync_beschaedigt", dc_sync: "tropfen.dc.sync" };
 const sauber = k => "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_");
 
@@ -16,6 +16,8 @@ export async function speichern(seite, k, v) { await S.set({ [name(seite, k)]: v
 export const sitzung = chrome.storage.session ? {
   async laden() { return (await chrome.storage.session.get(SITZUNG))[SITZUNG] || null; },
   async speichern(v) { if (v) await chrome.storage.session.set({ [SITZUNG]: v }); else await chrome.storage.session.remove(SITZUNG); },
+  /** (3.9.7) Hat der Hintergrund-Teil gesperrt (background.js)? {t, grund} – einmal abgeholt, ist es weg */
+  async gesperrt() { const k = "tropfen.gesperrt", g = (await chrome.storage.session.get(k))[k]; if (g) await chrome.storage.session.remove(k); return g || null; },
 } : null;
 
 /** Einmalig: Schlüsselbunde und Sync-Einstellungen aus dem bisherigen Fenster-Speicher (localStorage der Erweiterung) in die
@@ -40,11 +42,11 @@ export async function umzug() {
   } catch (e) { console.warn("[Tropfen] Umzug der Schlüsselbunde:", e); }
 }
 
-/** fn(name) bei jeder Änderung durch ein anderes Fenster: "keyrings", "tresor", "sync", "tresor_sitzung" oder ein Name des Plugins */
+/** fn(name) bei jeder Änderung durch ein anderes Fenster: "keyrings", "tresor", "sync", "tresor_sitzung", "alles_zu" (Taste) oder ein Name des Plugins */
 export function beobachten(seite, fn) {
   chrome.storage.onChanged.addListener((ch, bereich) => {
     for (const n of Object.keys(ch)) {
-      if (bereich === "session") { if (n === SITZUNG) fn("tresor_sitzung"); continue; }
+      if (bereich === "session") { if (n === SITZUNG) fn("tresor_sitzung"); else if (n === "tropfen.alles_zu") fn("alles_zu"); continue; }
       if (bereich !== "local") continue;
       const g = Object.keys(GEMEINSAM).find(k => GEMEINSAM[k] === n);
       if (g) fn(g); else if (seite === "discord" && n.startsWith("tropfen.dc.")) fn(n.slice(11)); else if (seite === "panel" && n === PANEL.sync) fn("sync");

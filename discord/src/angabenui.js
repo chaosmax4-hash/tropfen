@@ -34,6 +34,8 @@ export function dateiFelder({ h, T, fill, entwurf, bunde, gewaehlt, settings, sa
   return {
     el: [details, h("label", {}, "Gültig:", " ", gueltig), h("label", {}, fuellen, " ", "Größe verbergen"), h("label", {}, "Notiz dazu:", " ", notiz)],
     HINWEIS: "„Auch für andere…“: Mehrere Personen öffnen dieselbe Datei, jede mit ihrem eigenen Schlüsselbund. „Gültig“: Danach öffnet Tropfen sie nicht mehr – wer den Inhalt gesehen hat, kann ihn aber behalten. „Größe verbergen“: Von außen sieht man nur noch ungefähr, wie groß sie ist. Die Notiz liest der Empfänger nach dem Öffnen.",
+    /** Ist hier gerade etwas eingestellt? */
+    get aktiv() { return titel().length > 0 || !!settings.datei_fuellen || (entwurf.gueltig || "immer") !== "immer" || !!entwurf.notiz; },
     wahl: () => ({ mehr: titel(), fuellen: !!settings.datei_fuellen, angaben: ausWahl(entwurf.gueltig || "immer", entwurf.notiz || "") }),
     satz: w => (w.mehr.length ? " " + fill("Öffnen können sie du und: {0}.", w.mehr.map(k => k.name).join(", ")) : "") + giltSatz(w.angaben, { T, fill }),
   };

@@ -14,6 +14,20 @@
     "default_title": "Tropfen",
     "default_popup": "panel.html"
   },
+  "commands": {
+    "tropfen": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "__MSG_menue__"
+    },
+    "sperren": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "__MSG_sperren__"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },

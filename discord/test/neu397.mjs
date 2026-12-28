@@ -1,7 +1,7 @@
 // (3.9.7) Dateien prüfen und retten, Geräte koppeln, Sicherheits-Übersicht, Würfeln: Browser-Seite = App (py_397.py)
 import fs from "fs"; import { execFileSync } from "child_process";
 import * as T from "../src/core.js"; import { pruefeDatei, retteDatei } from "../src/filecheck.js"; import * as K from "../src/koppeln.js";
-import * as QB from "../src/qrbund.js"; import { punkte, fazit } from "../src/sicherheit.js"; import { genSecret, neueSchluessel } from "../src/wuerfeln.js";
+import * as QB from "../src/qrbund.js"; import { punkte, fazit, system } from "../src/sicherheit.js"; import { genSecret, neueSchluessel } from "../src/wuerfeln.js";
 await T.initCore(fs.readFileSync(new URL("../wasm/tcore.wasm", import.meta.url)));
 let fails = 0; const ok = (c, n) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
 const py = jobs => JSON.parse(execFileSync("python3", [new URL("./py_397.py", import.meta.url).pathname], { input: JSON.stringify(jobs), maxBuffer: 1 << 28 }).toString());
@@ -46,18 +46,22 @@ ok(JSON.stringify(pk) === JSON.stringify({ format: "tropfen-koppeln", v: 1, ...s
 const [vonApp, inApp] = py([{ op: "koppeln_zu", ziele: { art: "gist", token: "ghp_x", gist_id: "abc" }, pw, auto: false, code }, { op: "koppeln_auf", text: QB.make(pk, 15, code).text, code }]);
 ok(JSON.stringify(inApp) === JSON.stringify(soll), "QR aus dem Browser → App");
 const auf = QB.open(vonApp, code); ok(K.istPaket(auf.bund) && JSON.stringify(K.lesen(auf.bund)) === JSON.stringify({ ziele: { art: "gist", token: "ghp_x", gist_id: "abc" }, pw, auto: false }), "QR aus der App → Browser");
+ok(JSON.stringify(py([{ op: "koppeln_auf", text: QB.make(K.paket({ art: "ordner", ordner: "C:\\Meine Cloud" }, pw), 15, code).text, code }])[0]) === JSON.stringify({ ziele: { art: "ordner" }, pw, auto: true }), "Ordner einer Cloud: Der eigene Pfad bleibt hier, die App nimmt das Paket an");
 const wirft = f => { try { f(); return ""; } catch (e) { return e.message; } };
 ok(/Code falsch/.test(wirft(() => QB.open(vonApp, "ABCD-EF23-GH46"))), "falscher Code: nichts verraten");
-ok([() => K.paket({ art: "gist", token: "t", gist_id: "" }, pw), () => K.paket({ art: "server", url: "x" }, ""), () => K.paket({ art: "ordner" }, pw), () => K.paket({ art: "constructor" }, pw), () => K.paket({}, pw),
+ok([() => K.paket({ art: "gist", token: "t", gist_id: "" }, pw), () => K.paket({ art: "server", url: "x" }, ""), () => K.paket({ art: "datei" }, pw), () => K.paket({ art: "constructor" }, pw), () => K.paket({}, pw),
   () => K.lesen({ format: K.FORMAT, v: 2 }), () => K.lesen({ ...pk, ziele: { art: "toString" } }), () => K.lesen({ ...pk, pw: "" }), () => K.lesen({ ...pk, ziele: { art: "server", url: 5 } }), () => K.lesen({ ...pk, ziele: { art: "repo", token: "t" } })].every(wirft),
   "unvollständige und verfälschte Pakete werden abgelehnt");
 
 // ---- Sicherheits-Übersicht: Wort für Wort wie in der App
+// (Die Festplatte kann nur die App ansehen: Der Browser sagt stattdessen, wo es steht)
+const ohneP = l => { const p = l.filter(x => x.titel === "Festplatte dieses Geräts"); if (p.length !== 1 || p[0].stufe !== "info" || p[0].tat) throw new Error("Zeile zur Festplatte fehlt"); return l.filter(x => !p.includes(x)); };
+ok([["Win32", "", 0, "win"], ["MacIntel", "", 0, "mac"], ["MacIntel", "", 5, "ios"], ["Linux x86_64", "X11", 0, "linux"], ["Linux armv8l", "Mozilla/5.0 (Linux; Android 15)", 5, "android"], ["iPhone", "", 5, "ios"], ["", "", 0, ""]].every(([platform, userAgent, maxTouchPoints, s]) => system({ platform, userAgent, maxTouchPoints }) === s), "Festplatte: Hinweis passend zum System");
 const gew = { ...neueSchluessel() }, lagenS = [[{ ...T.DEFAULT_KEYS }, 3, 0, "auto"], [{ ...T.DEFAULT_KEYS, s2_master: "Kv7!mQ2$xR9pLw4Z" }, 2, 1, "aus"], [{ s1_master: "hallo", s2_master: "qwertz123", s3_master: "abc", s3_zusatzschluessel: "" }, 1, 2, "hinweis"], [gew, 3, 0, "auto"],
   [{ ...gew, s1_master: "xqzvkwjpfgbnrtd" }, 3, 0, "auto"]];                  // genau 70,5 Bit: Die App rundet halbe auf die gerade Zahl (70), nicht immer auf
 const soll2 = py(lagenS.map(([kr, stufe, anzahl, updates]) => ({ op: "sicherheit", kr, stufe, anzahl, updates })));
 lagenS.forEach(([kr, stage, anzahl, updates], i) => {
-  const l = punkte({ kr, stage, anzahl, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates }), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)], anders = hier.map((x, k) => [x, soll2[i][k]]).filter(([a, b]) => JSON.stringify(a) !== JSON.stringify(b));
+  const l = ohneP(punkte({ kr, stage, anzahl, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates })), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)], anders = hier.map((x, k) => [x, soll2[i][k]]).filter(([a, b]) => JSON.stringify(a) !== JSON.stringify(b));
   ok(!anders.length, `Übersicht ${i + 1} (${hier[hier.length - 1][1]}) wie in der App` + (anders.length ? " – anders: " + JSON.stringify(anders[0]) : ""));
 });
 // Derselbe Schlüssel an zwei Stellen: in sich gleich, zwei gleiche Schlüsselbunde, ein gemeinsamer Master, alles verschieden
@@ -67,7 +71,7 @@ const zwilling = [gew.s1_master, gew.s2_master, gew.s3_master, "zz"], B1 = ["ein
 const solltG = py(lagenG.map(([kr, bunde]) => ({ op: "sicherheit", kr, stufe: 3, anzahl: bunde.length, bunde, updates: "auto" }))), sieht = [];
 lagenG.forEach(([kr, b], i) => {
   const bunde = b.map((x, j) => ({ name: "P" + j, s1_master: x[0], s2_master: x[1], s3_master: x[2], s3_zusatzschluessel: x[3] }));
-  const l = punkte({ kr, stage: 3, anzahl: b.length, bunde, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates: "auto" }), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)];
+  const l = ohneP(punkte({ kr, stage: 3, anzahl: b.length, bunde, tresor: { zustand: "aus", fehler: "" }, sync: {}, updates: "auto" })), hier = [...l.map(x => [x.stufe, x.titel, x.text, x.tat]), fazit(l)];
   sieht.push((l.find(x => x.titel === "Gleiche Schlüssel") || {}).text || ""); ok(JSON.stringify(hier) === JSON.stringify(solltG[i]), `Gleiche Schlüssel ${i + 1} wie in der App: ${sieht[i].slice(0, 70) || "keine"}`);
 });
 ok(/^Master S1 und Master S2 sind gleich/.test(sieht[0]) && /^Master S1, S2 und S3 sind/.test(sieht[1]) && /derselbe Schlüsselbund/.test(sieht[2]) && /denselben Master S2.*Dazu 1 weitere/.test(sieht[3]) && /denselben Master S1/.test(sieht[4]) && !sieht[5]

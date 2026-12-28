@@ -51,12 +51,22 @@ const gespeicherte = (zustand, fehler, anzahl) => {
   return anzahl ? punkt("warn", t, "Sie liegen lesbar auf diesem Gerät. Wer an deine Dateien kommt, hat deine Schlüssel.", "schuetzen") : punkt("info", t, "Noch keiner gespeichert.");
 };
 function geraeteSync(cfg, geschuetzt) {
-  const pw = cfg && cfg.pw || "", da = pw || cfg && (cfg.gist_id || cfg.repo || cfg.url);
+  const pw = cfg && cfg.pw || "", da = pw || cfg && (cfg.gist_id || cfg.repo || cfg.url || cfg.ordner);
   if (!da) return punkt("info", "Geräte-Sync", "Nicht eingerichtet. Damit bleiben deine Schlüsselbunde auf allen Geräten gleich.", "sync");
   if (pw && estimateBits(pw) < SCHWACH) return punkt("err", "Geräte-Sync", "Das Sync-Passwort ist leicht zu erraten – damit ließe sich der ganze Tresor öffnen.", "sync");
   if (pw && !geschuetzt) return punkt("warn", "Geräte-Sync", "Eingerichtet, aber das gemerkte Sync-Passwort liegt lesbar auf diesem Gerät.", "schuetzen");
   return punkt("ok", "Geräte-Sync", "Eingerichtet; am Ablageort liegen nur verschlüsselte Daten.");
 }
+
+const WO = { win: "Windows: Einstellungen → „Datenschutz und Sicherheit“ → „Geräteverschlüsselung“, oder „BitLocker verwalten“ im Startmenü.", mac: "Mac: Systemeinstellungen → „Datenschutz & Sicherheit“ → „FileVault“.",
+  android: "Android: Der Speicher ist verschlüsselt, sobald das Handy eine Bildschirmsperre hat.", ios: "iPhone und iPad: Der Speicher ist verschlüsselt, sobald das Gerät einen Code hat.", linux: "Linux: Das stellt man meist beim Installieren ein (LUKS)." };
+/** Auf welchem System läuft dieser Browser? */
+export function system(n = globalThis.navigator || {}) {
+  const p = String(n.userAgentData && n.userAgentData.platform || n.platform || "") + " " + String(n.userAgent || "");
+  return /android/i.test(p) ? "android" : /iphone|ipad|ipod/i.test(p) || /mac/i.test(p) && n.maxTouchPoints > 1 ? "ios" : /win/i.test(p) ? "win" : /mac/i.test(p) ? "mac" : /linux|x11|cros/i.test(p) ? "linux" : "";
+}
+/** Festplatte: Die Tropfen-App sieht nach, ein Browser darf es nicht – er sagt, wo es steht */
+const platte = T => { const s = system(); return s ? punkt("info", "Festplatte dieses Geräts", T("Ob sie verschlüsselt ist, darf ein Browser nicht nachsehen.") + " " + T(WO[s])) : null; };
 
 /** Alle Prüfpunkte. kr: der Schlüsselbund, mit dem gerade verschlüsselt wird; tresor: {zustand, fehler}; sync: Einstellungen;
  *  bunde: alle gespeicherten Schlüsselbunde; updates: „auto“ | „hinweis“ | „aus“ | „seite“ (Web-App: lädt immer die neueste Fassung); bausteine: rechnet der Rechenkern (WebAssembly)? */
@@ -68,7 +78,7 @@ export function punkte({ kr, stage, anzahl, bunde = [], tresor, sync, updates, b
   const V = "Verschlüsselungs-Bausteine", kern = !bausteine ? punkt("err", V, "Der Rechenkern startet hier nicht (WebAssembly fehlt oder ist gesperrt) – so lässt sich nichts verschlüsseln.")
     : !HAS_KEM ? punkt("warn", V, "Alles da – nur der quantensichere Teil des Schlüsseltauschs (ML-KEM) fehlt auf diesem Gerät.")
     : punkt("ok", V, "Alles da, auch der quantensichere Schlüsseltausch für die Direktverbindung.");
-  return [schluessel(kr, T), gleiche(kr, bunde, T), alter(bunde, T), stufe(stage), gespeicherte(tresor.zustand, tresor.fehler, anzahl), geraeteSync(sync, tresor.zustand !== "aus"), upd, kern].filter(Boolean).map(p => ({ ...p, titel: T(p.titel), text: T(p.text) }));
+  return [schluessel(kr, T), gleiche(kr, bunde, T), alter(bunde, T), stufe(stage), gespeicherte(tresor.zustand, tresor.fehler, anzahl), platte(T), geraeteSync(sync, tresor.zustand !== "aus"), upd, kern].filter(Boolean).map(p => ({ ...p, titel: T(p.titel), text: T(p.text) }));
 }
 /** [Stufe, Satz] über alle Punkte */
 export function fazit(liste, T = s => s) {

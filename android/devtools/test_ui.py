@@ -168,6 +168,71 @@ ok(not u.errs, f"keine JavaScript-Fehler ({len(u.errs)}) {u.errs[:3]}")
 log = u.devlog()
 ok("Traceback" not in log, "kein Python-Traceback" + ("" if "Traceback" not in log else ":\n" + log[-3000:]))
 
+# ======================================================================== (3.9.7) Laufwerk-Datei am Handy: anlegen, füllen, ansehen, sperren, wieder öffnen
+import tempfile
+from tropfen.data import kontakte
+from tropfen.laufwerk import datei as LWD
+for n in ("Documents", "Download"): os.makedirs(os.path.join(HOME, n), exist_ok=True)
+os.environ.update(TROPFEN_SPEICHER=HOME, ANDROID_ROOT="/system"); CFG2 = os.path.join(tempfile.mkdtemp(dir=S), "cfg.json"); save_config({"hinweis_gesehen": True, "updates": "aus"}, CFG2)
+GUT = {"s1_master": "Ein guter erster Teil 1", "s2_master": "und ein zweiter dazu 2", "s3_master": "der dritte Teil kommt zuletzt 3", "extra": b""}
+kontakte.save("Teng", GUT["s1_master"], GUT["s2_master"], GUT["s3_master"], "", folder=os.path.join(os.path.dirname(CFG2), kontakte.DIR_NAME))
+u = UI(8783, view="-", home=HOME, cfg=CFG2); pg = u.pg; fenster = lambda: pg.locator(".tkwin:not(.hidden)").last
+try:
+    u.seite("Laufwerke"); u.click("Neue Laufwerk-Datei…"); u.wait(900); feld = fenster().locator("input.tkentry, .tkentry input, input[type=text]")
+    ort = [x for x in fenster().locator("input").evaluate_all("l => l.map(e => e.value)") if x.endswith(".tlw")]; ok(ort and ort[0].startswith(os.path.join(HOME, "Documents")), f"Vorschlag liegt dort, wo man die Datei wiederfindet {ort}")
+    gr = fenster().locator("input").evaluate_all("l => l.findIndex(e => /GB$/.test(e.value))"); fenster().locator("input").nth(gr).fill("70 MB"); u.wait(200); fenster().locator("select").first.select_option(label="Teng"); u.wait(300); u.shot("ui_lw_neu"); u.click("Anlegen")
+    ok(wait_for(lambda: "Wiederherstellungsschlüssel gespeichert" in pg.locator("body").inner_text(), 120), "Laufwerk-Datei angelegt"); u.wait(500); u.shot("ui_lw_wh"); print("Fenster:", pg.locator(".tkwin:not(.hidden) .tktitle").all_inner_texts())
+    pg.locator(".tkwin:not(.hidden)", has_text="Wiederherstellungsschlüssel gespeichert").last.locator(".tkclose").click(); u.wait(600); u.shot("ui_lw_leer")
+    u.click("Dateien hineinlegen…"); u.wait(700); fd = pg.locator("#overlay .tkfd")
+    while "Documents" in fd.locator(".tkfd-path").inner_text(): fd.locator(".tkfd-bar button").first.click(); u.wait(300)
+    fd.locator(".tkfd-item", has_text="urlaub.jpg").first.click(); u.wait(200); fd.locator("button", has_text="Öffnen").click()
+    ok(wait_for(lambda: "hineingelegt: 1" in fenster().inner_text(), 60) and "urlaub.jpg" in fenster().inner_text(), "Datei hineingelegt und in der Liste"); u.shot("ui_lw_liste")
+    eng = pg.evaluate("document.documentElement.scrollWidth <= innerWidth"); u.click("Sperren und schließen"); u.wait(500); tlw = [f for f in os.listdir(os.path.join(HOME, "Documents")) if f.endswith(".tlw")]
+    d = LWD.LaufwerkDatei(os.path.join(HOME, "Documents", tlw[0])); ok(eng and d.probieren([dict(GUT, name="Teng")]) == "Teng" and b"".join(d.fs.strom(d.fs.finden("urlaub.jpg"))) == data, "gesperrt: Am PC steckt dieselbe Datei darin, nichts ragte über den Rand"); d.schliessen()
+    ok(any("Wiederherstellung" in f for f in os.listdir(os.path.join(HOME, "Documents")) + os.listdir(os.path.join(HOME, "Download"))), "der Wiederherstellungsschlüssel liegt als Datei bei den Dokumenten")
+finally:
+    u.close(); os.environ.pop("ANDROID_ROOT"); os.environ.pop("TROPFEN_SPEICHER")
+log = u.devlog(); ok(not u.errs and "Traceback" not in log, f"Laufwerk-Datei: keine Fehler {u.errs[:2]} {log[-1500:] if 'Traceback' in log else ''}")
+
+# ======================================================================== (3.9.7) Geräte-Sync über eine Datei in einer Cloud-App; Pause bei langen Aufträgen
+from tropfen.data import sync
+PC, CLOUD = os.path.join(tempfile.mkdtemp(dir=S), "schluesselbuende"), tempfile.mkdtemp(dir=S); PW = "gemeinsames Sync-Passwort mit Treppe und Wolke"; kontakte.save("Anna", "Anna-S1 mit Wolke 7", "Kätzchen und Treppe 2", "drei mal Drei mit Geige", "", folder=PC)
+sync.sync_once(sync.FolderTarget(CLOUD), PW, PC); os.environ["TROPFEN_DOKUMENT"] = os.path.join(CLOUD, sync.FILE_NAME)
+u = UI(8784, view="-", home=HOME, cfg=CFG2); pg = u.pg
+try:
+    u.seite("Schlüssel"); u.click("Geräte-Sync…"); u.wait(900); t = fenster().inner_text(); wahl = fenster().locator("select").first.evaluate("s => [...s.options].map(o => o.text)")
+    ok(wahl[0].startswith("Datei in einer Cloud-App") and "Vorhandene wählen…" in t and "tropfen-sync.trps" in t, f"Handy: eine Datei in Google Drive, OneDrive … als Ablageort {wahl[:2]}"); u.shot("ui_sync_cloud")
+    u.click("Vorhandene wählen…"); u.wait(500); fenster().locator("input[type=password]").last.fill(PW); u.wait(200); u.click("Jetzt abgleichen")
+    ok(wait_for(lambda: "Abgeglichen: 1 neu" in fenster().inner_text(), 60), "PC → Cloud-Ordner → Handy: Schlüsselbund ist da " + (re.findall("(?:Abgeglichen|Achtung)[^\n]*", fenster().inner_text()) or [""])[0]); u.shot("ui_sync_cloud_fertig")
+    r = sync.sync_once(sync.FolderTarget(CLOUD), PW, PC); ok(r["neu"] == 1 and sorted(n for n, _p, _f in kontakte.list_all(PC)) == ["Anna", "Teng"], "und zurück: Der Schlüsselbund vom Handy ist am PC")
+    fenster().locator("select").first.select_option(label="Eigener Sync-Server"); u.wait(300); u.click("Server auf diesem Handy…"); u.wait(500); t = fenster().inner_text()
+    ok("Sync-Server auf diesem Handy" in t and "Bildschirm bleibt" in t and "HTTPS" not in t, "Handy als Sync-Server: erklärt, was dafür nötig ist"); u.click("Starten"); da = wait_for(lambda: "Der Server läuft." in fenster().inner_text(), 20); adr = re.search(r"http://[\d.]+:(\d+)/tropfen", fenster().inner_text()); u.shot("ui_sync_server")
+    ok(da and adr, "Server gestartet, die Adresse steht da"); u.click("Für den Geräte-Sync benutzen"); u.wait(500); pg.locator("#overlay button", has_text="OK").click(); u.wait(300); u.click("Jetzt abgleichen")
+    ok(wait_for(lambda: "Abgeglichen: 0 neu" in fenster().inner_text(), 60), "das Handy gleicht mit seinem eigenen Server ab")
+finally: u.close(); os.environ.pop("TROPFEN_DOKUMENT")
+log = u.devlog(); ok(not u.errs and "Traceback" not in log, f"Cloud-Datei: keine Fehler {u.errs[:2]} {log[-1500:] if 'Traceback' in log else ''}")
+
+# ======================================================================== (3.9.7) einfache Ansicht, Kachel zum Sperren, Speicher des Handys, Protokoll
+CFG4 = os.path.join(tempfile.mkdtemp(dir=S), "cfg", "einstellungen.json"); os.environ["ANDROID_ROOT"] = "/system"; os.environ["TROPFEN_SPEICHER"] = "1,0"; save_config({"hinweis_gesehen": True, "updates": "aus", "schutz_gefragt": True, "einfach": True}, CFG4)
+u = UI(8785, view="-", home=HOME, cfg=CFG4); pg = u.pg; w = ".tkwin:not(.hidden)"; text = lambda: pg.locator(w).last.inner_text()
+try:
+    reiter = pg.locator(f"{w} .tkbtn", has_text=re.compile("^Ton$")); ok(reiter.count() == 0 or not reiter.first.is_visible(), "einfache Ansicht: Die Seite „Ton“ ist weg")
+    for seite, da, weg in (("Nachricht", "Verschlüsseln", "Gültig:"), ("Dateien", "Datei verschlüsseln…", "Fehlerschutz:"), ("Laufwerke", "Laufwerk-Datei öffnen…", "BitLocker-Laufwerk"), ("Schlüssel", "Einmal-QR…", "Master S1:"), ("Einstellungen", "Ansicht:", "Zusatz-Schichten über S3:")):
+        u.seite(seite); u.wait(300); t = text(); ok(da in t and weg not in t and "Alle Funktionen zeigen" in t and pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"einfache Ansicht, Seite „{seite}“"); u.shot(f"ui_einfach_{seite}")
+    ok(wait_for(lambda: "Dieses Handy hat keine Bildschirmsperre" in text(), 10) and "Einstellung öffnen…" in text(), "Sicherheit: keine Bildschirmsperre → Tropfen sagt es und öffnet die Einstellung")
+    u.click("Kachel „Tropfen sperren“ hinzufügen…"); u.wait(300); u.click("Kachel „Kopierter Text“ hinzufügen…"); u.wait(300); ok("Traceback" not in u.devlog(), "zwei Kacheln für die Leiste von oben"); u.click("Alle Funktionen zeigen"); u.wait(500); t = text(); ok("Zusatz-Schichten über S3:" in t and "Protokoll führen" in t and "Ton" in t and "Alle Funktionen zeigen" not in t, "zurück: alles da, gleich auf derselben Seite")
+    u.seite("Ton"); u.wait(300); ok("Tempo der Ton-Datei:" in text(), "die Seite „Ton“ ist wieder da")
+    # Sperrbild: deckt alles zu, steht in der Mitte, und darunter ist nichts mehr zu sehen
+    u.seite("Nachricht"); u.wait(300); pg.locator(f"{w} textarea").first.fill("ganz geheim"); u.click("Sperren"); u.wait(700); u.shot("ui_gesperrt"); lage = pg.evaluate("""() => {
+      const d = document.querySelector('.tk-decke'), sicht = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; if (!d) return null; const f = d.firstElementChild.getBoundingClientRect(), r = d.getBoundingClientRect();
+      const oben = [[20, 120], [innerWidth / 2, 200], [30, innerHeight / 2], [innerWidth - 20, innerHeight - 20]].every(([x, y]) => { const e = document.elementFromPoint(x, y); return e && d.contains(e); });
+      return { mitte: Math.abs(f.left + f.width / 2 - innerWidth / 2) < 3, drin: f.left >= 0 && f.right <= innerWidth && f.top >= r.top, deckt: oben, farbe: getComputedStyle(d).backgroundColor,
+               offen: [...document.querySelectorAll('.tkwin:not(.hidden) textarea, .tkwin:not(.hidden) .tkbtn')].filter(e => !d.contains(e) && sicht(e)).length }; }""")
+    ok(bool(lage) and lage["mitte"] and lage["drin"] and lage["deckt"] and lage["offen"] == 0 and not re.search(r"rgba\(.*, 0(\.\d+)?\)|transparent", lage["farbe"]) and "Tropfen ist gesperrt" in text() and "ganz geheim" not in text(), f"gesperrt: Das Sperrbild deckt alles zu, darunter ist nichts zu sehen {lage}")
+    u.click("Entsperren"); u.wait(700); ok(pg.locator(f"{w} textarea").first.input_value() == "ganz geheim" and pg.locator(f"{w} textarea").first.is_visible() and not pg.locator(".tk-decke, .tk-verdeckt").count(), "entsperrt: alles wieder da")
+finally: u.close(); os.environ.pop("ANDROID_ROOT"); os.environ.pop("TROPFEN_SPEICHER")
+log = u.devlog(); ok(not u.errs and "Traceback" not in log, f"einfache Ansicht: keine Fehler {u.errs[:2]} {log[-1500:] if 'Traceback' in log else ''}")
+
 # ======================================================================== altes Handy: „Android System WebView“ ohne Updates
 if os.path.exists(CFG): os.remove(CFG)
 save_config({"hinweis_gesehen": True, "updates": "aus"}, CFG)

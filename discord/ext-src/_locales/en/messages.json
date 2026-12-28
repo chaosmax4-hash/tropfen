@@ -13,5 +13,8 @@
   },
   "chat_schreiben": {
     "message": "Write encrypted: open Tropfen's own line"
+  },
+  "sperren": {
+    "message": "Lock Tropfen (everywhere in the browser)"
   }
 }

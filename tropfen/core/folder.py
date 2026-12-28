@@ -10,6 +10,7 @@
 import collections, os, queue, shutil, stat, tarfile, threading, time
 
 from tropfen.errors import klartext
+from tropfen import resources
 from tropfen.resources import geduldig
 
 BLOCK = 512
@@ -270,7 +271,8 @@ def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str
         for fn in sorted(filenames):
             p = os.path.join(dirpath, fn)
             if not os.path.isfile(p) or os.path.islink(p): skipped += 1; continue
-            try: pfade[p] = encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), master1, master2, master3, extra, salt3=salz, **wahl)["path"]
+            try:
+                with resources.bleibt(lambda: n): pfade[p] = encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), master1, master2, master3, extra, salt3=salz, **wahl)["path"]
             except (PermissionError, FileNotFoundError) as e: fehler.append((p, klartext(e))); continue      # gesperrt, nicht lesbar oder gerade gelöscht
             except ValueError as e:                             # ein Programm schreibt gerade hinein; alles andere betrifft jede Datei
                 if "während des Verschlüsselns" not in str(e): raise

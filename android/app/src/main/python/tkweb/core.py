@@ -50,6 +50,7 @@ class _Runtime:
         self.on_hello = None               # Android: Rückmeldung, dass die Seite verbunden ist
         self.on_call = None                # Rückmeldungen der Seite (t = "call")
         self.on_weg = None                 # Android: Die App ist nicht mehr vorn
+        self.dokument, self.waehlt = None, False      # Antwort der Datei-Auswahl des Systems (dialogs.askdocument); sie liegt gerade davor
         self.zuletzt = time.time()         # letzte Eingabe auf der Seite (Tippen, Rollen, Tasten)
         self.stats = {"sent": 0, "batches": 0}
         self.aussehen = {}                 # Nachrichten, die jede (neue) Seite zuerst bekommt: „thema“ und „texte“

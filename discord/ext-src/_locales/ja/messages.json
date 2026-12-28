@@ -13,5 +13,8 @@
   },
   "chat_schreiben": {
     "message": "暗号化して書く：Tropfen専用の入力欄を開く"
+  },
+  "sperren": {
+    "message": "Tropfen をロック（ブラウザのどこでも）"
   }
 }

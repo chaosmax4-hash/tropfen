@@ -40,7 +40,7 @@ class Wache:
     def _beschaeftigt(self) -> bool:
         """Läuft gerade etwas, bei dem niemand etwas eingibt? Dann zählt die Zeit nicht."""
         a = self.app
-        return bool(a._busy_flag or (a._live is not None and a._live.running()))
+        return bool(a._busy_flag and not (a._job and a._job.pausiert) or (a._live is not None and a._live.running()))
 
     def _takt(self):
         a, jetzt = self.app, time.time()
@@ -97,12 +97,14 @@ class Wache:
         except ValueError: offen = False
         self._bund = a._bund_name()
         if offen:
-            tresor.sperren(a._auto_dir)
+            tresor.sperren(a._auto_dir, grund)
             if self._bund:                                         # nur Gespeichertes: Eigene, nicht gespeicherte Schlüssel wären sonst verloren
                 a._bund_pw = None; a._schluessel_setzen("", "", "", "")
+        if a._config.get("sperren_laufwerke", True):
+            from tropfen.gui import inhaltdlg
+            self._laufwerke(); inhaltdlg.alle_zu(a)                  # auch die Laufwerk-Dateien, die Tropfen selbst zeigt
         self._verstecken()
         self._bild(grund, offen)
-        if a._config.get("sperren_laufwerke", True): self._laufwerke()
 
     def _verstecken(self):
         for t in self.app.winfo_children():

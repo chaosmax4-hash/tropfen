@@ -26,17 +26,20 @@ willst: als Chat-Nachricht, als Datei, versteckt in einem Foto, als Ton oder liv
 | **Fehlerschutz** | Dateien tragen Zusatzdaten, damit repariert Tropfen kaputte Stellen von selbst – auf einem alten USB-Stick oder nach einem abgebrochenen Download |
 | **Prüfen und retten** | sagt, ob verschlüsselte Dateien noch heil sind, und holt heraus, was nicht kaputt ist |
 | **In Teilen** | große Dateien aufgeteilt für Discord, E-Mail oder alte USB-Sticks; zum Öffnen genügt ein Klick auf irgendeinen Teil |
-| **Laufwerke und Ordner wie mit BitLocker** | USB-Sticks, Festplatten, einzelne Ordner oder Container-Dateien; vorhandene Daten bleiben (Windows, Linux) |
+| **Laufwerke und Ordner wie mit BitLocker** | USB-Sticks, Festplatten, einzelne Ordner oder Container-Dateien; vorhandene Daten bleiben (Windows, Linux). Verschlüsselte Sticks gehen auch am Handy und auf dem Mac auf |
+| **Laufwerk-Dateien, überall** | ein Tresor in einer einzigen Datei (`.tlw`): anlegen, ansehen und ändern am PC, auf dem Mac, am Handy, im Browser und in Discord, ohne Administratorrechte |
 | **Geheimfach** | ein zweites, verstecktes Laufwerk im freien Platz eines verschlüsselten, mit eigenem Schlüsselbund |
 | **Im Foto verstecken** | die verschlüsselte Datei steckt in einem Bild, das ganz normal aussieht |
 | **Schlüsselbunde** | einer je Person oder Gruppe, mit Fingerabdruck zum Vergleichen; weitergeben per Einmal-QR, Geräte-Sync oder Datei |
 | **Für den Notfall** | einen Schlüsselbund auf mehrere Personen aufteilen, zum Beispiel so, dass 3 von 5 ihn wiederherstellen; Schlüssel auf Papier drucken und von einem Foto wieder einlesen; Gelöschtes bleibt 30 Tage im Papierkorb |
 | **Entsperren** | mit Passwort, Benutzerkonto, Windows Hello, Fingerabdruck oder einem Sicherheitsschlüssel wie YubiKey |
 | **Unterschrift** | zeigt, wer von allen mit demselben Schlüsselbund etwas geschrieben hat |
+| **Von überall sperren** | Symbol neben der Uhr, eine Taste, die in jedem Programm gilt, eine Kachel am Handy, ein Tastenkürzel im Browser |
 | **Live-Funk** | zwei Geräte verbinden sich über Ton – Funkgerät, Kabel oder Sprach-Chat: Chat, Dateien und Sprachnachrichten |
 | **Ton-Dateien** | Nachrichten und kleine Dateien als Ton (WAV) für Funkgeräte, mit Kanaltest |
 | **Discord** | Plugin für BetterDiscord und Vencord: Nachrichten werden automatisch ver- und entschlüsselt |
 | **Messenger im Browser** | die Erweiterung liest und schreibt verschlüsselt gleich im Chat von WhatsApp Web, Telegram Web, Slack, Teams und anderen |
+| **In jedem Programm, PC und Handy** | irgendwo Text kopieren und deine Taste drücken (PC) oder die Kachel „Kopierter Text“ antippen (Android): Tropfen liest einen Code gleich dort oder macht aus deinem Text einen Code. In vielen Android-Apps steht „Tropfen“ auch im Menü über markiertem Text |
 | **Sprachen** | Deutsch, Englisch, Chinesisch (简体中文) und Japanisch (日本語) – auch die ganze Hilfe |
 
 Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy, das Plugin und der Browser.
@@ -45,28 +48,35 @@ Alle Fassungen verstehen sich: Was der PC verschlüsselt, öffnen auch das Handy
 
 | | PC-App | Android-App | Discord-Plugin | Web-App | Browser-Erweiterung |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Nachrichten, Dateien, Ordner | ja | ja | ja | ja | ja |
+| Nachrichten, Dateien und Ordner jeder Größe, Pause | ja | ja | ja | ja | ja |
+| Laufwerk-Dateien (`.tlw`) mit Geheimfach: anlegen, ansehen, ändern | ja | ja | ja | ja | ja |
 | Fehlerschutz, Dateien prüfen und retten, im Foto verstecken | ja | ja | ja | ja | ja |
 | Schlüsselbunde, Einmal-QR, Geräte-Sync, Koppeln | ja | ja | ja | ja | ja |
 | Unterschriften, Dateien in Teilen, Schlüsselbund wechseln und aufteilen, Papierkorb | ja | ja | ja | ja | ja |
 | Dateien für mehrere, Ablaufdatum, Notiz, verborgene Größe, Notfallkarten | ja | ja | ja | ja | ja |
 | Zusatz-Schichten, von selbst sperren, Zwischenablage leeren | ja | ja | ja | ja | ja |
-| Entsperren mit Fingerabdruck, Gesicht oder Sicherheitsschlüssel | ja (macOS und Linux: Sicherheitsschlüssel) | ja (ab Android 11) | – (gehörte zu Discord) | ja | ja |
+| Wartezeit nach falschen Passwörtern, Protokoll, einfache Ansicht, Dateien zu einem Schlüsselbund finden | ja | ja | ja | ja | ja |
+| Von überall sperren | Symbol und Taste | Kachel | Alt + L | Alt + L | Alt + Umschalt + L in jedem Tab |
+| Entsperren mit Fingerabdruck, Gesicht oder Sicherheitsschlüssel | ja (macOS und Linux: Sicherheitsschlüssel) | ja (ab Android 11) | ja | ja | ja |
 | Live-Funk mit Chat, Dateien und Sprachnachrichten | ja | ja | ja | ja | ja |
 | Sicherheits-Übersicht, Hilfe, vier Sprachen | ja | ja | ja | ja | ja |
 | Automatische Updates | ja | ja | ja (Vencord: Hinweis) | ja | ja, über die PC-App |
-| Ton-Dateien und Kanaltest | ja | ja | ja | ja | ja |
-| Gleich im Chat lesen und schreiben | – | – | Discord | – | Discord und andere Messenger |
-| Laufwerke und Ordner wie mit BitLocker, Geheimfach | Windows, Linux | – | – | – | – |
-| Eigener Sync-Server, Reisemodus für den USB-Stick | ja | – | – | – | – |
+| Ton-Dateien (OFDM, BFSK), Bits und Kanaltest | ja | ja | ja | ja | ja |
+| Gleich in anderen Programmen lesen und schreiben | jedes Programm, mit einer Taste | jede App, mit einer Kachel oder dem Menü über markiertem Text | Chats in Discord | „Teilen“ (auf Android installiert) | Discord, andere Messenger, jedes Textfeld |
+| Eigener Sync-Server | betreiben und benutzen | betreiben und benutzen | benutzen | benutzen | benutzen |
+| Große Dateien nach einem Absturz fortsetzen | ja | ja | – | – | – |
+| An einem fremden Gerät nichts zurücklassen | Reisemodus (USB-Stick) | – | – | „Nichts speichern“ | – |
+| Ganz verschlüsselte USB-Sticks öffnen | Windows, Linux, macOS | ja | – | – | – |
+| Laufwerke einbinden, Ordner wie mit BitLocker | Windows, Linux | – | – | – | – |
 
-* **Sehr große Dateien**: Die Apps für PC und Android arbeiten Stück für Stück, dort geht jede Größe. Browser und Discord brauchen die
-  ganze Datei im Arbeitsspeicher. Ein verschlüsselter Ordner kommt dort als ZIP-Datei zurück; in Chrome und Edge lässt er sich auch
-  gleich in einen Ordner auspacken.
+* **Sehr große Dateien**: Alle Fassungen arbeiten Stück für Stück, darum geht jede Größe. Browser und Discord brauchen so viel freien
+  Platz auf der Festplatte, wie das Ergebnis groß ist. Ein verschlüsselter Ordner kommt dort als ZIP-Datei zurück; in Chrome und Edge
+  lässt er sich auch gleich in einen Ordner auspacken.
 * **Discord im Browser** (discord.com): Dort startet die Browser-Erweiterung Tropfen von selbst, genau wie das Plugin.
-* **Laufwerke** brauchen direkten Zugriff auf Datenträger. Handys, Browser, Discord und macOS erlauben das Programmen nicht. Ganze
-  Laufwerke und USB-Sticks verschlüsselt man unter Windows, sie gehen aber auch unter Linux auf; Container-Dateien und Ordner gehen
-  auf beiden. Das Windows-Laufwerk C: selbst kann nur BitLocker verschlüsseln.
+* **Laufwerke einbinden** braucht direkten Zugriff auf Datenträger. Handys, Browser, Discord und macOS erlauben das Programmen nicht;
+  Laufwerk-Dateien gehen dort in Tropfen selbst auf, am Handy und auf dem Mac auch ganze verschlüsselte USB-Sticks. Ganze Laufwerke
+  und USB-Sticks verschlüsselt man unter Windows, sie gehen aber auch unter Linux auf; Container-Dateien und Ordner gehen auf beiden.
+  Das Windows-Laufwerk C: selbst kann nur BitLocker verschlüsseln.
 
 ---
 

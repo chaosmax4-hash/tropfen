@@ -24,10 +24,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Alle Fenster der App von selbst – ein neues Fenster kann so nicht vergessen werden (die Hilfe hat je Sprache eine eigene
 # Fassung; posixshell.py schreibt Dateien für Dateimanager, übersetzt wird dort nur, was in t(…) steht)
 PY_UI = sorted("tropfen/gui/" + f for f in os.listdir(os.path.join(ROOT, "tropfen", "gui"))
-               if f.endswith(".py") and f not in ("__init__.py", "posixshell.py") and not f.startswith("help")) + [
+               if f.endswith(".py") and f not in ("__init__.py", "posixshell.py", "leistelinux.py") and not f.startswith("help")) + [
          "tropfen/audio/link.py", "tropfen/audio/live.py", "tropfen/audio/looptest.py", "tropfen/deps.py",
          "android/app/src/main/python/tkweb/core.py", "android/app/src/main/python/tkweb/dialogs.py",
-         "android/app/src/main/python/tropfen_android/main.py", "android/app/src/main/python/tropfen_android/platform.py"]
+         "android/app/src/main/python/tropfen_android/main.py", "android/app/src/main/python/tropfen_android/platform.py", "android/app/src/main/python/tropfen_android/usbplatte.py"]
 # Meldungen, die die Oberfläche zeigt (Schritt über dem Balken, Protokoll im Fenster): Texte in say(…) und log(…),
 # und Hilfsfunktionen außerhalb der Oberfläche, die Anzeige-Texte bauen und dabei jeden Teil mit _t(…) übersetzen
 PY_MELD = {"tropfen/laufwerk/dienst.py": ("say", "log", "t", "_t"), "tropfen/laufwerk/windows.py": ("_m",),
@@ -48,11 +48,13 @@ JS = ["discord/src/plugin.js", "discord/src/liveui.js", "discord/src/hilfeui.js"
       "discord/web-src/app.js", "discord/web-src/demo.js", "discord/web-src/index.html", "discord/web-src/demo.html",
       "discord/ext-src/content.js", "discord/ext-src/panel-init.js", "discord/ext-src/panel.html", "discord/ext-src/background.js", "discord/ext-src/seiten.js", "discord/src/wache.js", "discord/src/papierkorb.js", "discord/src/tasten.js", "discord/src/teile.js", "discord/src/signaturen.js", "discord/src/aufteilen.js", "discord/ext-src/chat-frame.js",
       "discord/src/angaben.js", "discord/src/angabenui.js", "discord/src/bundliste.js", "discord/src/downloads.js", "discord/src/einmal.js", "discord/src/fortschritt.js", "discord/src/mitschnitt.js",
-      "discord/src/notfallkarte.js", "discord/src/passkey.js", "discord/src/qrlesen.js"]
+      "discord/src/notfallkarte.js", "discord/src/passkey.js", "discord/src/qrlesen.js", "discord/src/ansicht.js", "discord/src/bremse.js",
+      "discord/src/inhalt.js", "discord/src/lwdatei.js", "discord/src/lwui.js", "discord/src/protokoll.js", "discord/src/quelle.js", "discord/src/senke.js", "discord/src/suchen.js", "discord/src/syncordner.js",
+      "discord/src/funk/bfsk.js"]
 # JavaScript-Dateien ohne eigene Oberflächentexte. Jede andere neue Datei muss oben in JS stehen – sonst schlägt „fehlend“ an.
 JS_OHNE = {"discord/src/hilfe_text.js", "discord/src/entpacken.js", "discord/src/staerke_listen.js", "discord/src/i18n.js", "discord/src/icons.js", "discord/src/staerke.js",
            "discord/src/bd.js", "discord/src/searchidx.js", "discord/src/funk/fft.js", "discord/src/funk/ldpc.js", "discord/src/funk/ofdm.js",
-           "discord/src/funk/presets.js", "discord/web-src/entry.js", "discord/web-src/sw.js", "discord/ext-src/engine.html", "discord/ext-src/chat.html", "discord/ext-src/chats.js", "discord/ext-src/ablage.js", "discord/src/signatur.js"}
+           "discord/src/funk/presets.js", "discord/web-src/entry.js", "discord/web-src/sw.js", "discord/ext-src/engine.html", "discord/ext-src/chat.html", "discord/ext-src/chats.js", "discord/ext-src/ablage.js", "discord/src/signatur.js", "discord/src/crc.js", "discord/src/inhalt_gross.js", "discord/web-src/speicher.js"}
 JS_ORDNER = ("discord/src", "discord/src/funk", "discord/web-src", "discord/ext-src")
 
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|nicht|ist|ein|eine|mit|für|von|zu|auf|bitte|noch|kein|keine|oder|wird|im|den|dem|des|aus|nur|alle|wie|als|bei|nach|Datei|Schlüssel|Text|Fehler|Stufe|Ordner|Bund|Kanal|Nachricht|Senden|Empfangen|Abbrechen|Schließen|Öffnen|Speichern|Zurück|Weiter|Fertig|Einstellungen|Sprache|Hilfe|Suche)\b", re.I)
@@ -65,14 +67,14 @@ TECHNIK = re.compile(
     r"|^trpf-|^(text|image|audio|video|application)/|^text-align|^[a-z-]+:[\w# ]+;|\[(class|role|type|data-)[*^$~|]?=|^(input|form|div)\["   # CSS/HTML
     r"|^Tropfen[\d.]*/|\|\{\d\}\||^\*\.\w+|^[\w{}.-]+\.(part|wav|pyw|cmd|txt|json|png|html)$|\(\\d\+\)"                       # Kennungen, Dateien, Muster
     r"|\[ScriptBlock\]|\(\?:|^TROPFEN(-UI)?: |^\[Tropfen\] |^T?(Label|Button|Entry|Frame|Combobox|Checkbutton|Labelframe|Notebook|Scrollbar)\."
-    r"|^\w+\.(T[A-Z][a-z]+|flaeche|unten|label|padding|Heading)$|^\*Text\.pad|^\((prefers|pointer)-?[\w-]*: ?\w+\)$|^var\(--|^xft\.dpi:$")   # Aussehen
+    r"|^\w+\.(T[A-Z][a-z]+|flaeche|unten|label|padding|Heading)$|^\*Text\.pad|^Tropfen-LW|^D-Bus: |^S1\(1a|^row trpf-|^laufwerk:$|^ÇüéâäàåçêëèïîìÄ|^system volume information$|^ (ist kein Base64|hat die falsche Länge)$|^\((prefers|pointer)-?[\w-]*: ?\w+\)$|^var\(--|^xft\.dpi:$")   # Aussehen
 TECHNIK_WORTE = frozenset("""Toplevel|Item|Cell|Treeview|Treeview.Item|Treeview.Cell|Listbox|Canvas|Tk|Frame|Vertical.TScrollbar|Horizontal.TScrollbar|TLabelframe.Label
 Segoe UI|Segoe UI Emoji|Consolas|Icon|Microsoft|Windows|Python|Explorer|Downloads|Tropfen.Datei|Tropfen.Laufwerk
 User-Agent|Bearer |not found|Escape|Enter|#text|vincent burel|cable input|cable output|/im|ÖLLERS55
 Running|Stopped|Disabled|Missing|System|Number|Letter|Nr|Reserved|Recovery|Label|Size|Bus|Teile|Serial|Angefangen
 lässt die Tropfen-Platte nicht los|alte Tropfen-Sitzungen: 0,|kein lesbares BFSK|Achtung|background:|Unbekannter Laufwerks-Auftrag: |bund:|datei:|Sprachnachricht-
-Tropfen-Direktschluessel|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fingerabdruck|Tropfen-Schutz|Tropfen-Tresor
-.txt,text/plain|msg bad|note|msg|row note
+Tropfen-Direktschluessel|Tropfen-Leiste|Tropfen-Festplatte|Tropfen-Oberflaeche|Tropfen-Schluesselbund|Tropfen-Fingerabdruck|Tropfen-Schutz|Tropfen-Tresor
+.txt,text/plain|Files|msg bad|note|msg|row note
 Tropfen-Bildschirm|Tropfen-Platz|lesen warten|lesen lang|lesen nicht|Kalyna|Kuznyechik|Command|Control|Return|Entry|seite:|{0} ({1}).txt|Tropfen – 
 Vertical|Horizontal|Checkbutton|Radiobutton|Menu|Misc|Tropfen.App|lucida console|color:|row trpf-row| / Language|Exception in Tkinter callback
 Knopf|Haupt|Still|Reiter|Haken|Punkt|Pfeil|Karte|Feld-|Pfeil-d|GESPERRT - mit Tropfen entsperren.txt|Documents

@@ -6,4 +6,12 @@
         <item name="android:colorPrimary">@color/tropfen_blue</item>
         <item name="android:colorAccent">@color/tropfen_blue</item>
     </style>
+    <!-- das kleine Fenster über einer anderen App (ImText.java) -->
+    <style name="Theme.ImText" parent="android:Theme.Material.Dialog">
+        <item name="android:colorPrimary">@color/tropfen_blue</item>
+        <item name="android:colorAccent">@color/tropfen_blue</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:windowMinWidthMinor">92%</item>
+        <item name="android:windowMinWidthMajor">70%</item>
+    </style>
 </resources>

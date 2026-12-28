@@ -41,7 +41,7 @@ import contextlib, hashlib, hmac, io, json, os, secrets, struct, time, zlib
 from typing import Optional
 
 from tropfen import resources
-from tropfen.core import angaben as A, fehlerschutz, signatur, teile as T, zusatz as Z
+from tropfen.core import angaben as A, fehlerschutz, merkzeichen, signatur, teile as T, zusatz as Z
 from tropfen.core.backends import _xdec, _xenc, aes256_ctr, _need_x, _AES_BACKEND
 from tropfen.core.kdf import kdf_root, kdf_root2
 from tropfen.core.keys import s3_secret
@@ -83,13 +83,20 @@ class _Keys:
         self.bindung = hkdf_sha512(root2, n2, _CTX + b"/Bindung", 32) if ver >= 3 else b""
         self.stage, geheim3 = stage, s3_secret(master3, extra) if stage == 3 else None
         self.siegel = signatur.bindung(root2, geheim3) if ver >= 3 else None      # Unterschriften gelten nur in diesem Schlüsselbund
-        if stage == 3:
-            ka, ks, kx, km, kz = kdf_s3(geheim3, salt3)
-            sub = lambda k, lab, n: hkdf_sha512(k, n3, _CTX + b"/S3|" + lab, n)
-            self.k_aead, self.k_shake, self.k_aes, self.k_mac = sub(ka, b"aead", 32), sub(ks, b"shake", 32), \
-                sub(kx, b"aes", 32), sub(km, b"mac", 64)
-            self.n3 = n3
-            if satz: self.zusatz = Z.material(sub(kz, b"zusatz", 64), satz)
+        if stage == 3: self._s3(geheim3, salt3, n3, satz)
+
+    def _s3(self, geheim3, salt3, n3, satz):
+        ka, ks, kx, km, kz = kdf_s3(geheim3, salt3)
+        sub = lambda k, lab, n: hkdf_sha512(k, n3, _CTX + b"/S3|" + lab, n)
+        self.k_aead, self.k_shake, self.k_aes, self.k_mac = sub(ka, b"aead", 32), sub(ks, b"shake", 32), \
+            sub(kx, b"aes", 32), sub(km, b"mac", 64)
+        self.n3 = n3
+        if satz: self.zusatz = Z.material(sub(kz, b"zusatz", 64), satz)
+
+    @classmethod
+    def nur_s3(cls, master3, extra, salt3, n3, satz: int = 0):
+        """Nur die äußere Schicht (aussen_passt)"""
+        K = cls.__new__(cls); K.stage, K.zusatz = 3, None; K._s3(s3_secret(master3, extra), salt3, n3, satz); return K
 
     @classmethod
     def aus_geheimnis(cls, g: bytes, hh: bytes, n2: bytes, n1: bytes, n3: bytes, satz: int = 0):
@@ -128,11 +135,20 @@ def _zu(K: _Keys, n2: bytes, i: int, last: bool, b: bytes, hh: bytes) -> bytes:
     return c
 
 
+def _s3_oeffnen(K: _Keys, i: int, last: bool, ct: bytes, hh: bytes) -> bytes:
+    """Äußere Schichten von S3 ab: Zusatz-Schichten, AES, XChaCha20-Poly1305 (wirft CryptoError)"""
+    return _xdec(aes256_ctr(K.k_aes, hashlib.sha256(K.n3 + struct.pack(">Q", i)).digest()[:16], _zusatz(K, i, ct)), _aad(hh, i, last), K.n3[:16] + struct.pack(">Q", i), K.k_aead)
+
+
+def _s3_ab(K: _Keys, i: int, last: bool, ct: bytes, hh: bytes):
+    try: return _s3_oeffnen(K, i, last, ct, hh)
+    except CryptoError: return None
+
+
 def _offen(K: _Keys, n2: bytes, i: int, last: bool, ct: bytes, hh: bytes, gebunden: bool) -> bytes:
     """Umkehrung von _zu. gebunden: vorn steht die Schlüssel-Bindung – sie muss stimmen und fällt weg."""
     if K.stage == 3:
-        e = aes256_ctr(K.k_aes, hashlib.sha256(K.n3 + struct.pack(">Q", i)).digest()[:16], _zusatz(K, i, ct))
-        d = _xdec(e, _aad(hh, i, last), K.n3[:16] + struct.pack(">Q", i), K.k_aead)
+        d = _s3_oeffnen(K, i, last, ct, hh)
         ct = _xor(d, hashlib.shake_256(K.k_shake + K.n3 + struct.pack(">Q", i)).digest(len(d)))
     b = _xdec(ct, _aad(hh, i, last), n2[:16] + struct.pack(">Q", i), K.k2)
     if not gebunden: return b
@@ -198,10 +214,11 @@ def _temp_beside(path: str):
     return tmp, os.fdopen(fd, "wb")
 
 
-def _finish_temp(tmp: str, f, path: str, ok: bool):
+def _finish_temp(tmp: str, f, path: str, ok: bool, behalten: bool = False):
     """Temp-Datei an ihren Platz bringen (ok) oder entfernen. (3.9.7, Grok C-05) Scheitert das Umbenennen (Ziel ist ein
        Ordner, gesperrt, keine Rechte …), wird die Temp-Datei trotzdem entfernt – sie enthält beim Entschlüsseln
-       KLARTEXT und darf nie liegen bleiben. Der Fehler geht danach normal weiter an den Aufrufer."""
+       KLARTEXT und darf nie liegen bleiben. Der Fehler geht danach normal weiter an den Aufrufer.
+       behalten: nur beim Verschlüsseln – der angefangene Geheimtext bleibt liegen (core/fortsetzen.py)."""
     fertig = False
     try:
         if ok:
@@ -214,8 +231,9 @@ def _finish_temp(tmp: str, f, path: str, ok: bool):
         if not fertig:
             try: f.close()
             except OSError: pass
-            try: os.remove(tmp)
-            except OSError: pass
+            if not behalten:
+                try: os.remove(tmp)
+                except OSError: pass
 
 
 def _geaendert(soll: int, ist: int, source) -> None:
@@ -226,10 +244,24 @@ def _geaendert(soll: int, ist: int, source) -> None:
                      "gespeichert. Bitte erneut versuchen, wenn kein Programm mehr hineinschreibt.")
 
 
+GEAENDERT = "Die Datei hat sich während des Verschlüsselns geändert – nichts gespeichert. Bitte erneut versuchen, wenn kein Programm mehr hineinschreibt."
+SUMME_BIS = 2 << 30                                       # bis hier liest Tropfen das Original vorher einmal ganz und schreibt seinen SHA-256 zu den Angaben
+
+
+def _original(src: str, size: int) -> str:
+    """SHA-256 einer Datei (hex), bevor sie verschlüsselt wird. „“ bei großen: Zweimal lesen dauerte dort zu lange – die Summe entsteht dann nebenbei und steht
+       nur im Ergebnis. Beim Entschlüsseln rechnet Tropfen sie nach: Die anderen Prüfsummen sichern das Verschlüsselte, diese den Klartext selbst."""
+    if size > SUMME_BIS: return ""
+    resources.stage("file-summe", "Prüfsumme des Originals", max(0.05, size / 800e6)); h = hashlib.sha256()
+    with open(src, "rb") as f:
+        while b := f.read(4 << 20): h.update(b); resources.checkpoint()
+    return h.hexdigest()
+
+
 def encrypt_file(src: str, dst: str, master1: str, master2: str, master3: str, extra: Optional[bytes] = None,
                  compress: Optional[bool] = None, file_type: Optional[dict] = None, source=None, meta_extra: Optional[dict] = None,
                  salt3: Optional[bytes] = None, schutz: int = 0, zusatz: int = 0, teile: int = 0, unterschrift: Optional[bytes] = None,
-                 mehr=(), fuellen: bool = False, angaben: Optional[dict] = None) -> dict:
+                 mehr=(), fuellen: bool = False, angaben: Optional[dict] = None, merken: bool = False) -> dict:
     """Verschlüsselt src nach dst (atomar): S1 → S2 → S3, immer alle drei. Fehlt ein Master, bricht es ab.
        schutz: Fehlerschutz-Stufe 1–5 (core/fehlerschutz.py), 0 = ohne. zusatz: Zusatz-Schichten über S3 (core/zusatz.py): 1 = vier, 2 = neun, 0 = ohne.
        teile: höchstens so viele Byte je Datei (core/teile.py), 0 = eine Datei. Was sicher hineinpasst, wird nicht aufgeteilt.
@@ -240,11 +272,14 @@ def encrypt_file(src: str, dst: str, master1: str, master2: str, master3: str, e
        jeder Datei bleiben eigene: Sie hängen zusätzlich an ihrer zufälligen Nonce (24 Byte).
        file_type: Ergebnis von data.filetypes.detect_file (Beschreibung und ob Kompression lohnt). compress: None =
        automatisch (nur wenn der Typ nicht ohnehin komprimiert ist und eine Probe spürbar kleiner wird).
-       Rückgabe: Info-dict (Größen, Typ, Dauer)."""
+       merken: Nach einem Abbruch bleibt der fertige Teil als „dst.unfertig“ liegen, und der nächste Aufruf mit derselben Datei macht dort weiter
+       (core/fortsetzen.py).
+       Rückgabe: Info-dict (Größen, Typ, Dauer; fortgesetzt: so viele Byte des Originals waren schon fertig)."""
     # (3.9) source: Datenstrom statt Datei (z. B. ein Ordner als tar) – Objekt mit .read(n), .size, .name, .mtime
     if source is None:
         st = os.stat(src)
-        q = dict(name=os.path.basename(src), size=st.st_size, mtime=int(st.st_mtime))
+        q = dict(name=os.path.basename(src), size=st.st_size, mtime=int(st.st_mtime)); s = _original(src, st.st_size)
+        if s: q["sha256"] = s
         def probe():
             with open(src, "rb") as f: return f.read(PROBE)
     else:
@@ -252,24 +287,33 @@ def encrypt_file(src: str, dst: str, master1: str, master2: str, master3: str, e
     t0 = time.monotonic(); offen = {}
     voll = q["size"] + q["size"] // 1000 + 200_000                                                               # Obergrenze: Köpfe, Prüfsummen, Name
     if teile and fehlerschutz.groesse_mit(groessenstufe(voll) if fuellen else voll, schutz) <= teile: teile = 0
+    halb = None
+    if merken and source is None and not teile and not mehr:
+        from tropfen.core import fortsetzen as W
+        if q["size"] > W.AB: halb = W.Halb(src, dst, schutz, (master1, master2, master3, extra), bool(unterschrift))
 
     def ziel():
         if teile: roh = offen["teile"] = T.Schreiber(dst, teile)
-        else: offen["tmp"], roh = _temp_beside(dst); offen["out"] = roh
-        if schutz: offen["huelle"] = fehlerschutz.Schreiber(roh, schutz)
-        return offen.get("huelle") or roh
-    ok = False
+        else: offen["tmp"], roh = halb.ziel() if halb else _temp_beside(dst); offen["out"] = roh
+        if schutz: roh = offen["huelle"] = fehlerschutz.Schreiber(roh, schutz, halb.stand.abschnitte if halb and halb.stand else 0)
+        return halb.strom(roh) if halb else roh
+    ok = behalten = False
     try:
-        meta, version = _schreiben(ziel, (lambda: contextlib.nullcontext(source)) if source is not None else (lambda: open(src, "rb")),
+        meta, version, summe = _schreiben(ziel, (lambda: contextlib.nullcontext(source)) if source is not None else (lambda: open(src, "rb")),
                           q, master1, master2, master3, extra, compress, probe, file_type, meta_extra, source, salt3, zusatz, unterschrift,
-                          mehr, fuellen, angaben)
+                          mehr, fuellen, angaben, halb)
         if schutz: offen["huelle"].fertig()
         ok = True
+    except BaseException as e:
+        behalten = bool(halb) and (halb.behalten(e) if "out" in offen else os.path.isfile(halb.pfad))
+        if behalten: e.liegt = halb.pfad                                   # damit die Oberfläche sagen kann, dass es dort weitergeht
+        raise
     finally:
         if "teile" in offen: offen["teile"].ende(ok)
-        elif offen: _finish_temp(offen["tmp"], offen["out"], dst, ok)
+        elif "out" in offen: _finish_temp(offen["tmp"], offen["out"], dst, ok, behalten)
+        if halb: halb.zu(not behalten)
     pfade = offen["teile"].pfade if teile else [dst]; dst = pfade[0]
-    return dict(meta, teile=pfade if len(pfade) > 1 else [], stage=_STUFE, version=version, zusatz=Z.satz(zusatz), schutz=schutz,
+    return dict(meta, fortgesetzt=halb.stand.fertig if halb and halb.stand else 0, sha256=summe, teile=pfade if len(pfade) > 1 else [], stage=_STUFE, version=version, zusatz=Z.satz(zusatz), schutz=schutz,
                 mehrere=len(empfaenger(master1, master2, master3, extra, mehr)) - 1 if mehr else 0, out_size=sum(map(os.path.getsize, pfade)),
                 seconds=time.monotonic() - t0, path=dst)
 
@@ -279,10 +323,11 @@ PROBE = 256 << 10                                          # so viel vom Anfang 
 
 def _schreiben(ziel, quelle, q: dict, master1: str, master2: str, master3: str, extra, compress, probe, file_type, meta_extra,
                source=None, salt3: Optional[bytes] = None, zusatz: int = 0, unterschrift: Optional[bytes] = None, mehr=(), fuellen: bool = False,
-               angaben: Optional[dict] = None) -> tuple:
+               angaben: Optional[dict] = None, halb=None) -> tuple:
     """Gemeinsamer Kern von encrypt_file und encrypt_bytes: Container in den Strom ziel() schreiben (erst wenn die Schlüssel
        fertig sind). quelle(): Kontext mit .read(n); q: name, size, mtime; probe(): Anfang der Daten (None = nie packen,
-       außer compress=True). Rückgabe: Metadaten, Version der Datei."""
+       außer compress=True). halb: eine Verschlüsselung, die man fortsetzen kann (core/fortsetzen.py).
+       Rückgabe: Metadaten, Version der Datei, SHA-256 des Inhalts."""
     stage = _STUFE; satz = Z.satz(zusatz) if stage == 3 else 0
     for name, wert in (("Master S1", master1), ("Master S2", master2), ("Master S3", master3)):
         if not wert and (stage == 3 or name != "Master S3"):
@@ -296,18 +341,9 @@ def _schreiben(ziel, quelle, q: dict, master1: str, master2: str, master3: str, 
         if compress:
             p = probe(); compress = bool(p) and len(zlib.compress(p, 6)) < 0.9 * len(p)
     chunk = resources.FILE_CHUNK
-    n2, n1 = os.urandom(24), os.urandom(24)
-    salt3 = (salt3 or os.urandom(32)) if stage == 3 else b""; n3 = os.urandom(24) if stage == 3 else b""
     alle = empfaenger(master1, master2, master3, extra, mehr) if stage == 3 else [(master1, master2, master3, extra)]
     version = FILE_VERSION_PLUS if stage == 3 and (len(alle) > 1 or fuellen) else FILE_VERSION_ZUSATZ if satz else FILE_VERSION
-    head = FILE_MAGIC + bytes([version, stage, (FLAG_ZLIB if compress else 0) | (FLAG_MEHRERE if len(alle) > 1 else 0), satz]) + struct.pack(">I", chunk) \
-        + n2 + n1 + salt3 + n3
-    resources.stage("file-kdf", "Schlüssel berechnen", 3.0 if stage == 3 else 1.5)
-    if len(alle) > 1:
-        g = secrets.token_bytes(_GEHEIM)
-        head += _umschlaege(alle, g, head, n2, n1, salt3, n3, satz); hh = _kopf_summe(head)
-        K = _Keys.aus_geheimnis(g, hh, n2, n1, n3, satz)
-    else: hh = _kopf_summe(head); K = _Keys(stage, master2, master3, extra, n2, salt3 or None, n3 or None, master1=master1, n1=n1, ver=version, satz=satz)
+    flags = (FLAG_ZLIB if compress else 0) | (FLAG_MEHRERE if len(alle) > 1 else 0)
     fuellen = fuellen and version == FILE_VERSION_PLUS
     meta = dict(q, typ=kind["desc"], komprimiert=bool(compress))
     if meta_extra: meta.update(meta_extra)
@@ -315,15 +351,26 @@ def _schreiben(ziel, quelle, q: dict, master1: str, master2: str, master3: str, 
     for k in ("unterschrift", "fuellung"): meta.pop(k, None)
     if unterschrift: meta["unterschrift"] = 1
     if fuellen: meta["fuellung"] = 1
+    stand = halb.aufnehmen(meta, (version, stage, flags, satz, chunk)) if halb else None         # eine abgebrochene Datei? Dann dort weiter
+    n2, n1 = os.urandom(24), os.urandom(24)
+    salt3 = (salt3 or os.urandom(32)) if stage == 3 else b""
+    with merkzeichen.benutzen(merkzeichen.fuer(master1, master2, master3, extra)): n3 = merkzeichen.nonce(24, merkzeichen.DATEI, salt3) if stage == 3 else b""
+    head = FILE_MAGIC + bytes([version, stage, flags, satz]) + struct.pack(">I", chunk) + n2 + n1 + salt3 + n3
+    if stand: head, K, hh, n2 = stand.kopf.head, stand.K, stand.hh, stand.kopf.n2
+    else: resources.stage("file-kdf", "Schlüssel berechnen", 3.0 if stage == 3 else 1.5)
+    if stand: pass
+    elif len(alle) > 1:
+        g = secrets.token_bytes(_GEHEIM)
+        head += _umschlaege(alle, g, head, n2, n1, salt3, n3, satz); hh = _kopf_summe(head)
+        K = _Keys.aus_geheimnis(g, hh, n2, n1, n3, satz)
+    else: hh = _kopf_summe(head); K = _Keys(stage, master2, master3, extra, n2, salt3 or None, n3 or None, master1=master1, n1=n1, ver=version, satz=satz)
     mb = json.dumps(meta, ensure_ascii=False).encode("utf-8")
     mb += b" " * (-len(mb) % 64)
     if len(mb) > resources.MAX_FILE_META: raise ValueError("Datei: Metadaten zu groß.")
     resources.stage("file-enc", "Datei verschlüsseln", max(1.0, size / 60e6 * (2 if stage == 3 else 1)))
     out = ziel()
-    mac = hmac.new(K.k_mac, _CTX + b"/mac|" + head, hashlib.sha512) if stage == 3 else None
-    out.write(head)
-
-    lang = len(head)
+    if stand: mac, mb, lang = stand.mac, stand.mb, stand.lang
+    else: mac = hmac.new(K.k_mac, _CTX + b"/mac|" + head, hashlib.sha512) if stage == 3 else None; out.write(head); lang = len(head)
 
     def put(i, last, plain):
         nonlocal lang
@@ -331,23 +378,28 @@ def _schreiben(ziel, quelle, q: dict, master1: str, master2: str, master3: str, 
         rec = struct.pack(">I", len(c)) + c
         out.write(rec); lang += len(rec)
         if mac: mac.update(rec)
-    done, summe, danach = 0, hashlib.sha512(), bool(unterschrift or fuellen)
+    done, summe, orig, danach = 0, hashlib.sha512(), hashlib.sha256(), bool(unterschrift or fuellen)
     with quelle() as f:
-        cur = f.read(chunk)
-        put(0, not (cur or danach), mb)                   # Metadaten; „letzter“ nur bei leerer Datei
-        i = 1
+        if stand: done, summe, orig, i = stand.fertig, stand.summe, stand.orig, stand.i; f.seek(done); cur = f.read(chunk)
+        else:
+            cur = f.read(chunk); i = 1
+            put(0, not (cur or danach), mb)               # Metadaten; „letzter“ nur bei leerer Datei
         while cur:
             # (3.9.7, Grok C-01) Die Metadaten nennen die Größe von vorher; schreibt ein Programm währenddessen in
             # die Datei, passt sie nicht mehr – so ein Container ließe sich NIE entschlüsseln. Darum abbrechen
             # (nichts wird gespeichert), sobald mehr kommt als angesagt, und am Ende, wenn es weniger war.
             if done + len(cur) > size: _geaendert(size, done + len(cur), source)
             nxt = f.read(chunk)
+            if halb: halb.abschnitt(K, i, chunk, orig)
             put(i, not (nxt or danach), zlib.compress(cur, 6) if compress else cur)
             done += len(cur); i += 1
             if unterschrift: summe.update(cur)
+            orig.update(cur)
             resources.progress(done / max(size, 1), f"Datei verschlüsseln: {_size(done)} von {_size(size)}", done)
             cur = nxt
     if done != size: _geaendert(size, done, source)
+    if meta.get("sha256", orig.hexdigest()) != orig.hexdigest(): raise ValueError(GEAENDERT)
+    if halb: halb.vergleichen(-1, orig)
     if fuellen:                                           # Nullen in ganzen Blöcken, bis samt Unterschrift und Ende genau die Stufe erreicht ist
         rand = 4 + 2 * 16; rest = 4 + 32 + (rand + _SIEGEL_LEN if unterschrift else 0)
         fehlt = groessenstufe(lang + rand + rest) - lang - rest
@@ -361,7 +413,7 @@ def _schreiben(ziel, quelle, q: dict, master1: str, master2: str, master3: str, 
     out.write(end)
     if mac:
         mac.update(end + struct.pack(">Q", i)); out.write(mac.digest()[:32])
-    return meta, version
+    return meta, version, orig.hexdigest()
 
 
 class Kopf:
@@ -499,7 +551,7 @@ def _auf(f, kopf: Kopf, K: _Keys):
                               if stage == 3 else
                               "Tropfen-Datei: Master S1 falsch (S2 hat gepasst) – es wurde nichts gespeichert.") from None
         raise DecodeError("Tropfen-Datei: Metadaten unlesbar.") from None
-    unterschrieben, gefuellt = meta.get("unterschrift") == 1 and K.siegel is not None, hat_fuellung(kopf, meta)
+    unterschrieben, gefuellt, sha = meta.get("unterschrift") == 1 and K.siegel is not None, hat_fuellung(kopf, meta), original_summe(meta); orig = hashlib.sha256()
     yield meta, name, size
     i, done, cur, summe, siegel = 1, 0, nxt, hashlib.sha512(), None
     while cur is not None:
@@ -517,6 +569,7 @@ def _auf(f, kopf: Kopf, K: _Keys):
         done += len(p); i += 1
         if done > size: raise DecodeError("Tropfen-Datei: mehr Daten als angegeben (verändert).")
         if unterschrieben: summe.update(p)
+        if sha: orig.update(p)
         yield p
         cur = nxt
     if mac is not None:
@@ -526,7 +579,13 @@ def _auf(f, kopf: Kopf, K: _Keys):
             raise DecodeError("Tropfen-Datei: Gesamtprüfung (HMAC-SHA-512) fehlgeschlagen – Datei verändert.")
     if f.read(1): raise DecodeError("Tropfen-Datei: Daten nach dem Ende (verändert oder zusammengeklebt).")
     if done != size: raise DecodeError("Tropfen-Datei: Größe stimmt nicht (abgeschnitten oder verändert).")
+    if sha and orig.hexdigest() != sha: raise DecodeError("Tropfen-Datei: Die Prüfsumme des Originals stimmt nicht – es wurde nichts gespeichert.")
     if unterschrieben: K.unterschrift = siegel_pruefen(K, siegel, meta_raw, summe)
+
+
+def original_summe(meta: dict) -> str:
+    """SHA-256 des Originals aus den Angaben der Datei (hex) oder „“ (alte und sehr große Dateien, Ordner)"""
+    s = meta.get("sha256"); return s if isinstance(s, str) and len(s) == 64 and all(c in "0123456789abcdef" for c in s) else ""
 
 
 def hat_fuellung(kopf: Kopf, meta: dict) -> bool: return kopf.ver == FILE_VERSION_PLUS and meta.get("fuellung") == 1
@@ -564,6 +623,16 @@ def schluessel(kopf: Kopf, master1, master2, master3, extra) -> _Keys:
     """Wie _schluessel_zu, ohne Fortschritt. DecodeError, wenn die Datei für mehrere ist und dieser Schlüsselbund nicht dazugehört."""
     K = _Keys(kopf.stage, master2, master3, extra, kopf.n2, kopf.salt3, kopf.n3, master1=master1, n1=kopf.n1, ver=kopf.ver, satz=kopf.satz)
     return _Keys.aus_geheimnis(_aus_umschlag(kopf, K), _kopf_summe(kopf.head), kopf.n2, kopf.n1, kopf.n3, kopf.satz) if kopf.umschlaege else K
+
+
+def aussen_passt(kopf: Kopf, master3, extra, bloecke: list) -> bool:
+    """Schneller Blick, ob Master S3 und Zusatzschlüssel passen: nur die äußere Schicht eines Umschlags oder eines der ersten Blöcke [(Nummer, Chiffrat)] – der
+       erste kann ja beschädigt sein. Spart beim Suchen unter vielen Schlüsselbunden die Ableitungen für S1 und S2. True heißt nur: genauer ansehen."""
+    if kopf.stage != 3: return True
+    K = _Keys.nur_s3(master3, extra, kopf.salt3, kopf.n3, kopf.satz)
+    if kopf.umschlaege: hh = _kopf_summe(kopf.basis); return any(_s3_ab(K, platz, False, u, hh) is not None for platz, u in enumerate(kopf.umschlaege))
+    hh = _kopf_summe(kopf.head)
+    return any(_s3_ab(K, i, l, ct, hh) is not None for i, ct in bloecke for l in (False, True))
 
 
 def decrypt_file(src: str, out_dir: Optional[str], master2: str, master3: str = "", extra: Optional[bytes] = None,
@@ -696,7 +765,7 @@ def encrypt_bytes(data: bytes, name: str, master1: str, master2: str, master3: s
        (3.9.7, Grok C-27) Der Klartext bleibt im Arbeitsspeicher – vorher lag er kurz lesbar in einem Temp-Ordner (und
        nach einem Absturz für immer). mtime: Änderungszeit der Datei (ohne Angabe: jetzt)."""
     out = io.BytesIO()
-    q = dict(name=os.path.basename(name) or "datei.bin", size=len(data), mtime=int(time.time() if mtime is None else mtime))
+    q = dict(name=os.path.basename(name) or "datei.bin", size=len(data), mtime=int(time.time() if mtime is None else mtime), sha256=hashlib.sha256(data).hexdigest())
     ziel = fehlerschutz.Schreiber(out, schutz) if schutz else out
     _schreiben(lambda: ziel, lambda: io.BytesIO(data), q, master1, master2, master3, extra, None, lambda: data[:PROBE], file_type, None,
                zusatz=zusatz, unterschrift=unterschrift, mehr=mehr, fuellen=fuellen, angaben=angaben)

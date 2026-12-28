@@ -26,17 +26,20 @@ message, as a file, hidden in a photo, as sound, or live over a radio, an audio 
 | **Error protection** | files carry extra data, so Tropfen repairs broken places by itself – on an old USB stick or after an interrupted download |
 | **Check and rescue** | tells you whether encrypted files are still intact and gets out what is not broken |
 | **In parts** | big files split for Discord, email or old USB sticks; one click on any part opens them |
-| **Drives and folders, like with BitLocker** | USB sticks, hard disks, single folders or container files; existing data stays (Windows, Linux) |
+| **Drives and folders, like with BitLocker** | USB sticks, hard disks, single folders or container files; existing data stays (Windows, Linux). Encrypted sticks also open on phones and Macs |
+| **Drive files, everywhere** | a safe in a single file (`.tlw`): create, view and change it on the PC, Mac, phone, in the browser and in Discord, without administrator rights |
 | **Hidden compartment** | a second, hidden drive in the free space of an encrypted one, with its own keyring |
 | **Hide in a photo** | the encrypted file is inside a picture that looks completely normal |
 | **Keyrings** | one per person or group, with a fingerprint to compare; pass them on by one-time QR, device sync or file |
 | **For emergencies** | split a keyring among several people, for example so that 3 of 5 can restore it; print keys on paper and read them in again from a photo; deleted ones stay in the bin for 30 days |
 | **Unlock** | with a password, the user account, Windows Hello, fingerprint or a security key such as YubiKey |
 | **Signature** | shows who, of all those with the same keyring, wrote something |
+| **Lock from anywhere** | icon next to the clock, a key that works in every program, a tile on the phone, a shortcut in the browser |
 | **Live radio** | two devices connect by sound – over a radio, a cable or a voice chat: chat, files and voice messages |
 | **Sound files** | messages and small files as sound (WAV) for radios, with a channel test |
 | **Discord** | plugin for BetterDiscord and Vencord: messages are encrypted and decrypted automatically |
 | **Messengers in the browser** | the extension reads and writes encrypted right in the chat of WhatsApp Web, Telegram Web, Slack, Teams and others |
+| **In every program, PC and phone** | copy text anywhere and press your key (PC) or tap the tile “Copied text” (Android): Tropfen reads a code right there or gives you your text as a code. In many Android apps, “Tropfen” is also in the menu above selected text |
 | **Languages** | English, German, Simplified Chinese (简体中文) and Japanese (日本語) – including the whole help |
 
 All versions understand each other: what the PC encrypts opens on the phone, in the plugin and in the browser too.
@@ -45,27 +48,33 @@ All versions understand each other: what the PC encrypts opens on the phone, in 
 
 | | PC app | Android app | Discord plugin | Web app | Browser extension |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Messages, files, folders | yes | yes | yes | yes | yes |
+| Messages, files and folders of any size, pause | yes | yes | yes | yes | yes |
+| Drive files (`.tlw`) with hidden compartment: create, view, change | yes | yes | yes | yes | yes |
 | Error protection, check and rescue files, hide in a photo | yes | yes | yes | yes | yes |
 | Keyrings, one-time QR, device sync, pairing | yes | yes | yes | yes | yes |
 | Signatures, files in parts, changing and splitting keyrings, bin | yes | yes | yes | yes | yes |
 | Files for several people, expiry, note, hidden size, emergency cards | yes | yes | yes | yes | yes |
 | Extra layers, locking by itself, clearing the clipboard | yes | yes | yes | yes | yes |
-| Unlock with fingerprint, face or security key | yes (macOS and Linux: security key) | yes (Android 11 or newer) | – (would belong to Discord) | yes | yes |
+| Waiting after wrong passwords, log, simple view, finding the files of a keyring | yes | yes | yes | yes | yes |
+| Lock from anywhere | icon and key | tile | Alt + L | Alt + L | Alt + Shift + L in any tab |
+| Unlock with fingerprint, face or security key | yes (macOS and Linux: security key) | yes (Android 11 or newer) | yes | yes | yes |
 | Live radio with chat, files and voice messages | yes | yes | yes | yes | yes |
 | Security overview, help, four languages | yes | yes | yes | yes | yes |
 | Automatic updates | yes | yes | yes (Vencord: a note) | yes | yes, through the PC app |
-| Sound files and channel test | yes | yes | yes | yes | yes |
-| Reading and writing right in the chat | – | – | Discord | – | Discord and other messengers |
-| Drives and folders like with BitLocker, hidden compartment | Windows, Linux | – | – | – | – |
-| Your own sync server, travel mode for a USB stick | yes | – | – | – | – |
+| Sound files (OFDM, BFSK), bits and channel test | yes | yes | yes | yes | yes |
+| Reading and writing right in other programs | any program, with a key | any app, with a tile or the menu above selected text | Discord chats | “Share” (installed on Android) | Discord, other messengers, any text field |
+| Your own sync server | run and use | run and use | use | use | use |
+| Continuing big files after a crash | yes | yes | – | – | – |
+| Leaving nothing behind on someone else’s device | travel mode (USB stick) | – | – | “Save nothing” | – |
+| Opening USB sticks that were encrypted as a whole | Windows, Linux, macOS | yes | – | – | – |
+| Mounting drives, folders like with BitLocker | Windows, Linux | – | – | – | – |
 
-* **Very large files**: the PC and Android apps work piece by piece, so any size is fine. Browsers and Discord need the whole file
-  in memory. An encrypted folder comes back there as a ZIP file; in Chrome and Edge it can also be unpacked straight into a folder.
+* **Very large files**: every version works piece by piece, so any size is fine. Browsers and Discord need as much free disk space as the
+  result is large. An encrypted folder comes back there as a ZIP file; in Chrome and Edge it can also be unpacked straight into a folder.
 * **Discord in the browser** (discord.com): the browser extension starts Tropfen there by itself, just like the plugin.
-* **Drives** need direct access to disks. Phones, browsers, Discord and macOS do not allow that to programs. Whole drives and
-  USB sticks are encrypted on Windows and open on Linux too; container files and folders work on both. The Windows drive C:
-  itself can only be encrypted by BitLocker.
+* **Mounting drives** needs direct access to disks. Phones, browsers, Discord and macOS do not allow that to programs; drive files open
+  there inside Tropfen, and on phones and Macs so do whole encrypted USB sticks. Whole drives and USB sticks are encrypted on Windows
+  and open on Linux too; container files and folders work on both. The Windows drive C: itself can only be encrypted by BitLocker.
 
 ---
 

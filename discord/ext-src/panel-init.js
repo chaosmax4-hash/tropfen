@@ -16,7 +16,7 @@ let gestartet = false;
 async function boot(text, tab) {
   if (gestartet) return; gestartet = true;
   await shared;
-  await startApp(root, { ablage, sperren, embedded: tab !== "live", tab: tab || "text", text, leiste: tab ? null : SEITEN.leiste, abschnitt: SEITEN.abschnitt });
+  await startApp(root, { ablage, sperren, embedded: !tab, tab: tab || "text", text, leiste: tab ? null : SEITEN.leiste, abschnitt: SEITEN.abschnitt });
 }
 /** Fenster über einer Website: den Text gibt der Hintergrund heraus – nur gegen die Einmal-Marke unserer content.js. Das Ergebnis
  *  geht denselben Weg zurück; die Website sieht nur, was am Ende in ihrem Feld steht. */
@@ -31,6 +31,6 @@ async function inSeite() {
       : "Text hier schreiben: Die Website bekommt nur den Geheimtext." });
 }
 if (window !== window.top) inSeite();
-else if (location.hash === "#live") { document.body.classList.add("tab"); boot("", "live"); }      // (3.9.2) Live-Link im eigenen Tab (Mikrofon erlaubt)
+else if (["#live", "#laufwerke", "#sync"].includes(location.hash)) { document.body.classList.add("tab"); boot("", location.hash.slice(1)); }      // (3.9.2) Live-Link im eigenen Tab (Mikrofon erlaubt); (3.9.7) Laufwerk-Dateien
 else if (!chrome.storage?.session) boot("");
 else chrome.storage.session.get("tropfenText").then(v => { boot(v?.tropfenText || ""); chrome.storage.session.remove("tropfenText"); }, () => boot(""));

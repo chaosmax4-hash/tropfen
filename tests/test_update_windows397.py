@@ -82,6 +82,8 @@ class Fenster:                                               # nur was update_ch
     sync_server = type("S", (), {"ende": lambda _s: None})()
     def __init__(self, **werte): self._config, self.sagt, self.zu = dict(werte), [], False
     def after(self, ms, f): f()
+    def winfo_children(self): return []
+    ueberall = None
     def save_settings(self): pass
     def _set_status(self, t, art): self.sagt.append(t)
     def destroy(self): self.zu = True

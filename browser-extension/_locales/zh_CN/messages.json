@@ -13,5 +13,8 @@
   },
   "chat_schreiben": {
     "message": "加密书写：打开 Tropfen 自己的输入栏"
+  },
+  "sperren": {
+    "message": "锁定 Tropfen（在浏览器的任何位置）"
   }
 }

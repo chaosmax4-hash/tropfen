@@ -107,11 +107,11 @@ class FassungenDialog:
             zeilen = ([_t("Fehlen jetzt:") + " " + ", ".join(r["fehlt"])] if r["fehlt"] else []) + ([_t("Sind jetzt anders:") + " " + ", ".join(r["anders"])] if r["anders"] else [])
             if not messagebox.askyesno("Daraus zurückholen", "\n".join(zeilen) + "\n\n" + _t("Diese Schlüsselbunde zurückholen? Die jetzigen kommen in den Papierkorb."), parent=self.win):
                 self.stand.set(""); return
-            self.app._run_bg("Hole zurück …", lambda: sync.fassung_zurueck(s[0], pw, self.ordner), geholt)
+            self.app._run_bg("Hole zurück …", lambda: sync.fassung_zurueck(s[0], pw, self.ordner), geholt, pause=False)
 
         def geholt(r, e):
             if e is not None: self.stand.set(f"Achtung: {klartext(e)}"); return
             self.stand.set(f"Zurückgeholt: {', '.join(r['fehlt'] + r['anders'])}. Beim nächsten Abgleich kommen sie auf alle Geräte.")
             self.app.kontakte_refresh(); self.app.korb_anzahl()
             if self.fertig: self.fertig()
-        self.app._run_bg("Öffne die Fassung …", lambda: sync.fassung_vergleich(s[0], pw, self.ordner), gelesen, sonst=lambda _g: self.stand.set("Tropfen arbeitet noch an etwas anderem. Versuche es danach noch einmal."))
+        self.app._run_bg("Öffne die Fassung …", lambda: sync.fassung_vergleich(s[0], pw, self.ordner), gelesen, pause=False, sonst=lambda _g: self.stand.set("Tropfen arbeitet noch an etwas anderem. Versuche es danach noch einmal."))

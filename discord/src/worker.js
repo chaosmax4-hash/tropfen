@@ -8,12 +8,14 @@ import * as IX from "./searchidx.js";
 import * as QB from "./qrbund.js";
 import * as ST from "./stego.js";
 import { RECHNEN } from "./tresor.js";
-import { pruefeDatei, repariereDatei, retteDatei, welcherBund } from "./filecheck.js";
+import { merkDatei, pruefeDatei, repariereDatei, retteDatei, welcherBund } from "./filecheck.js";
 import * as KO from "./koppeln.js";
 import { ZU_GROSS } from "./helfer.js";
 import * as TON from "./funk/ton.js";
 import { teilen, zusammensetzen } from "./teile.js";
 import { texte } from "./qrlesen.js";
+import { LW_OPS } from "./lwdatei.js";
+import { laenge as lang, pause } from "./quelle.js";
 
 let LIVE = null;
 let POST = () => {};
@@ -69,9 +71,11 @@ export const OPS = {
   bundAusTeilen(text) { const s = AT.zusammensetzen(AT.lesen(text)), b = JSON.parse(s); return T.bundleParse(s, typeof b.name === "string" ? b.name : "", true); },
   sigNeu() { const g = T.randomBytes(32); let s = ""; for (const x of g) s += String.fromCharCode(x); return { geheim: btoa(s), pk: SIG.oeffentlich(g) }; },
   sigInfo(geheim, pks) { return { ich: geheim ? SIG.oeffentlich(geheim) : null, kennungen: Object.fromEntries([...(pks || []), ...(geheim ? [SIG.oeffentlich(geheim)] : [])].map(p => [p, SIG.kennung(p)])) }; },
-  async decode(s, kr, allowS1) { return T.decodeText(s, kr, allowS1); },
-  async encryptFile(data, name, kr, opts) { return T.encryptFile(data, name, kr, { ...(opts || {}), onProgress: fort(this, data.length) }); },
-  async decryptFile(data, kr) { return T.decryptFile(data, kr, { onProgress: fort(this, data.length) }); },
+  /** Auch Nullen und Einsen (wie die App): Die Prüfsumme entscheidet, wie herum sie gehören */
+  async decode(s, kr, allowS1) { return T.decodeText(TON.istBits(s) ? (await TON.bitsLesen(s, [kr], { fehler: false })).code : s, kr, allowS1); },
+  // data: Bytes oder die Datei selbst – dann wird sie hier stückweise gelesen, und Großes kommt als Blob zurück (quelle.js)
+  async encryptFile(data, name, kr, opts) { return T.encryptFile(data, name, kr, { ...(opts || {}), onProgress: fort(this, lang(data)) }); },
+  async decryptFile(data, kr) { return T.decryptFile(data, kr, { onProgress: fort(this, lang(data)) }); },
   // (3.9.7) aufteilen, zusammensetzen, auf einen anderen Schlüsselbund umstellen (der Klartext bleibt dabei hier im Rechen-Thread)
   async teilen(data, groesse) { return teilen(data, groesse); },
   async zusammensetzen(dateien) { return zusammensetzen(dateien); },
@@ -80,13 +84,17 @@ export const OPS = {
   async umschluesseln(data, neu, andere, zusatz, ich, empf) {
     const i = await welcherBund(data, [neu, ...andere]), mehr = empf && empf.length;
     if (i < 0) throw new Error("Kein gespeicherter Schlüsselbund passt.");
-    return i === 0 && !mehr ? null : T.umschluesseln(data, i ? andere[i - 1] : neu, neu, zusatz, ich, empf || [], [0, 1, 2].map(j => fort(this, data.length, j / 3, (j + 1) / 3)));
+    return i === 0 && !mehr ? null : T.umschluesseln(data, i ? andere[i - 1] : neu, neu, zusatz, ich, empf || [], [0, 1, 2].map(j => fort(this, lang(data), j / 3, (j + 1) / 3)));
   },
-  async fileCheck(data, bunde) { return pruefeDatei(data, bunde, fort(this, data.length)); },     // (3.9.7) heil? welcher Schlüsselbund?
-  async fileRescue(data, kr) { return retteDatei(data, kr, fort(this, data.length)); },
-  fileRepair(data) { return repariereDatei(data); },
+  /** Öffnet dieser Schlüsselbund die Datei oder (tlw) die Laufwerk-Datei? Liest nur ihren Anfang */
+  /** Welcher Schlüsselbund gehört dazu? Stelle in bunde oder -1 – sofort (core.js Merkzeichen). art: "text" oder "datei" */
+  async merk(art, daten, bunde) { return art === "text" ? T.merkText(daten, bunde) : merkDatei(daten, bunde); },
+  async gehoert(data, kr, tlw) { return tlw ? LW_OPS.lw_passt({ datei: data }, kr) : await welcherBund(data, [kr]) === 0; },
+  async fileCheck(data, bunde) { return pruefeDatei(data, bunde, fort(this, lang(data))); },     // (3.9.7) heil? welcher Schlüsselbund?
+  async fileRescue(data, kr) { return retteDatei(data, kr, fort(this, lang(data))); },
+  async fileRepair(data) { return repariereDatei(data, fort(this, lang(data))); },
   // (3.9.7, Grok C-25) Bilder im Rechen-Thread: vorher stand Discord bzw. die Seite dabei still. img null = Farbbild
-  stegoEmbed(img, data) { return ST.embed(img || ST.cover(data.length), data); },
+  stegoEmbed(img, data) { if (data.size !== undefined) throw new Error("Für ein Bild ist diese Datei zu groß."); return ST.embed(img || ST.cover(data.length), data); },
   stegoExtract(png) { return ST.extract(png); },
   qrLesen(rgba, w, h) { return texte(rgba, w, h); },                 // (3.9.7) QR-Codes auf einem Foto (qrlesen.js)
   fingerprint(kr) { return T.fingerprint(kr); },                     // (3.9.7, E4) langsam (Argon2id + scrypt) – hier im Worker
@@ -109,10 +117,13 @@ export const OPS = {
   async ton_text(text, kr, until, wahl, zusatz, ich) { return TON.textTon(text, kr, until, wahl, zusatz, ich); },
   async ton_datei(data, name, kr, wahl, zusatz, ich) { return TON.dateiTon(data, name, kr, wahl, zusatz, ich); },
   ton_nachschub(n) { return TON.nachschub(n); },
-  ton_lesen(aufnahmen) { return TON.tonLesen(aufnahmen); },
+  ton_lesen(aufnahmen, bunde, wahl) { return TON.tonLesen(aufnahmen, bunde, wahl); },
+  bits_aus(text, kr, until, wahl, zusatz, ich) { return TON.textBits(text, kr, until, wahl, zusatz, ich); },
+  bits_lesen(bits, bunde, wahl) { return TON.bitsLesen(bits, bunde, wahl); },
   ton_test() { return TON.testTon(); },
   ton_antwort(bericht, gegentest) { return TON.testAntwort(bericht, gegentest); },
   forget() { T.forgetKeys(); TON.vergessen(); return true; },
+  ...LW_OPS,                                                 // (3.9.7) Laufwerk-Dateien (.tlw)
   tresor(was, ...a) {                                        // (3.9.7) Schlüsselbunde auf dem Gerät verschlüsselt (tresor.js)
     const f = TRESOR.get(was);
     if (typeof f !== "function") throw new Error(`unbekannte Aufgabe: ${was}`);
@@ -152,7 +163,7 @@ export async function runOp(op, args, melden = null) {
 if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) {
   POST = (m, tr) => self.postMessage({ live: m }, tr || []);
   self.onmessage = async ev => {
-    const { id, op, args } = ev.data;
+    const { id, op, args } = ev.data; if (ev.data.pause !== undefined) { pause(ev.data.pause); return; }      // „Pause“ und „Weiter“ kommen an laufenden Aufträgen vorbei
     if (id == null) { try { await runOp(op, args); } catch (e) { POST(["ev", "log", "Achtung: " + (e && e.message || e)]); } return; }
     let zuletzt = Date.now();                                // höchstens achtmal je Sekunde – sonst rechnet die Anzeige mehr als der Auftrag
     const melden = (f, menge) => { const t = Date.now(); if (t - zuletzt >= 125) { zuletzt = t; self.postMessage({ id, f, menge }); } };

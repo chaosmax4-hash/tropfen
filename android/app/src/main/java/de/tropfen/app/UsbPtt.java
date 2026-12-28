@@ -69,7 +69,7 @@ public final class UsbPtt {
         return out.toArray(new String[0]);
     }
 
-    private static boolean askPermission(Context c, UsbManager m, UsbDevice d, long timeoutMs) throws Exception {
+    static boolean askPermission(Context c, UsbManager m, UsbDevice d, long timeoutMs) throws Exception {
         if (m.hasPermission(d)) return true;
         final CountDownLatch done = new CountDownLatch(1);
         BroadcastReceiver r = new BroadcastReceiver() {

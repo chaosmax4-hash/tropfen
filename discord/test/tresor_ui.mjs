@@ -25,7 +25,7 @@ let mid = await page.evaluate(t => addMsg("111", t), m1); ok(await box([mid, "Ha
 await page.click(LOCK, { button: "right" }); await reiter(page, "Schlüssel");
 ok((await panel().innerText()).includes("auf diesem Gerät lesbar") && (await speicher()).includes("Kätzchen"), "Fenster sagt ehrlich: Schlüsselbunde liegen lesbar");
 await knopf("Schützen…").click();
-ok(await panel().locator("input[type=radio]").count() === 0 && (await panel().innerText()).includes("Mit einem Passwort"), "ohne Discords Schlüsselspeicher: nur das Passwort");
+ok(await panel().locator("input[type=radio]").count() === 2 && await panel().locator("input[type=radio]").first().isChecked() && await panel().locator("input[type=password]").first().isVisible(), "ohne Discords Schlüsselspeicher: Passwort (vorgewählt) oder Finger und Sicherheitsschlüssel");
 await panel().locator("input[type=password]").nth(0).fill("kurz"); await knopf("Jetzt verschlüsseln").click(); ok(await wartet("zu schwach"), "schwaches Passwort abgelehnt");
 await panel().locator("input[type=password]").nth(0).fill(PW); await panel().locator("input[type=password]").nth(1).fill(PW + "x"); await knopf("Jetzt verschlüsseln").click(); ok(await wartet("verschieden"), "Tippfehler bei der Wiederholung fällt auf");
 await panel().locator("input[type=password]").nth(1).fill(PW); await knopf("Jetzt verschlüsseln").click(); ok(await wartet("erst den Wiederherstellungsschlüssel speichern") && (await speicher()).includes("Kätzchen"), "ohne gespeicherte Wiederherstellungsdatei passiert nichts");
@@ -68,7 +68,7 @@ ok(await wartet("wieder lesbar") && (await speicher()).includes("Bert"), "aussch
 // Benutzerkonto der Discord-App
 await start({ fn: a => { window.DiscordNative = { safeStorage: { isEncryptionAvailable: () => true, encryptString: s => btoa("v10" + s), decryptString: s => { const x = atob(s); if (!x.startsWith("v10")) throw new Error("nein"); return x.slice(3); } } };
   BdApi.Data.save("Tropfen", "settings", { notice: 1 }); BdApi.Data.save("Tropfen", "tresor", null); BdApi.Data.save("Tropfen", "sync", {}); BdApi.Data.save("Tropfen", "keyrings", [{ id: "kA", name: "Anna", ...a }]); }, arg: ANNA });
-await page.evaluate(() => plug.t._openPanel(null, null, { name: "schutz" })); ok(await panel().locator("input[type=radio]").count() === 2 && await panel().locator("input[type=password]").first().isHidden(), "Discord-App: „Benutzerkonto – nichts eintippen“ ist vorgewählt");
+await page.evaluate(() => plug.t._openPanel(null, null, { name: "schutz" })); ok(await panel().locator("input[type=radio]").count() === 3 && await panel().locator("input[type=password]").first().isHidden(), "Discord-App: „Benutzerkonto – nichts eintippen“ ist vorgewählt");
 await panel().locator("input[type=checkbox]").uncheck(); await knopf("Jetzt verschlüsseln").click(); ok(await wartet("Fertig") && !(await speicher()).includes("Kätzchen"), "mit dem Benutzerkonto verschlüsselt");
 const a2 = await page.evaluate(() => Object.fromEntries(["settings", "keyrings", "sync", "tresor"].map(k => [k, BdApi.Data.load("Tropfen", k)])));
 await start({ fn: a => { window.DiscordNative = { safeStorage: { encryptString: s => btoa("v10" + s), decryptString: s => atob(s).slice(3) } }; for (const k in a) BdApi.Data.save("Tropfen", k, a[k]); }, arg: a2 });

@@ -54,7 +54,8 @@ def binden(app):
         if fenster is not None and fenster is not app and not ueberall: return None
         if app.wache.zu: return "break"
         if app._busy_flag and not immer: app._set_status("Bitte warten – es läuft noch ein Vorgang (oder „Abbrechen“).", "warn")
-        elif tun.startswith("seite:"): app.reiter.zeige(tun[6:])
+        elif tun.startswith("seite:"):
+            if not app.ansicht.versteckt(app.reiter.knoepfe[tun[6:]]): app.reiter.zeige(tun[6:])          # die Seite „Ton“ fehlt in der einfachen Ansicht
         else: getattr(app, tun)()
         return "break"
 

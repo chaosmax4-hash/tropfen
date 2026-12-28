@@ -8,6 +8,7 @@ import os, shutil, sys, threading, time, traceback
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
+from tropfen.data import bremse
 from tropfen.laufwerk import ablage as A
 from tropfen.laufwerk.dienst import Verwaltung, WIN
 from tropfen.laufwerk.kopf import CIPHER3, CIPHER6
@@ -177,6 +178,10 @@ class Fenster:
             self.cb_auto.pack(side="bottom", anchor="w", pady=(8, 0))
         from tropfen.gui.lwschutz import Schutz
         self.schutz = Schutz(self)                          # alles sperren, von selbst sperren, Füllstand, Kopf-Sicherung
+        from tropfen.gui.leiste import Ueberall               # (3.9.7) Taste, Symbol neben der Uhr oder „tropfen sperren“ – auch wenn nur dieses Fenster offen ist
+        from tropfen.data.config import load_config
+        self.ueberall = Ueberall(self.w, lambda: self.schutz.alle_sperren("Du hast alles gesperrt"), melden=self._log_bg)
+        self.ueberall.einstellen(False, load_config().get("sperr_taste", ""))
         self.schutz.bauen(f).pack(side="bottom", fill="x", pady=(8, 0))
         self.sanft = tk.BooleanVar(value=self.v.schonend())
         ttk.Checkbutton(f, text="Schonend umwandeln: Andere Programme haben Vorrang (dauert länger)", variable=self.sanft,
@@ -652,14 +657,14 @@ class Fenster:
                     return
 
         def work():
-            if not (e.lw and e.lw.offen) and not self.v.entsperren(e, g, schutz):
+            if not (e.lw and e.lw.offen) and not (self.v.entsperren if auto else self.v.versuchen)(e, g, schutz):
                 return None                                 # falsch: im Hauptthread gleich nochmal fragen
             return self.v.einbinden(e, nur_lesen=nur_lesen)
 
         def done(l):
             if l is None:
                 self.einbinden(e, nur_lesen=nur_lesen, hinweis="Automatisch entsperren hat nicht geklappt – bitte von Hand entsperren." if auto
-                               else "Das war nicht richtig – bitte nochmal.")
+                               else " ".join(filter(None, (_t("Das war nicht richtig – bitte nochmal."), _t(bremse.satz(bremse.laufwerk(e.uuid)))))))
                 return
             if not self._pfad(e):                           # Linux mit pkexec: steht schon im Protokoll
                 self._log_bg(f"{e.name}: eingebunden als {l}:" if l else f"{e.name}: Ziel läuft")
@@ -848,7 +853,7 @@ class Fenster:
                 return
 
             def work():
-                if not self.v.entsperren(e, g):
+                if not self.v.versuchen(e, g):
                     raise PermissionError(self._falsch_text(e))
             self._bg("Entsperren …", work, lambda _r: SchluesselDialog(self, e))
             return
@@ -954,7 +959,7 @@ class Fenster:
             return
 
         def work():
-            if not self.v.entsperren(e, g):
+            if not self.v.versuchen(e, g):
                 raise PermissionError(self._falsch_text(e))
         self._bg("Entsperren …", work, lambda _r: fragen())
 
@@ -1169,6 +1174,7 @@ class Fenster:
         if self._ende is not None and self.v.ruhend and time.monotonic() < self._ende:
             self.w.after(1000, lambda: self._ende is not None and self._zumachen())
             return
+        self.ueberall.ende()
         self.v.ende()
         self._log_bg("Fenster „Laufwerke“ geschlossen")
         try:
@@ -1256,7 +1262,7 @@ class Fenster:
             g = None
 
         def work():
-            if g is not None and not self.v.entsperren(e, g):
+            if g is not None and not self.v.versuchen(e, g):
                 raise PermissionError(self._falsch_text(e))
             self.v.ordner_fertig(e, self._schritt_bg)
         self._bg(self._passwort_folgt("Ordner wird fertig gesperrt …"), work, lambda _r: self._liste(), danach=self._liste)
@@ -1277,7 +1283,7 @@ class Fenster:
                 return
 
         def work():
-            if g is not None and not self.v.entsperren(e, g):
+            if g is not None and not self.v.versuchen(e, g):
                 raise PermissionError(self._falsch_text(e))
             self.v.ordner_zurueck(e, self._schritt_bg)
         self._bg(self._passwort_folgt("Ordnerschutz wird entfernt …"), work, lambda _r: self._liste(), danach=self._liste)

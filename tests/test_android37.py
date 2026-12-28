@@ -225,7 +225,7 @@ else:
     os.environ["ANDROID_ROOT"] = "/system"                        # wie auf dem Handy
     app = A.App(); app.update()
     nw = len(RT.widgets); texte = [str(w.cget("text")) for w in RT.widgets.values() if isinstance(w, (ttk.Button, ttk.Label))]
-    ok(sys.platform == "win32" or len(texte) > 50 and not any("Laufwerke öffnen" in x for x in texte) and any(x.startswith("Verschlüsselte Laufwerke gibt es am PC") and "Seite „Dateien“" in x for x in texte),
+    ok(sys.platform == "win32" or len(texte) > 50 and not any("Laufwerke öffnen" in x for x in texte) and any("verschlüsselt Tropfen am PC mit Windows" in x and "Öffnen kann Tropfen sie hier trotzdem" in x for x in texte) and {"Laufwerk-Datei öffnen…", "USB-Stick öffnen…"} <= set(texte),
        "Handy: kein Knopf, der nur einen Fehler zeigen könnte – dafür steht da, was dort geht")
     app.quick.refresh(); app.show_details.set(True); app._toggle_details(); app.update()
     app.show_help(); app.update()

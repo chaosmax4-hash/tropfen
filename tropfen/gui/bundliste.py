@@ -13,11 +13,9 @@ from tropfen.i18n import Text, t as _t
 def eintraege(ordner: str) -> list:
     """[{name, abdruck, seit („2026-12-24“), monate, bits}] aller lesbaren Schlüsselbunde"""
     aus = []
-    for name, pw, pfad in kontakte.list_all(ordner):
-        try: d, _w = kontakte.load(name, ordner)
-        except (KeyError, ValueError, OSError): continue
-        seit = kontakte.erstellt(pfad)
-        aus.append(dict(name=name, abdruck=fingerprint_known(pw) or "", seit=seit[:10], monate=kontakte.monate_alt(seit),
+    for name, d in kontakte.alle(ordner):
+        seit = kontakte.erstellt(d["pfad"])
+        aus.append(dict(name=name, abdruck=fingerprint_known(d["pruefwert"]) or "", seit=seit[:10], monate=kontakte.monate_alt(seit),
                         bits=min(estimate_bits(d["s1_master"]), estimate_bits(d["s2_master"]), s3_bits(d["s3_master"], d["extra_text"])[0])))
     return aus
 

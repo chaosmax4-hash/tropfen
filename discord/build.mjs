@@ -6,17 +6,17 @@ import { modul, uebernehmen } from "./build-sprachen.mjs";
 const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
-const VERSION = "1.4.15";
+const VERSION = "1.4.16";
 uebernehmen(D);
 // Der Rechenkern liegt fertig im Repository: Andere clang-Fassungen ergeben andere Bytes, dann wäre kein Paket mehr nachprüfbar. Dass er
 // genau aus tcore.c kommt, prüft GitHub (repro.yml, clang 18.1.3); dass niemand das Übersetzen vergisst, die Prüfsummen daneben.
-const KERN = ["wasm/tcore.c", "../tropfen/laufwerk/kern/zusatz.h", "../tropfen/laufwerk/kern/zusatz2.h"];        // beide stecken auch in der Laufwerks-Bibliothek der App
+const KERN = ["wasm/tcore.c", ...["zusatz.h", "zusatz2.h", "sektor.h", "zusatzxts.h"].map(f => "../tropfen/laufwerk/kern/" + f)];        // alle vier stecken auch in der Laufwerks-Bibliothek der App
 const kernSumme = KERN.map(f => createHash("sha256").update(fs.readFileSync(`${D}/${f}`, "utf8").replace(/\r\n/g, "\n")).digest("hex") + "  " + f.split("/").pop() + "\n").join("");
 if (process.argv.includes("--kern")) {
   execFileSync("clang", ["--target=wasm32", "-O3", "-nostdlib", "-mbulk-memory", "-Wl,--no-entry", "-Wl,--export-dynamic",
     "-Wl,--initial-memory=1048576", "-Wl,--max-memory=1073741824", "-Wl,-z,stack-size=262144", "-o", `${D}/wasm/tcore.wasm`, `${D}/wasm/tcore.c`]);
   fs.chmodSync(`${D}/wasm/tcore.wasm`, 0o644); fs.writeFileSync(`${D}/wasm/tcore.c.sha256`, kernSumme);
-} else if (fs.readFileSync(`${D}/wasm/tcore.c.sha256`, "utf8").replace(/\r\n/g, "\n") !== kernSumme) throw new Error("wasm/tcore.c, zusatz.h oder zusatz2.h ist geändert – bitte einmal „node build.mjs --kern“ ausführen (clang 18)");
+} else if (fs.readFileSync(`${D}/wasm/tcore.c.sha256`, "utf8").replace(/\r\n/g, "\n") !== kernSumme) throw new Error("wasm/tcore.c oder eine der Dateien aus tropfen/laufwerk/kern ist geändert – bitte einmal „node build.mjs --kern“ ausführen (clang 18)");
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
 const WASM = { __TROPFEN_WASM__: JSON.stringify(wasmB64) };          // Rechenkern fest im Rechen-Teil (src/worker.js kern())
 const w = await esbuild.build({ entryPoints: [`${D}/src/worker.js`], define: WASM, bundle: true, format: "iife", write: false, target: "es2020", legalComments: "none", minify: true });

@@ -59,6 +59,21 @@ Always 64 bytes or absent. Empty = absent; `hex:` or `datei:` (case-insensitive)
 (whitespace ignored) = those bytes (`datei:` is the SHA-512 of a file, computed by the app); any other text =
 `SHA-512("Tropfen3/S3/zusatz|" ‖ nfkc(text))` (the untrimmed text). See `tropfen/core/keys.py: parse_extra`.
 
+### 2.5 Keyring mark ("Merkzeichen", 3.9.7 from 28 Dec 2026)
+A reader with many keyrings would have to run the slow derivation once per keyring. New keyrings therefore carry a random 16-byte *mark key*
+(§6, `merkzeichen`), and writers that know it replace the last 4 bytes of one random value that is public anyway:
+```
+mark(art, b, salt) = HMAC-SHA-512(mark key, "Tropfen/Merkzeichen|" ‖ art ‖ "|" ‖ b[0:len(b)−4] ‖ salt)[0:4]          b ends with this mark
+  S2 as the highest stage      b = r (22 bytes, §4.2)      art = "S2"       salt = empty
+  S3 messages                  b = nonce24 (§4.3)          art = "S3"       salt = salt32
+  files for one keyring        b = n3 (§5)                 art = "Datei"    salt = salt3
+```
+Readers compute this for all their keyrings (microseconds) and try the one that fits first. It is only a hint: without a match – keyring typed in by
+hand, damage on the way, a file for several keyrings, anything older – they try all keyrings one after the other as before. The format does not change,
+and a reader that knows nothing of it needs no change. To everyone else the 4 bytes are random like the rest: nobody can see whether there is a mark,
+whose it is, or whether two messages belong together. The mark key is drawn at random and is not derived from the masters, so it is of no use for
+guessing them. 20 (18) random bytes remain in the nonce. Reference: `tropfen/core/merkzeichen.py` = `merkNonce`, `merkKopf` in `discord/src/core.js`.
+
 ## 3. QWERTZ32
 Alphabet `qwertzuiopasdfghjklyxcvbnm234567` (index = value). Bytes are read as one big-endian bit string, zero-padded
 on the right to a multiple of 5 bits, and written 5 bits per character. No padding characters. Decoders SHOULD accept
@@ -272,6 +287,16 @@ Block 0 is the metadata, JSON (UTF-8) padded with spaces to a multiple of 64 byt
 the file in 1 MiB pieces; the `last` bit marks the final block (block 0 when the file is empty). Decoders MUST verify
 every tag, the final `last` flag, the total size, the stage-3 HMAC and that nothing follows the end.
 
+**Checksum of the original (3.9.7 from 28 Dec 2026):** `"sha256"` in the metadata is the SHA-256 (64 hex digits) of the original. Writers add it when they can
+read the file twice in reasonable time (up to 2 GB, not for folders); above that they only show it at the end. Readers that find it MUST compare it
+after the last block and refuse the file if it differs.
+
+**Continuing (desktop and Android app, informative):** while a big file is being encrypted, the result is called `target.trpf.unfertig`. If it breaks off after
+256 MB or more, it stays. Next time the app continues with the same random values, but only if the original is provably unchanged: up to 2 GB by its
+`sha256`, above that by the list `target.trpf.unfertig.liste` (for every 256 blocks, written before they are encrypted: SHA-256 of the original so far,
+encrypted with a key from S3). Everything that is already there is checked block by block, and the last good block is encrypted once more and must come
+out identical. Files with a signature block at the end, parts, folders and files for several keyrings always start again (`tropfen/core/fortsetzen.py`).
+
 Further optional metadata (3.9.7): `"bis"` (expiry, ms since 1970), `"einmal": 1` (only once, both as in §4.7), `"notiz"` (a note for the recipient,
 at most 2000 characters), `"fuellung": 1` (hidden size, below).
 
@@ -347,8 +372,11 @@ Reference: `tropfen/core/teile.py` = `discord/src/teile.js`; vectors: `tests/vec
 ```json
 {"format":"Tropfen-Schluesselbund","version":4,"erstellt":"ISO-8601","s1_master":"…","s2_master":"…","s3_master":"…",
  "s3_zusatzschluessel":"…","kalender":null|{"aktiv":bool,"datum":"TT.MM.JJJJ"},"audio":null|{…},
- "fingerabdruck":"XXXX-XXXX-XXXX-XXXX","name":"optional","pruefsumme":"16 hex"}
+ "fingerabdruck":"XXXX-XXXX-XXXX-XXXX","name":"optional","merkzeichen":"32 hex, optional","pruefsumme":"16 hex"}
 ```
+`merkzeichen` is the mark key of §2.5: 16 random bytes, drawn once when the keyring is made and passed on with it. Anything that is not 32 lower-case hex
+digits counts as absent.
+
 The file field `fingerabdruck` is a fast **check value** (unchanged since 3.0, used to detect damaged files):
 `upper(hex(SHA-256("Tropfen3/fingerprint|" ‖ lp(nfkc(m1), nfkc(m2), nfkc(m3), extra or "")))[0:16])` in groups of 4.
 It sits next to the secrets themselves, so it reveals nothing extra – but it is never **shown** to users (since 3.9.7,
@@ -442,12 +470,20 @@ plugin/web entries     = {"trpk": B64(secret file)} for "keyrings" (kind "bund")
 Readers check the KDF values BEFORE computing (`1 ≤ t ≤ 6`, `8192 ≤ m ≤ 524288`, `1 ≤ p ≤ 4`). New passwords need at least
 50 bits; one lock of kind "konto", "passwort", "fido:…" or "finger" must remain, and a security key or finger never without a password, account or
 recovery key next to it (a lost one would otherwise lock everything for good). The recovery key uses the 639-character alphabet of the drives. In the Discord
-plugin there is no "fido:…" lock: the key would belong to discord.com.
+plugin a page may only use its own name: there the relying party is "discord.com" and the key is not discoverable, so such a lock opens the plugin's vault only.
 Switching on writes the locks first, then every secret: encrypted, read back, compared, and only then the readable version is
 deleted; switching off works the same way backwards and removes `tresor.json` last, so an interruption at any point is
 finished by the next opening. While locked, nothing is written (never readable data over encrypted data), the device sync does
 not run (a locked keyring is not a deleted one), and nothing falls back to the public default keys. K stays in memory only;
 the browser extension keeps it in `chrome.storage.session` until the browser closes.
+
+**Waiting after wrong attempts (3.9.7 from 28 Dec 2026):** three are free, then the next one is possible after 5 s, doubling each time up to 900 s; a right one
+or a day without an attempt starts from zero. `versuche.json` (entry `versuche` in browsers) = `{name: [number, time of the last one in s]}`, `name` = `tresor` or
+`"laufwerk:" ‖ hex(SHA-256("Tropfen/Versuche|" ‖ uuid))[0:16]`. This slows down someone who sits at the device; it does not protect copied files.
+
+**Log (optional, off by default):** `protokoll.trpk` (entry `protokoll`) is a secret file of kind "protokoll" with a JSON list of at most 1000 entries: what
+(`auf`, `zu`, `falsch`, `sync`, `bund_neu`, `bund_weg`, `update`, `leer`, and with a second switch `ver`, `ent` for files), when, and details. Never keys, passwords or
+texts. It exists only while the keyrings are protected; switching the protection off deletes it.
 
 ## 7a. Live link handshake (3.9.7, informative)
 Frames: `"TL" ‖ 0x02 ‖ kind ‖ flags ‖ link_id(4) ‖ seq(u16) ‖ rest(u16, 1/10 s) ‖ body ‖ tag(16)`.
@@ -565,7 +601,9 @@ in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_com
 
 ## 11. Tropfen drives and folders (3.9.7)
 
-Windows: drives, folders and containers. Linux: folders, containers and opening drives that were encrypted under Windows. Source:
+Windows: drives, folders and containers. Linux: folders, containers and opening drives that were encrypted under Windows. Everywhere else – and here too,
+without administrator rights – containers (`.tlw`) can be created, viewed and changed inside Tropfen without mounting: exFAT and FAT32 for reading and
+writing, NTFS and ext4 for reading (`tropfen/laufwerk/inhalt.py` = `discord/src/lwdatei.js` and `inhalt.js`; same bytes, same keys, same header). Source:
 `tropfen/laufwerk/`. New drives are always written with S1 → S2 → S3 (format 3), on request with four extra layers on top (format 6); there is no other
 way to create one.
 

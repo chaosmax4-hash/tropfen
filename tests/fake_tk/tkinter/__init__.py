@@ -21,11 +21,14 @@ class IntVar(_Var):
 class DoubleVar(_Var): pass
 
 class Widget:
-    def __init__(self, *a, **kw): self.kw = dict(kw)
+    def __init__(self, *a, **kw): self.kw = dict(kw); self.master = a[0] if a and isinstance(a[0], Widget) else None
+    def pack_slaves(self): return []
+    def winfo_children(self): return []
     def configure(self, **kw): self.kw.update(kw)
     config = configure
     def cget(self, k): return self.kw.get(k)
-    def pack(self, *a, **k): self.packed = True
+    def pack(self, *a, **k): self.packed = True; self.packung = dict(dict(side="top", fill="none", expand=0, padx=0, pady=0, anchor="center"), **k)
+    def pack_info(self): return self.packung
     def pack_forget(self): self.packed = False
     def __getattr__(self, name):
         if name.startswith("__"): raise AttributeError(name)
@@ -47,7 +50,7 @@ class Toplevel(Widget):
 class Tk(Widget):
     def __init__(self): super().__init__(); self._clip = ""
     def after(self, ms, fn):
-        if getattr(fn, "__name__", "") == "_takt": return          # läuft immer weiter (gui/wache.py): hier nie
+        if getattr(fn, "__name__", "") in ("_takt", "_holen"): return      # laufen immer weiter (gui/wache.py, gui/leiste.py): hier nie
         time.sleep(ms / 1000); fn()
     def clipboard_clear(self): self._clip = ""
     def clipboard_append(self, s): self._clip += s

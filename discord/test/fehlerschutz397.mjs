@@ -22,13 +22,13 @@ for n in ${JSON.stringify(groessen)}:
     for s in (F.STUFEN if n < 600000 else (1,)):
         o = io.BytesIO(); w = F.Schreiber(o, s); w.write(d[:n]); w.fertig(); aus[f"{n}/{s}"] = hashlib.sha256(o.getvalue()).hexdigest()
 print(json.dumps(aus))`, quelle)), alles = wuerfel(groessen.at(-1));
-const falsch = Object.keys(soll).filter(k => { const [n, s] = k.split("/").map(Number), b = F.schuetzen(alles.subarray(0, n), s); return sha(b) !== soll[k] || b.length !== F.groesseMit(n, s) || !gleich(F.abnehmen(b).inhalt, alles.subarray(0, n)); });
+const falsch = []; for (const k of Object.keys(soll)) { const [n, s] = k.split("/").map(Number), b = F.schuetzen(alles.subarray(0, n), s); if (sha(b) !== soll[k] || b.length !== F.groesseMit(n, s) || !gleich((await F.abnehmen(b)).inhalt, alles.subarray(0, n))) falsch.push(k); }
 ok(!falsch.length && Object.keys(soll).length === 31, `31 Fälle (0 Byte bis 7,8 MB, alle Stufen): dieselben Bytes wie Python ${falsch}`);
 const vek = JSON.parse(fs.readFileSync(path.join(R, "tests", "vectors", "fehlerschutz.json"), "utf8")).cases;
 ok(vek.length === 40 && vek.every(v => sha(F.schuetzen(new Uint8Array(createHash("shake256", { outputLength: Math.max(1, v.length) }).update("Tropfen/Fehlerschutz/Vektor").digest()).subarray(0, v.length), v.rate)) === v.sha256), "40 feste Prüfwerte (tests/vectors/fehlerschutz.json)");
-const h = F.schuetzen(alles, 1), x = F.abnehmen(kaputt(h, [0, 40], [300000, 1200000])); ok(gleich(x.inhalt, alles) && x.repariert > 290 && !x.offen, `Loch von 1,2 MB und kaputter Anfang: repariert (${x.repariert} Teile)`);
-const zuviel = F.abnehmen(kaputt(h, [300000, 4000000])); ok(zuviel.offen > 0 && zuviel.inhalt.length === alles.length, "zu viel kaputt: ehrlich gezählt, Länge bleibt");
-ok(gleich(F.abnehmen(F.schuetzen(alles.subarray(0, 200000), 1).subarray(0, 220000)).inhalt, alles.subarray(0, 200000)), "abgebrochener Download: wieder ganz");
+const h = F.schuetzen(alles, 1), x = await F.abnehmen(kaputt(h, [0, 40], [300000, 1200000])); ok(gleich(x.inhalt, alles) && x.repariert > 290 && !x.offen, `Loch von 1,2 MB und kaputter Anfang: repariert (${x.repariert} Teile)`);
+const zuviel = await F.abnehmen(kaputt(h, [300000, 4000000])); ok(zuviel.offen > 0 && zuviel.inhalt.length === alles.length, "zu viel kaputt: ehrlich gezählt, Länge bleibt");
+ok(gleich((await F.abnehmen(F.schuetzen(alles.subarray(0, 200000), 1).subarray(0, 220000))).inhalt, alles.subarray(0, 200000)), "abgebrochener Download: wieder ganz");
 
 const KR = { id: "k", name: "Anna", s1_master: "Fs-M1", s2_master: "Fs-M2", s3_master: "Fs-M3", s3_zusatzschluessel: "" }, inhalt = alles.subarray(0, 3000000);
 const js = await T.encryptFile(inhalt, "Foto ä.jpg", KR, { schutz: 1 }), datei = path.join(TMP, "js.trpf"); fs.writeFileSync(datei, kaputt(js, [10, 20], [200000, 400000]));
@@ -39,11 +39,11 @@ const p = new Uint8Array(fs.readFileSync(vonPy)), pk = kaputt(p, [0, 30], [10000
 ok(gleich(r.data, inhalt) && r.repariert > 0 && r.schutz === 4, `der Browser öffnet die beschädigte Datei aus Python (${r.repariert} Teile repariert)`);
 let c = await pruefeDatei(pk, [KR]); ok(c.zustand === "reparierbar" && c.bund === "Anna" && c.repariert > 0 && !c.offen, "Prüfen: reparierbar");
 c = await pruefeDatei(pk, [{ ...KR, s1_master: "falsch" }]); ok(c.zustand === "schluessel" && c.repariert > 0, "Prüfen ohne passenden Schlüssel zählt die Schäden trotzdem");
-ok(gleich(repariereDatei(pk).data, p), "Reparieren ohne Schlüssel: Byte für Byte wieder die ursprüngliche Datei");
-const hin = kaputt(js, [1500000, 1200000]); let m = ""; try { repariereDatei(hin); } catch (e) { m = e.message; }
+ok(gleich((await repariereDatei(pk)).data, p), "Reparieren ohne Schlüssel: Byte für Byte wieder die ursprüngliche Datei");
+const hin = kaputt(js, [1500000, 1200000]); let m = ""; try { await repariereDatei(hin); } catch (e) { m = e.message; }
 const g = await retteDatei(hin, KR); c = await pruefeDatei(hin, [KR]);
 ok(/mehr kaputt/.test(m) && ["beschaedigt", "abgeschnitten"].includes(c.zustand) && g.data.length === inhalt.length && g.verloren > 0 && g.heil > 0, "zu viel kaputt: klare Meldung, „Retten“ holt den Rest");
-const ohne = await T.encryptFile(inhalt, "x.bin", KR); m = ""; try { repariereDatei(ohne); } catch (e) { m = e.message; }
+const ohne = await T.encryptFile(inhalt, "x.bin", KR); m = ""; try { await repariereDatei(ohne); } catch (e) { m = e.message; }
 ok(ohne[4] === 3 && (await T.decryptFile(ohne, KR)).schutz === 0 && /keinen Fehlerschutz/.test(m), "ohne Fehlerschutz: alles wie bisher");
 let t = Date.now(); F.schuetzen(alles, 1); const t1 = Date.now() - t; console.log(`     Tempo 5/6: ${(alles.length / 1000 / t1).toFixed(0)} MB/s`);
 fs.rmSync(TMP, { recursive: true, force: true }); console.log(fails ? `${fails} FEHLER` : "ALLE OK"); process.exit(fails ? 1 : 0);

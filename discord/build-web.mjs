@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const esbuild = (() => { for (const m of [process.env.ESBUILD, "esbuild", "/opt/npm-tools/node_modules/esbuild"]) { if (!m) continue; try { return require(m); } catch {} } throw new Error("esbuild fehlt – npm install"); })();
 const D = path.dirname(new URL(import.meta.url).pathname);
 const OUT = process.argv[2] || `${D}/out`;
-const WEB_VERSION = "1.0.15";
+const WEB_VERSION = "1.0.16";
 uebernehmen(D);
 const PLUGIN_VERSION = (fs.readFileSync(`${D}/build.mjs`, "utf8").match(/const VERSION = "([\d.]+)"/) || [])[1] || "0";
 const wasmB64 = fs.readFileSync(`${D}/wasm/tcore.wasm`).toString("base64");
@@ -20,7 +20,7 @@ const virt = { name: "virt", setup(b) {
 const banner = { js: `// Tropfen Web ${WEB_VERSION} – gebaut aus github.com/chaosmax4-hash/tropfen (discord/src, discord/web-src); MIT-Lizenz` };
 // Web-App
 const web = `${OUT}/web`; fs.mkdirSync(web, { recursive: true });
-await esbuild.build({ entryPoints: [`${D}/web-src/entry.js`], bundle: true, format: "iife", globalName: "Tropfen", target: "es2020", plugins: [virt], define: WASM,
+await esbuild.build({ entryPoints: [`${D}/web-src/entry.js`], bundle: true, format: "iife", globalName: "Tropfen", target: "es2020", plugins: [virt], define: { ...WASM, __TROPFEN_WEB_VERSION__: JSON.stringify(WEB_VERSION) },
   outfile: `${web}/app.js`, legalComments: "none", charset: "utf8", minify: true, banner });
 for (const f of ["index.html", "demo.html", "style.css", "icon.svg", "icon192.png", "icon512.png", "manifest.webmanifest"]) fs.copyFileSync(`${D}/web-src/${f}`, `${web}/${f}`);
 // (20) reproduzierbar: Cache-Version = Prüfsumme der Dateien statt Uhrzeit
@@ -29,7 +29,7 @@ for (const f of ["app.js", "index.html", "demo.html", "style.css", "manifest.web
 fs.writeFileSync(`${web}/sw.js`, fs.readFileSync(`${D}/web-src/sw.js`, "utf8").replace("__VER__", WEB_VERSION + "-" + hash.digest("hex").slice(0, 10)));
 // Browser-Erweiterung
 const ext = `${OUT}/browser-extension`; fs.mkdirSync(ext, { recursive: true });
-await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt], define: WASM,
+await esbuild.build({ entryPoints: [`${D}/ext-src/panel-init.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt], define: { ...WASM, __TROPFEN_WEB_VERSION__: JSON.stringify(WEB_VERSION) },
   outfile: `${ext}/panel.js`, legalComments: "none", charset: "utf8", minify: true, banner });
 await esbuild.build({ entryPoints: [`${D}/ext-src/engine-frame.js`], bundle: true, format: "iife", target: "es2020", outfile: `${ext}/engine-frame.js`, legalComments: "none", charset: "utf8" });
 await esbuild.build({ entryPoints: [`${D}/ext-src/chat-frame.js`], bundle: true, format: "iife", target: "es2020", plugins: [virt], define: WASM,
@@ -46,6 +46,6 @@ for (const n of [16, 32, 48, 128]) if (fs.existsSync(`${D}/ext-src/icon${n}.png`
 const man = JSON.parse(fs.readFileSync(`${D}/ext-src/manifest.json`, "utf8")); man.version = WEB_VERSION;
 fs.writeFileSync(`${ext}/manifest.json`, JSON.stringify(man, null, 2) + "\n");
 // Firefox: eigenes Manifest (Hintergrund als Skript, Add-on-ID)
-const ff = { ...man, background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "tropfen@chaosmax4-hash.github.io", strict_min_version: "128.0" } } };
+const ff = { ...man, background: { scripts: ["background.js"] }, browser_specific_settings: { gecko: { id: "tropfen@chaosmax4-hash.github.io", strict_min_version: "128.0", data_collection_permissions: { required: ["none"] } } } };
 fs.writeFileSync(`${ext}/manifest.firefox.json`, JSON.stringify(ff, null, 2) + "\n");
 for (const f of ["web/app.js", "browser-extension/panel.js", "browser-extension/discord-main.js"]) console.log(f, (fs.statSync(`${OUT}/${f}`).size / 1024).toFixed(0), "KiB");

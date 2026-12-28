@@ -121,14 +121,25 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ Python
-    private void startPython() {
-        if (!android.os.Process.is64Bit()) {                          // Argon2 in Stücken (tropfen/core/argonteile.py) gibt es nur in der 32-Bit-App
-            try { System.loadLibrary("tropfenargon"); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "libtropfenargon.so fehlt", e); }
+    /** Python starten, falls es noch nicht läuft (auch für ImText.java, das ohne dieses Fenster auskommt) */
+    static synchronized PyObject python(Context c) {
+        if (!Python.isStarted()) {
+            if (!android.os.Process.is64Bit()) {                      // Argon2 in Stücken (tropfen/core/argonteile.py) gibt es nur in der 32-Bit-App
+                try { System.loadLibrary("tropfenargon"); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "libtropfenargon.so fehlt", e); }
+            }
+            Python.start(new AndroidPlatform(c.getApplicationContext()));
         }
+        return Python.getInstance().getModule("tropfen_android.main");
+    }
+
+    private void startPython() {
         try {
-            if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
-            pyMain = Python.getInstance().getModule("tropfen_android.main");
-            pyMain.callAttr("start", this, buildArgs().toString());
+            pyMain = python(this);
+            JSONObject a = buildArgs(this);
+            Intent it = getIntent();
+            a.put("selftest", it != null && it.getBooleanExtra("selftest", false));
+            if (it != null && it.getStringExtra("view") != null) a.put("view", it.getStringExtra("view"));
+            pyMain.callAttr("start", this, a.toString());
         } catch (Throwable t) {
             Log.e(TAG, "Python-Start fehlgeschlagen", t);
             final String text = Log.getStackTraceString(t);
@@ -136,18 +147,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    private JSONObject buildArgs() throws Exception {
+    static JSONObject buildArgs(Context c) throws Exception {
         JSONObject a = new JSONObject();
-        Intent it = getIntent();
         a.put("storage", Environment.getExternalStorageDirectory().getAbsolutePath());
         a.put("download", Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath());
         a.put("documents", Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).getAbsolutePath());
-        File app = getExternalFilesDir(null);
-        a.put("appfiles", app != null ? app.getAbsolutePath() : getFilesDir().getAbsolutePath());
-        a.put("files", getFilesDir().getAbsolutePath());
-        a.put("cache", getCacheDir().getAbsolutePath());
+        File app = c.getExternalFilesDir(null);
+        a.put("appfiles", app != null ? app.getAbsolutePath() : c.getFilesDir().getAbsolutePath());
+        a.put("files", c.getFilesDir().getAbsolutePath());
+        a.put("cache", c.getCacheDir().getAbsolutePath());
         JSONArray vols = new JSONArray();
-        File[] dirs = getExternalFilesDirs(null);
+        File[] dirs = c.getExternalFilesDirs(null);
         for (int i = 1; i < dirs.length; i++) {
             if (dirs[i] == null) continue;
             String p = dirs[i].getAbsolutePath();
@@ -155,8 +165,6 @@ public class MainActivity extends Activity {
             if (k > 0) vols.put(new JSONArray().put(i == 1 ? "SD-Karte" : "SD-Karte " + i).put(p.substring(0, k)));   // (übersetzt wird beim Anzeigen)
         }
         a.put("volumes", vols);
-        a.put("selftest", it != null && it.getBooleanExtra("selftest", false));
-        if (it != null && it.getStringExtra("view") != null) a.put("view", it.getStringExtra("view"));
         a.put("sdk", Build.VERSION.SDK_INT);
         a.put("model", Build.MANUFACTURER + " " + Build.MODEL);
         return a;
@@ -372,6 +380,24 @@ public class MainActivity extends Activity {
         return hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE);
     }
 
+    /** (3.9.7) Für die Sicherheits-Übersicht: {Speicher verschlüsselt?, Bildschirmsperre eingerichtet?} */
+    public boolean[] speicherSchutz() {
+        int z = ((android.app.admin.DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE)).getStorageEncryptionStatus();
+        boolean an = z == android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE || z == android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_DEFAULT_KEY
+                || z == android.app.admin.DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_PER_USER;
+        return new boolean[]{an, ((android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE)).isDeviceSecure()};
+    }
+
+    /** Kachel „Tropfen sperren“ (SperrKachel.java) oder „Kopierter Text“ (TextKachel.java) anbieten */
+    public void kachelAnbieten(final boolean text) {
+        runOnUiThread(() -> { try { SperrKachel.anbieten(this, text); } catch (Exception e) { Log.w(TAG, "Kachel", e); } });
+    }
+
+    /** Einstellungen des Handys: Sicherheit (Bildschirmsperre) */
+    public void sicherheitOeffnen() {
+        runOnUiThread(() -> { try { startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); } catch (Exception e) { Log.w(TAG, "Sicherheit", e); } });
+    }
+
     public void requestAllFilesAccess() {
         ui.post(() -> {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -445,7 +471,18 @@ public class MainActivity extends Activity {
         deliverShare(intent);
     }
 
-    /** Geteilten Text bzw. Dateien an die Oberfläche geben (Dateien werden in den App-Cache kopiert). */
+    /** (3.9.7) Wo die Datei auf dem Handy wirklich liegt – null, wenn sie aus einer Cloud oder dem Speicher einer anderen App kommt */
+    private String echterPfad(Uri u) {
+        try (android.os.ParcelFileDescriptor d = getContentResolver().openFileDescriptor(u, "r")) {
+            String p = android.system.Os.readlink("/proc/self/fd/" + d.getFd());
+            p = p.replaceFirst("^/data/media/(\\d+)/", "/storage/emulated/$1/").replaceFirst("^/mnt/user/\\d+/", "/storage/").replaceFirst("^/mnt/media_rw/", "/storage/");
+            File f = new File(p);
+            return p.startsWith("/storage/") && f.isFile() && f.canRead() && f.length() == d.getStatSize() ? p : null;
+        } catch (Throwable t) { return null; }
+    }
+
+    /** Geteilten Text bzw. Dateien an die Oberfläche geben (Dateien werden in den App-Cache kopiert). Laufwerk-Dateien (.tlw) bleiben an ihrem Platz,
+     *  sonst wäre verloren, was man darin ändert; geht das nicht, kommt eine Kopie nach „Download“. */
     private void deliverShare(Intent it) {
         if (it == null) return;
         String act = it.getAction();
@@ -469,6 +506,16 @@ public class MainActivity extends Activity {
                     } catch (Throwable ignore) { }
                     name = name.replaceAll("[/\\\\:*?\"<>|\\u0000-\\u001f]", "_");
                     File out = new File(dir, name);
+                    if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".tlw")) {
+                        String da = echterPfad(u);
+                        if (da != null) { files.put(da); continue; }
+                        File unten = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                        if (unten.canWrite()) {
+                            out = new File(unten, name);
+                            for (int k = 2; out.exists(); k++) out = new File(unten, name.substring(0, name.length() - 4) + " (" + k + ").tlw");
+                            j.put("kopie", out.getAbsolutePath());
+                        }
+                    }
                     try (java.io.InputStream in = getContentResolver().openInputStream(u); java.io.OutputStream o = new java.io.FileOutputStream(out)) {
                         byte[] b = new byte[1 << 16]; int n;
                         while (in != null && (n = in.read(b)) > 0) o.write(b, 0, n);
@@ -482,6 +529,76 @@ public class MainActivity extends Activity {
                 Log.e(TAG, "Teilen", t);
             }
         }, "Tropfen-Teilen").start();
+    }
+
+    // ------------------------------------------------------------------ (3.9.7) Geräte-Sync über eine Datei in einer Cloud-App
+    static final int REQ_DOKUMENT = 31;
+
+    /** Google Drive, OneDrive, Dropbox, Nextcloud … geben anderen Apps keinen Ordner, aber einzelne Dateien über die Auswahl des Systems. Tropfen darf dann
+     *  dauerhaft genau diese eine Datei lesen und schreiben. neu: dort anlegen. Antwort: main.on_dokument(Adresse, Name), beides leer = abgebrochen. */
+    public void waehleDokument(final boolean neu, final String name) {
+        ui.post(() -> {
+            Intent i = new Intent(neu ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType(neu ? "application/octet-stream" : "*/*");
+            if (neu) i.putExtra(Intent.EXTRA_TITLE, name);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            try {
+                startActivityForResult(i, REQ_DOKUMENT);
+            } catch (android.content.ActivityNotFoundException e) {
+                dokumentMelden("", "");
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int code, int antwort, Intent d) {
+        super.onActivityResult(code, antwort, d);
+        if (code != REQ_DOKUMENT) return;
+        Uri u = antwort == RESULT_OK && d != null ? d.getData() : null;
+        if (u == null) {
+            dokumentMelden("", "");
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Dokument nur bis zum Neustart", e);
+        }
+        String name = "";
+        try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+        } catch (Throwable ignore) { }
+        dokumentMelden(u.toString(), name.isEmpty() ? "Datei" : name);
+    }
+
+    private void dokumentMelden(String adresse, String name) {
+        PyObject m = pyMain;
+        if (m == null) return;
+        try {
+            m.callAttr("on_dokument", adresse, name);
+        } catch (Throwable t) {
+            Log.e(TAG, "Dokument", t);
+        }
+    }
+
+    /** Höchstens so viele Byte der Datei (eins mehr zeigt: Sie ist größer) */
+    public byte[] liesDokument(String adresse, int hoechstens) throws java.io.IOException {
+        try (java.io.InputStream in = getContentResolver().openInputStream(Uri.parse(adresse))) {
+            if (in == null) throw new java.io.IOException("leer");
+            java.io.ByteArrayOutputStream aus = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[1 << 16];
+            int n;
+            while (aus.size() <= hoechstens && (n = in.read(b)) > 0) aus.write(b, 0, n);
+            return aus.toByteArray();
+        }
+    }
+
+    public void schreibDokument(String adresse, byte[] inhalt) throws java.io.IOException {
+        try (java.io.OutputStream o = getContentResolver().openOutputStream(Uri.parse(adresse), "wt")) {      // t: der alte Inhalt fällt ganz weg
+            if (o == null) throw new java.io.IOException("leer");
+            o.write(inhalt);
+        }
     }
 
     // ------------------------------------------------------------------ Lebenszyklus

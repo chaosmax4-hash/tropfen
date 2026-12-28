@@ -46,7 +46,7 @@ z, n = zip_("Tropfen_3"); kopf = n[0].split("/")[0]
 ok(all(x.startswith(kopf + "/") for x in n) and f"{kopf}/Tropfen.pyw" in n and f"{kopf}/tropfen/gui/help_ja.py" in n and not [x for x in n if "/tests/" in x or "__pycache__" in x or "/packaging/" in x], "Python-Fassung: vollständig, ohne Tests und Bau-Werkzeug")
 z, n = zip_("Discord"); ok(any(x.endswith("Tropfen.plugin.js") for x in n) and any("/vencord/" in x for x in n) and all((z.getinfo(x).external_attr >> 16) & 0o111 for x in n if x.endswith(".sh")), "Discord-Paket: Plugin, Vencord, Installer (die .sh sind ausführbar)")
 z, n = zip_("chrome"); m = json.loads(z.read("manifest.json")); ok("service_worker" in m["background"] and "manifest.firefox.json" not in n, "Erweiterung für Chrome und Edge")
-z, n = zip_("firefox"); m = json.loads(z.read("manifest.json")); ok("scripts" in m["background"] and "gecko" in m["browser_specific_settings"], "Erweiterung für Firefox")
+z, n = zip_("firefox"); m = json.loads(z.read("manifest.json")); ok("scripts" in m["background"] and m["browser_specific_settings"]["gecko"]["data_collection_permissions"] == {"required": ["none"]}, "Erweiterung für Firefox, mit der Angabe zu Daten, die der Laden von Mozilla verlangt")
 z, n = zip_("Web"); ok("index.html" in n and "app.js" in n, "Web-App")
 P.weglegen(os.path.join(o, name("Web"))); ok(not os.path.exists(os.path.join(o, name("Web"))) and len(os.listdir(os.path.join(o, "alt - NICHT hochladen"))) == 1, "alte Pakete werden weggelegt, nicht gelöscht")
 echt, schlaf, mal = os.replace, P.time.sleep, []; P.time.sleep = lambda _s: None

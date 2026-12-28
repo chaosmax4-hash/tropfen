@@ -281,14 +281,17 @@ WEG_MAC = ("bin", "include", "share", "lib/pkgconfig", "lib/itcl*", "lib/thread*
 
 
 def mac_info() -> dict:
-    t = KENNUNG + ".trpf"
+    t, lw = KENNUNG + ".trpf", KENNUNG + ".tlw"
     return {"CFBundleName": "Tropfen", "CFBundleDisplayName": "Tropfen", "CFBundleIdentifier": KENNUNG, "CFBundleExecutable": "Tropfen", "CFBundleIconFile": "tropfen.icns",
             "CFBundlePackageType": "APPL", "CFBundleInfoDictionaryVersion": "6.0", "CFBundleShortVersionString": VERSION, "CFBundleVersion": str(STAND),
             "NSHighResolutionCapable": True, "NSRequiresAquaSystemAppearance": False, "LSApplicationCategoryType": "public.app-category.utilities",
             "NSMicrophoneUsageDescription": "Tropfen hört beim Live-Funk über das Mikrofon oder die Soundkarte zu und nimmt Sprachnachrichten auf.",
             "UTExportedTypeDeclarations": [{"UTTypeIdentifier": t, "UTTypeDescription": "Tropfen-Datei (verschlüsselt)", "UTTypeConformsTo": ["public.data"],
-                                            "UTTypeTagSpecification": {"public.filename-extension": ["trpf"], "public.mime-type": "application/x-tropfen"}}],
+                                            "UTTypeTagSpecification": {"public.filename-extension": ["trpf"], "public.mime-type": "application/x-tropfen"}},
+                                           {"UTTypeIdentifier": lw, "UTTypeDescription": "Tropfen-Laufwerk (verschlüsselt)", "UTTypeConformsTo": ["public.data"],
+                                            "UTTypeTagSpecification": {"public.filename-extension": ["tlw"], "public.mime-type": "application/x-tropfen-laufwerk"}}],
             "CFBundleDocumentTypes": [{"CFBundleTypeName": "Tropfen-Datei", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner", "LSItemContentTypes": [t]},
+                                      {"CFBundleTypeName": "Tropfen-Laufwerk", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner", "LSItemContentTypes": [lw]},
                                       {"CFBundleTypeName": "Datei zum Verschlüsseln", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "None", "LSItemContentTypes": ["public.data", "public.folder"]}]}
 
 

@@ -67,7 +67,7 @@ export function tresorUI({ h, T, tresor, download, pick, nachher, vorSperren, kl
 
   /** Ganze Ansicht „Schützen…“ */
   function schutz(meldung) {
-    if (tresor.zustand === "zu") return entsperren();
+    if (tresor.zustand === "zu") { const z = entsperren(() => { if (z.isConnected) z.replaceWith(schutz()); }); return z; }      // danach gleich die Ansicht „eingeschaltet“
     const w = h("div", { class: "trpf-tresor" }), a = arbeit(w);
     const neu = m => { const x = schutz(m); w.replaceWith(x); };
     if (tresor.zustand === "aus") ausAnsicht(w, a, neu); else anAnsicht(w, a, neu);
@@ -112,7 +112,7 @@ export function tresorUI({ h, T, tresor, download, pick, nachher, vorSperren, kl
     else w.append(hinweis("Mit einem Passwort – einmal bei jedem Start eingeben"));
     w.append(hinweis("Der stärkere Schutz: Solange Tropfen nicht entsperrt ist, kommt niemand an die Schlüsselbunde."), feld);
     if (tresor.passkey) w.append(wahl("fido", "Mit Fingerabdruck, Windows Hello oder Sicherheitsschlüssel – bei jedem Start"),
-      hinweis("Dein Gerät oder ein kleiner Schlüssel wie YubiKey hebt das Geheimnis dafür in einem Chip auf und gibt nur nach Finger, Gesicht oder PIN etwas her."), nameFeld);
+      hinweis("Dein Gerät oder ein kleiner Schlüssel wie YubiKey hebt das Geheimnis dafür in einem Chip auf und gibt nur nach Finger, Gesicht oder PIN etwas her."), tresor.passkey.hinweis ? hinweis(tresor.passkey.hinweis) : "", nameFeld);
     w.append(
       h("label", {}, wieder, " ", "Wiederherstellungsschlüssel als Datei sichern (512 Zeichen) – dringend empfohlen"), warn, datei, karte, los);
     zeig();
@@ -143,7 +143,7 @@ export function tresorUI({ h, T, tresor, download, pick, nachher, vorSperren, kl
     if (tresor.konto) w.append(h("button", { onclick: () => tu(() => tresor.schlossSetzen("konto", arten.includes("konto") ? "" : "an"), "Gespeichert.") }, arten.includes("konto") ? "Benutzerkonto nicht mehr benutzen" : "Benutzerkonto dazunehmen"));
     if (tresor.passkey) {
       const name = h("input", { type: "text", maxlength: 40, value: T("Mein Schlüssel") });
-      const box = h("div", { style: "display:none" }, h("label", {}, "Name (nur für dich, falls du mehrere hast):", name), h("button", { class: "pri", onclick: () => a.lauf("Wartet auf deinen Fingerabdruck oder den Sicherheitsschlüssel …", async () => {
+      const box = h("div", { style: "display:none" }, tresor.passkey.hinweis ? hinweis(tresor.passkey.hinweis) : "", h("label", {}, "Name (nur für dich, falls du mehrere hast):", name), h("button", { class: "pri", onclick: () => a.lauf("Wartet auf deinen Fingerabdruck oder den Sicherheitsschlüssel …", async () => {
         await tresor.fidoDazu(name.value.trim() || T("Mein Schlüssel")); await nachher(); neu("Eingerichtet. Soll NUR er öffnen, nimm das Passwort oder Benutzerkonto weg.");
       }) }, "Einrichten"));
       w.append(h("button", { onclick: () => { box.style.display = box.style.display ? "" : "none"; } }, "Fingerabdruck oder Sicherheitsschlüssel dazunehmen…"), box);
@@ -157,7 +157,7 @@ export function tresorUI({ h, T, tresor, download, pick, nachher, vorSperren, kl
       w.append(b);
     }
     if (arten.includes("passwort") && tresor.schluessel.length) w.append(h("button", { onclick: () => tu(() => tresor.schlossSetzen("passwort", ""), "Gespeichert.") }, "Passwort nicht mehr benutzen"));
-    if (!arten.includes("konto")) w.append(h("button", { onclick: async () => { if (vorSperren) await vorSperren(); await tresor.sperren(); await nachher(); neu(); } }, "Jetzt sperren"));
+    if (!arten.includes("konto")) w.append(h("button", { onclick: async () => { if (vorSperren) await vorSperren(); await tresor.sperren("von Hand"); await nachher(); neu(); } }, "Jetzt sperren"));
     w.append(ausBtn, pwBox);
   }
 

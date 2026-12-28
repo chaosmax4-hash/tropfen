@@ -22,6 +22,7 @@ for j in json.load(sys.stdin):
         elif op == "vec": r = base64.b64encode(sync.seal({"items": {}}, "Vektor", salt=bytes(range(16)), nonce=bytes(range(24)), t=1, m=8192, p=1)).decode()
         elif op == "id": r = sync.item_id(j["name"])
         elif op == "srvsync": r = sync.sync_once(sync.ServerTarget(j["url"], j["token"]), j["pw"], d)
+        elif op == "ordnersync": r = sync.sync_once(sync.FolderTarget(j["ordner"]), j["pw"], d)
         out.append({"ok": True, "r": r})
     except Exception as e:
         out.append({"ok": False, "err": f"{type(e).__name__}: {e}"})

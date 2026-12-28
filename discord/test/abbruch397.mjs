@@ -38,5 +38,17 @@ await pg.evaluate(() => { document.querySelector("textarea").value = "a b c d e 
 await pg.getByText("Verschlüsseln", { exact: true }).click();
 await pg.waitForFunction(() => /Langer Text \(100000 Zeichen\)/.test(document.querySelector(".msg").textContent), null, { timeout: 60000 });
 ok(true, "100 000 Zeichen: Hinweis, dass eine Datei gleich groß bleibt (" + (await pg.textContent(".msg")).slice(0, 110) + "…)");
+// Pause: hält an, läuft weiter, und der nächste Auftrag steht nicht still
+const M = await import("../src/core.js"); await M.initCore(fs.readFileSync(new URL("../wasm/tcore.wasm", import.meta.url))); const gross = Buffer.alloc(45 << 20, 7); for (let i = 0; i < gross.length; i += 4096) gross.writeUInt32LE(i * 2654435761 >>> 0, i);
+await pg.goto(`http://127.0.0.1:${srv.address().port}/index.html#datei`); await pg.reload(); await pg.waitForSelector(".w-kr"); await pg.evaluate(() => { window.showSaveFilePicker = undefined; });
+const zeile = pg.locator(".trpf-fort").first(), prozent = async () => +((await zeile.textContent()).match(/(\d+) %/) || [0, 0])[1], satz = () => pg.textContent(".msg");
+const waehle = async () => { const [fc] = await Promise.all([pg.waitForEvent("filechooser"), pg.getByRole("button", { name: "Datei verschlüsseln", exact: false }).first().click()]); await fc.setFiles({ name: "film.mkv", mimeType: "video/x-matroska", buffer: gross }); };
+await waehle(); const halt = zeile.getByRole("button", { name: "Pause" }); await halt.waitFor({ state: "visible", timeout: 30000 }); await halt.click();
+await pg.waitForTimeout(400); const p1 = await prozent(), t1 = await zeile.textContent(); await pg.waitForTimeout(1200);
+ok(await prozent() === p1 && /Angehalten/.test(t1) && await zeile.getByRole("button", { name: "Weiter" }).isVisible(), `„Pause“ hält wirklich an (bei ${p1} %), der Knopf heißt „Weiter“`);
+const [dl] = await Promise.all([pg.waitForEvent("download", { timeout: 120000 }), zeile.getByRole("button", { name: "Weiter" }).click()]); const aus = fs.readFileSync(await dl.path());
+const zurueck = await M.decryptFile(new Uint8Array(aus), M.DEFAULT_KEYS); ok(Buffer.compare(Buffer.from(zurueck.data), gross) === 0, "„Weiter“: läuft zu Ende, die Datei ist ganz");
+await waehle(); await zeile.getByRole("button", { name: "Pause" }).click({ timeout: 30000 }); await knopf.click(); await pg.waitForFunction(() => /Abgebrochen/.test(document.querySelector(".msg").textContent), null, { timeout: 5000 });
+const [dl2] = await Promise.all([pg.waitForEvent("download", { timeout: 120000 }), waehle()]); ok(fs.statSync(await dl2.path()).size > gross.length, "angehalten und dann abgebrochen: Der nächste Auftrag läuft sofort los");
 await b.close(); srv.close();
 console.log(fails ? `${fails} FEHLER` : "ALLE OK"); process.exit(fails ? 1 : 0);

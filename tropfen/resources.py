@@ -49,6 +49,7 @@ class Job:
         self.t0 = time.monotonic()
         self.weit = 0.0                              # größter bisher gezeigter Anteil
         self._flag = threading.Event()
+        self._weiter = threading.Event(); self._weiter.set(); self._seit = None      # Pause: seit wann
         self._lock = threading.Lock()
         self.plan = [(k, max(float(e), 0.01), t) for k, e, t in (plan or [])]
         self.done = set()                       # abgeschlossene Plan-Schlüssel
@@ -60,13 +61,27 @@ class Job:
 
     # Arbeits-Thread
     def cancel(self):
-        self._flag.set()
+        self._flag.set(); self._weiter.set()
+
+    def pause(self, an: bool):
+        """Anhalten: Der Auftrag wartet beim nächsten Schritt, bis er weiterlaufen darf. Diese Zeit zählt weder zur Dauer noch zum Tempo."""
+        with self._lock:
+            if an and self._seit is None: self._seit = time.monotonic(); self._weiter.clear()
+            elif not an and self._seit is not None:
+                d = time.monotonic() - self._seit; self._seit = None; self.t0 += d; self._bytes.clear()
+                if self.cur is not None: self.cur = (self.cur[0], self.cur[1] + d, self.cur[2])
+                self._weiter.set()
+
+    @property
+    def pausiert(self) -> bool:
+        return self._seit is not None
 
     @property
     def cancelled(self) -> bool:
         return self._flag.is_set()
 
     def check(self):
+        self._weiter.wait()
         if self._flag.is_set():
             raise Cancelled("Abgebrochen.")
 
@@ -96,12 +111,13 @@ class Job:
             if text: self.text = text
             if menge is not None:
                 self._summe += menge - self._zuletzt if menge >= self._zuletzt else menge; self._zuletzt = menge      # kleiner als eben: die nächste Datei
-                self._bytes.append((time.monotonic(), self._summe))
+                jetzt = time.monotonic()
+                if not self._bytes or jetzt - self._bytes[-1][0] >= 0.1: self._bytes.append((jetzt, self._summe))      # sonst reichten 64 Einträge bei schnellen Rechnern nur für Sekundenbruchteile
 
     def tempo(self):
         """Byte je Sekunde über die letzten paar Sekunden – None, solange es noch nichts zu sagen gibt."""
         with self._lock:
-            jetzt = time.monotonic(); l = [x for x in self._bytes if jetzt - x[0] < 5]
+            jetzt = self._seit or time.monotonic(); l = [x for x in self._bytes if jetzt - x[0] < 5]
             return (l[-1][1] - l[0][1]) / (l[-1][0] - l[0][0]) if len(l) > 2 and l[-1][0] - l[0][0] > 0.5 else None
 
     def _close(self, now):
@@ -118,7 +134,7 @@ class Job:
     def snapshot(self):
         """(Anteil 0…1, Text, Restzeit in s oder None, vergangene Zeit)."""
         with self._lock:
-            now = time.monotonic()
+            now = self._seit or time.monotonic()
             total = sum(e for _k, e, _t in self.plan) or 1.0
             done = sum(e for k, e, _t in self.plan if k in self.done)
             part = 0.0
@@ -159,6 +175,15 @@ def running(job):
 def checkpoint():
     j = current_job()
     if j is not None: j.check()
+
+
+@contextlib.contextmanager
+def bleibt(fertig=1, geloescht=0):
+    """Bricht man hier drin ab, ist trotzdem schon etwas fertig und bleibt (Zahlen oder Funktionen dafür) – „Abgebrochen“ sagt es dann auch so."""
+    try: yield
+    except Cancelled as e:
+        e.fertig += fertig() if callable(fertig) else fertig; e.geloescht += geloescht() if callable(geloescht) else geloescht
+        raise
 
 
 @contextlib.contextmanager

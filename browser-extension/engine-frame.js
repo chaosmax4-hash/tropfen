@@ -10,7 +10,9 @@
     unterschriften: "tropfen.unterschriften",
     unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt",
     tresor: "tropfen.tresor",
-    einmal: "tropfen.einmal"
+    einmal: "tropfen.einmal",
+    versuche: "tropfen.versuche",
+    protokoll: "tropfen.protokoll"
   };
   var PANEL = { ...GEMEINSAM, sync: "tropfen.sync", sync_beschaedigt: "tropfen.sync_beschaedigt", dc_sync: "tropfen.dc.sync" };
   var sauber = (k) => "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_");
@@ -29,6 +31,12 @@
     async speichern(v) {
       if (v) await chrome.storage.session.set({ [SITZUNG]: v });
       else await chrome.storage.session.remove(SITZUNG);
+    },
+    /** (3.9.7) Hat der Hintergrund-Teil gesperrt (background.js)? {t, grund} – einmal abgeholt, ist es weg */
+    async gesperrt() {
+      const k = "tropfen.gesperrt", g = (await chrome.storage.session.get(k))[k];
+      if (g) await chrome.storage.session.remove(k);
+      return g || null;
     }
   } : null;
   async function umzug() {
@@ -57,6 +65,7 @@
       for (const n of Object.keys(ch)) {
         if (bereich === "session") {
           if (n === SITZUNG) fn("tresor_sitzung");
+          else if (n === "tropfen.alles_zu") fn("alles_zu");
           continue;
         }
         if (bereich !== "local") continue;
@@ -81,6 +90,7 @@
     const ops = {
       async load(k) {
         if (k === "tresor_sitzung") return sitzung ? sitzung.laden() : null;
+        if (k === "tresor_gesperrt") return sitzung ? sitzung.gesperrt() : null;
         if (k === "keyrings") await umzug();
         return laden("discord", k);
       },

@@ -1,5 +1,6 @@
-// Geräte-Sync: Ablageorte (GitHub-Gist, GitHub-Repository, eigener Server) über host.http – Netz läuft im Discord-Hauptteil,
+// Geräte-Sync: Ablageorte (GitHub-Gist, GitHub-Repository, eigener Server) über host.http – Netz läuft im Discord-Hauptteil, der Ordner in syncordner.js,
 // Kryptografie und Zusammenführen im Rechen-Thread (worker.js: sync_run / sync_export).
+import { ordnerZiel } from "./syncordner.js";
 export const FILE_NAME = "tropfen-sync.trps";
 const TE = new TextEncoder(), TD = new TextDecoder();
 const b64 = b => { let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
@@ -8,7 +9,9 @@ export class Conflict extends Error { constructor() { super("Ein anderes Gerät 
 
 const gh = t => ({ Authorization: "Bearer " + t.trim(), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" });
 
-export function target(http, z) {
+/** ordner: Zugriff auf den gewählten Ordner (syncordner.js), nur für art „ordner“ */
+export function target(http, z, ordner = null) {
+  if (z.art === "ordner" && ordner) return ordnerZiel(ordner);
   if (z.art === "gist") {
     let id = (z.gist_id || "").trim();
     return {
@@ -78,10 +81,10 @@ export function target(http, z) {
   throw new Error("Bitte einen Ablageort wählen.");
 }
 
-/** ein Abgleich: lesen -> (Worker) entschlüsseln+zusammenführen -> schreiben; bei Konflikt bis zu 3 Versuche.
+/** ein Abgleich: lesen -> (Worker) entschlüsseln+zusammenführen -> schreiben; bei Konflikt bis zu 3 Versuche. ordner: siehe target.
  *  merken(blobs): hebt vor dem Überschreiben auf, was bisher am Ablageort lag (papierkorb.js, die letzten 5 Fassungen) */
-export async function syncOnce({ http, engine, cfg, keyrings, dev, pw, merken = null, sig = null }) {
-  const t = target(http, cfg);
+export async function syncOnce({ http, engine, cfg, keyrings, dev, pw, merken = null, sig = null, ordner = null }) {
+  const t = target(http, cfg, ordner);
   for (let i = 0; i < 3; i++) {
     const blobs = await t.read();
     const r = await engine.call("sync_run", keyrings, dev, blobs, pw, sig);

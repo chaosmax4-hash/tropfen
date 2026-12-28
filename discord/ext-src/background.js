@@ -29,12 +29,13 @@ chrome.runtime.onInstalled.addListener(() => {
   abgleich(true);
 });
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== "tropfen" || !tab || tab.id == null) return;
-  const text = info.selectionText || "";
+/** Rechtsklick oder Taste: Tropfen über der Seite öffnen – für das Markierte oder das Feld, in dem man schreibt */
+async function aufSeite(tab, text = "") {
+  if (!tab || tab.id == null) return;
   try { if (!EIGEN.test(tab.url || "")) await einbauen(tab.id); await chrome.tabs.sendMessage(tab.id, { tropfen: "open", text }); }
   catch { try { await chrome.storage.session.set({ tropfenText: text }); await chrome.action.openPopup(); } catch {} }      // Seite lässt nichts zu (z. B. Browser-Seiten)
-});
+}
+chrome.contextMenus.onClicked.addListener((info, tab) => { if (info.menuItemId === "tropfen") aufSeite(tab, info.selectionText || ""); });
 
 // Tropfen-Fenster in einer Seite: content.js meldet es mit einer Einmal-Marke an, das Fenster holt damit seinen Text ab –
 // nur im selben Tab und nur einmal. Fremde Seiten kennen keine gültige Marke; ihr Fenster bleibt leer.
@@ -58,9 +59,19 @@ async function sperrWunsch() {
   return { nach: nach.length ? Math.min(...nach) : 0, bildschirm: !!(a.bildschirm || b.sperrenBildschirm) };
 }
 const uhrStellen = async () => { const w = await sperrWunsch(); chrome.idle.setDetectionInterval(60 * (w.nach || 60)); };
+async function sperren(grund) {
+  const S = chrome.storage.session, k = "tropfen.tresor_sitzung"; if (!(await S.get(k))[k]) return;
+  await S.set({ "tropfen.gesperrt": { t: Math.floor(Date.now() / 1000), grund } });      // fürs Protokoll (protokoll.js)
+  await S.remove(k);
+}
 chrome.idle.onStateChanged.addListener(async z => {
-  const w = await sperrWunsch();
-  if (z === "locked" && w.bildschirm || z === "idle" && w.nach) await chrome.storage.session.remove("tropfen.tresor_sitzung");
+  const w = await sperrWunsch(); if (z === "locked" && w.bildschirm || z === "idle" && w.nach) await sperren(z === "locked" ? "Der Bildschirm wurde gesperrt." : "Es kam längere Zeit keine Eingabe.");
+});
+// ---- (3.9.7) Tasten in jedem Tab (ändern: chrome://extensions/shortcuts). Alt + Umschalt + K: das Markierte oder das Textfeld ver- oder entschlüsseln, wie mit dem
+// Rechtsklick. Alt + Umschalt + L: alles zu, auch offene Laufwerk-Dateien – das erledigt jedes Fenster selbst
+if (chrome.commands) chrome.commands.onCommand.addListener(async (c, tab) => {
+  if (c === "tropfen") return aufSeite(tab || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]);
+  if (c !== "sperren") return; await chrome.storage.session.set({ "tropfen.alles_zu": Date.now() }); await sperren("Du hast alles gesperrt.");
 });
 chrome.storage.onChanged.addListener((ch, bereich) => { if (bereich === "local" && WANN.some(k => ch[k])) uhrStellen(); });
 uhrStellen();

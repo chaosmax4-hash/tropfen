@@ -4,10 +4,11 @@ import os, queue
 import tkinter as tk
 from tkinter import filedialog, ttk
 
+from tropfen.app import zuordnen
 from tropfen.core import angaben, filecheck
 from tropfen.core.teile import nur_erste
 from tropfen.core.filecrypt import FILE_EXT
-from tropfen.data import kontakte, signaturen
+from tropfen.data import kontakte, lwbunde, signaturen
 from tropfen.data.filetypes import human_size
 from tropfen.gui import bausteine as B, mass, theme
 from tropfen.i18n import t as _t, zitat
@@ -151,6 +152,7 @@ class PruefDialog(B.Fenster):
         if a.get("bis"): z.append(_t(f"Tropfen öffnet sie bis {angaben.datum(a['bis'])}."))
         if a.get("einmal"): z.append(_t("Sie lässt sich auf jedem Gerät nur einmal öffnen."))
         if a.get("notiz"): z.append(_t("Notiz:") + " " + a["notiz"])
+        if b.get("sha256"): z.append(_t("SHA-256 des Originals: {0}").replace("{0}", b["sha256"]))
         if ganz: z.append(_t("„Reparieren“ schreibt daraus eine heile Kopie. Einen Schlüssel braucht das nicht."))
         self.genau.set("\n".join(z))
 
@@ -199,3 +201,53 @@ class PruefDialog(B.Fenster):
             a.kontakte_refresh(select=b["bund"]); a.kontakt_use()
             a._set_status(_t("Schlüsselbund {0} eingesetzt.").replace("{0}", zitat(b["bund"])), "ok")
         self.destroy(); a.file_decrypt(b["pfad"])
+
+
+class SuchDialog(B.Fenster):
+    """„Was gehört zu diesem Schlüsselbund?“ – app/zuordnen.py"""
+
+    def __init__(self, app, bund: tuple):
+        super().__init__(app, _t("Was gehört zu {0}?").replace("{0}", zitat(bund[0])), 820, 560, mindest=(440, 380))
+        self.app, self.bund, self.treffer, self._neu = app, bund, [], queue.SimpleQueue(); f = self.innen
+        B.text(f, "Tropfen sucht in einem Ordner und allen Unterordnern nach verschlüsselten Dateien und Laufwerk-Dateien und probiert diesen Schlüsselbund. Nichts wird "
+                  "verändert. Jede Datei dauert ein paar Sekunden, weil ihre Schlüssel absichtlich langsam zu berechnen sind.").pack(fill="x")
+        lw = lwbunde.mit(bund[0])
+        if lw: B.text(f, _t("Diese Laufwerke hast du hier schon damit geöffnet:") + " " + ", ".join(zitat(x) for x in lw[:8]) + (" …" if len(lw) > 8 else ""), art="fett").pack(fill="x", pady=(8, 0))
+        z = B.Fluss(f); z.pack(fill="x", pady=(10, 8)); self.knopf = z.dazu(ttk.Button(z, text="Ordner durchsuchen…", command=self.waehlen, style="Haupt.TButton"))
+        self.stand = tk.StringVar(value=""); z.dazu(ttk.Label(z, textvariable=self.stand, foreground=theme.farbe("mut")))
+        body = ttk.Frame(f); body.pack(fill="both", expand=True); self.tab = t = ttk.Treeview(body, columns=("datei", "groesse", "ort"), show="headings", selectmode="browse", height=8)
+        for c, name, b in (("datei", "Datei", 260), ("groesse", "Größe", 100), ("ort", "Ordner", 400)): t.heading(c, text=_t(name), anchor="w"); t.column(c, width=mass.px(b), anchor="w")
+        B.mit_leiste(t); self.kopier = B.knopfzeile(f, ("Liste kopieren", self.kopieren), ("Schließen", self.destroy, "rechts"))["Liste kopieren"]; self.kopier.configure(state="disabled")
+
+    def waehlen(self):
+        d = filedialog.askdirectory(title="Wo soll Tropfen suchen? (mit allen Unterordnern)", parent=self, initialdir=self.app._dir())
+        if d: self.suchen(d)
+
+    def _leeren(self):
+        while True:
+            try: p = self._neu.get_nowait()
+            except queue.Empty: return
+            self.treffer.append(p)
+            try: g = human_size(os.path.getsize(p))
+            except OSError: g = "–"
+            self.tab.insert("", "end", values=(os.path.basename(p), g, os.path.dirname(p)))
+
+    def suchen(self, ordner: str):
+        self.tab.delete(*self.tab.get_children()); self.treffer = []; self.laeuft = True; self.knopf.configure(state="disabled"); self.kopier.configure(state="disabled"); self.stand.set("Suche …")
+
+        def holen():
+            if self.winfo_exists() and self.laeuft: self._leeren(); self.after(150, holen)
+
+        def zu(satz):
+            if not self.winfo_exists(): return
+            self.laeuft = False; self._leeren(); self.knopf.configure(state="normal"); self.kopier.configure(state="normal" if self.treffer else "disabled"); self.stand.set(satz)
+
+        def fertig(r, err):
+            if err is not None: zu(""); self.app._fail("Dateien suchen", err); return
+            n = len(r["ja"]) + r["nein"] + len(r["unlesbar"])
+            zu("Dort liegen keine Tropfen-Dateien." if not n else _t(f"{len(r['ja'])} von {n} Dateien gehören dazu.") + (" " + _t(f"{len(r['unlesbar'])} ließen sich nicht lesen.") if r["unlesbar"] else ""))
+        if self.app._run_bg("Suche Dateien zu diesem Schlüsselbund …", lambda: zuordnen.zugehoerig(zuordnen.dateien([ordner]), self.bund, self._neu.put), fertig,
+                            sonst=lambda g: zu(_t(f"Abgebrochen. Bis dahin gefunden: {len(self.treffer) + self._neu.qsize()}.") if g == "abgebrochen" else "Tropfen arbeitet noch an etwas anderem. Versuche es danach noch einmal.")): holen()
+
+    def kopieren(self):
+        self.clipboard_clear(); self.clipboard_append("\n".join(self.treffer)); self.stand.set("Liste kopiert.")

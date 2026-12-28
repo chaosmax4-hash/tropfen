@@ -32,14 +32,16 @@ adb shell input keyevent KEYCODE_ENTER; sleep 6
 adb exec-out screencap -p > "$OUT/2-nach-enter.png"
 adb shell input keyevent KEYCODE_BACK; sleep 3
 adb exec-out screencap -p > "$OUT/3-nach-zurueck.png"
+IMTEXT=ok; python3 "$(dirname "$0")/imtext.py" "$OUT" || IMTEXT="Fenster über markiertem Text oder Kachel: Fehler"
 log
 adb logcat -d -v time > "$OUT/logcat-alles.txt" 2>/dev/null
 adb shell run-as $PKG cat files/tropfen-fehler.log > "$OUT/tropfen-fehler.log" 2>/dev/null || true
 grep "TROPFEN" "$OUT/logcat-tropfen.txt" | sed 's/^.*TROPFEN/TROPFEN/' | head -80
 echo "Selbsttest: ${RES:-keine Rückmeldung}"
 echo "Oberfläche: ${UI:-nicht gezeichnet}"
-if [[ "$RES" == *"ERGEBNIS OK"* && "$UI" == "ok" ]] && ! grep -q "FATAL EXCEPTION" "$OUT/logcat-tropfen.txt"; then
+echo "Direkt im Text: $IMTEXT"
+if [[ "$RES" == *"ERGEBNIS OK"* && "$UI" == "ok" && "$IMTEXT" == "ok" ]] && ! grep -q "FATAL EXCEPTION" "$OUT/logcat-tropfen.txt"; then
   echo "OK" > "$OUT/result.txt"; exit 0
 fi
-echo "FEHLER: ${RES:-Selbsttest ohne Ergebnis}; Oberfläche ${UI:-nicht gezeichnet}" > "$OUT/result.txt"
+echo "FEHLER: ${RES:-Selbsttest ohne Ergebnis}; Oberfläche ${UI:-nicht gezeichnet}; direkt im Text $IMTEXT" > "$OUT/result.txt"
 exit 1

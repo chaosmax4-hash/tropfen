@@ -1,5 +1,6 @@
 // BetterDiscord-Einstieg
 import { createTropfen, uploadVia } from "./plugin.js";
+import { pfadOrdner } from "./syncordner.js";
 
 const W = () => BdApi.Webpack;
 function byKeys(...keys) {
@@ -36,6 +37,7 @@ export default class Tropfen {
         const hd = {}; try { r.headers.forEach((v, k) => { hd[k.toLowerCase()] = v; }); } catch {}
         return { status: r.status, headers: hd, body: new Uint8Array(await r.arrayBuffer()) };
       },
+      ordner: (() => { try { return pfadOrdner(require("fs"), require("path"), async () => { const r = await BdApi.UI.openDialog({ mode: "open", openDirectory: true, openFile: false, promptToCreate: true }); return r && !r.canceled && (r.filePath || (r.filePaths || [])[0]) || ""; }); } catch { return null; } })(),
       navigate: path => { const r = byKeys("transitionTo", "replaceWith"); if (!r) return false; r.transitionTo(path); },
       locale: () => store("LocaleStore")?.locale,
       upload: (files, cid) => uploadVia(byKeys("promptToUpload"), store("ChannelStore"), files, cid),
