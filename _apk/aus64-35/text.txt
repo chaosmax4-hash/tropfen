@@ -1,45 +1,74 @@
-NICHT DA: ('Entsperren',) None
-NICHT DA: ('Nein',) None
-NICHT DA: ('Später',) None
-NICHT DA: ('Nein',) None
-NICHT DA: ('Später',) None
-NICHT DA: ('Nein',) None
-NICHT DA: ('Später',) None
-NICHT DA: ('Nein',) None
-NICHT DA: ('Später',) None
-NICHT DA: ('Nein',) None
-NICHT DA: ('Später',) None
-NICHT DA: ('Nein',) None
-NICHT DA: ('Später',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Neuer Schlüsselbund…',) None
-Felder: []
-getippt: []
-NICHT DA: ('OK',) None
-danach: Pixel Launcher isn't responding | Close app | Wait
-FEHLER Schlüsselbund Anna angelegt
-   da: Pixel Launcher isn't responding | Close app | Wait
-Serving...
-Performing Incremental Install
-Success
-Install command complete in 86 ms
-
-FEHLER markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
-   da: Pixel Launcher isn't responding | Close app | Wait
-NICHT DA: ('Verschlüsseln',) None
-FEHLER der Code kommt in die andere App zurück (0 Zeichen)
-   da: Pixel Launcher isn't responding | Close app | Wait
-FEHLER markierter Code: wird gleich gelesen
-   da: Pixel Launcher isn't responding | Close app | Wait
-FEHLER mit dem Namen des Schlüsselbunds
-   da: Pixel Launcher isn't responding | Close app | Wait
-NICHT DA: ('Kopieren',) None
-NICHT DA: ('Schließen',) None
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
+     (System:  Pixel Launcher isn't responding - Wait)
 text: 124
