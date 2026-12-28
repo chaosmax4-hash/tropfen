@@ -52,7 +52,10 @@ def probe(text, lesen=False):
     adb("shell", "am", "force-stop", "de.tropfen.probe"); adb("shell", f"am start -n de.tropfen.probe/.Probe --es text {shlex.quote(text)} --ez lesen {str(lesen).lower()}")
 
 
-adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(8); tipp("Entsperren", zeit=3); tipp("Später", zeit=3)
+adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(8); tipp("Entsperren", zeit=3)
+for _ in range(6):                                                 # erster Start: Willkommen und die Frage nach dem Dateizugriff
+    if warte(lambda t: t in worte("Schlüssel"), 2) and not warte(lambda t: t in worte("Später", "Nein"), 2): break
+    tipp("Nein", zeit=2) or tipp("Später", zeit=2) or adb("shell", "input", "swipe", "160", "450", "160", "200", "300")
 for _ in range(8):                                                 # der erste Tipp kommt manchmal, bevor die Seite zuhört
     if warte(lambda t: t in worte("Neuer Schlüsselbund…"), 3): break
     tipp("Schlüssel", zeit=5)
