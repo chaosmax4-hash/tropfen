@@ -1,0 +1,33 @@
+# Einmalig, nur auf dem Zweig „geheimfach-28-12“: verwandelt das hochgeladene Paket (_upload/paket.tar.xz) in die echten Dateien.
+# Grund: Auf der Upload-Seite von GitHub geht immer nur ein Ordner auf einmal, geändert sind aber mehrere. Geprüft wird zweimal: die Prüfsumme des Pakets und danach, dass genau der getestete Stand herauskommt (Baum-Prüfsumme).
+# Nach main kommt diese Datei nicht – sie wird vor dem Zusammenführen gelöscht.
+name: Upload auspacken
+on:
+  push:
+    branches: [geheimfach-28-12]
+    paths: ["_upload/**"]
+permissions:
+  contents: write
+jobs:
+  auspacken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prüfen, auspacken, vergleichen, speichern
+        run: |
+          set -euo pipefail
+          ls _upload/paket.tar.xz.0* > /dev/null 2>&1 || { echo "kein Paket da – nichts zu tun"; exit 0; }
+          cat _upload/paket.tar.xz.0* > "$RUNNER_TEMP/paket.tar.xz"          # in Stücken hochgeladen
+          echo "026b92a509aefddff1b0a549ddfc52a424ea37366027d234139df9d06251696c  $RUNNER_TEMP/paket.tar.xz" | sha256sum -c
+          git rm -q -r _upload packaging/winget/chaosmax4-hash.Tropfen.installer.yaml packaging/winget/chaosmax4-hash.Tropfen.locale.de-DE.yaml packaging/winget/chaosmax4-hash.Tropfen.yaml
+          tar -xJf "$RUNNER_TEMP/paket.tar.xz"
+          git add -A
+          cp .git/index "$RUNNER_TEMP/index"; export GIT_INDEX_FILE="$RUNNER_TEMP/index"          # vergleichen ohne diese Hilfsdatei
+          git rm -q --cached .github/workflows/upload-auspacken.yml
+          test "$(git write-tree)" = "65cdd5a46ee39f60720a323220f95795b6bb5bea" || { echo "::error::Ergebnis ist nicht der getestete Stand"; exit 1; }
+          unset GIT_INDEX_FILE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Paket ausgepackt (geprüft: genau der getestete Stand)"
+          git push
