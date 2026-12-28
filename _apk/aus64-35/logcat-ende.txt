@@ -1,18 +1,18 @@
 --------- beginning of main
-12-28 16:39:17.695 I/python.stdout( 4193): TROPFEN-SELFTEST: START
-12-28 16:39:19.680 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Bibliotheken (2.0 s) Python 3.13.16, numpy 1.26.2, cryptography 42.0.8, PyNaCl 1.5.0, AEAD=PyNaCl, Argon2id=argon2-cffi, scrypt=hashlib, AES=cryptography, KEM=Python
-12-28 16:39:38.727 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Text S1/S2/S3 (19.0 s) S1 2.3s, S2 6.2s, S3 10.5s
-12-28 16:39:44.810 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Datei 3 MiB (6.1 s) 3 MiB, S1 + S2 + S3, probe.bin
-12-28 16:39:53.161 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Neues aus 3.9.7 (8.4 s) zwei Schlüsselbunde, neun Zusatz-Schichten, Unterschrift (0.3s, 0.3s), QR-Code vom Bild gelesen
-12-28 16:39:58.417 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Direkt im Text (5.3 s) 679 Zeichen, schreiben 2.6s, lesen 2.7s
-12-28 16:40:04.447 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Ton BFSK/OFDM (6.0 s) BFSK 220 KiB, OFDM 100 KiB
-12-28 16:40:16.681 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Direktverbindung (12.2 s) Schlüsseltausch X25519+ML-KEM, Code 253 717, Chat ok
-12-28 16:40:19.897 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Android-Audio (3.2 s) 3 Geräte, Wiedergabe 2.14 s, Aufnahme 43200 Werte über VOICE_RECOGNITION, Umwandlung 48000 Werte 1 ms
-12-28 16:40:19.975 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Oberfläche (0.1 s) tkweb + tropfen.gui importiert
-12-28 16:40:19.984 I/python.stdout( 4193): TROPFEN-FINGER: warten auf den Finger
-12-28 16:40:32.242 I/python.stdout( 4193): TROPFEN-FINGER: fertig
-12-28 16:40:32.243 I/python.stdout( 4193): TROPFEN-SELFTEST: OK   Fingerabdruck (12.3 s) eingerichtet, gesperrt, mit dem Finger geöffnet, wieder entfernt
-12-28 16:40:32.243 I/python.stdout( 4193): TROPFEN-SELFTEST: ERGEBNIS OK (10 Prüfungen, 75 s)
-12-28 16:40:32.243 I/python.stdout( 4193): TROPFEN: Start der Oberfläche (Android API 35, Google sdk_gphone64_x86_64)
-12-28 16:40:32.385 I/python.stdout( 4193): TROPFEN-UI: Seite verbunden (375 Widgets)
-12-28 16:40:32.429 I/python.stdout( 4193): TROPFEN-UI: gezeichnet (375 Widgets, 1 Fenster sichtbar)
+12-28 17:02:20.903 I/python.stdout( 4160): TROPFEN-SELFTEST: START
+12-28 17:02:21.648 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Bibliotheken (0.7 s) Python 3.13.16, numpy 1.26.2, cryptography 42.0.8, PyNaCl 1.5.0, AEAD=PyNaCl, Argon2id=argon2-cffi, scrypt=hashlib, AES=cryptography, KEM=Python
+12-28 17:02:33.436 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Text S1/S2/S3 (11.8 s) S1 2.4s, S2 3.6s, S3 5.8s
+12-28 17:02:35.855 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Datei 3 MiB (2.4 s) 3 MiB, S1 + S2 + S3, probe.bin
+12-28 17:02:39.666 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Neues aus 3.9.7 (3.8 s) zwei Schlüsselbunde, neun Zusatz-Schichten, Unterschrift (0.2s, 0.2s), QR-Code vom Bild gelesen
+12-28 17:02:43.399 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Direkt im Text (3.7 s) 679 Zeichen, schreiben 1.9s, lesen 1.8s
+12-28 17:02:47.716 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Ton BFSK/OFDM (4.3 s) BFSK 220 KiB, OFDM 100 KiB
+12-28 17:02:57.682 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Direktverbindung (10.0 s) Schlüsseltausch X25519+ML-KEM, Code 488 167, Chat ok
+12-28 17:03:00.882 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Android-Audio (3.2 s) 3 Geräte, Wiedergabe 2.14 s, Aufnahme 43200 Werte über VOICE_RECOGNITION, Umwandlung 48000 Werte 1 ms
+12-28 17:03:00.941 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Oberfläche (0.1 s) tkweb + tropfen.gui importiert
+12-28 17:03:00.950 I/python.stdout( 4160): TROPFEN-FINGER: warten auf den Finger
+12-28 17:03:09.277 I/python.stdout( 4160): TROPFEN-FINGER: fertig
+12-28 17:03:09.278 I/python.stdout( 4160): TROPFEN-SELFTEST: OK   Fingerabdruck (8.3 s) eingerichtet, gesperrt, mit dem Finger geöffnet, wieder entfernt
+12-28 17:03:09.278 I/python.stdout( 4160): TROPFEN-SELFTEST: ERGEBNIS OK (10 Prüfungen, 48 s)
+12-28 17:03:09.278 I/python.stdout( 4160): TROPFEN: Start der Oberfläche (Android API 35, Google sdk_gphone64_x86_64)
+12-28 17:03:09.380 I/python.stdout( 4160): TROPFEN-UI: Seite verbunden (375 Widgets)
+12-28 17:03:09.407 I/python.stdout( 4160): TROPFEN-UI: gezeichnet (375 Widgets, 1 Fenster sichtbar)
