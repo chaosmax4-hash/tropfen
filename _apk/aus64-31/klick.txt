@@ -1,0 +1,19 @@
+TEXTE Start Tropfen 3.9.7
+BILD 1 start 45581
+BILD 2 haupt 45581
+WebView: ['Current WebView package (name, version): (com.google.android.webview, 91.0.4472.114)']
+NICHT GEFUNDEN: Einstellungen | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Nachricht | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Dateien | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Laufwerke | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Ton | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Einstellungen | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Schlüssel | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Dateien | da: Tropfen 3.9.7
+NICHT GEFUNDEN: Hilfe | da: Tropfen 3.9.7
+BILD 3 ende 45644
+klick: 0
