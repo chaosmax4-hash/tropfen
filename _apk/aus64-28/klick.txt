@@ -1,39 +1,39 @@
 TEXTE Start Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Keyring: | Default (publicly known) | Protection: | S1 + S2 + S3 – highest security | Valid: | always | Warning: these are the default keys – anyone with Tropfen ca | Your text – or a Tropfen code you want to decrypt: | Encrypt | Decrypt | Paste and decrypt | Open… | Clear | Result: | Copy | Save… | Encrypt as: | Text | Sound file (WAV) | Bits (0/1) | Live radio – straight to the other side (sends the text abov | Live radio – straight to the other side (sends the text abov | Connect live | Send text | Send file… | Talk (hold) | Disconnect / off | More… | Off. Both sides press “Connect live” (or one connects while  | Listen from: | Default | Send to: | Default | Search devices again | Send speed: | Auto (measures itself) | Error protection: | 1/2 (default) | Receive speed: | Auto (measures itself) | Error protection: | 1/2 (default) | Quality test | Set up and test… | Ready. | Keyring: Default (publicly known)  ·  Protection: S1 + S2 + 
-BILD 1 start 45811
-BILD 2 haupt 45811
+BILD 1 start 46077
+BILD 2 haupt 46077
 WebView: ['Current WebView package (name, version): (com.android.chrome, 69.0.3497.100)']
 getippt: Einstellungen ('Settings', 305, 112)
 NICHT GEFUNDEN: Schlüssel nicht auf Bildschirmfotos und Übertragungen zeigen | da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Sound files and live radio | Sound files and live radio | Method: | OFDM radio modem (fast, recomm | BFSK (simple, about 1 kbit/s) | Speed of the sound file: | Level 6: 16-QAM · narrow · 4.1 | Error protection: | 1/2 (default) | Band narrow (≈ 400–2900 Hz: mi | Quality test (live) | Show all individual values | The quality test measures the  | Bits (advanced) | Bits (advanced) | Read input as: | Automatic | Text | Bits (0/1) | Invert (swap 0 and 1) | Reverse (bits back to front) | The bits of the last message: | Ready. | Keyring: Default (publicly kno
 getippt: Nachricht ('Message', 14, 112)
-BILD 3 Nachricht 59978
-BILD 4 Nachricht-2 57269
-BILD 5 Nachricht-3 57269
-BILD 6 Nachricht-4 57269
+BILD 3 Nachricht 60299
+BILD 4 Nachricht-2 57601
+BILD 5 Nachricht-3 57601
+BILD 6 Nachricht-4 57601
 getippt: Dateien ('Files', 98, 112)
-BILD 7 Dateien 59233
-BILD 8 Dateien-2 58613
-BILD 9 Dateien-3 54666
-BILD 10 Dateien-4 59716
+BILD 7 Dateien 59560
+BILD 8 Dateien-2 59307
+BILD 9 Dateien-3 55727
+BILD 10 Dateien-4 60467
 getippt: Laufwerke ('Drives', 189, 112)
-BILD 11 Laufwerke 59823
-BILD 12 Laufwerke-2 57118
-BILD 13 Laufwerke-3 57118
-BILD 14 Laufwerke-4 57118
+BILD 11 Laufwerke 60299
+BILD 12 Laufwerke-2 57601
+BILD 13 Laufwerke-3 57410
+BILD 14 Laufwerke-4 57410
 getippt: Schlüssel ('Keys', 222, 112)
 BILD 15 Schlüssel 0
 BILD 16 Schlüssel-2 0
 BILD 17 Schlüssel-3 0
 BILD 18 Schlüssel-4 0
 getippt: Ton ('Sound', 222, 112)
-BILD 19 Ton 54351
-BILD 20 Ton-2 53037
-BILD 21 Ton-3 39050
-BILD 22 Ton-4 39048
+BILD 19 Ton 54653
+BILD 20 Ton-2 52786
+BILD 21 Ton-3 39408
+BILD 22 Ton-4 39340
 getippt: Einstellungen ('Settings', 233, 112)
-BILD 23 Einstellungen 55159
-BILD 24 Einstellungen-2 54974
-BILD 25 Einstellungen-3 63655
-BILD 26 Einstellungen-4 57410
+BILD 23 Einstellungen 55450
+BILD 24 Einstellungen-2 55283
+BILD 25 Einstellungen-3 62067
+BILD 26 Einstellungen-4 58106
 getippt: Schlüssel ('Keys', 33, 112)
 getippt: Neuer Schlüsselbund… ('New keyring…', 94, 275)
 TEXTE Neuer Schlüsselbund… Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in the file | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyring among several people, for examp | “Save to file…” writes all keys readable into a file: anyone | Protect… | none saved yet – “New keyring…” creates one | The keys – all four must be the same on both sides | The keys – all four must be the same on both sides | Master S1: | A1B2C3D4 | Generate | Default – publicly known | S1: Tropfen’s own alphabet – dictionary, permutation, digrap | Master S2: | DULLUNGEN | Generate | Default – publicly known | S2: XChaCha20-Poly1305. A separate key for every message (Ar | Master S3: | DACHADUS | Generate | Default – publicly known | S3: XChaCha20-Poly1305 once more plus AES-256, with a much m | Additional key: | ÖLLERS55 | Generate | From file… | Clear | set | Belongs to S3: a word, any file (e.g. a photo) or empty. | Generate all new… | Show keys | Fingerprint: 9BC6-D107-8AAC-23E1 | The fingerprint is the same on both sides if all keys match  | Signature – shows that something really is from you | Signature – shows that something really is 

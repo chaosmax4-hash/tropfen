@@ -1,13 +1,24 @@
-NICHT DA: ('Später',)
-getippt: ('New keyring…', '', 'android.widget.Button', 94, 275)
-neuer-bund | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in the file | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyring among several people, | “Save to file…” writes all keys readable into a fi | Protect… | none saved yet – “New keyring…” creates one | The keys – all four must be the same on both sides | The keys – all four must be the same on both sides | Master S1: | A1B2C3D4 | Generate | Default – publicly known | S1: Tropfen’s own alphabet – dictionary, permutati | Master S2: | DULLUNGEN | Generate 
-name | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in the file | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyring among several people, | “Save to file…” writes all keys readable into a fi | Protect… | none saved yet – “New keyring…” creates one | The keys – all four must be the same on both sides | The keys – all four must be the same on both sides | Master S1: | A1B2C3D4 | Generate | Default – publicly known | S1: Tropfen’s own alphabet – dictionary, permutati | Master S2: | DULLUNGEN | Generate 
-getippt: ('OK', '', 'android.widget.Button', 238, 409)
-bund-da | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in the file | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyring among several people, | “Save to file…” writes all keys readable into a fi | Protect… | none saved yet – “New keyring…” creates one | The keys – all four must be the same on both sides | The keys – all four must be the same on both sides | Master S1: | A1B2C3D4 | Generate | Default – publicly known | S1: Tropfen’s own alphabet – dictionary, permutati | Master S2: | DULLUNGEN | Generate 
-kontakt | Take a minute to add an account that will back up  | CANCEL | ADD ACCOUNT
-getippt: ('CANCEL', '', 'android.widget.Button', 130, 390)
-Feld: ('HalloWelt', '', 'android.widget.EditText', 166, 283)
-markiert | ~Cancel | Create new contact | SAVE | ~Add contact photo | ~Saving to&#10;Device | Saving to | Device | ~Name | HalloWelt | Last name | ~Show more name fields | ~Phone | Phone
-NICHT DA: ('More options', 'Weitere Optionen')
-DIREKT IM TEXT: NICHT GESCHAFFT
+NICHT DA: ('Entsperren',) None
+NICHT DA: ('Später',) None
+getippt: ('Neuer Schlüsselbund…',) (94, 275)
+getippt: ('OK',) (238, 409)
+FEHLER Schlüsselbund Anna angelegt
+   da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in t | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyr
+Performing Streamed Install
+Success
+
+FEHLER markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+NICHT DA: ('Verschlüsseln',) None
+FEHLER der Code kommt in die andere App zurück (0 Zeichen)
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+FEHLER markierter Code: wird gleich gelesen
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+FEHLER mit dem Namen des Schlüsselbunds
+   da: Tropfen | There is no keyring of your own yet. Cre | Close
+NICHT DA: ('Kopieren',) None
+getippt: ('Schließen',) (236, 386)
+OK   kein Absturz
+
+DIREKT IN ANDEREN APPS: 5 FEHLER
 text: 0
