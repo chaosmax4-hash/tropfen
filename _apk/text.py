@@ -10,7 +10,9 @@ def foto(n):
 
 
 def da():
-    adb("shell", "uiautomator", "dump", "/sdcard/u.xml"); x = adb("shell", "cat", "/sdcard/u.xml"); aus = []
+    """Alles Sichtbare, auch aus kleinen Fenstern darüber (das Menü über einer Markierung ist ein eigenes)"""
+    adb("shell", "rm", "-f", "/sdcard/u.xml"); adb("shell", "uiautomator", "dump", "--windows", "/sdcard/u.xml"); x = adb("shell", "cat", "/sdcard/u.xml"); aus = []
+    if "<node" not in x: adb("shell", "uiautomator", "dump", "/sdcard/u.xml"); x = adb("shell", "cat", "/sdcard/u.xml")
     for k in re.findall(r"<node [^>]*>", x):
         g = lambda n: (re.search(rf' {n}="([^"]*)"', k) or [0, ""])[1]; b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', k)
         if b and (g("text") or g("content-desc")): aus.append((g("text"), g("content-desc"), g("class"), (int(b[1]) + int(b[3])) // 2, (int(b[2]) + int(b[4])) // 2))
@@ -27,17 +29,29 @@ def tipp(*soll, warte=2.5, versuche=6):
     print("NICHT DA:", soll, flush=True); return False
 
 
-def lang(k): adb("shell", "input", "swipe", str(k[3]), str(k[4]), str(k[3]), str(k[4]), "1100"); time.sleep(2)
+def lang(k):
+    x = min(k[3], 120 if k[2].endswith("EditText") else k[3]); adb("shell", "input", "tap", str(x), str(k[4])); time.sleep(2); adb("shell", "input", "swipe", str(x), str(k[4]), str(x), str(k[4]), "1300"); time.sleep(2)
 def menue():
     """Im Menü über der Markierung „Tropfen“ antippen, notfalls hinter den drei Punkten"""
     if any(k[0] == "Tropfen" for k in da()): return tipp("Tropfen")
     return tipp("More options", "Weitere Optionen") and tipp("Tropfen")
 
 
-adb("shell", "am", "start", "-W", "-n", "de.tropfen.app/.MainActivity"); time.sleep(6); tipp("Später", versuche=2); tipp("Schlüssel"); tipp("Neuer Schlüsselbund…"); zeig("neuer-bund")
-adb("shell", "input", "text", "Anna"); time.sleep(1); adb("shell", "input", "keyevent", "KEYCODE_ENTER"); time.sleep(5); zeig("bund-da"); tipp("OK", versuche=1); tipp("Nein", versuche=1)
-adb("shell", "am start -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact --es name HalloWelt"); time.sleep(5); zeig("kontakt"); tipp("CANCEL", "Cancel", "Skip", versuche=1)
-feld = next((k for k in da() if "HalloWelt" in k[0]), None); print("Feld:", feld, flush=True); gut = False
+adb("shell", "am", "start", "-W", "-n", "de.tropfen.app/.MainActivity"); time.sleep(6); tipp("Später", versuche=2)
+for _ in range(6):                                                 # der erste Tipp kommt manchmal, bevor die Seite zuhört
+    if any(k[0] in ("Neuer Schlüsselbund…", EN["Neuer Schlüsselbund…"]) for k in da()): break
+    tipp("Schlüssel", versuche=2)
+tipp("Neuer Schlüsselbund…"); zeig("neuer-bund")
+for _ in range(20):                                                # der Emulator ist langsam: warten, bis das Fenster mit dem Namen da ist
+    if any(k[0] == "OK" for k in da()): break
+    time.sleep(1.5)
+adb("shell", "input", "text", "Anna"); time.sleep(1.5); zeig("name"); tipp("OK"); time.sleep(6); zeig("bund-da")
+adb("shell", "am start -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact --es name HalloWelt"); time.sleep(5); zeig("kontakt"); tipp("CANCEL", "Cancel", "Skip", versuche=1); feld = None
+for _ in range(15):
+    feld = next((k for k in da() if "HalloWelt" in k[0]), None)
+    if feld: break
+    time.sleep(1.5)
+print("Feld:", feld, flush=True); gut = False
 if feld:
     lang(feld); zeig("markiert")
     if menue():
