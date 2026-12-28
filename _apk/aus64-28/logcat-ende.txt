@@ -1,6 +1,6 @@
---------- beginning of main
 --------- beginning of system
+--------- beginning of main
 --------- beginning of crash
-12-28 17:59:00.443 I/python.stdout( 4763): TROPFEN: Start der Oberfläche (Android API 28, Google Android SDK built for x86_64)
-12-28 17:59:02.337 I/python.stdout( 4763): TROPFEN-UI: Seite verbunden (378 Widgets)
-12-28 17:59:03.822 I/python.stdout( 4763): TROPFEN-UI: gezeichnet (378 Widgets, 1 Fenster sichtbar)
+12-28 18:29:11.247 I/python.stdout( 4662): TROPFEN: Start der Oberfläche (Android API 28, Google Android SDK built for x86_64)
+12-28 18:29:12.491 I/python.stdout( 4662): TROPFEN-UI: Seite verbunden (378 Widgets)
+12-28 18:29:12.758 I/python.stdout( 4662): TROPFEN-UI: gezeichnet (378 Widgets, 1 Fenster sichtbar)
