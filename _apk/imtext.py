@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Im Emulator: „Tropfen“ über markiertem Text (ImText.java) und die Kachel „Tropfen sperren“ (SperrKachel.java). Aufruf nach dem Start der App:
+python3 android/ci/imtext.py ORDNER   (ein laufender Emulator, adb im Pfad; Bildschirmfotos kommen in den Ordner). Rückgabe 0 = in Ordnung"""
+import json, os, shlex, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from finger import adb, knoepfe                                     # noqa: E402
+
+PKG, OUT = "de.tropfen.app", sys.argv[1]
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tropfen", "i18n", "en.json"), encoding="utf-8") as f: EN = json.load(f)["texte"]
+FAELLE = (("nur-lesen", "Bis morgen um acht!", True, "Das ist kein Tropfen-Code. Verschlüsseln geht dort, wo du selbst schreibst: Markiere deinen Text im Eingabefeld."),
+          ("ohne-bund", "Bis morgen um acht!", False, "Es gibt noch keinen eigenen Schlüsselbund. Lege in Tropfen auf der Seite „Schlüssel“ einen an."))
+schlecht = 0
+
+
+def foto(n):
+    with open(os.path.join(OUT, f"imtext-{n}.png"), "wb") as f: f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+
+
+for name, text, lesen, satz in FAELLE:
+    adb("shell", "am start -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT " + shlex.quote(text) + f" --ez android.intent.extra.PROCESS_TEXT_READONLY {str(lesen).lower()} -n {PKG}/.ImText")
+    for _ in range(20):
+        time.sleep(1.5); da = [t for t, _x, _y in knoepfe()]
+        if any(t in (satz, EN[satz]) for t in da): break
+    gut = any(t in (satz, EN[satz]) for t in da) and any(t in ("Schließen", EN["Schließen"]) for t in da); schlecht += not gut
+    foto(name); print("TROPFEN-IMTEXT:", name, "OK" if gut else f"FEHLER {da[:12]}", flush=True); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
+if int(adb("shell", "getprop", "ro.build.version.sdk").strip() or 0) >= 29:
+    adb("shell", "cmd", "statusbar", "add-tile", f"{PKG}/.SperrKachel"); time.sleep(3); adb("shell", "cmd", "statusbar", "click-tile", f"{PKG}/.SperrKachel"); time.sleep(3)
+    tot = "FATAL EXCEPTION" in adb("logcat", "-d", "-s", "AndroidRuntime:E"); schlecht += tot; print("TROPFEN-KACHEL:", "FEHLER" if tot else "OK (kein Absturz)", flush=True)
+adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(3); foto("danach")
+sys.exit(schlecht > 0)
