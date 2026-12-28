@@ -31,7 +31,9 @@ def worte(*soll): return {s for x in soll for s in (x, EN.get(x, x))}
 def warte(passt, zeit=40):
     ende = time.time() + zeit
     while time.time() < ende:
-        d = da(); k = next((k for k in d if passt(k[0])), None)
+        d = da(); w = next((k for k in d if k[0] == "Wait"), None)
+        if w and any("isn't responding" in k[0] or "isn&#39;t responding" in k[0] or "keeps stopping" in k[0] for k in d): print("     (System: ", d[0][0], "- Wait)", flush=True); adb("shell", "input", "tap", str(w[1]), str(w[2])); time.sleep(3); ende += 10; continue
+        k = next((k for k in d if passt(k[0])), None)
         if k: return k
         time.sleep(1)
     return None
@@ -52,7 +54,7 @@ def probe(text, lesen=False):
     adb("shell", "am", "force-stop", "de.tropfen.probe"); adb("shell", f"am start -n de.tropfen.probe/.Probe --es text {shlex.quote(text)} --ez lesen {str(lesen).lower()}")
 
 
-adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(8); tipp("Entsperren", zeit=3)
+adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(20); tipp("Entsperren", zeit=6)
 for _ in range(6):                                                 # erster Start: Willkommen und die Frage nach dem Dateizugriff
     if warte(lambda t: t in worte("Schlüssel"), 2) and not warte(lambda t: t in worte("Später", "Nein"), 2): break
     tipp("Nein", zeit=2) or tipp("Später", zeit=2) or adb("shell", "input", "swipe", "160", "450", "160", "200", "300")
