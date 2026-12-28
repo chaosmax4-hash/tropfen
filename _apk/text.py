@@ -30,11 +30,15 @@ def tipp(*soll, warte=2.5, versuche=6):
 
 
 def lang(k):
-    x = min(k[3], 120 if k[2].endswith("EditText") else k[3]); adb("shell", "input", "tap", str(x), str(k[4])); time.sleep(2); adb("shell", "input", "swipe", str(x), str(k[4]), str(x), str(k[4]), "1300"); time.sleep(2)
+    """Antippen, warten, bis die Tastatur da ist (das Feld rutscht dann hoch), und dort lange drücken"""
+    adb("shell", "input", "tap", str(k[3]), str(k[4])); time.sleep(3); n = next((x for x in da() if x[0] == k[0] and x[2] == k[2]), k); x = min(n[3], 110) if len(n[0]) < 40 else n[3]
+    print("lange drücken:", x, n[4], flush=True); adb("shell", "input", "swipe", str(x), str(n[4]), str(x), str(n[4]), "1300"); time.sleep(2)
+
+
 def menue():
     """Im Menü über der Markierung „Tropfen“ antippen, notfalls hinter den drei Punkten"""
     if any(k[0] == "Tropfen" for k in da()): return tipp("Tropfen")
-    return tipp("More options", "Weitere Optionen") and tipp("Tropfen")
+    return tipp("More options", "Weitere Optionen", versuche=3) and (time.sleep(1.5) or zeig("mehr") or tipp("Tropfen"))
 
 
 adb("shell", "am", "start", "-W", "-n", "de.tropfen.app/.MainActivity"); time.sleep(6); tipp("Später", versuche=2)

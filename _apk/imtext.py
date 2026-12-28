@@ -26,6 +26,12 @@ for name, text, lesen, satz in FAELLE:
     foto(name); print("TROPFEN-IMTEXT:", name, "OK" if gut else f"FEHLER {da[:12]}", flush=True); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
 if int(adb("shell", "getprop", "ro.build.version.sdk").strip() or 0) >= 29:
     adb("shell", "cmd", "statusbar", "add-tile", f"{PKG}/.SperrKachel"); time.sleep(3); adb("shell", "cmd", "statusbar", "click-tile", f"{PKG}/.SperrKachel"); time.sleep(3)
-    tot = "FATAL EXCEPTION" in adb("logcat", "-d", "-s", "AndroidRuntime:E"); schlecht += tot; print("TROPFEN-KACHEL:", "FEHLER" if tot else "OK (kein Absturz)", flush=True)
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); W = lambda t: (t, EN[t]); ist = lambda da, t: next((x for x in da if x[0] in W(t)), None); gut = False
+    for _ in range(12):                                            # gesperrt heißt: Das Sperrbild ist da, und von der Seite darunter ist nichts mehr zu lesen
+        time.sleep(1.5); da = knoepfe(); gut = bool(ist(da, "Tropfen ist gesperrt") and ist(da, "Entsperren")) and not ist(da, "Verschlüsseln")
+        if gut: break
+    foto("gesperrt"); schlecht += not gut; print("TROPFEN-KACHEL:", "OK (gesperrt, alles verdeckt)" if gut else f"FEHLER {[x[0][:30] for x in da][:14]}", flush=True); auf = ist(da, "Entsperren")
+    if auf: adb("shell", "input", "tap", str(auf[1]), str(auf[2])); time.sleep(3)
 adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(3); foto("danach")
+if "FATAL EXCEPTION" in adb("logcat", "-d", "-s", "AndroidRuntime:E"): schlecht += 1; print("TROPFEN-IMTEXT: Absturz", flush=True)
 sys.exit(schlecht > 0)
