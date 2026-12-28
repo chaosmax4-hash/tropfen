@@ -2,14 +2,14 @@ Serving...
 All files should be loaded. Notifying the device.
 Performing Incremental Install
 Success
-Install command complete in 1471 ms
+Install command complete in 3224 ms
 Fingerabdruck: 1 eingerichtet
 Starting: Intent { cmp=de.tropfen.app/.MainActivity (has extras) }
 Status: ok
 LaunchState: COLD
 Activity: de.tropfen.app/.MainActivity
-TotalTime: 1340
-WaitTime: 1381
+TotalTime: 3152
+WaitTime: 3154
 Complete
 OK
 OK
@@ -18,24 +18,25 @@ OK
 TROPFEN-IMTEXT: nur-lesen OK
 TROPFEN-IMTEXT: ohne-bund OK
 TROPFEN-KACHEL: OK (gesperrt, alles verdeckt)
+TROPFEN-KACHEL 2: OK
 TROPFEN-SELFTEST: START
-TROPFEN-SELFTEST: OK   Bibliotheken (0.7 s) Python 3.13.16, numpy 1.26.2, cryptography 42.0.8, PyNaCl 1.5.0, AEAD=PyNaCl, Argon2id=argon2-cffi, scrypt=hashlib, AES=cryptography, KEM=Python
-TROPFEN-SELFTEST: OK   Text S1/S2/S3 (11.8 s) S1 2.4s, S2 3.6s, S3 5.8s
-TROPFEN-SELFTEST: OK   Datei 3 MiB (2.4 s) 3 MiB, S1 + S2 + S3, probe.bin
-TROPFEN-SELFTEST: OK   Neues aus 3.9.7 (3.8 s) zwei Schlüsselbunde, neun Zusatz-Schichten, Unterschrift (0.2s, 0.2s), QR-Code vom Bild gelesen
-TROPFEN-SELFTEST: OK   Direkt im Text (3.7 s) 679 Zeichen, schreiben 1.9s, lesen 1.8s
-TROPFEN-SELFTEST: OK   Ton BFSK/OFDM (4.3 s) BFSK 220 KiB, OFDM 100 KiB
-TROPFEN-SELFTEST: OK   Direktverbindung (10.0 s) Schlüsseltausch X25519+ML-KEM, Code 488 167, Chat ok
+TROPFEN-SELFTEST: OK   Bibliotheken (2.4 s) Python 3.13.16, numpy 1.26.2, cryptography 42.0.8, PyNaCl 1.5.0, AEAD=PyNaCl, Argon2id=argon2-cffi, scrypt=hashlib, AES=cryptography, KEM=Python
+TROPFEN-SELFTEST: OK   Text S1/S2/S3 (15.6 s) S1 2.9s, S2 4.5s, S3 8.1s
+TROPFEN-SELFTEST: OK   Datei 3 MiB (4.6 s) 3 MiB, S1 + S2 + S3, probe.bin
+TROPFEN-SELFTEST: OK   Neues aus 3.9.7 (5.7 s) zwei Schlüsselbunde, neun Zusatz-Schichten, Unterschrift (0.3s, 0.3s), QR-Code vom Bild gelesen
+TROPFEN-SELFTEST: OK   Direkt im Text (6.4 s) 679 Zeichen, schreiben 2.6s, lesen 3.8s
+TROPFEN-SELFTEST: OK   Ton BFSK/OFDM (6.0 s) BFSK 220 KiB, OFDM 100 KiB
+TROPFEN-SELFTEST: OK   Direktverbindung (13.4 s) Schlüsseltausch X25519+ML-KEM, Code 987 979, Chat ok
 TROPFEN-SELFTEST: OK   Android-Audio (3.2 s) 3 Geräte, Wiedergabe 2.14 s, Aufnahme 43200 Werte über VOICE_RECOGNITION, Umwandlung 48000 Werte 1 ms
 TROPFEN-SELFTEST: OK   Oberfläche (0.1 s) tkweb + tropfen.gui importiert
 TROPFEN-FINGER: warten auf den Finger
 TROPFEN-FINGER: fertig
-TROPFEN-SELFTEST: OK   Fingerabdruck (8.3 s) eingerichtet, gesperrt, mit dem Finger geöffnet, wieder entfernt
-TROPFEN-SELFTEST: ERGEBNIS OK (10 Prüfungen, 48 s)
+TROPFEN-SELFTEST: OK   Fingerabdruck (11.6 s) eingerichtet, gesperrt, mit dem Finger geöffnet, wieder entfernt
+TROPFEN-SELFTEST: ERGEBNIS OK (10 Prüfungen, 69 s)
 TROPFEN: Start der Oberfläche (Android API 35, Google sdk_gphone64_x86_64)
-TROPFEN-UI: Seite verbunden (375 Widgets)
-TROPFEN-UI: gezeichnet (375 Widgets, 1 Fenster sichtbar)
-Selbsttest: 12-28 17:03:09.278 I/python.stdout( 4160): TROPFEN-SELFTEST: ERGEBNIS OK (10 Prüfungen, 48 s)
+TROPFEN-UI: Seite verbunden (378 Widgets)
+TROPFEN-UI: gezeichnet (378 Widgets, 1 Fenster sichtbar)
+Selbsttest: 12-28 17:29:45.453 I/python.stdout( 4252): TROPFEN-SELFTEST: ERGEBNIS OK (10 Prüfungen, 69 s)
 Oberfläche: ok
 Direkt im Text: ok
 app-test: 0
