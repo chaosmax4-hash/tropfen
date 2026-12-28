@@ -9,6 +9,8 @@ INSTALLIEREN
   1. Tropfen-…-android.apk aus dem Release aufs Handy laden (Android 7 oder neuer). Sehr alte Handys mit 32 Bit brauchen
      Tropfen-…-android-32bit.apk.
   2. Antippen und „Aus dieser Quelle installieren“ erlauben.
+  Steht beim ersten Start „Die Anzeige dieses Handys ist zu alt“, im Play Store „Android System WebView“ und „Chrome“ aktualisieren
+  (kommt nur bei Handys vor, die seit 2017 kein Update mehr bekommen haben).
   Updates installieren sich über die alte App, Schlüsselbunde und Einstellungen bleiben erhalten.
   Mit der App „Obtainium“ geht es auch: dort github.com/chaosmax4-hash/tropfen eintragen.
 

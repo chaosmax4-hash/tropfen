@@ -48,6 +48,7 @@ Blockchiffren aus vielen Ländern, jede mit eigenem Schlüssel und eigenem Zähl
 
 - Stürzt Tropfen ab, schreibt das System kein Speicherabbild (Windows-Fehlerberichte ohne Speicherinhalt, unter Linux und macOS keine core-Datei). Schlüssel von Laufwerken liegen in Speicher, der nie ausgelagert und beim Sperren überschrieben wird (`tropfen/speicherschutz.py`).
 - Was das nicht kann: Python legt Texte und Zwischenergebnisse in eigenem Speicher ab, der sich nicht sicher überschreiben lässt. Und im Ruhezustand schreibt Windows den ganzen Speicher auf die Platte.
+- Argon2id braucht für S3 320 MiB, die übliche Bibliothek will sie am Stück. In einem 32-Bit-Programm gibt es so eine Lücke oft nicht mehr, auch wenn genug frei ist (Android 7 und 8: größte Lücke 310 MiB, frei insgesamt 800 MiB). Dann rechnet Tropfen dasselbe mit dem Speicher in Stücken von einem MiB (`core/argonteile.py`, `android/argon/argonteile.c`). Das Ergebnis ist Bit für Bit gleich.
 
 ### Unterschriften
 

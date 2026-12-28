@@ -32,13 +32,18 @@ except (ImportError, OSError):
 
 _HAS_ARGON2 = True
 try:
+    from argon2.exceptions import HashingError as _A2Fehler
     from argon2.low_level import hash_secret_raw as _a2_raw, Type as _A2Type
     _A2_BACKEND = "argon2-cffi"
 
     def _argon2id_raw(pw: bytes, salt: bytes, t: int, m: int, p: int, length: int, *, secret=None, ad=None) -> bytes:
         if secret or ad:
             raise NotImplementedError("secret/ad nur im cryptography-Backend")
-        return _a2_raw(pw, salt, time_cost=t, memory_cost=m, parallelism=p, hash_len=length, type=_A2Type.ID)
+        try: return _a2_raw(pw, salt, time_cost=t, memory_cost=m, parallelism=p, hash_len=length, type=_A2Type.ID)
+        except _A2Fehler as e:                 # (3.9.7) alte 32-Bit-Handys: genug Speicher frei, aber keine Lücke dieser Größe – dann in Stücken
+            if "emory" not in str(e): raise
+            from tropfen.core import argonteile
+            return argonteile.rechnen(pw, salt, t, m, p, length)
 except (ImportError, OSError):
     try:
         from cryptography.hazmat.primitives.kdf.argon2 import Argon2id as _CA2

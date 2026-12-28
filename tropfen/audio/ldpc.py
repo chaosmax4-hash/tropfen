@@ -57,7 +57,7 @@ class IRALDPC:
         for j in range(m):                                            # Paritätsspalte j: Zeilen j und j+1
             ev.append(k + j); ec.append(j)
             if j + 1 < m: ev.append(k + j); ec.append(j + 1)
-        ev = np.array(ev, dtype=np.int64); ec = np.array(ec, dtype=np.int64)
+        ev = np.array(ev, dtype=np.intp); ec = np.array(ec, dtype=np.intp)      # (3.9.7) intp: auf 32-Bit-Handys nimmt numpy 1 für Platznummern kein int64
         o = np.lexsort((ev, ec))                                      # Kanten nach Prüfgleichung sortiert
         self.e_var, self.e_chk = ev[o], ec[o]
         self.c_start = np.flatnonzero(np.r_[True, self.e_chk[1:] != self.e_chk[:-1]])

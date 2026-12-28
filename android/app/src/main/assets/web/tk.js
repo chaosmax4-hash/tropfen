@@ -2,6 +2,18 @@
    Nachrichten von Python: tkRecv('{"t":"ops","ops":[…]}'); an Python: TkBridge.post(json) (Android) bzw. POST /ev. */
 'use strict';
 (function () {
+  if (window.zuAlt) return;            // index.html zeigt schon, was hilft
+  // Alte Handys ohne Updates zeigen die Seite mit einer alten „Android System WebView“ (Android 11: 83, Android 8: 58). Was dort fehlt, steht hier
+  // und in tk.css unter „ohne-gap“; was noch älter ist, erkennt index.html und sagt, was zu tun ist.
+  if (!Element.prototype.replaceChildren) {                                 // gibt es erst ab 86
+    Element.prototype.replaceChildren = function (...neu) { while (this.lastChild) this.removeChild(this.lastChild); this.append(...neu); };
+  }
+  const ABSTAND = (() => {                                                  // „gap“ zwischen Bausteinen einer Zeile gibt es erst ab 84
+    const p = document.createElement('div'); p.style.cssText = 'position:absolute;visibility:hidden;display:flex;flex-direction:column;row-gap:1px';
+    p.append(document.createElement('div'), document.createElement('div')); document.body.appendChild(p);
+    const ok = p.scrollHeight === 1; document.body.removeChild(p); return ok;
+  })();
+  if (!ABSTAND) document.documentElement.classList.add('ohne-gap');
   const N = new Map();                 // id -> Knoten
   const layoutDirty = new Set();
   const gridCheck = new Set();
@@ -403,7 +415,8 @@
   function applyEntry(n) {
     const o = n.o, e = n.el;
     if (o.seq === undefined || o.seq >= n.seq) {
-      if (e.value !== String(o.value ?? '')) e.value = String(o.value ?? '');
+      const soll = o.value === undefined || o.value === null ? '' : String(o.value);
+      if (e.value !== soll) e.value = soll;
       if (o.seq !== undefined) n.seq = Math.max(n.seq, o.seq);
     }
     e.type = o.show ? 'password' : 'text';
@@ -418,7 +431,7 @@
   function applyCombo(n) {
     const o = n.o, ro = (n.s.st || []).indexOf('readonly') >= 0;
     const values = o.values || [];
-    const val = String(o.value ?? '');
+    const val = o.value === undefined || o.value === null ? '' : String(o.value);
     const kind = ro ? 'select' : 'input';
     if (n.kind !== kind) {
       n.kind = kind; n.el.textContent = '';
@@ -727,9 +740,9 @@
     n.ipad = false;
     n.el.classList.remove('tk-sticky-ew');
   }
-  function margins(g) {
-    const px = g.padx || [0, 0], py = g.pady || [0, 0];
-    return `${py[0]}px ${px[1]}px ${py[1]}px ${px[0]}px`;
+  function margins(g, dazu) {
+    const px = g.padx || [0, 0], py = g.pady || [0, 0], d = dazu || 0;
+    return `${py[0] + d}px ${px[1] + d}px ${py[1] + d}px ${px[0] + d}px`;
   }
   function ipad(n, g) {
     if (g.ipadx || g.ipady) {
@@ -788,6 +801,7 @@
     items.sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e9) - (pos.has(b.id) ? pos.get(b.id) : 1e9));
     const box = n.box;
     if (!items.length) { box.replaceChildren(); box.classList.add('tk-col'); return; }
+    const dazu = ABSTAND ? 0 : box.classList.contains('k-Fluss') ? 4 : box.classList.contains('k-Reiter') ? 1 : 0;      // statt „gap“ in tk.css
     const cavs = [];
     let cur = { el: box, dir: null, start: [], end: [], nested: null };
     cavs.push(cur);
@@ -811,7 +825,7 @@
       const place = (k, first) => {
         resetGeo(k); ipad(k, k.g);
         const g = k.g, st = k.el.style;
-        st.margin = margins(g);
+        st.margin = margins(g, dazu);
         const fill = g.fill || 'none';
         if (!row) {
           st.alignSelf = (fill === 'x' || fill === 'both') ? 'stretch' : anchorH(g.anchor);

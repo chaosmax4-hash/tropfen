@@ -6,7 +6,7 @@ S = os.environ.get("TKWEB_OUT", os.path.join(HERE, "_out"))
 SRC = os.environ.get("TROPFEN_SRC", os.path.abspath(os.path.join(HERE, "..", "..")))
 
 class UI:
-    def __init__(self, port, view="-", home=None, cfg=None, w=412, h=915, dpr=1, src=SRC):
+    def __init__(self, port, view="-", home=None, cfg=None, w=412, h=915, dpr=1, src=SRC, alt=False):
         self.port = port
         os.makedirs(os.path.join(S, "shots"), exist_ok=True)
         home = home or os.path.join(S, "home"); os.makedirs(home, exist_ok=True)
@@ -21,6 +21,7 @@ class UI:
         self.b = self.pw.chromium.launch()
         self.ctx = self.b.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr, is_mobile=True, has_touch=True)
         self.pg = self.ctx.new_page()
+        if alt: self.alt_webview()
         self.errs = []
         self.pg.on("console", lambda m: self.errs.append(f"{m.type}: {m.text}") if m.type in ("error",) else None)
         self.pg.on("pageerror", lambda e: self.errs.append(f"pageerror: {e}"))
@@ -28,6 +29,16 @@ class UI:
         self.prompt_answer = "Neu"
         self.pg.goto(f"http://127.0.0.1:{port}/")
         self.pg.wait_for_timeout(1200)
+
+    def alt_webview(self):
+        """Wie eine „Android System WebView“ von 2020 (83, Android 11 ohne Updates): kein replaceChildren, kein „gap“ in Zeilen, kein „inset“"""
+        def ohne(route, *weg):
+            a = route.fetch(); t = a.text()
+            for w in weg: t = t.replace(w, "--weg-" + w)
+            route.fulfill(response=a, body=t)
+        self.ctx.route("**/tk.css", lambda x: ohne(x, "gap:", "inset:"))
+        self.ctx.route("**/tk.js", lambda x: ohne(x, "row-gap:"))
+        self.ctx.add_init_script("delete Element.prototype.replaceChildren; delete String.prototype.replaceAll; delete Array.prototype.at;")
 
     def wait(self, ms=400): self.pg.wait_for_timeout(ms)
     def top(self): return self.pg.locator(".tkwin:not(.hidden)").last

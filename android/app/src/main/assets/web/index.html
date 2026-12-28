@@ -15,6 +15,28 @@
 <div id="wins"></div>
 <div id="overlay"></div>
 <div id="toasts"></div>
+<script>
+/* Mit einer sehr alten „Android System WebView“ (vor 57) läuft die Oberfläche nicht. Statt eines Startbilds, das nie verschwindet: sagen, was hilft.
+   Bewusst in alter Schreibweise, denn genau dort muss es laufen. */
+(function () {
+  if (window.CSS && CSS.supports && CSS.supports('display', 'grid') && CSS.supports('color', 'var(--a)') && window.Promise && document.body.append) return;
+  var texte = {
+    de: ['Die Anzeige dieses Handys ist zu alt für Tropfen. Bitte aktualisiere „Android System WebView“ und „Chrome“ im Play Store und starte Tropfen dann neu.', 'Play Store öffnen'],
+    en: ['The display component of this phone is too old for Tropfen. Please update “Android System WebView” and “Chrome” in the Play Store, then start Tropfen again.', 'Open Play Store'],
+    zh: ['此手机的显示组件太旧，无法运行 Tropfen。请在 Play 商店中更新“Android System WebView”和“Chrome”，然后重新启动 Tropfen。', '打开 Play 商店'],
+    ja: ['この端末の表示コンポーネントが古すぎて Tropfen を表示できません。Play ストアで「Android System WebView」と「Chrome」を更新してから、Tropfen をもう一度起動してください。', 'Play ストアを開く']
+  };
+  var t = texte[(navigator.language || 'en').slice(0, 2).toLowerCase()] || texte.en, s = document.getElementById('splash'), m = s.querySelector('.msg');
+  s.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:#ffffff;color:#1b2027;padding:28px 20px;font:17px/1.5 sans-serif;text-align:center';
+  m.style.cssText = 'margin:18px 0'; m.textContent = t[0];
+  s.querySelector('.drop').style.cssText = 'width:64px;height:64px';
+  if (window.TkBridge && window.TkBridge.anzeigeAktualisieren) {
+    var b = document.createElement('button'); b.textContent = t[1]; b.style.cssText = 'font:inherit;padding:10px 18px';
+    b.onclick = function () { window.TkBridge.anzeigeAktualisieren(); }; s.appendChild(b);
+  }
+  window.zuAlt = true;
+})();
+</script>
 <script src="tk.js"></script>
 </body>
 </html>

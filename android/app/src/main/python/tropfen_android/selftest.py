@@ -22,8 +22,15 @@ def _libs():
     from tropfen.core.backends import CRYPTO_BACKEND, _AES_BACKEND, _HAS_ARGON2, _HAS_SCRYPT, _HAS_X
     from tropfen.core.linkkeys import HAS_KEM, HAS_X25519, KEM_BACKEND
     assert _HAS_X and _HAS_ARGON2 and _HAS_SCRYPT and _AES_BACKEND and HAS_X25519 and HAS_KEM, CRYPTO_BACKEND
+    stuecke = ""
+    if sys.maxsize < 1 << 32:                                    # 32 Bit: Argon2 auch ohne großes Stück Speicher (tropfen/core/argonteile.py)
+        from argon2.low_level import Type, hash_secret_raw
+        from tropfen.core import argonteile
+        assert argonteile.bibliothek() is not None, "libtropfenargon.so fehlt"
+        assert argonteile.rechnen(b"Probe", b"salzsalz", 2, 9000, 4, 64) == hash_secret_raw(b"Probe", b"salzsalz", 2, 9000, 4, 64, Type.ID), "Argon2 in Stücken rechnet falsch"
+        t0 = time.time(); argonteile.rechnen(b"Probe", b"salzsalz", 1, 327680, 4, 64); stuecke = f", Argon2 in Stücken: 320 MiB einmal in {time.time() - t0:.1f} s"
     return (f"Python {sys.version.split()[0]}, numpy {numpy.__version__}, cryptography {cryptography.__version__}, "
-            f"PyNaCl {getattr(nacl, '__version__', '?')}, {CRYPTO_BACKEND}, KEM={KEM_BACKEND}")
+            f"PyNaCl {getattr(nacl, '__version__', '?')}, {CRYPTO_BACKEND}, KEM={KEM_BACKEND}{stuecke}")
 
 
 def _base():
@@ -61,6 +68,25 @@ def _file_roundtrip():
         path = files[0] if files else None
     with open(path, "rb") as f: assert f.read() == data
     return f"3 MiB, S1 + S2 + S3, {os.path.basename(path)}"
+
+
+def _neues_397():
+    """Neue Wege der 3.9.7 mit den Bibliotheken des Handys: eine Datei für zwei Schlüsselbunde mit neun Zusatz-Schichten, Fehlerschutz, Ablauf, Notiz, verborgener
+       Größe und Unterschrift; dazu der QR-Code einer Notfallkarte, von einem verrauschten Bild wieder gelesen"""
+    import numpy as np
+    from tropfen.core import filecrypt as F, signatur
+    from tropfen.data import qr, qrlesen
+    d = tempfile.mkdtemp(prefix="tropfen-selbsttest-"); src = os.path.join(d, "neu.bin"); data = os.urandom(200_000) + "Grüße ".encode() * 9000
+    with open(src, "wb") as f: f.write(data)
+    ich, anna = ("Selbsttest-M1", "Selbsttest-M2", "Selbsttest-M3"), ("Anna-M1", "Anna-M2", "Anna-M3"); zeiten = []
+    F.encrypt_file(src, src + ".trpf", *ich, mehr=[(*anna, None)], schutz=2, zusatz=2, fuellen=True, unterschrift=signatur.neu(), angaben={"bis": int((time.time() + 3600) * 1000), "notiz": "Hallo"})
+    for i, m in enumerate((ich, anna)):
+        t0 = time.time(); r = F.decrypt_file(src + ".trpf", None, m[1], m[2], master1=m[0], dst=os.path.join(d, f"aus{i}")); zeiten.append(f"{time.time() - t0:.1f}s")
+        with open(r["path"], "rb") as f: assert f.read() == data
+    text = "TROPFEN-KARTE 1/2 " + "ABCD-EFGH-" * 12; feld = np.array(qr.encode(text), dtype=np.uint8)
+    bild = np.pad(np.kron(1 - feld, np.ones((5, 5), np.uint8)) * 200, 30, constant_values=200) + np.random.default_rng(7).integers(0, 40, dtype=np.uint8, size=[(n + 8) * 5 + 20 for n in feld.shape])
+    assert text.encode() in qrlesen.finden(bild), "QR-Code nicht gelesen"
+    return f"zwei Schlüsselbunde, neun Zusatz-Schichten, Unterschrift ({', '.join(zeiten)}), QR-Code vom Bild gelesen"
 
 
 def _audio_roundtrip():
@@ -165,6 +191,7 @@ def run(args=None):
     _check("Bibliotheken", _libs)
     _check("Text S1/S2/S3", _text_roundtrip)
     _check("Datei 3 MiB", _file_roundtrip)
+    _check("Neues aus 3.9.7", _neues_397)
     _check("Ton BFSK/OFDM", _audio_roundtrip)
     _check("Direktverbindung", _link)
     _check("Android-Audio", _audio_device)
