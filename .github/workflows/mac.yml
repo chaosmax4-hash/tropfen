@@ -27,3 +27,5 @@ jobs:
       - run: python tests/test_rechtsklick397.py
       - run: python tests/test_tresor397.py
       - run: python tests/test_update_mac397.py
+      # ein ganzer verschlüsselter Datenträger (Abbild am echten /dev/rdisk)
+      - run: python tests/test_usbstick397.py
