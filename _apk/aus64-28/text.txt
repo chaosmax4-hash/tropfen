@@ -1,35 +1,29 @@
 NICHT DA: ('Entsperren',) None
+getippt: ('Nein',) (238, 450)
+NICHT DA: ('Nein',) None
 getippt: ('Später',) (268, 633)
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Schlüssel',) None
-NICHT DA: ('Neuer Schlüsselbund…',) None
-Felder: []
-getippt: []
-NICHT DA: ('OK',) None
-danach: Welcome to Tropfen | Welcome to Tropfen | Close | Write securely in three steps | 1.  Create your own keyring – Tropfen generates it for you. | 2.  Give it to the other person: as a one-time QR, as a file | 3.  Type a text, press “Encrypt”, send it. The other side pr | Good to know | •  Until then the default keys apply. They are public: anyon | •  The encryption is checked against official test values, b | •  Radio: encryption is forbidden in amateur radio; for PMR4 | •  Discord plugin: Discord does not officially allow modifie | Simple for now: show only messages, files and drives | Create my own keyring… | Later | ? | File access | Like on the PC, Tropfen can encrypt and decrypt any file of  | Yes | No
-FEHLER Schlüsselbund Anna angelegt
-   da: Welcome to Tropfen | Welcome to Tropfen | Close | Write securely in three steps | 1.  Create your own keyring – Tropfen ge | 2.  Give it to the other person: as a on | 3.  Type a text, press “Encrypt”, send i | Good to know | •  Until then the default keys apply. Th | •  The encryption is checked against off | •  Radio: encryption is forbidden in ama | •  Discord plugin: Discord does not offi | Simple for now: show only messages, file | Create my own keyring… | Later | ? | File access | Like on the PC, Tropfen can encrypt and  | Yes | No
+NICHT DA: ('Nein',) None
+NICHT DA: ('Später',) None
+NICHT DA: ('Nein',) None
+getippt: ('Später',) (268, 615)
+getippt: ('Schlüssel',) (250, 112)
+getippt: ('Neuer Schlüsselbund…',) (94, 275)
+Felder: [('A1B2C3D4', 145, 314, ''), ('DULLUNGEN', 145, 314, ''), ('DACHADUS', 145, 314, ''), ('ÖLLERS55', 145, 314, ''), ('', 145, 314, ''), ('', 160, 226, 'focused')]
+getippt: [('A1B2C3D4', 145, 314, ''), ('DULLUNGEN', 145, 314, ''), ('DACHADUS', 145, 314, ''), ('ÖLLERS55', 145, 314, ''), ('', 145, 314, ''), ('Anna', 160, 226, 'focused')]
+getippt: ('OK',) (238, 292)
+danach: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Anna | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in the file | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyring among several people, for examp | “Save to file…” writes all keys readable into a file: anyone | Protect… | 1 saved, readable on this device – “Protect…” encrypts them | The keys – all four must be the same on both sides | The keys – all four must be the same on both sides | Master S1: | RAkAB-hv965-x2dSu-Dqenf-q67UR-87mkP | Generate | ≈175 bits – strong | S1: Tropfen’s own alphabet – dictionary, permutation, digrap | Master S2: | 4uDnh-RvRvG-b3M6d-2yiar-R6vNx-QCDz5 | Generate | ≈175 bits – strong | S2: XChaCha20-Poly1305. A separate key for every message (Ar | Master S3: | osuGr-hE5J3-Gb7VC-2R5fg-6Lp8d-LDXjJ-UXJ6i-jcQVW-J98S5 | Generate | ≈525 bits (with additional key) – very strong | S3: XChaCha20-Poly1305 once more plus AES-256, with a much m | Additional key: | zcv3H-JtSmB-rWvpa-5vxSo-iCyWH-LLsBH-NhbX2-nPZeG-k9LEa | Generate | From file… | Clear | set | Belongs to S3: a word, any file (e.g. a photo) or empty. | Generate all new… | Show keys | Fingerprint: 1A04-13F6-A645-42CF | The fingerprint is the same on both sides if all keys match  | Signature – shows that something really is from you | Signature – shows that something really is from you | Signatures… | Sign messages and files | You do not have one yet. It is most useful when several peop | Calendar (extra for S1) | Calendar (ex
+OK   Schlüsselbund Anna angelegt
 Performing Streamed Install
 Success
 
-FEHLER markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
-NICHT DA: ('Verschlüsseln',) None
-FEHLER der Code kommt in die andere App zurück (0 Zeichen)
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
-FEHLER markierter Code: wird gleich gelesen
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
-FEHLER mit dem Namen des Schlüsselbunds
-   da: Tropfen | There is no keyring of your own yet. Cre | Close
-NICHT DA: ('Kopieren',) None
-getippt: ('Schließen',) (236, 386)
+OK   markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt
+getippt: ('Verschlüsseln',) (236, 392)
+OK   der Code kommt in die andere App zurück (679 Zeichen)
+OK   markierter Code: wird gleich gelesen
+OK   mit dem Namen des Schlüsselbunds
+getippt: ('Kopieren',) (148, 380)
+getippt: ('Schließen',) (236, 380)
 OK   kein Absturz
 
-DIREKT IN ANDEREN APPS: 5 FEHLER
+DIREKT IN ANDEREN APPS: ALLES OK
 text: 0
