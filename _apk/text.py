@@ -1,7 +1,8 @@
-"""„Tropfen“ über markiertem Text, einmal ganz durch: Schlüsselbund anlegen, in der Kontakte-App einen Namen markieren, verschlüsseln lassen (ersetzt den Text), den Code markieren und lesen."""
-import json, os, re, subprocess, sys, time
+"""Direkt in anderen Apps, einmal ganz durch: Schlüsselbund anlegen; eine Probe-App gibt markierten Text hin wie ein fremdes Eingabefeld und zeigt, was zurückkommt;
+den Code wieder lesen; dasselbe mit der Kachel „Kopierter Text“ und der Zwischenablage."""
+import json, os, re, shlex, subprocess, sys, time
 sys.path.insert(0, os.path.join("android", "ci")); from finger import adb                  # noqa: E402
-OUT = sys.argv[1]; EN = json.load(open("tropfen/i18n/en.json", encoding="utf-8"))["texte"]; nr = [0]
+OUT = sys.argv[1]; EN = json.load(open("tropfen/i18n/en.json", encoding="utf-8"))["texte"]; nr = [0]; PKG = "de.tropfen.app"; schlecht = []
 
 
 def foto(n):
@@ -10,57 +11,52 @@ def foto(n):
 
 
 def da():
-    """Alles Sichtbare, auch aus kleinen Fenstern darüber (das Menü über einer Markierung ist ein eigenes)"""
-    adb("shell", "rm", "-f", "/sdcard/u.xml"); adb("shell", "uiautomator", "dump", "--windows", "/sdcard/u.xml"); x = adb("shell", "cat", "/sdcard/u.xml"); aus = []
-    if "<node" not in x: adb("shell", "uiautomator", "dump", "/sdcard/u.xml"); x = adb("shell", "cat", "/sdcard/u.xml")
+    adb("shell", "rm", "-f", "/sdcard/u.xml"); adb("shell", "uiautomator", "dump", "/sdcard/u.xml"); x = adb("shell", "cat", "/sdcard/u.xml"); aus = []
     for k in re.findall(r"<node [^>]*>", x):
         g = lambda n: (re.search(rf' {n}="([^"]*)"', k) or [0, ""])[1]; b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', k)
-        if b and (g("text") or g("content-desc")): aus.append((g("text"), g("content-desc"), g("class"), (int(b[1]) + int(b[3])) // 2, (int(b[2]) + int(b[4])) // 2))
+        if b and g("text"): aus.append((g("text"), (int(b[1]) + int(b[3])) // 2, (int(b[2]) + int(b[4])) // 2))
     return aus
 
 
-def zeig(n): foto(n); print(n, "|", " | ".join((t or "~" + c)[:50] for t, c, *_r in da())[:900], flush=True)
-def tipp(*soll, warte=2.5, versuche=6):
-    alle = {s for x in soll for s in (x, EN.get(x, x))}
-    for _ in range(versuche):
-        k = next((k for k in da() if k[0].strip() in alle or k[1].strip() in alle), None)
-        if k: adb("shell", "input", "tap", str(k[3]), str(k[4])); time.sleep(warte); print("getippt:", k, flush=True); return True
-        time.sleep(1.5)
-    print("NICHT DA:", soll, flush=True); return False
+def worte(*soll): return {s for x in soll for s in (x, EN.get(x, x))}
+def warte(passt, zeit=40):
+    ende = time.time() + zeit
+    while time.time() < ende:
+        d = da(); k = next((k for k in d if passt(k[0])), None)
+        if k: return k
+        time.sleep(1)
+    return None
 
 
-def lang(k):
-    """Antippen, warten, bis die Tastatur da ist (das Feld rutscht dann hoch), und dort lange drücken"""
-    adb("shell", "input", "tap", str(k[3]), str(k[4])); time.sleep(3); n = next((x for x in da() if x[0] == k[0] and x[2] == k[2]), k); x = min(n[3], 110) if len(n[0]) < 40 else n[3]
-    print("lange drücken:", x, n[4], flush=True); adb("shell", "input", "swipe", str(x), str(n[4]), str(x), str(n[4]), "1300"); time.sleep(2)
+def tipp(*soll, zeit=20, danach=1.5):
+    w = worte(*soll); k = warte(lambda t: t.strip() in w, zeit)
+    if k: adb("shell", "input", "tap", str(k[1]), str(k[2])); time.sleep(danach)
+    print("getippt:" if k else "NICHT DA:", soll, k and k[1:], flush=True); return bool(k)
 
 
-def menue():
-    """Im Menü über der Markierung „Tropfen“ antippen, notfalls hinter den drei Punkten"""
-    if any(k[0] == "Tropfen" for k in da()): return tipp("Tropfen")
-    return tipp("More options", "Weitere Optionen", versuche=3) and (time.sleep(1.5) or zeig("mehr") or tipp("Tropfen"))
+def ok(c, was):
+    foto(re.sub(r"\W+", "-", was)[:28]); print("OK  " if c else "FEHLER", was, flush=True)
+    if not c: schlecht.append(was); print("   da:", " | ".join(k[0][:40] for k in da())[:500], flush=True)
 
 
-adb("shell", "am", "start", "-W", "-n", "de.tropfen.app/.MainActivity"); time.sleep(6); tipp("Später", versuche=2)
-for _ in range(6):                                                 # der erste Tipp kommt manchmal, bevor die Seite zuhört
-    if any(k[0] in ("Neuer Schlüsselbund…", EN["Neuer Schlüsselbund…"]) for k in da()): break
-    tipp("Schlüssel", versuche=2)
-tipp("Neuer Schlüsselbund…"); zeig("neuer-bund")
-for _ in range(20):                                                # der Emulator ist langsam: warten, bis das Fenster mit dem Namen da ist
-    if any(k[0] == "OK" for k in da()): break
-    time.sleep(1.5)
-adb("shell", "input", "text", "Anna"); time.sleep(1.5); zeig("name"); tipp("OK"); time.sleep(6); zeig("bund-da")
-adb("shell", "am start -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact --es name HalloWelt"); time.sleep(5); zeig("kontakt"); tipp("CANCEL", "Cancel", "Skip", versuche=1); feld = None
-for _ in range(15):
-    feld = next((k for k in da() if "HalloWelt" in k[0]), None)
-    if feld: break
-    time.sleep(1.5)
-print("Feld:", feld, flush=True); gut = False
-if feld:
-    lang(feld); zeig("markiert")
-    if menue():
-        time.sleep(3); zeig("fenster"); tipp("Verschlüsseln"); time.sleep(8); zeig("ersetzt"); code = next((k for k in da() if len(k[0]) > 200), None); print("CODE:", code and (len(code[0]), code[0][:40]), flush=True)
-        if code:
-            lang(code); tipp("Select all", "Alles auswählen", versuche=1); zeig("code-markiert")
-            if menue(): time.sleep(8); zeig("gelesen"); gut = any(k[0] == "HalloWelt" for k in da())
-print("DIREKT IM TEXT:", "OK" if gut else "NICHT GESCHAFFT", flush=True)
+def probe(text, lesen=False):
+    adb("shell", "am", "force-stop", "de.tropfen.probe"); adb("shell", f"am start -n de.tropfen.probe/.Probe --es text {shlex.quote(text)} --ez lesen {str(lesen).lower()}")
+
+
+adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(5); tipp("Entsperren", zeit=3); tipp("Später", zeit=3)
+for _ in range(8):                                                 # der erste Tipp kommt manchmal, bevor die Seite zuhört
+    if warte(lambda t: t in worte("Neuer Schlüsselbund…"), 3): break
+    tipp("Schlüssel", zeit=5)
+tipp("Neuer Schlüsselbund…"); warte(lambda t: t == "OK", 30); adb("shell", "input", "text", "Anna"); time.sleep(1.5); tipp("OK"); ok(bool(warte(lambda t: t == "Anna", 30)), "Schlüsselbund Anna angelegt")
+print(adb("install", "-r", "probe.apk"), flush=True)
+probe("HalloWelt"); ok(bool(warte(lambda t: t == "Anna", 60)), "markierter Text: Das kleine Fenster fragt nach dem Schlüsselbund, Anna ist gewählt"); tipp("Verschlüsseln")
+k = warte(lambda t: t.startswith("ZURUECK"), 60); code = k[0].split(": ", 1)[1] if k else ""; ok(bool(re.fullmatch(r"[a-z2-7]{200,}", code)), f"der Code kommt in die andere App zurück ({len(code)} Zeichen)")
+probe(code or "nichts", True); ok(bool(warte(lambda t: t == "HalloWelt", 60)), "markierter Code: wird gleich gelesen"); ok(any("Anna" in k[0] for k in da()), "mit dem Namen des Schlüsselbunds")
+tipp("Kopieren"); tipp("Schließen")
+if int(adb("shell", "getprop", "ro.build.version.sdk").strip() or 0) >= 29:
+    kachel = f"{PKG}/.TextKachel"; adb("shell", "cmd", "statusbar", "add-tile", kachel); time.sleep(3); adb("shell", "cmd", "statusbar", "click-tile", kachel)
+    ok(bool(warte(lambda t: t == "Anna", 60)), "Kachel: nimmt den kopierten Text und fragt nach dem Schlüsselbund"); tipp("Verschlüsseln")
+    ok(bool(warte(lambda t: t in worte("Verschlüsselt und kopiert. Füge den Code jetzt in der anderen App ein."), 60)), "Kachel: verschlüsselt und kopiert"); tipp("Schließen")
+    adb("shell", "cmd", "statusbar", "click-tile", kachel); ok(bool(warte(lambda t: t == "HalloWelt", 60)), "Kachel noch einmal: liest den kopierten Code"); tipp("Schließen")
+tot = adb("logcat", "-d", "-s", "AndroidRuntime:E"); ok("FATAL EXCEPTION" not in tot, "kein Absturz"); print(tot[-1500:] if "FATAL" in tot else "", flush=True)
+print("DIREKT IN ANDEREN APPS:", "ALLES OK" if not schlecht else f"{len(schlecht)} FEHLER", flush=True)

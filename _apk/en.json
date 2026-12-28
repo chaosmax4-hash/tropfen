@@ -4244,6 +4244,10 @@
   "Einen Moment …": "One moment …",
   "Tropfen öffnen": "Open Tropfen",
   "Achtung: Dieser Schlüsselbund ist leicht zu erraten.": "Attention: This keyring is easy to guess.",
-  "Speicher dieses Geräts": "Storage of this device"
+  "Speicher dieses Geräts": "Storage of this device",
+  "Ziehe die Leiste von oben ganz herunter, tippe auf den Stift und ziehe „Kopierter Text“ nach oben.": "Pull the panel down from the top completely, tap the pencil and drag “Copied text” upwards.",
+  "Kachel „Kopierter Text“ hinzufügen…": "Add the tile “Copied text”…",
+  "Für jede App: Text kopieren, die Leiste herunterziehen und diese Kachel antippen. Einen Tropfen-Code liest sie gleich, anderen Text verschlüsselt sie und kopiert den Code. In vielen Apps steht „Tropfen“ auch direkt im Menü über markiertem Text.": "For every app: copy text, pull the panel down and tap this tile. It reads a Tropfen code right away; it encrypts any other text and copies the code. In many apps “Tropfen” is also right in the menu above selected text.",
+  "Verschlüsselt und kopiert. Füge den Code jetzt in der anderen App ein.": "Encrypted and copied. Now paste the code in the other app."
  }
 }

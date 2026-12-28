@@ -32,6 +32,11 @@ if int(adb("shell", "getprop", "ro.build.version.sdk").strip() or 0) >= 29:
         if gut: break
     foto("gesperrt"); schlecht += not gut; print("TROPFEN-KACHEL:", "OK (gesperrt, alles verdeckt)" if gut else f"FEHLER {[x[0][:30] for x in da][:14]}", flush=True); auf = ist(da, "Entsperren")
     if auf: adb("shell", "input", "tap", str(auf[1]), str(auf[2])); time.sleep(3)
+    adb("shell", "cmd", "statusbar", "add-tile", f"{PKG}/.TextKachel"); time.sleep(3); adb("shell", "cmd", "statusbar", "click-tile", f"{PKG}/.TextKachel"); gut = False; SAETZE = ("In der Zwischenablage ist kein Text.", FAELLE[1][3])
+    for _ in range(12):                                            # je nachdem, ob gerade etwas kopiert ist
+        time.sleep(1.5); da = knoepfe(); gut = any(ist(da, t) for t in SAETZE) and bool(ist(da, "Schließen"))
+        if gut: break
+    foto("kopiert"); schlecht += not gut; print("TROPFEN-KACHEL 2:", "OK" if gut else f"FEHLER {[x[0][:30] for x in da][:14]}", flush=True); adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
 adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(3); foto("danach")
 if "FATAL EXCEPTION" in adb("logcat", "-d", "-s", "AndroidRuntime:E"): schlecht += 1; print("TROPFEN-IMTEXT: Absturz", flush=True)
 sys.exit(schlecht > 0)
