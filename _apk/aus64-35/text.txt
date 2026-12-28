@@ -1,0 +1,19 @@
+NICHT DA: ('Später',)
+getippt: ('Keys', '', 'android.widget.Button', 249, 111)
+getippt: ('Keys', '', 'android.widget.Button', 249, 111)
+getippt: ('Keys', '', 'android.widget.Button', 249, 111)
+getippt: ('Keys', '', 'android.widget.Button', 249, 111)
+getippt: ('Keys', '', 'android.widget.Button', 249, 111)
+getippt: ('Keys', '', 'android.widget.Button', 249, 111)
+NICHT DA: ('Neuer Schlüsselbund…',)
+neuer-bund | 4:46 | ~Android System notification:  | ~Wifi signal full. | ~Phone signal full. | ~Battery charging, 100 percent. | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Keyring: | Default (publicly known) | Protection: | S1 + S2 + S3 – highest security | Valid: | always | Warning: these are the default keys – anyone with  | Your text – or a Tropfen code you want to decrypt: | Encrypt | Decrypt | Ready. | Keyring: Default (publicly known)  ·  Protection:  | Tropfen is locked | You locked everything. | Your texts and keys are hidden. Without a password | Unlock
+name | 4:48 | ~Android System notification:  | ~Wifi signal full. | ~Phone three bars. | ~Battery charging, 100 percent. | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Keyring: | Default (publicly known) | Protection: | S1 + S2 + S3 – highest security | Valid: | always | Warning: these are the default keys – anyone with  | Your text – or a Tropfen code you want to decrypt: | Encrypt | Decrypt | Ready. | Keyring: Default (publicly known)  ·  Protection:  | Tropfen is locked | You locked everything. | Your texts and keys are hidden. Without a password | Unlock
+NICHT DA: ('OK',)
+bund-da | 4:48 | ~Android System notification:  | ~Wifi signal full. | ~Phone signal full. | ~Battery charging, 100 percent. | Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Keyring: | Default (publicly known) | Protection: | S1 + S2 + S3 – highest security | Valid: | always | Warning: these are the default keys – anyone with  | Your text – or a Tropfen code you want to decrypt: | Encrypt | Decrypt | Ready. | Keyring: Default (publicly known)  ·  Protection:  | Tropfen is locked | You locked everything. | Your texts and keys are hidden. Without a password | Unlock
+kontakt | 4:48 | ~Android System notification:  | ~Wifi signal full. | ~Phone signal full. | ~Battery charging, 100 percent. | Add to contacts | Save | HalloWelt | Last name | More details | Add to existing
+NICHT DA: ('CANCEL', 'Cancel', 'Skip')
+Feld: ('HalloWelt', '', 'android.widget.EditText', 158, 449)
+markiert | 4:49 | ~Android System notification:  | ~Wifi signal full. | ~Phone signal full. | ~Battery charging, 100 percent. | ~Open features menu | ~Sticker Keyboard | ~GIF Keyboard | ~Clipboard | ~Settings | ~Theme settings | ~Use voice typing | ~q | 1 | ~w | 2 | ~e | 3 | ~r | 4 | ~t | 5 | ~y | 6 | ~u | 7 | ~i | 8 | ~o | 9 | ~p | 0 | ~a | ~s | ~d | ~f | ~g | ~h | ~j | ~k | ~l | ~Shift | ~z | ~x | ~c | ~v | ~b | ~n | ~m | ~Delete | ~Symbol keyboard | ~, | ~Emoji button | ~Space | ~. | ~Next | Add to contacts | Save | HalloW4elt | Last name | More details | Add to existing
+NICHT DA: ('More options', 'Weitere Optionen')
+DIREKT IM TEXT: NICHT GESCHAFFT
+text: 0
