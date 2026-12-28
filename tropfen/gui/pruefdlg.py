@@ -4,8 +4,7 @@ import os, queue
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from tropfen import resources
-from tropfen.core import filecheck
+from tropfen.core import angaben, filecheck
 from tropfen.core.teile import nur_erste
 from tropfen.core.filecrypt import FILE_EXT
 from tropfen.data import kontakte, signaturen
@@ -147,6 +146,11 @@ class PruefDialog(B.Fenster):
             z.append(_t(f"Verloren: {human_size(b['verloren'])}. Noch heil: {human_size(b.get('heil', 0))}.") if b["verloren"] else
                      _t("Vom Inhalt fehlt nichts – „Retten“ macht wieder eine heile Datei daraus."))
         if b.get("unterschrift"): z.append(signaturen.zeile(b["unterschrift"], self.ordner)[0])
+        a = b.get("angaben") or {}
+        if b.get("mehrere"): z.append(_t("Für mehrere Schlüsselbunde verschlüsselt."))
+        if a.get("bis"): z.append(_t(f"Tropfen öffnet sie bis {angaben.datum(a['bis'])}."))
+        if a.get("einmal"): z.append(_t("Sie lässt sich auf jedem Gerät nur einmal öffnen."))
+        if a.get("notiz"): z.append(_t("Notiz:") + " " + a["notiz"])
         if ganz: z.append(_t("„Reparieren“ schreibt daraus eine heile Kopie. Einen Schlüssel braucht das nicht."))
         self.genau.set("\n".join(z))
 

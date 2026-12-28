@@ -9,12 +9,13 @@
    Einzeln: jede Datei des Ordners wird für sich zu .trpf (gleiche Ordnerstruktur im Ziel)."""
 import collections, os, queue, shutil, stat, tarfile, threading, time
 
+from tropfen.errors import klartext
 from tropfen.resources import geduldig
 
 BLOCK = 512
 
 
-class FolderError(Exception):
+class FolderError(ValueError):
     pass
 
 
@@ -22,13 +23,20 @@ def _rel(root: str, path: str) -> str:
     return os.path.relpath(path, root).replace(os.sep, "/")
 
 
+def lesbar(pfad: str) -> bool:
+    try:
+        with open(pfad, "rb"): return True
+    except OSError: return False
+
+
 def plan(folder: str):
-    """[(TarInfo, Pfad|None)], Gesamtgröße des tar-Stroms. Nur Ordner und normale Dateien (Verknüpfungen,
-       Geräte usw. werden übersprungen und gezählt)."""
+    """([(TarInfo, Pfad|None)], Gesamtgröße des tar-Stroms, Anzahl Übersprungener, Name, Gesperrte). Nur Ordner und normale Dateien (Verknüpfungen,
+       Geräte usw. werden übersprungen und gezählt). Gesperrte: Dateien, die sich gerade nicht öffnen lassen – ein Programm hält sie fest oder das
+       Benutzerkonto darf sie nicht lesen. Sie kommen nicht mit, statt den ganzen Ordner aufzuhalten."""
     folder = os.path.abspath(folder)
     if not os.path.isdir(folder): raise FolderError(f"Kein Ordner: {folder}")
     top = os.path.basename(folder.rstrip("/\\")) or "Ordner"
-    entries, skipped, total = [], 0, 0
+    entries, skipped, total, gesperrt = [], 0, 0, []
     for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
         dirnames.sort(); filenames.sort()
         keep = []
@@ -47,13 +55,14 @@ def plan(folder: str):
             try: st = os.lstat(p)
             except OSError: skipped += 1; continue
             if not stat.S_ISREG(st.st_mode): skipped += 1; continue
+            if not lesbar(p): gesperrt.append(_rel(folder, p)); continue
             ti = tarfile.TarInfo(f"{top}/{_rel(folder, p)}")
             ti.size = st.st_size; ti.mtime = int(st.st_mtime); ti.mode = 0o644
             entries.append((ti, p))
     for ti, _p in entries:
         total += len(ti.tobuf(tarfile.PAX_FORMAT, "utf-8", "surrogateescape")) + ti.size + (-ti.size % BLOCK)
     total += 2 * BLOCK
-    return entries, total, skipped, top
+    return entries, total, skipped, top, gesperrt
 
 
 class TarStream:
@@ -61,7 +70,7 @@ class TarStream:
        geaendert: Dateien, in die während des Lesens ein Programm geschrieben hat (davon ist nur drin, was vorher da war)."""
 
     def __init__(self, folder: str, geplant: tuple = None):
-        self.entries, self.size, self.skipped, top = geplant or plan(folder)
+        self.entries, self.size, self.skipped, top, self.gesperrt = geplant or plan(folder)
         self.geaendert = []
         self.name = top + ".tar"
         try: self.mtime = int(os.stat(folder).st_mtime)
@@ -232,20 +241,20 @@ class FolderSink:
         if ok and self.err: raise FolderError(f"Ordner entpacken: {self.err}")
 
 
-def encrypt_folder(folder: str, dst: str, master1: str, master2: str, master3: str, extra=None, schutz: int = 0, geplant: tuple = None,
-                   zusatz: int = 0, teile: int = 0, unterschrift: bytes = None) -> dict:
+def encrypt_folder(folder: str, dst: str, master1: str, master2: str, master3: str, extra=None, geplant: tuple = None, **wahl) -> dict:
+    """wahl: alles, was encrypt_file sonst noch kann (schutz, zusatz, teile, unterschrift, mehr, fuellen, angaben)."""
     from tropfen.core.filecrypt import encrypt_file
     src = TarStream(folder, geplant)
-    info = encrypt_file(None, dst, master1, master2, master3, extra, compress=False,
-                        file_type={"desc": "Ordner (tar)", "compressible": False}, source=src,
-                        meta_extra={"ordner": True, "dateien": src.files}, schutz=schutz, zusatz=zusatz, teile=teile, unterschrift=unterschrift)
-    return dict(info, dateien=src.files, uebersprungen=src.skipped, geaendert=src.geaendert)
+    info = encrypt_file(None, dst, master1, master2, master3, extra, compress=False, file_type={"desc": "Ordner (tar)", "compressible": False}, source=src,
+                        meta_extra={"ordner": True, "dateien": src.files}, **wahl)
+    return dict(info, dateien=src.files, uebersprungen=src.skipped, geaendert=src.geaendert, gesperrt=src.gesperrt)
 
 
-def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str, master3: str, extra=None, log=None, schutz: int = 0,
-                        ueberschreiben: bool = False, zusatz: int = 0, teile: int = 0, unterschrift: bytes = None) -> dict:
+def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str, master3: str, extra=None, log=None, ueberschreiben: bool = False,
+                        **wahl) -> dict:
     """Jede Datei einzeln zu .trpf – gleiche Unterordner im Ziel. Alle teilen sich ein S3-Salz: Die langsame Ableitung läuft einmal
-       je Ordner statt einmal je Datei (1000 Dateien: Sekunden statt einer halben Stunde)."""
+       je Ordner statt einmal je Datei (1000 Dateien: Sekunden statt einer halben Stunde). Eine Datei, die sich nicht lesen lässt, hält die anderen
+       nicht auf: Sie steht danach in „fehler“ [(Pfad, Grund)]."""
     from tropfen.core.filecrypt import encrypt_file, FILE_EXT
     from tropfen.data.fileio import _im_ordner
     folder = os.path.abspath(folder); out_folder = os.path.abspath(out_folder)
@@ -253,7 +262,7 @@ def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str
         raise FolderError("Zielordner darf nicht im Quellordner liegen.")
     if os.path.isdir(out_folder) and os.listdir(out_folder) and not ueberschreiben:
         raise FolderError(f"Im Zielordner liegt schon etwas: {out_folder}. Bitte einen neuen oder leeren Ordner nehmen.")
-    n, skipped, salz, pfade = 0, 0, os.urandom(32), {}
+    n, skipped, salz, pfade, fehler = 0, 0, os.urandom(32), {}, []
     for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if not os.path.islink(os.path.join(dirpath, d)))
         tgt = os.path.join(out_folder, os.path.relpath(dirpath, folder))
@@ -261,8 +270,12 @@ def encrypt_folder_each(folder: str, out_folder: str, master1: str, master2: str
         for fn in sorted(filenames):
             p = os.path.join(dirpath, fn)
             if not os.path.isfile(p) or os.path.islink(p): skipped += 1; continue
-            pfade[p] = encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), master1, master2, master3, extra, salt3=salz, schutz=schutz, zusatz=zusatz,
-                                    teile=teile, unterschrift=unterschrift)["path"]
+            try: pfade[p] = encrypt_file(p, os.path.join(tgt, fn + FILE_EXT), master1, master2, master3, extra, salt3=salz, **wahl)["path"]
+            except (PermissionError, FileNotFoundError) as e: fehler.append((p, klartext(e))); continue      # gesperrt, nicht lesbar oder gerade gelöscht
+            except ValueError as e:                             # ein Programm schreibt gerade hinein; alles andere betrifft jede Datei
+                if "während des Verschlüsselns" not in str(e): raise
+                fehler.append((p, klartext(e))); continue
             n += 1
             if log: log(f"{n}: {os.path.relpath(p, folder)}")
-    return {"dateien": n, "uebersprungen": skipped, "ziel": out_folder, "pfade": pfade}
+    if fehler and not n: raise FolderError(fehler[0][1])
+    return {"dateien": n, "uebersprungen": skipped, "ziel": out_folder, "pfade": pfade, "fehler": fehler}

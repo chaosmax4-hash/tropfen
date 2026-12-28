@@ -5,7 +5,6 @@ sys.path.insert(0, os.path.join(HERE, "fake_tk")); sys.path.insert(0, HERE); sys
 D = tempfile.mkdtemp(); os.environ["HOME"] = D; os.environ["TROPFEN_CONFIG"] = os.path.join(D, "cfg", "einstellungen.json")
 from loadmod import load
 N = load(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".."), "NEW")
-from tkinter import messagebox
 Q = []
 def mk():
     a = N.App(); a.after = lambda ms, fn: Q.append(fn); return a

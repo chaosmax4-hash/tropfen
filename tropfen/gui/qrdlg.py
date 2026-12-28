@@ -64,12 +64,16 @@ class QRDialog(B.Fenster):
         self.canvas._tropfen_fest = True
         self.info = tk.StringVar(value="Zum QR gehört ein Code mit 12 Zeichen. Sag ihn der anderen Person am besten am Telefon oder persönlich.")
         self.info_lbl = B.text(k, textvariable=self.info, rolle="mut"); self.info_lbl.pack(fill="x", pady=(8, 0))
+        if inhalt and inhalt()["ziele"]["art"] in ("gist", "repo"):        # (Grok P-1) was tun, wenn jemand mitgelesen hat
+            B.hinweis(k, koppeln.TOKEN_HINWEIS, pady=(8, 4))
+            ttk.Button(k, text="GitHub-Token erneuern…", command=lambda: B.webseite(koppeln.TOKEN_SEITE, self)).pack(anchor="w")
         if not inhalt:
             k = B.karte(f, "Von einem anderen Gerät übernehmen", pady=(0, 0))
             B.text(k, "Den Link aus der Handy-Kamera hier einfügen:").pack(fill="x", pady=(0, 4))
             row2 = B.Fluss(k); row2.pack(fill="x")
             self.paste = row2.dazu(ttk.Entry(row2, width=30), dehnen=True)
             row2.dazu(ttk.Button(row2, text="Übernehmen", command=self.take))
+            row2.dazu(ttk.Button(row2, text="Aus Foto oder Scan…", command=self.bild))
         B.knopfzeile(f, ("Schließen", self.close, "rechts"))
         self.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -123,6 +127,12 @@ class QRDialog(B.Fenster):
         code = (_t("Code: ") + self.code + "   ") if self.code else ""
         self.info.set(code + _t("noch {0}:{1}").replace("{0}", str(left // 60)).replace("{1}", f"{left % 60:02d}"))
         self.after_id = self.after(1000, self.tick)
+
+    def bild(self):
+        """(3.9.7) QR-Code aus einem Bild lesen, z. B. einem Bildschirmfoto"""
+        from tropfen.gui.kartendlg import aus_bild
+        t = aus_bild(self).strip()
+        if t: self.paste.delete(0, "end"); self.paste.insert(0, t); self.take()
 
     def take(self):
         t = self.paste.get().strip()

@@ -1,5 +1,5 @@
 """tkweb – Variablen, Ereignisse, Misc/Wm/Widget-Grundklassen mit pack/grid/place."""
-import sys, time
+import time
 from tkweb import core
 from tkweb.core import RT, TclError, call, jsonable, mark, pad2, pad4, queue_msg
 

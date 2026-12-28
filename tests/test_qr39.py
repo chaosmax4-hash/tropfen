@@ -54,9 +54,8 @@ ok(kind(lambda: qrbund.open_qr(rc["text"])) == "code" and kind(lambda: qrbund.op
 ok("Anna-S2" not in json.dumps(qrbund.peek(rc["text"])["_body"]), "mit Code: Geheimnisse nicht im Klartext im QR")
 ok(kind(lambda: qrbund.open_qr(rc["text"], "K7PX-9QÄZ-34MN")) == "code" and kind(lambda: qrbund.norm_code("ÄÖÜ-1234")) == "code",
    "(Grok C-09) Umlaute im Code: klare Meldung statt eines leeren Passworts")
-import zlib as _z, base64 as _b
+import zlib as _z
 body = qrbund.peek(rc["text"])["_body"]
-from tropfen.core.primitives import hkdf_sha512 as _h
 k2, k1 = qrbund._keys("K7PX-9QAZ-34MN", qrbund._unb64u(body["s"]))
 nonce = qrbund._unb64u(body["n"])
 innen = qrbund._xdec(qrbund._unb64u(body["c"]), f"Tropfen/qr2|{body['id']}|{body['exp']}".encode(), nonce, k2)

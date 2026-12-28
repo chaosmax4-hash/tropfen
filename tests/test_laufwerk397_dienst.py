@@ -634,7 +634,7 @@ if root is not None:
     G.WIN = True
     STATE["calls"].clear()
     aufrufe_u, fertig_u, klicks = [], [], ["Explorer-Fenster schließen und nochmal", "Trotzdem übernehmen"]
-    def umw(ken, name, schutz, fortschritt=None, mit_wh=True, erzwingen=False, gruendlich=False, sichern=None):
+    def umw(ken, name, schutz, fortschritt=None, mit_wh=True, erzwingen=False, gruendlich=False, sichern=None, zusatz=False):
         aufrufe_u.append((ken, erzwingen, gruendlich))
         if not erzwingen:
             raise W.LaufwerkBenutzt("Das Laufwerk wird gerade benutzt (offene Dateien oder Fenster).", "")

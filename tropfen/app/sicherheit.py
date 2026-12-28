@@ -77,6 +77,20 @@ def _alle(kontakt_ordner: str) -> list:
     return aus
 
 
+ALT_MONATE, SEHR_ALT = 12, 24
+
+
+def _alter(kontakt_ordner: str):
+    """Wie lange gibt es den ältesten gespeicherten Schlüsselbund schon? None, solange keiner ein Jahr alt ist."""
+    alt = (0, "")
+    try:
+        for name, _pw, pfad in kontakte.list_all(kontakt_ordner): alt = max(alt, (kontakte.monate_alt(kontakte.erstellt(pfad)), name))
+    except (OSError, ValueError): return None
+    if alt[0] < ALT_MONATE: return None
+    return _punkt("warn" if alt[0] >= SEHR_ALT else "info", "Alter der Schlüssel", _t(
+        f"„{alt[1]}“ ist seit {alt[0]} Monaten derselbe. Ein neuer begrenzt den Schaden, falls ihn doch einmal jemand bekommen hat."), "schluessel")
+
+
 def _stufe(until: int):
     return {1: _punkt("err", "Schutz", "Eingestellt ist nur S1. Das tarnt, verschlüsselt aber nicht wirklich.", "stufe3"),
             2: _punkt("ok", "Schutz", "S1 + S2: sicher verschlüsselt. Noch stärker wäre S3.", "stufe3"),
@@ -129,7 +143,7 @@ def punkte(m1: str, m2: str, m3: str, extra: str, until: int, einstellungen: dic
     kd = os.path.join(ordner, kontakte.DIR_NAME)
     try: geschuetzt = tresor.zustand(ordner) != "aus"
     except ValueError: geschuetzt = False
-    return [p for p in (_schluessel(m1, m2, m3, extra, gewuerfelt), _gleiche(m1, m2, m3, _alle(kd)), _stufe(until), _gespeicherte(ordner, kd),
+    return [p for p in (_schluessel(m1, m2, m3, extra, gewuerfelt), _gleiche(m1, m2, m3, _alle(kd)), _alter(kd), _stufe(until), _gespeicherte(ordner, kd),
                         _sync(kd, geschuetzt), _updates(einstellungen), _bausteine()) if p]
 
 

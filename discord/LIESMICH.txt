@@ -1,4 +1,4 @@
-TROPFEN FÜR DISCORD 1.4.14  (BetterDiscord, Vencord und Discord im Browser)
+TROPFEN FÜR DISCORD 1.4.15  (BetterDiscord, Vencord und Discord im Browser)
 ==========================================================================
 
 Verschlüsselt deine Nachrichten und Dateien direkt in Discord. Discord selbst sieht nur den Code. Die Tropfen-App auf PC und
@@ -57,7 +57,13 @@ GUT ZU WISSEN
     VENCORD_INSTALLIEREN.bat noch einmal starten. Die Schlüsselbunde bleiben erhalten.
   • Discord erlaubt veränderte Programme wie BetterDiscord und Vencord offiziell nicht. Das Risiko trägst du.
 
-NEU IN 1.4.14 (zur Tropfen-App 3.9.7)
+NEU IN 1.4.15 (zur Tropfen-App 3.9.7)
+  • Nachrichten und Dateien, die von selbst verschwinden oder nur einmal aufgehen: Seite „Dieser Kanal“, „Gültig“.
+  • Aus Versehen offen geschrieben? „Löschen und verschlüsselt senden“ steht gleich darunter.
+  • Dateien für mehrere Personen, mit Notiz und verborgener Größe. Notfallkarten zum Ausdrucken.
+  • Zusatz-Schichten: vier oder alle neun. Liste der Schlüsselbunde mit Suche, Alter und Stärke.
+
+NEU IN 1.4.14
   • Große Dateien teilt Tropfen von selbst in Teile, die Discord annimmt. Beim Empfänger genügt ein Klick.
   • Unterschrift: Unter der Nachricht steht, wer sie wirklich geschrieben hat, auch wenn viele denselben Schlüsselbund haben.
   • Zusatz-Schichten: Auf Wunsch liegen vier weitere Verfahren aus vier Ländern über S3.

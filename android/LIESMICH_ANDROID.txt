@@ -10,6 +10,7 @@ INSTALLIEREN
      Tropfen-…-android-32bit.apk.
   2. Antippen und „Aus dieser Quelle installieren“ erlauben.
   Updates installieren sich über die alte App, Schlüsselbunde und Einstellungen bleiben erhalten.
+  Mit der App „Obtainium“ geht es auch: dort github.com/chaosmax4-hash/tropfen eintragen.
 
 ERLAUBNISSE (Android fragt erst, wenn sie gebraucht werden)
   • Dateien: damit Tropfen Dateien jeder Größe lesen und speichern kann.
@@ -32,7 +33,8 @@ LIVE-FUNK AM HANDY
 GUT ZU WISSEN
   • S1 + S2 + S3 braucht kurz rund 450 MB freien Arbeitsspeicher. Auf Handys mit wenig Speicher dauert es länger.
   • Gespeicherte Schlüsselbunde liegen im privaten Speicher der App und verschwinden mit ihr. Sichere sie vorher mit „In Datei
-    speichern…“ oder dem Geräte-Sync. „Schützen…“ verschlüsselt sie auf dem Gerät.
+    speichern…“ oder dem Geräte-Sync. „Schützen…“ verschlüsselt sie auf dem Gerät; entsperren geht dann auch mit Fingerabdruck
+    oder Gesicht (ab Android 11).
   • Im Amateurfunk ist Verschlüsseln verboten. Bei PMR446, Freenet und CB hängt es vom Land ab, ob Datenfunk erlaubt ist.
 
 SELBST BAUEN

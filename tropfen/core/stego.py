@@ -253,7 +253,7 @@ def image_read(data: bytes, n_bytes: int = 0):
     except StegoError:
         raise
     except Exception as e:
-        raise StegoError(f"Dieses Bild lässt sich nicht lesen ({e}).")
+        raise StegoError(f"Dieses Bild lässt sich nicht lesen ({e}).") from None
     try:                                                   # Android: BitmapFactory (JPG, PNG, WebP, HEIF …)
         from java import jclass
         BF = jclass("android.graphics.BitmapFactory"); BM = jclass("android.graphics.Bitmap")

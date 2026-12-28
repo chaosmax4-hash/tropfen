@@ -134,7 +134,7 @@ export function x25519Shared(sk, pub) {
 export const _x25519 = x25519;
 
 // ---------- ML-KEM-768 und ML-KEM-1024 (3.9.2) ----------
-const N = 256, Q = 3329;
+const Q = 3329;
 const PAR = { 768: { K: 3, DU: 10, DV: 4 }, 1024: { K: 4, DU: 11, DV: 5 } };
 export const KEM1024_EK_LEN = 1568, KEM1024_CT_LEN = 1568;
 /** Stufe aus der Länge eines Kapselschlüssels (1184 -> 768, 1568 -> 1024) */

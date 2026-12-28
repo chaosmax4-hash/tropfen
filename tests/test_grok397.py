@@ -73,10 +73,10 @@ def fall(name, aendern):
     with open(src, "wb") as f: f.write(os.urandom(300 << 10))
     schon = [False]
 
-    def prog(frac, text=None):
+    def prog(frac, text=None, *mehr):
         if not schon[0]:
             schon[0] = True; aendern(src)
-        return alt_progress(frac, text)
+        return alt_progress(frac, text, *mehr)
     resources.progress = prog
     try:
         e = fehler(lambda: FC.encrypt_file(src, dst, M1, M2, M3, compress=False))
@@ -501,9 +501,11 @@ ok(rc == 0 and out.strip() and "Standardwerte" in err, "C1: öffentliche Standar
 UMG = {"TROPFEN_MASTER1": "Umgebung-S1 #1", "TROPFEN_MASTER2": "Umgebung-S2 #2", "TROPFEN_MASTER3": "Umgebung-S3 #3",
        "TROPFEN_ZUSATZ": "Umgebung-Z"}
 rc, code, err = cli("verschluesseln", "--stufe", "2", "--text", "über Umgebungsvariablen", env=UMG)
+ok(rc == 1 and "leicht zu erraten" in err and not code, "C1: leicht zu erratende Schlüssel nur mit --unsicher")
+rc, code, err = cli("verschluesseln", "--stufe", "2", "--text", "über Umgebungsvariablen", "--unsicher", env=UMG)
 rc2, out2, err2 = cli("entschluesseln", "--text", code.strip(), env=UMG)
 ok(rc == 0 and rc2 == 0 and out2.strip() == "über Umgebungsvariablen", "C1: Schlüssel aus Umgebungsvariablen (nicht in der Prozessliste)")
-rc, code, err = cli("verschluesseln", "--stufe", "2", "--master-stdin",
+rc, code, err = cli("verschluesseln", "--stufe", "2", "--master-stdin", "--unsicher",
                     stdin="Umgebung-S1 #1\nUmgebung-S2 #2\nUmgebung-S3 #3\nUmgebung-Z\nText aus stdin\nzweite Zeile")
 rc2, out2, err2 = cli("entschluesseln", "--text", code.strip(), env=UMG)
 ok(rc == 0 and rc2 == 0 and out2 == "Text aus stdin\nzweite Zeile\n", "C1: --master-stdin: erste 4 Zeilen Schlüssel, Rest ist der Text")

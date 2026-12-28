@@ -25,6 +25,9 @@ mit dem GANZEN Schlüsselbund: Master S1, Master S2, Master S3 + Zusatzschlüsse
   Dazu: Wiederherstellungsschlüssel „wiederherstellung2“ – 512 Zeichen aus allen Tropfen-Alphabeten (639 Zeichen,
   ≈ 4 772 Bit) oder gar keiner, „auto“ (Windows DPAPI, nur wenn
   gewünscht) und Schlüsseldatei. Ein Passwort-Platz und der 48-Ziffern-Schlüssel gehen ab Format 2 nicht.
+Format 6 (3.9.7, auf Wunsch): Format 3 und darüber die vier Zusatz-Schichten Kalyna-128/256 → Kuznyechik → SM4 → ARIA-256, jede als XTS
+  mit eigenen Schlüsseln (zusatzxts.py; Hauptschlüssel = 7 × 64 Byte). Diese Nummer bleibt auch während einer Umwandlung und mit unlesbaren
+  Stellen stehen: Schon sie hält ältere Fassungen fern, und die Felder dafür sind dieselben wie bei Format 4 und 5.
 Format 4 gibt es nur WÄHREND einer Umwandlung (verschlüsseln oder entschlüsseln); danach steht wieder das eigentliche Format
 (Feld „v_fertig“) im Kopf. Es sagt älteren Fassungen: Hände weg. Neu daran (seit 23.12.2026): die Belegungskarte und das
 Journal mit dem fertigen Geheimtext.
@@ -54,13 +57,16 @@ MiB = 1 << 20
 MAGIC = b"TROPFEN-LAUFWERK"                 # 16 Byte
 JMAGIC = b"TROPFEN-JOURNAL\x00"            # 16 Byte
 FORMAT = 3                                  # neue Laufwerke: echtes S1 → S2 → S3 mit Schlüsselbund
-FORMATE = (1, 2, 3)                         # lesbar
+FORMAT_MEHR = 6                             # dazu die vier Zusatz-Schichten (zusatzxts.py)
+FORMATE = (1, 2, 3, FORMAT_MEHR)            # lesbar
 FORMAT_WANDELT = 4                          # nur während einer Umwandlung (Belegungskarte, Journal mit Geheimtext)
 FORMAT_STELLEN = 5                          # solange es unlesbare Stellen gibt, während und nach einer Umwandlung
 STELLEN_MAX = 1000                          # mehr davon: die Platte geht kaputt, da hilft kein Weitermachen
 ALTFORMAT_ANLEGEN = False                   # (Grok B10/L-01) ältere Formate (1: ein Passwort, eine Schicht; 2) NEU anlegen: nur in
                                             # Tests, die das alte Format prüfen – sonst nie (S1 → S2 → S3 immer)
-MASTER_LEN = {1: 64, 2: 192, 3: 192}        # Format 1: eine Schicht, ab Format 2: drei (S1, S2, S3)
+FORMAT_HOECHST = 6                          # größte Nummer, die diese Fassung kennt
+MASTER_LEN = {1: 64, 2: 192, 3: 192, 6: 448}         # Format 1: eine Schicht, ab Format 2: drei (S1, S2, S3), Format 6: sieben
+MASTER_BUND = (192, 448)                    # Hauptschlüssel, die nur mit dem ganzen Schlüsselbund aufgehen
 META = 32 * MiB                             # Verwaltungsbereich am Ende des Trägers
 HDR = 64 << 10                              # eine Kopf-Kopie
 OFF_HEAD = 1 * MiB                          # virtueller GPT-Anfang (1 MiB, verschlüsselt)
@@ -80,7 +86,9 @@ MIN_DATA = 16 * MiB
 CIPHER = "aes-256-xts"
 CIPHER2 = "S1>S2>S3 aes-256-xts"            # Format 2 bis zum 22.12. vormittags: drei XTS-Schichten
 CIPHER3 = "S1(1a-1d, Daten)>S2 aes-256-xts>S3 aes-256-xts"
-VERFAHREN = {(1, CIPHER): "eine", (2, CIPHER2): "drei", (2, CIPHER3): "s1", (3, CIPHER3): "s1"}
+CIPHER6 = CIPHER3 + ">kalyna-128/256-xts>kuznyechik-xts>sm4-xts>aria-256-xts"
+VERFAHREN = {(1, CIPHER): "eine", (2, CIPHER2): "drei", (2, CIPHER3): "s1", (3, CIPHER3): "s1", (6, CIPHER6): "mehr"}
+CHIFFRE = {1: CIPHER, 2: CIPHER2, 3: CIPHER3, 6: CIPHER6}
 
 # Partitionstyp „Tropfen-Laufwerk“: Windows bindet ihn nicht ein (kein „Datenträger formatieren?“).
 GPT_TROPFEN = "045826eb-5fc4-44b8-b2ca-223fc7fb4a7b"
@@ -126,7 +134,7 @@ def format_von(kopf: dict) -> int:
 def stempeln(kopf: dict):
     """Die Nummer im Kopf passend zum Inhalt setzen – sie hält ältere Fassungen fern, die ihn falsch verstünden."""
     fmt = format_von(kopf)
-    v = FORMAT_STELLEN if kopf.get("stellen") else FORMAT_WANDELT if kopf["zustand"] in ("verschluesseln", "entschluesseln") else fmt
+    v = fmt if fmt >= FORMAT_MEHR else FORMAT_STELLEN if kopf.get("stellen") else FORMAT_WANDELT if kopf["zustand"] in ("verschluesseln", "entschluesseln") else fmt
     kopf["v"] = v
     if v == fmt:
         kopf.pop("v_fertig", None)
@@ -135,8 +143,8 @@ def stempeln(kopf: dict):
 
 
 def verfahren(kopf: dict) -> str:
-    """Sektor-Verfahren eines Laufwerks: „eine“ XTS-Schicht, „drei“ XTS-Schichten oder „s1“ (echtes S1, dann zwei
-       XTS-Schichten). Unbekannte Kombination → KopfFehler: lieber gar nicht öffnen als mit dem falschen Verfahren."""
+    """Sektor-Verfahren eines Laufwerks: „eine“ XTS-Schicht, „drei“ XTS-Schichten, „s1“ (echtes S1, dann zwei
+       XTS-Schichten) oder „mehr“ (wie „s1“, darüber die vier Zusatz-Schichten). Unbekannte Kombination → KopfFehler: lieber gar nicht öffnen als mit dem falschen Verfahren."""
     v = VERFAHREN.get((format_von(kopf), kopf.get("chiffre")))
     if not v:
         raise KopfFehler("Dieses Laufwerk benutzt ein Verfahren, das diese Tropfen-Version nicht kennt – bitte Tropfen "
@@ -308,7 +316,7 @@ def slot_neu(vid: bytes, master: bytes, art: str, secret, name: str = "", kdf: d
     if art == "wiederherstellung" and len(master) != MASTER_LEN[1]:
         raise KopfFehler("Laufwerke mit S1 → S2 → S3 haben nur den Wiederherstellungsschlüssel mit 512 Zeichen")
     if art == "bund":
-        if len(master) != MASTER_LEN[2]:
+        if len(master) not in MASTER_BUND:
             raise KopfFehler("Schlüsselbund-Plätze gibt es nur bei Laufwerken mit S1 → S2 → S3")
         kdf = _bund_kdf(kdf)
         kek = _bund_kek(secret, salt, kdf)
@@ -357,14 +365,14 @@ def slot_pruefen(slot) -> str:
     werte = {}
     for feld, laenge in (("salz", 32), ("nonce", 12), ("ct", None)):
         v = slot.get(feld)
-        if not isinstance(v, str) or len(v) > 400: return f"{feld} fehlt"
+        if not isinstance(v, str) or len(v) > 800: return f"{feld} fehlt"
         try:
             werte[feld] = unb64(v)
         except (binascii.Error, ValueError, UnicodeEncodeError):
             return f"{feld} ist kein Base64"
         if laenge is not None and len(werte[feld]) != laenge: return f"{feld} hat die falsche Länge"
-    erlaubt = {"bund": (MASTER_LEN[2],), "passwort": (MASTER_LEN[1],), "wiederherstellung": (MASTER_LEN[1],),
-               "wiederherstellung2": (MASTER_LEN[2],)}.get(art, tuple(MASTER_LEN.values()))
+    erlaubt = {"bund": MASTER_BUND, "passwort": (MASTER_LEN[1],), "wiederherstellung": (MASTER_LEN[1],),
+               "wiederherstellung2": MASTER_BUND}.get(art, tuple(MASTER_LEN.values()))
     if len(werte["ct"]) - 16 not in erlaubt: return "verschlüsselter Schlüssel hat die falsche Länge"
     kdf = slot.get("kdf")
     if art == "passwort":
@@ -401,8 +409,8 @@ def slot_oeffnen(vid: bytes, slot: dict, secret):
 
 
 def master_neu(fmt: int = FORMAT) -> bytes:
-    """Zufälliger Hauptschlüssel: Format 1 = 64 Byte (eine XTS-Schicht), ab Format 2 = 3 × 64 Byte (S1, S2, S3).
-       XTS verlangt zwei verschiedene Hälften je Schicht."""
+    """Zufälliger Hauptschlüssel: Format 1 = 64 Byte (eine XTS-Schicht), ab Format 2 = 3 × 64 Byte (S1, S2, S3), Format 6 = 7 × 64 Byte
+       (dazu je Zusatz-Schicht eigene). XTS verlangt zwei verschiedene Hälften je Schicht."""
     teile = []
     for _ in range(MASTER_LEN[fmt] // 64):
         k = os.urandom(64)
@@ -419,10 +427,15 @@ def mac_key(master: bytes) -> bytes:
     return hkdf(master, b"", b"Tropfen-LW/kopf-mac")
 
 
-def kopf_bytes(body: dict, master: bytes) -> bytes:
+def kopf_mit_mac(body: dict, master: bytes) -> dict:
     b = dict(body)
     b.pop("mac", None)
     b["mac"] = hmac.new(mac_key(master), canon(b), hashlib.sha256).hexdigest()
+    return b
+
+
+def kopf_bytes(body: dict, master: bytes) -> bytes:
+    b = kopf_mit_mac(body, master)
     raw = canon(b)
     if len(raw) > HDR - 64:
         raise KopfFehler("Kopf zu groß (zu viele Schlüsselplätze)")
@@ -433,7 +446,7 @@ def kopf_bytes(body: dict, master: bytes) -> bytes:
 def kopf_zu_neu(blob: bytes) -> bool:
     """Kopf einer NEUEREN Tropfen-Version? Der darf nie als „kein Tropfen-Laufwerk“ gelten – sonst würde angeboten, das
        Laufwerk neu zu verschlüsseln, und die Schlüssel wären weg."""
-    return len(blob) >= 64 and blob[:16] == MAGIC and struct.unpack_from("<H", blob, 16)[0] > FORMAT_STELLEN
+    return len(blob) >= 64 and blob[:16] == MAGIC and struct.unpack_from("<H", blob, 16)[0] > FORMAT_HOECHST
 
 
 def kopf_parsen(blob: bytes):
@@ -446,11 +459,17 @@ def kopf_parsen(blob: bytes):
     raw = blob[64:64 + n]
     if hashlib.sha256(raw).digest() != blob[24:56]:
         return None
+    d = kopf_aus_json(raw)
+    return d if d is not None and d["v"] == fmt else None
+
+
+def kopf_aus_json(raw: bytes):
+    """Der Kopf als dict, wenn alle Felder die richtige Art haben, sonst None."""
     try:
         d = json.loads(raw.decode("utf-8"))
     except Exception:
         return None
-    return d if isinstance(d, dict) and d.get("v") == fmt and _kopf_felder_ok(d) else None
+    return d if isinstance(d, dict) and _ganz(d.get("v")) and d["v"] in FORMATE + (FORMAT_WANDELT, FORMAT_STELLEN) and _kopf_felder_ok(d) else None
 
 
 def _kopf_felder_ok(d: dict) -> bool:
@@ -463,10 +482,10 @@ def _kopf_felder_ok(d: dict) -> bool:
     if not (_ganz(d.get("sektoren")) and d["sektoren"] >= 0): return False
     if not (_ganz(d.get("seq", 0)) and d.get("seq", 0) >= 0): return False
     if d.get("zustand") not in ZUSTAENDE: return False
-    if d["v"] in (FORMAT_WANDELT, FORMAT_STELLEN):
+    if d["v"] in (FORMAT_WANDELT, FORMAT_STELLEN, FORMAT_MEHR):
         k, st, nt = d.get("karte"), d.get("stellen", []), d.get("nachtrag")
         if d["v"] == FORMAT_WANDELT and d["zustand"] not in ("verschluesseln", "entschluesseln"): return False
-        if not _ganz(d.get("v_fertig")) or d["v_fertig"] not in FORMATE: return False
+        if d["v"] != FORMAT_MEHR and (not _ganz(d.get("v_fertig")) or d["v_fertig"] not in (1, 2, 3)): return False
         if not isinstance(st, list) or len(st) > 2 * STELLEN_MAX: return False
         if not all(isinstance(x, list) and len(x) == 3 and all(_ganz(y) and y >= 0 for y in x) and x[1] and x[2] in (0, 1, 3) for x in st): return False
         if nt is not None and not (isinstance(nt, dict) and isinstance(nt.get("mac"), str) and isinstance(nt.get("wo"), list) and nt["wo"]

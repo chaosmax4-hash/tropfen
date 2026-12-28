@@ -82,7 +82,7 @@ if os.name != "nt":                                            # (GPT-CODE-13) s
     ok(m1 == 0o700 and os.stat(os.path.join(T, "ziel")).st_mode & 0o777 == os.stat(T + "/klein").st_mode & 0o777, "beim Entpacken nur für dich lesbar, danach wie jeder andere Ordner")
 # Pfad-Ausbruch im tar wird abgelehnt
 import tarfile, io
-evil = io.BytesIO(); 
+evil = io.BytesIO()
 with tarfile.open(fileobj=evil, mode="w", format=tarfile.PAX_FORMAT) as tf:
     ti = tarfile.TarInfo("x/../../boese.txt"); ti.size = 3; tf.addfile(ti, io.BytesIO(b"abc"))
 class Src:

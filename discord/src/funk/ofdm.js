@@ -642,7 +642,7 @@ function frameDemod(y, P, t0, hdr, dims, tag) {
   return dm;
 }
 function decodePayload(dm, P, hdr, dims, tag) {
-  const { b, ri } = hdr, { k, ncw, H, S } = dims, code = ldpcCode(LDPC_N, k), nbits = ncw * LDPC_N;
+  const { b } = hdr, { k, ncw, H, S } = dims, code = ldpcCode(LDPC_N, k), nbits = ncw * LDPC_N;
   const perm = interleaver(tag, nbits), scr = prbsBits(cat(tag, utf8("/scr")), nbits);
   const padBits = prbsBits(cat(tag, utf8("/pad")), dims.nq * b - nbits);
   const dmask = dataMask(P, S, H);

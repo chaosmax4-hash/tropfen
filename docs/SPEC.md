@@ -96,7 +96,9 @@ key, so someone who knows two keyrings could build one message that opens differ
 Master S1 or S2 can be tested before S3 is opened.
 
 A signed message (§4.6) differs only inside: `payload = 0x05 ‖ binding ‖ pad_len ‖ random(pad_len) ‖ signature(102, already sent through
-S1) ‖ UTF-8(S1 text)`, with the same rule for `pad_len`. From outside it cannot be told apart from an unsigned one.
+S1) ‖ UTF-8(S1 text)`, with the same rule for `pad_len`. From outside it cannot be told apart from an unsigned one. The low bits of the first
+byte say what follows the padding: bit 0 = signature (102 bytes), bit 1 = details (8 bytes, §4.7), always in this order; so 0x06 has details
+only and 0x07 both. Bit 2 is always set.
 
 Generation 3 (3.0 to 3.9.6, MUST still be read, MUST NOT be written): random 24-byte nonce, `root2₃`,
 `S2_CONTEXT₃ = "Tropfen3/S2|XChaCha20-Poly1305|HKDF-SHA512(Wurzel,Nonce)"`, `payload = 0x03 ‖ pad_len ‖ random(pad_len) ‖
@@ -122,11 +124,12 @@ the 2.x format. A valid S3 tag means that the inner bytes are S2 of the same gen
 text is S1 of the same generation. The 2.x format (read only, desktop app) is tried only for masters of up to 4096
 characters, because its key derivation grows with the length of the master.
 
-**Extra layers (optional, 3.9.7):** with the switch "Zusatz-Schichten" on, `c3` additionally goes through the four ciphers of §4.5 and the
-tag uses another context; nothing else changes. Length and look stay the same. Readers compute both tags (the slow derivation runs once)
-and learn from the one that matches whether the layers are on.
+**Extra layers (optional, 3.9.7):** with the setting "Zusatz-Schichten" on, `c3` additionally goes through the ciphers of set 1 or set 2
+(§4.5) and the tag uses another context; nothing else changes. Length and look stay the same. Readers compute all three tags (the slow
+derivation runs once) and learn from the one that matches which set is on, if any.
 ```
-Z    = "Kalyna-256/512 > Kuznyechik > SM4 > ARIA-256"
+Z    = "Kalyna-256/512 > Kuznyechik > SM4 > ARIA-256"                                                      (set 1)
+     = the same ‖ " > Camellia-256 > SEED > LEA-256 > Serpent-256 > Twofish-256"                           (set 2)
 S3_CONTEXT_Z = "Tropfen3.9.7/S3+Zusatz|" ‖ Z ‖ "|CTR|HMAC-SHA512-256"
 c4   = extra(material(HKDF(k("zusatz", 64), nonce, "Tropfen/extra|Nachricht", 64)), 0)(c3)          k(…) as in §2.3
 tag  = HMAC-SHA-512(k_mac, S3_CONTEXT_Z ‖ salt ‖ nonce ‖ c4)[0:32]          raw3 = salt ‖ salt ‖ salt ‖ nonce ‖ tag ‖ c4
@@ -171,9 +174,9 @@ transposition and mask:
 | one-time QR v2 | k1 (§8) | `"Tropfen/qr2"` | nonce |
 
 ### 4.5 Extra layers (`Zusatz-Schichten`, 3.9.7)
-Four block ciphers from four countries, each with its own key, on top of S1 → S2 → S3 – never instead of them, off by default, and never for
-drives. If one of the methods had a backdoor, the others would still protect. They do not help against a backdoor in the random number
-generator, in the key derivation or in the program itself.
+Block ciphers from many countries, each with its own key, on top of S1 → S2 → S3 – never instead of them, off by default. Set 1 is the first
+four, set 2 all nine. Drives use the first four in another mode (§11). If one of the methods had a backdoor, the others would still protect.
+They do not help against a backdoor in the random number generator, in the key derivation or in the program itself.
 
 | Order | Cipher | Standard | Key | Block |
 |---|---|---|---|---|
@@ -181,15 +184,21 @@ generator, in the key derivation or in the program itself.
 | 2 | Kuznyechik (Russia) | GOST R 34.12-2015, RFC 7801 | 32 | 16 |
 | 3 | SM4 (China) | GB/T 32907-2016 | 16 | 16 |
 | 4 | ARIA-256 (South Korea) | KS X 1213, RFC 5794 | 32 | 16 |
+| 5 | Camellia-256 (Japan) | RFC 3713 | 32 | 16 |
+| 6 | SEED (South Korea) | RFC 4269 | 16 | 16 |
+| 7 | LEA-256 (South Korea) | KS X 3246, ISO/IEC 29192-2 | 32 | 16 |
+| 8 | Serpent-256 (Europe) | AES finalist | 32 | 16 |
+| 9 | Twofish-256 (USA) | AES finalist | 32 | 16 |
 
 ```
 material(h)    = for each cipher in order: HKDF(h, "", "Tropfen/extra/" ‖ name, key + block − 8)        name = "Kalyna" | "Kuznyechik" | "SM4" | "ARIA"
-                 = its key ‖ the first block − 8 bytes of its counter block                               (192 bytes in total)
+                 = its key ‖ the first block − 8 bytes of its counter block                               | "Camellia" | "SEED" | "LEA" | "Serpent" | "Twofish"
+                                                                                                          (192 bytes for set 1, 376 for set 2)
 extra(m, z)(x) = for each cipher in order: x = x XOR stream       stream = E(key, start ‖ u64_be((z + i) mod 2^64)) for block i = 0, 1, …
 ```
-The same operation removes the layers again. No value of `(h, z + i)` may ever be used twice. Reference: `tropfen/core/zusatz.py`,
-`tropfen/laufwerk/kern/zusatz.h` (also inside the WebAssembly core); vectors: `tests/vectors/zusatz.json`; the official test values of all
-four standards are in `tests/test_zusatz397.py`.
+The same operation removes the layers again. No value of `(h, z + i)` may ever be used twice. Reference: `tropfen/core/zusatz.py` and
+`zusatz2.py`, `tropfen/laufwerk/kern/zusatz.h` and `zusatz2.h` (also inside the WebAssembly core); vectors: `tests/vectors/zusatz.json` and
+`zusatz2.json`; the official test values of the standards are in `tests/test_zusatz397.py` and `tests/test_zusatz2_397.py`.
 
 ### 4.6 Signatures (3.9.7)
 Whoever has the keyring can read *and* write. A signature shows which of these people wrote something. It is optional, made with Ed25519
@@ -199,8 +208,9 @@ whom something was signed.
 CTX       = "Tropfen-Unterschrift/1/"
 binding   = HKDF(root2, "", CTX ‖ "Bindung|2", 32)                        messages with S1 + S2
             HKDF(root2 ‖ S3 secret (§2.3), "", CTX ‖ "Bindung|3", 32)      messages with S1 + S2 + S3, and files
+            HKDF(G, hh, "Tropfen3.4/Datei/Mehrere|Unterschrift", 32)       files for several keyrings (§5, version 6): bound to the whole header
 signature = time(6, big-endian, ms since 1970) ‖ public key(32) ‖ Ed25519(secret, CTX ‖ kind ‖ 0x00 ‖ binding ‖ time ‖ content)(64)      (102 bytes)
-  message:  kind = "Nachricht"   content = h = SHA-512(UTF-8(S1 text))
+  message:  kind = "Nachricht"   content = h ‖ details (§4.7, the 8 bytes before S1; nothing if there are none)       h = SHA-512(UTF-8(S1 text))
             in the envelope (§4.2) it is sent through S1 first: S1-Daten(HKDF(root1, h, CTX ‖ "S1", 32), CTX ‖ "S1").encrypt(signature, h[0:16])
   file:     kind = "Datei"       content = SHA-512(block 0 as it is stored, with its padding) ‖ SHA-512(the file)
 ID        = upper(hex(SHA-512(CTX ‖ "Kennung|" ‖ public key)[0:12])) in groups of 4                       (24 characters, for comparing by phone)
@@ -210,6 +220,19 @@ someone else as if it had been written for them. Verifiers MUST refuse public ke
 show a wrong signature as wrong, not as missing. Messages with S1 alone are not signed. Honest limits: the time is what the sender claims,
 and Ed25519 does not withstand a large quantum computer (forging would still need the keyring as well; the encryption is not affected).
 Reference: `tropfen/core/signatur.py` = `discord/src/signatur.js`; vectors: `tests/vectors/signatur.json`.
+
+### 4.7 Details of a message: expiry and "only once" (3.9.7)
+```
+CTX     = "Tropfen-Angaben/1/"
+details = u16_be(bit 0 = only once) ‖ u48_be(expiry in ms since 1970, 0 = none)                                                          (8 bytes)
+          in the envelope (§4.2) sent through S1: S1-Daten(HKDF(root1, h, CTX ‖ "S1", 32), CTX ‖ "S1").encrypt(details, h[0:16])        h as in §4.6
+```
+Only with S1 + S2 or S1 + S2 + S3. Readers MUST refuse a message whose other bits are set (a newer Tropfen is needed), MUST NOT show the text once the
+expiry has passed, and MUST show an "only once" text a single time per device. For that they remember only
+`hex(SHA-256(CTX ‖ "Kennung|" ‖ nonce))[0:32]` (nonce of S2; for files `n2`) and when it was opened (`einmal.json`), never any content; if this list
+cannot be read or written, the message stays closed. Files carry the same in their metadata (§5). Honest limits: whoever has seen the content can keep
+it, and somebody with the keyring and a program of their own is not bound by it. Reference: `tropfen/core/angaben.py`, `tropfen/data/einmal.py` =
+`discord/src/angaben.js`, `einmal.js`; vectors: `tests/vectors/angaben.json`.
 
 ## 5. File container `.trpf`
 Every file goes through all three layers, always in this order: S1 → S2 → S3. Writers MUST write version 3 with stage 3; there is no
@@ -249,10 +272,30 @@ Block 0 is the metadata, JSON (UTF-8) padded with spaces to a multiple of 64 byt
 the file in 1 MiB pieces; the `last` bit marks the final block (block 0 when the file is empty). Decoders MUST verify
 every tag, the final `last` flag, the total size, the stage-3 HMAC and that nothing follows the end.
 
-**Extra layers (version 5):** exactly like version 3, but `head[4] = 0x05`, `head[7] = 0x01` (the set of ciphers), and the ciphertext of
+Further optional metadata (3.9.7): `"bis"` (expiry, ms since 1970), `"einmal": 1` (only once, both as in §4.7), `"notiz"` (a note for the recipient,
+at most 2000 characters), `"fuellung": 1` (hidden size, below).
+
+**Extra layers (version 5):** exactly like version 3, but `head[4] = 0x05`, `head[7] = 0x01` or `0x02` (the set of ciphers, §4.5), and the ciphertext of
 every block additionally goes through §4.5:
 `c = extra(material(HKDF(k("zusatz", 64), n3, "Tropfen3.4/Datei/S3|zusatz", 64)), i · 2^24)(AESCTR(…)(e))`, `k(…)` = §2.3 with `salt3`. A
 reader that does not know the number in `head[7]` MUST say that a newer Tropfen is needed.
+
+**Several keyrings and hidden size (version 6, 3.9.7 from 27 Dec 2026):** like version 3 (or 5: `head[7]` = 0, 1 or 2 names the extra layers), with
+`head[4] = 0x06`. Flag bit 1 = for several keyrings. The file then gets a random secret `G` of 64 bytes, and behind the header stand the envelopes:
+```
+basis     = head as in version 3, with stage 3                    hb = SHA-512("Tropfen3.4/Datei/head|" ‖ basis)[0:32]
+head      = basis ‖ N ‖ envelope[0] … envelope[N−1]               N (1 byte) = smallest of 4, 8, 16, 32, 64, 128 that is enough;   128 bytes each
+envelope  = for the keyring in place p: seal(p, bind ‖ S1-Daten(k1, …).encrypt(G, u64_be(p)))      all keys, nonces and layers as version 3/5 with THIS
+            keyring, block number p, aad = hb ‖ u64_be(p) ‖ 0x00; seal = S2, then S3 (then the extra layers). Places are drawn at random, free ones are random bytes.
+keys      = sub(l, s, n) = HKDF(G, s, "Tropfen3.4/Datei/Mehrere|" ‖ l, n):   k1 = sub("S1", n1, 32), k2 = sub("S2", n2, 32), bind = sub("Bindung", n2, 32),
+            k_aead, k_shake, k_aes = sub("S3|aead" | "S3|shake" | "S3|aes", n3, 32), k_mac = sub("S3|mac", n3, 64), extra layers: material(sub("S3|zusatz", n3, 64))
+```
+The blocks follow as always; `hh` and the HMAC cover the whole head including the envelopes. Nobody sees for whom a file is, and only roughly for how many.
+A reader derives its own keys once and tries every envelope with them. A signature is bound to the whole head, so that no recipient can pass a signed file
+on as if it had been written for somebody else.
+Hidden size (`"fuellung": 1` in the metadata): after the data and before the signature come blocks of zero bytes until the whole file has the next step of
+the Padmé scheme: for `n > 4096` with `e = ⌊log2 n⌋`, `m = 2^(e − bits(e)) − 1`: `(n + m) & ~m`, otherwise 4096. That is at most 6 % more. Readers drop these
+blocks and MUST check that they are zero.
 
 **Signature:** the metadata then contain `"unterschrift": 1`, and after the data there is one more block, never compressed and encrypted like
 the others: `"TRPS" ‖ 0x01 ‖ signature` (§4.6). It carries the `last` bit, so it cannot be cut off without notice; if it is missing or
@@ -361,8 +404,11 @@ written as a tombstone – and is kept as `….beschaedigt-DATE-…` when the me
 `1 ≤ t ≤ 6`, `8192 ≤ m ≤ 524288`, `1 ≤ p ≤ 4`, `t·m ≤ 786432` – anything else is refused without computing. A NEW vault
 is only created with a password of at least 50 bits (estimated like the strength meter; e.g. 5 random words).
 Storage: a cloud-synced folder (plus conflict copies `tropfen-sync*.trps`), a secret GitHub gist (file `tropfen-sync.trps`),
-a file in a private repository, or an HTTP server (`GET`/`PUT` with `ETag`/`If-Match`, see `tools/sync_server.py`; without a token it
-only listens on 127.0.0.1).
+a file in a private repository, or an HTTP server (`GET`/`PUT` with `ETag`/`If-Match`; `tropfen/data/syncserver.py`, started with one click in the app
+or with `tropfen sync-server`; without a token it only listens on 127.0.0.1). For use from the internet the app puts Caddy in front of it
+(`tropfen/data/caddy.py`: fixed version and SHA-256, downloaded once), which gets a certificate for the user's own address; the server itself then listens
+on 127.0.0.1 only. If the same keyring was changed on two devices since the last sync, the newer change counts, the other version goes to the bin, and the
+program says so.
 
 **Pairing a device (3.9.7):** a one-time QR (§8) whose content is not a keyring but
 `{"format":"tropfen-koppeln","v":1,"ziele":{"art":"gist"|"repo"|"server"|"ordner", …},"pw":sync password,"auto":bool}`
@@ -383,13 +429,20 @@ tresor.json = {"format":"tropfen-tresor","v":1,"id":id,"probe":hex(HKDF(K, id, "
        kek = Argon2id("Tropfen/Tresor/" ‖ A ‖ "|" ‖ secret, salt, t, m KiB, p, 32)     secret: NFKC(password) or the 512 characters (NFC)
        ct  = XC(HKDF(kek, salt, "Tropfen/Tresor/Schloss/S2", 32), nonce, aad = id ‖ "|" ‖ A)(
              S1-Daten(HKDF(kek, salt, "Tropfen/Tresor/Schloss/S1", 32), "Tropfen/Tresor/Schloss").encrypt(K, nonce))        (§4.4)
+  {"art":"fido:" ‖ hex(SHA-256(credential id))[0:12],"kdf":"hkdf","kennung":B64(credential id),"name":…,"zeit":"YYYY-MM-DD hh:mm","salt":B64(16),"nonce":…,"ct":…}
+       at most 8. secret = the 32 bytes that a FIDO2 security key, Windows Hello or a passkey computes with "hmac-secret"/"prf" from
+       SHA-256("Tropfen/Tresor/Sicherheitsschluessel|" ‖ id); relying party "chaosmax4-hash.github.io"; user verification (PIN, finger, face) required
+       kek = HKDF-SHA-512(secret, salt, "Tropfen/Tresor/fido", 32); ct as above with A = the value of "art"
+  {"art":"finger","dienst":"finger","daten":…}      AES-256-GCM key in the Android Keystore that only works right after a strong fingerprint or face check
 secret file (.trpk) = "TRPK" ‖ 01 ‖ nonce(24) ‖ XC(HKDF(K, id, "Tropfen/Tresor/S2", 32), nonce, aad = "Tropfen/Tresor/Datei|" ‖ kind)(
                       S1-Daten(HKDF(K, id, "Tropfen/Tresor/S1", 32), "Tropfen/Tresor").encrypt(content, nonce))     kind = "bund" | "auto" | "sync" | "unterschrift"
 file name of a keyring = "p_" ‖ hex(HMAC-SHA-256(HKDF(K, id, "Tropfen/Tresor/Namen", 32), casefold(name)))[0:24] ‖ ".trpk"
 plugin/web entries     = {"trpk": B64(secret file)} for "keyrings" (kind "bund") and "sync" (kind "sync"); entry "tresor" = tresor.json
 ```
 Readers check the KDF values BEFORE computing (`1 ≤ t ≤ 6`, `8192 ≤ m ≤ 524288`, `1 ≤ p ≤ 4`). New passwords need at least
-50 bits; one lock of kind "konto" or "passwort" must remain. The recovery key uses the 639-character alphabet of the drives.
+50 bits; one lock of kind "konto", "passwort", "fido:…" or "finger" must remain, and a security key or finger never without a password, account or
+recovery key next to it (a lost one would otherwise lock everything for good). The recovery key uses the 639-character alphabet of the drives. In the Discord
+plugin there is no "fido:…" lock: the key would belong to discord.com.
 Switching on writes the locks first, then every secret: encrypted, read back, compared, and only then the readable version is
 deleted; switching off works the same way backwards and removes `tresor.json` last, so an interruption at any point is
 finished by the next opening. While locked, nothing is written (never readable data over encrypted data), the device sync does
@@ -465,6 +518,16 @@ refused with a hint to update the sender. The inflated keyring is limited to 256
 Readers MUST reject expired codes (`now > exp`) and MUST remember accepted `id`s per device and reject them again ("one-time").
 The fragment is never sent to a server; the web app removes it from the address bar immediately.
 
+## 8b. Emergency cards (3.9.7)
+A recovery key or a part of a split keyring on paper: a page without scripts, the content as one or two QR codes and once more in characters.
+```
+lines   = the 512 characters in lines of 64, or the part in lines of 64
+code i  = "Tropfen " ‖ i ‖ "/" ‖ n ‖ " " ‖ hex(CRC-32(UTF-8(all lines joined with "\n"))) ‖ "\n" ‖ whole lines, at most 750 bytes      (byte mode, i = 1 … n)
+```
+The number at the end of the first line says which codes belong to the same card. Readers put them in order and report missing ones; a code without this line
+counts as plain text. Tropfen reads the codes from a photo or scan itself (`tropfen/data/qrlesen.py` = `discord/src/qrlesen.js`), without a network.
+Reference: `tropfen/app/notfallkarte.py` = `discord/src/notfallkarte.js`.
+
 ## 9. File hidden in a PNG image (3.9)
 A complete `.trpf` file (§5) can be embedded in a lossless PNG (`tropfen/core/stego.py` = `discord/src/stego.js`):
 ```
@@ -503,7 +566,8 @@ in `discord/src/funk/` is tested sample-exact against it (`discord/test/ofdm_com
 ## 11. Tropfen drives and folders (3.9.7)
 
 Windows: drives, folders and containers. Linux: folders, containers and opening drives that were encrypted under Windows. Source:
-`tropfen/laufwerk/`. New drives are always written with S1 → S2 → S3 (format 3); there is no other way to create one.
+`tropfen/laufwerk/`. New drives are always written with S1 → S2 → S3 (format 3), on request with four extra layers on top (format 6); there is no other
+way to create one.
 
 **Carrier** (partition, whole disk or container file `.tlw`), S bytes: `[ data area, from sector 0 ][ administration 32 MiB ]`.
 Administration: header A (64 KiB) · start of the virtual GPT (1 MiB, encrypted) · end of the GPT (1 MiB, encrypted) · journal header
@@ -531,6 +595,10 @@ copy counts (highest `seq`, genuine HMAC).
 - Format 4 stands in the header only DURING a conversion (`zustand` = `verschluesseln` or `entschluesseln`); `v_fertig` names the real format,
   which returns afterwards. Older versions do not touch such a drive. New in it: the allocation map and the journal with finished ciphertext
   (see “Converting” below).
+- Format 6 (3.9.7 from 27 Dec 2026, optional): format 3 and above it Kalyna-128/256 → Kuznyechik → SM4 → ARIA-256, each as XTS (IEEE 1619) with its own
+  keys and the sector number as tweak (`chiffre` = that of format 3 ‖ `">kalyna-128/256-xts>kuznyechik-xts>sm4-xts>aria-256-xts"`). Master key 7 × 64
+  bytes: S1, S2, S3, then 32 + 32 bytes (data, tweak) per cipher; SM4 uses the first 16 of each. The number 6 stays in the header also during a conversion and
+  with unreadable places; `zustand`, `karte` and `stellen` then say what is going on. Reference: `zusatzxts.py`, `kern/zusatzxts.h`.
 - Format 5 stands in the header as long as there are unreadable places, during and after a conversion (`v_fertig` as in format 4).
   `stellen` = [[sector, count, kind], …], whole 4 KiB blocks, at most 1000 entries. Kind 0: plaintext is there, 1: ciphertext (each the opposite
   of its surroundings), 3: unknown (reading always reports an error). `nachtrag` = {wo: [[sector, count], …], mac}: these places are being
@@ -557,6 +625,22 @@ AAD = "Tropfen-LW|" ‖ uuid ‖ "|" ‖ id ‖ "|" ‖ art).
   and digit alphabets of S1, the legacy pool S5 – in this order, duplicates only once; new characters may only be appended). Reading: NFC (never
   NFKC), remove white space. KEK = HKDF(SHA-512(UTF-8), salz, "Tropfen-LW/wiederherstellung2").
 - `auto`/`datei`: KEK = HKDF(secret ≥ 16 B, salz, "Tropfen-LW/<art>").
+
+**Hidden compartment** (3.9.7, `geheimfach.py`): a second drive inside the free space at the end of a drive with exFAT, FAT32 or FAT16 – like the hidden
+volume of VeraCrypt. It is an ordinary Tropfen drive (format 3 or 6) on a part of the outer data area that ends where the data area ends (Z); only its header
+looks different, because nothing may show that it is there. The header is written twice, at Z − 64 KiB and at Z − 32 MiB, each time with other random values:
+```
+header (64 KiB) = salt(32) ‖ 4 places of 512 bytes ‖ random up to 4096 ‖ nonce(12) ‖ AES-256-GCM(HKDF(master, "", "Tropfen-LW/geheimfach/kopf"), nonce,
+                  aad = "Tropfen-LW/geheimfach/kopf" ‖ the first 4096 bytes)(u32_le(length) ‖ header JSON as above ‖ zero bytes)
+place           = nonce(12) ‖ AES-256-GCM(KEK, nonce, aad = "Tropfen-LW/geheimfach/platz")(u16_le(length) ‖ master key, padded to 448) ‖ random; an unused one is random
+KEK             = HKDF(KEK of a `bund` or `wiederherstellung2` slot with this salt, salt, "Tropfen-LW/geheimfach/kek", 32)
+```
+Unlocking is always the same step: if the secret does not fit the outer drive, Tropfen tries it here, on EVERY drive, and otherwise says the same as always. Which
+keyring is entered decides what opens. Before creating one, all free space of the outer drive is filled with random data. Nothing about it is in the
+settings, the log or the outer header, and Windows sees the same disk identity both times. The header backup (192 KiB) always holds three parts: the outer header and
+the 64 KiB of both places, whether something is there or not. Writing to the outer drive can overwrite the compartment; whoever enters both keyrings when
+unlocking ("protect") gets a drive that refuses writes from there on instead (SCSI “write protected”). Limits: the operating system remembers opened files, and
+somebody who can copy the drive several times sees that something changes in the free space.
 
 **Converting without losing data**: shrink NTFS by 32 MiB (room for the administration), lock the partition exclusively (`FSCTL_LOCK_VOLUME`; if that
 fails: message “in use” with the programs and Explorer windows; on request like `chkdsk /X`: `FSCTL_DISMOUNT_VOLUME`, then lock again – never

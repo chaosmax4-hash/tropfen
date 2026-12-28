@@ -5,7 +5,6 @@ import { LDPC_N, OFDM_RATES, PTYPE_FOUNTAIN, ofdmFrameSeconds, ofdmTxFrames } fr
 export const MAX_SESSION_BYTES = 4 << 20, MAX_FOUNTAIN_K = 512;
 const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
 (() => { let x = 1; for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11D; } for (let i = 255; i < 510; i++) EXP[i] = EXP[i - 255]; })();
-const gmul = (a, b) => (a && b ? EXP[(LOG[a] + LOG[b]) % 255] : 0);
 const ginv = a => EXP[(255 - LOG[a]) % 255];
 function mulRow(c, src) { const o = new Uint8Array(src.length); if (!c) return o; const lc = LOG[c]; for (let i = 0; i < src.length; i++) { const v = src[i]; o[i] = v ? EXP[(lc + LOG[v]) % 255] : 0; } return o; }
 const u32be = v => Uint8Array.of(v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);

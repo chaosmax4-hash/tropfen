@@ -14,7 +14,7 @@ from tropfen.core.kdf import kdf_root, kdf_root2
 from tropfen.core.keys import s3_secret
 from tropfen.core.primitives import clear_secret_caches
 from tropfen.core.s3 import s3_oeffnen, s3_seal
-from tropfen.data import kontakte, papierkorb, signaturen as U, sync as Y, tresor
+from tropfen.data import kontakte, signaturen as U, sync as Y, tresor
 from tropfen.errors import CryptoError, DecodeError
 from tropfen.core import kdf, s3 as S3
 ECHT = kdf.KDF_ROOT_A2, kdf.KDF_ROOT_SCRYPT, S3.KDF_S3_A2, S3.KDF_S3_SCRYPT
@@ -75,7 +75,7 @@ def umpacken(code, von, nach, stufe_nach):
     """Ein Empfänger (kennt beide Schlüsselbunde) schickt eine unterschriebene Nachricht weiter, als wäre sie dafür geschrieben."""
     roh = b32_qwertz_decode(code); w = lambda x: kdf_root2(x["master2"], x["master1"])
     if F.fehlerschutz and len(roh) > 400: roh = s3_oeffnen(roh, s3_secret(von["master3"], von["extra3"]))[0]
-    c1, sig = s2.s2_oeffnen(roh, w(von)); neu = s2.s2_seal(c1, w(nach), sig)
+    c1, sig, _ang = s2.s2_oeffnen(roh, w(von)); neu = s2.s2_seal(c1, w(nach), sig)
     return b32_qwertz_encode(s3_seal(neu, s3_secret(nach["master3"], nach["extra3"])) if stufe_nach == 3 else neu)
 
 
@@ -225,17 +225,17 @@ def cli(*arg, ein=None, **mehr):
 
 
 r = cli("unterschrift", "--neu"); r2 = cli("unterschrift"); ok(r[0] == 0 == r2[0] and r[2].split("Kennung: ")[1].strip() in r2[1] and cli("unterschrift", "--neu")[0] == 1, "unterschrift --neu, auflisten, nicht aus Versehen ersetzen")
-r = cli("verschluesseln", "--stufe", "2", "--text", "Hallo", **sch); r2 = cli("entschluesseln", "--text", r[1], **sch); ok(r2[1] == "Hallo" and "Von dir unterschrieben" in r2[2], "Text: unterschreibt von selbst und sagt, von wem")
-r = cli("verschluesseln", "--stufe", "2", "--text", "Hallo", "--unterschreiben", "aus", **sch); ok("unterschrieben" not in cli("entschluesseln", "--text", r[1], **sch)[2], "--unterschreiben aus")
+r = cli("verschluesseln", "--stufe", "2", "--text", "Hallo", "--unsicher", **sch); r2 = cli("entschluesseln", "--text", r[1], **sch); ok(r2[1] == "Hallo" and "Von dir unterschrieben" in r2[2], "Text: unterschreibt von selbst und sagt, von wem")
+r = cli("verschluesseln", "--stufe", "2", "--text", "Hallo", "--unterschreiben", "aus", "--unsicher", **sch); ok("unterschrieben" not in cli("entschluesseln", "--text", r[1], **sch)[2], "--unterschreiben aus")
 fr = jobs.encode_job(dict(P, raw="von Bert", until=2, unterschrift=G2, master1="Anna-S1", master2="Anna-S2"))["code"]; r = cli("entschluesseln", "--text", fr, **sch); m = re.search(r"--merken ([0-9a-f]{64})", r[2]); ok(m and m[1] == PK2 and cli("unterschrift", "--merken", m[1], "--name", "Bert", "--verglichen")[0] == 0
    and "Unterschrieben von Bert" in cli("entschluesseln", "--text", fr, **sch)[2], "unbekannt: zeigt den Befehl zum Merken, danach den Namen")
-open(os.path.join(C_, "a.txt"), "w").write("A" * 99); r = cli("datei-verschluesseln", "a.txt", **sch); r2 = cli("datei-entschluesseln", "a.txt.trpf", "--ziel", "b.txt", **sch); r3 = cli("pruefen", "a.txt.trpf", **sch)
+open(os.path.join(C_, "a.txt"), "w").write("A" * 99); r = cli("datei-verschluesseln", "a.txt", "--unsicher", **sch); r2 = cli("datei-entschluesseln", "a.txt.trpf", "--ziel", "b.txt", **sch); r3 = cli("pruefen", "a.txt.trpf", **sch)
 ok("unterschrieben" in r[2] and "Von dir" in r2[2] and "Von dir" in r3[2] and r3[0] == 0, "Dateien: verschlüsseln, entschlüsseln, prüfen")
 r = cli("bund-aufteilen", "--teile", "4", "--noetig", "2", **sch); teile = r[1].splitlines(); r2 = cli("bund-zusammensetzen", teile[3], teile[0], "--name", "Anna"); r3 = cli("entschluesseln", "--text", fr, "--bund", "Anna")
 ok(len(teile) == 4 and r2[0] == 0 and r3[1] == "von Bert" and cli("bund-zusammensetzen", teile[1], "--name", "X")[0] == 1 and cli("bund-zusammensetzen", *teile, "--name", "anna")[0] == 1, "Schlüsselbund aufteilen und wieder zusammensetzen")
 r = cli("bund-zusammensetzen", *teile, "--name", "anna", "--ueberschreiben"); ok(r[0] == 0 and "überschrieben" in cli("papierkorb")[1], "ersetzen nur ausdrücklich, der alte liegt im Papierkorb")
 os.environ["TROPFEN_CONFIG"] = umg["TROPFEN_CONFIG"]; tresor.einrichten(C_, passwort=PW)
 ok("geschützt" in cli("entschluesseln", "--text", fr, "--bund", "Anna")[2] and cli("entschluesseln", "--text", fr, "--bund", "Anna", TROPFEN_TRESOR_PASSWORT=PW)[1] == "von Bert" and "stimmt nicht" in cli("unterschrift", TROPFEN_TRESOR_PASSWORT="falsch")[2]
-   and "--unterschreiben aus" in cli("verschluesseln", "--text", "x", **sch)[2], "geschützte Schlüsselbunde: mit dem Passwort aus der Umgebung geht auch die Kommandozeile")
+   and "--unterschreiben aus" in cli("verschluesseln", "--text", "x", "--unsicher", **sch)[2], "geschützte Schlüsselbunde: mit dem Passwort aus der Umgebung geht auch die Kommandozeile")
 shutil.rmtree(D)
 print(f"\n{'ALLE ' + str(n) + ' OK' if not fails else str(fails) + ' FEHLER'}"); sys.exit(1 if fails else 0)

@@ -23,7 +23,23 @@ class AufteilenDialog:
         z.dazu(ttk.Label(z, text="Davon nötig:"), links=16, mit=True); z.dazu(ttk.Combobox(z, textvariable=self.k, values=zahlen, width=5, state="readonly"), links=0)
         B.hinweis(f, "Gib jedem nur einen Teil und schicke nie alle über denselben Weg. Der Schlüsselbund selbst bleibt, wie er ist.", pady=(8, 0))
         self.stand = tk.StringVar(value=""); B.meldung(f, self.stand, pady=(8, 0))
-        B.knopfzeile(f, ("Teile speichern…", self.speichern, "haupt"), ("Schließen", self.win.destroy, "rechts"))
+        B.knopfzeile(f, ("Teile speichern…", self.speichern, "haupt"), ("Als Karten drucken…", self.drucken), ("Schließen", self.win.destroy, "rechts"))
+
+    def _teile(self) -> tuple:
+        """(k, n, Teile, Kennung) – ValueError mit einem Satz"""
+        k, n = int(self.k.get()), int(self.n.get())
+        if k > n: raise ValueError("Es können nicht mehr Teile nötig sein, als es gibt.")
+        teile = aufteilen.aufteilen(bundle_to_json(dict(self.bund, **({"name": self.name} if self.name else {}))), k, n)
+        return k, n, teile, aufteilen.kennung_text(aufteilen.lesen(teile[0])[0])
+
+    def drucken(self):
+        """(3.9.7) Jeden Teil auf eine eigene Karte"""
+        from tropfen.app.notfallkarte import teil_karte
+        from tropfen.gui.kartendlg import drucken
+        try: k, n, teile, kennung = self._teile()
+        except ValueError as e: self.stand.set(f"Achtung: {klartext(e)}"); return
+        drucken(self.win, [teil_karte(code, nr, n, k, kennung) for nr, code in enumerate(teile, 1)])
+        self.stand.set(f"{n} Karten. Gib jedem eine; {k} davon ergeben den Schlüsselbund wieder.")
 
     def speichern(self):
         k, n = int(self.k.get()), int(self.n.get())
@@ -31,8 +47,7 @@ class AufteilenDialog:
         ordner = filedialog.askdirectory(title="Ordner für die Teile wählen", initialdir=self.app._dir(), parent=self.win)
         if not ordner: return
         try:
-            teile = aufteilen.aufteilen(bundle_to_json(dict(self.bund, **({"name": self.name} if self.name else {}))), k, n)
-            kennung = aufteilen.kennung_text(aufteilen.lesen(teile[0])[0]); gut = []
+            (_k, _n, teile, kennung), gut = self._teile(), []
             for nr, code in enumerate(teile, 1):
                 p = os.path.join(ordner, aufteilen.dateiname(nr, n, kennung)); write_private_file(p, aufteilen.als_text(code, nr, n, k, kennung)); gut.append(p)
         except (OSError, ValueError) as e: self.stand.set(f"Achtung: {klartext(e)}"); return
@@ -48,7 +63,7 @@ class ZusammenDialog:
         self.feld = tk.Text(f, height=7, wrap="word", font=theme.schrift("eingabe")); self.feld.pack(fill="both", expand=True, pady=(10, 0))
         self.feld.bind("<KeyRelease>", lambda _e: self.pruefen()); self.feld.bind("<<Paste>>", lambda _e: self.win.after(50, self.pruefen))
         self.stand = tk.StringVar(value=""); B.meldung(f, self.stand, pady=(8, 0))
-        k = B.knopfzeile(f, ("Dateien wählen…", self.waehlen), ("Zusammensetzen", self.fertig, "haupt"), ("Schließen", self.win.destroy, "rechts"))
+        k = B.knopfzeile(f, ("Dateien wählen…", self.waehlen), ("Aus Foto oder Scan…", self.bild), ("Zusammensetzen", self.fertig, "haupt"), ("Schließen", self.win.destroy, "rechts"))
         self.btn = k["Zusammensetzen"]; self.pruefen()
 
     def waehlen(self):
@@ -62,6 +77,12 @@ class ZusammenDialog:
             except (OSError, ValueError) as e: satz = f"{os.path.basename(p)}: {_t(klartext(e))}"; self.stand.set(f"Achtung: {satz}"); return
             self.feld.insert("end", t.strip() + "\n\n")
         self.pruefen()
+
+    def bild(self):
+        """(3.9.7) Fotos oder Scans der gedruckten Karten"""
+        from tropfen.gui.kartendlg import aus_bild
+        t = aus_bild(self.win)
+        if t: self.feld.insert("end", t.strip() + "\n\n"); self.pruefen()
 
     def pruefen(self):
         self.teile = aufteilen.lesen(self.feld.get("1.0", "end-1c")); st = aufteilen.stand(self.teile); genug = any(len(x["da"]) >= x["k"] for x in st.values())

@@ -7,7 +7,7 @@ dem ECHTEN Parser von Windows PowerShell 5.1 liest (so, wie ps() es ausführt):
 import ast, json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATEIEN = ["tropfen/laufwerk/windows.py", "tropfen/laufwerk/selbsttest.py", "tropfen/laufwerk/dienst.py"]
+DATEIEN = ["tropfen/laufwerk/windows.py", "tropfen/laufwerk/gesundheit.py", "tropfen/laufwerk/selbsttest.py", "tropfen/laufwerk/dienst.py"]
 
 
 def text(node, konst):

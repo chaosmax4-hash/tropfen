@@ -7,6 +7,9 @@
    Ein Ordner liegt auf jedem Gerät woanders: sein Pfad wird nicht mitgeschickt, das neue Gerät fragt danach. Dasselbe Format haben
    Discord-Plugin, Web-App und Erweiterung (discord/src/koppeln.js)."""
 FORMAT, VERSION = "tropfen-koppeln", 1
+TOKEN_SEITE = "https://github.com/settings/tokens"         # hier erneuert man den GitHub-Token
+TOKEN_HINWEIS = ("Im QR-Code steckt auch dein GitHub-Token. Hat jemand Fremdes QR-Code und Code gesehen, erneuere den Token auf GitHub und trage "
+                 "den neuen auf deinen Geräten ein.")
 FELDER = {"gist": ("token", "gist_id"), "repo": ("token", "repo"), "server": ("url", "token"), "ordner": ()}
 NAMEN = {"gist": "Privater GitHub-Gist", "repo": "Privates GitHub-Repository", "server": "Eigener Sync-Server",
          "ordner": "Ordner (OneDrive, Dropbox, Google Drive, USB …)"}

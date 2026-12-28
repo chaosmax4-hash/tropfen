@@ -46,20 +46,27 @@ NEU IN 3.9.7
     hochauflösenden Bildschirmen, alle Texte und die Hilfe neu geschrieben.
   • Laufwerke, USB-Sticks, einzelne Ordner und Container-Dateien verschlüsseln wie mit BitLocker (Windows und Linux).
     Vorhandene Daten bleiben erhalten. Selbsttest nur mit Testdateien: tools\laufwerk_selbsttest.bat
+  • Geheimfach: ein zweites, verstecktes Laufwerk im freien Platz, mit eigenem Schlüsselbund. Dazu Zusatz-Schichten für
+    Laufwerke, schonendes Umwandeln und eine Warnung, wenn die Festplatte kaputtgeht.
   • Dateien, Ordner und Laufwerke gehen immer durch alle drei Schichten: erst S1, dann S2, dann S3.
   • Fehlerschutz für Dateien: Kaputte Stellen (alter USB-Stick, abgebrochener Download) repariert Tropfen von selbst.
   • Dateien prüfen und retten: Tropfen findet beschädigte .trpf-Dateien und holt heraus, was noch heil ist.
   • Dateien in Teile aufteilen (Discord, E-Mail), auf einen neuen Schlüsselbund umstellen, Originale danach löschen.
+  • Eine Datei für mehrere Personen, jede mit ihrem eigenen Schlüsselbund. Dazu Ablaufdatum, Notiz und verborgene Größe.
+    Nachrichten können von selbst verschwinden oder nur einmal aufgehen.
   • Unterschrift: zeigt, wer von allen mit demselben Schlüsselbund etwas geschrieben hat.
-  • Zusatz-Schichten: Auf Wunsch liegen vier weitere Verfahren aus vier Ländern über S3.
+  • Zusatz-Schichten: Auf Wunsch liegen vier oder neun weitere Verfahren aus vielen Ländern über S3.
   • Schlüsselbund auf mehrere Personen aufteilen, zum Beispiel 3 von 5. Gelöschte bleiben 30 Tage im Papierkorb.
+  • Notfallkarten: Schlüssel auf Papier drucken; ein Foto davon holt sie zurück.
   • Tropfen sperrt sich auf Wunsch von selbst, leert die Zwischenablage und zeigt Schlüssel nicht auf Bildschirmfotos.
   • Tastenkürzel für alles Wichtige: Hilfe, Kapitel 3.
   • Sicherheits-Übersicht unter „Einstellungen“, mit einem Knopf für jede Verbesserung.
   • Geräte koppeln per QR-Code, ohne Token und Passwort abzutippen.
   • Beim Entschlüsseln probiert Tropfen alle gespeicherten Schlüsselbunde und erkennt die Stufe von selbst.
   • S1 kommt überall zuerst: bei Nachrichten, Dateien, Laufwerken, Direktverbindung, Geräte-Sync und Einmal-QR.
-  • Schlüsselbunde lassen sich auf dem Gerät verschlüsseln („Schützen…“), mit Benutzerkonto oder Passwort.
+  • Schlüsselbunde lassen sich auf dem Gerät verschlüsseln („Schützen…“): mit Benutzerkonto, Passwort, Windows Hello,
+    Fingerabdruck oder einem Sicherheitsschlüssel wie YubiKey (dafür: python -m pip install fido2).
+  • Eigener Sync-Server mit einem Klick, auf Wunsch mit HTTPS. Reisemodus für den USB-Stick.
   • Chinesisch und Japanisch, auch die ganze Hilfe.
   • Rechtsklick und Doppelklick auch unter Linux und macOS. Ergebnisse lassen sich aus dem Fenster ziehen.
   • Automatische Updates sind unterschrieben und gehen jetzt auch auf dem Mac.

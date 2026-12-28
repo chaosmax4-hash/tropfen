@@ -1,14 +1,14 @@
 """3.9.7: Schutz beim Benutzen – Originale löschen (data/loeschen.py, app/stapel.py), Zwischenablage (gui/ablage.py), von selbst sperren
 (gui/wache.py), Laufwerke von selbst sperren und Kopf-Sicherung (gui/lwschutz.py). Braucht einen Bildschirm (xvfb-run)."""
-import json, os, shutil, stat, sys, tempfile, time
+import os, shutil, stat, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, ".."))
 D = tempfile.mkdtemp(); os.environ["TROPFEN_CONFIG"] = os.path.join(D, "cfg", "einstellungen.json"); os.environ["XDG_CONFIG_HOME"] = os.environ["APPDATA"] = D
 import tkinter as tk
 from tropfen import resources
 from tropfen.app import stapel
-from tropfen.core import filecrypt as F, kdf, s3 as S3
+from tropfen.core import kdf, s3 as S3
 from tropfen.data import kontakte, loeschen, tresor
-from tropfen.data.config import load_config, save_config
+from tropfen.data.config import save_config
 kdf.KDF_ROOT_A2, kdf.KDF_ROOT_SCRYPT, S3.KDF_S3_A2, S3.KDF_S3_SCRYPT = ((1, 8192, 1), (1 << 10, 8, 1)) * 2      # die langsame Ableitung prüfen andere Tests
 n = fails = 0
 
@@ -80,7 +80,7 @@ ok(abgebrochen and os.path.exists(a) and not any(x.endswith(".tmp") for x in os.
 
 # ---------------------------------------------------------------- Fenster: Zwischenablage und von selbst sperren
 save_config({"hinweis_gesehen": True, "updates": "aus", "sprache": "de", "ui_modus": "hell", "schutz_gefragt": True, "ablage_leeren": 20})
-from tropfen.gui import ablage, app as A, lwschutz, wache
+from tropfen.gui import ablage, app as A, lwschutz
 A.setup_language(); app = A.App(); app.update()
 
 
@@ -119,7 +119,7 @@ class Kopf(dict): pass
 
 class Eintrag:
     def __init__(self, name, wandelt=False):
-        self.name, self.eingebunden, self.buchstabe, self.vordner = name, True, "", None
+        self.name, self.eingebunden, self.buchstabe, self.vordner, self.fach = name, True, "", None, False
         self.lw = type("L", (), {"offen": True, "wandelt": wandelt, "kopf": {"uuid": "u-" + name, "slots": [{"salt": name}]}})(); self.pause = type("P", (), {"is_set": lambda s: False})()
 
 

@@ -38,10 +38,16 @@ KLARTEXT, GEHEIM, NORMAL, UNBEKANNT = 0, 1, 2, 3     # was an einer ausgelassene
 
 def sektor_verfahren(kopf: dict, master: bytes, bs: int):
     """Das Verfahren, mit dem GENAU dieses Laufwerk verschlüsselt ist (Feld „chiffre“, siehe kopf.verfahren)."""
-    return {"eine": XTS, "drei": KaskadeXTS, "s1": Kaskade}[K.verfahren(kopf)](master, bs)
+    return {"eine": XTS, "drei": KaskadeXTS, "s1": Kaskade, "mehr": Kaskade}[K.verfahren(kopf)](master, bs)
+
+
+class Geschuetzt(PermissionError):
+    """Dorthin darf nicht geschrieben werden: Dort liegt ein Geheimfach (geheimfach.py)."""
 
 
 class Laufwerk:
+    fach = False                          # True: ein Geheimfach (geheimfach.py)
+
     def __init__(self, traeger):
         self.t = traeger
         self.bs = traeger.bs
@@ -60,6 +66,8 @@ class Laufwerk:
         self.master = None
         self.xts = None
         self.grenze = 0
+        self.schutz = None                         # (Sektor, Anzahl): Hier liegt ein Geheimfach, das geschützt werden soll – nichts schreiben
+        self.schutz_an = False                     # True: Jemand wollte dorthin. Ab da nimmt das Laufwerk gar nichts mehr an (bis zum Sperren)
         self.nur_lesen = traeger.nur_lesen         # True: Tropfen schreibt nichts, das System sieht eine schreibgeschützte Platte
         self.jseq = 0
         self.karte = None                 # je 16-MiB-Stück 1 = belegt, 0 = leer; None = unbekannt: alles gilt als belegt
@@ -141,12 +149,16 @@ class Laufwerk:
             # Zuerst über die ältere (oder kaputte) der beiden Kopien, nie über die einzige neueste: Fällt dabei der Strom aus, bliebe sonst nur
             # ein Kopf von früher übrig – und der passt vielleicht nicht mehr zu dem, was schon umgewandelt ist.
             for pos in sorted((self.meta_off, self.t.size - K.HDR), key=lambda p: p == self._kopf_an):
-                self.t.write(pos, blob)
+                self.t.write(pos, self._kopf_blob(pos, blob))
                 self.t.flush()
                 self._kopf_an = pos
             self.kopf = d
             self.kopien = [(self.meta_off, d), (self.t.size - K.HDR, d)]
             self._kopf_fest = True
+
+    def _kopf_blob(self, _stelle: int, blob: bytes) -> bytes:
+        """So steht der Kopf an dieser Stelle auf dem Träger (ein Geheimfach verschlüsselt ihn ganz)."""
+        return blob
 
     # ------------------------------------------------------------------ Entsperren
     @property
@@ -197,7 +209,7 @@ class Laufwerk:
             raise K.KopfFehler("Kopf ist nicht echt (wurde verändert oder ist beschädigt)")
         self._kopf_an, kopf = max(echt, key=lambda pd: pd[1].get("seq", 0))
         fmt = int(K.format_von(kopf))
-        if len(m) != K.MASTER_LEN.get(fmt, -1):          # ab Format 2 drei Schichten (S1, S2, S3), Format 1 = eine
+        if len(m) != K.MASTER_LEN.get(fmt, -1):          # ab Format 2 drei Schichten (S1, S2, S3), Format 6 sieben, Format 1 = eine
             raise K.KopfFehler("Hauptschlüssel passt nicht zum Laufwerk-Format")
         xts = sektor_verfahren(kopf, m, self.bs)         # unbekanntes Verfahren: Fehler, bevor irgendetwas offen ist
         self.kopf = kopf
@@ -381,7 +393,7 @@ class Laufwerk:
                 except OSError as ex:
                     menge += d - c
                     if menge > min(DEFEKT_MAX, K.CHUNK // 4):
-                        raise fehler or ex
+                        raise (fehler or ex) from None
                     ohne.append([c // self.bs, (d - c) // self.bs])
         return bytes(raus), ohne
 
@@ -525,7 +537,7 @@ class Laufwerk:
             except OSError:
                 menge += d
                 if menge > min(DEFEKT_MAX, K.CHUNK // 4):
-                    raise fehler
+                    raise fehler from None
 
     # ------------------------------------------------------------------ Belegungskarte (kopf.py, Format 4)
     @property
@@ -604,7 +616,7 @@ class Laufwerk:
             raise ValueError(zustand)
         if fmt not in K.FORMATE:
             raise ValueError(fmt)
-        if fmt != K.FORMAT and not K.ALTFORMAT_ANLEGEN:
+        if fmt not in (K.FORMAT, K.FORMAT_MEHR) and not K.ALTFORMAT_ANLEGEN:
             raise K.KopfFehler("Neue Laufwerke gibt es nur mit S1 → S2 → S3 und dem ganzen Schlüsselbund. Das alte Format "
                                "(ein Passwort, eine Schicht) wird nur noch geöffnet, nicht mehr angelegt.")
         if not schutz and not mit_wh:
@@ -623,7 +635,7 @@ class Laufwerk:
             slots.append(K.slot_neu(vid, master, "wiederherstellung", wh_raw, "Wiederherstellungsschlüssel"))
         body = {"v": fmt, "uuid": vid.hex(), "name": str(name)[:60] or "Tropfen", "bs": bs,
                 "sektoren": lay["sektoren"], "daten": lay["daten"], "meta": K.META,
-                "chiffre": {1: K.CIPHER, 2: K.CIPHER2}.get(fmt, K.CIPHER3),
+                "chiffre": K.CHIFFRE[fmt],
                 "zustand": zustand, "seq": 0, "erstellt": K.jetzt(), "slots": slots,
                 "disk_guid": str(_uuid.uuid4()), "part_guid": str(_uuid.uuid4())}
         body.update(extra or {})
@@ -636,7 +648,7 @@ class Laufwerk:
         if zustand == "verschluesseln":
             j = {"seq": 1, "modus": zustand, "grenze": 0, "offen": None}
             traeger.write(meta_off + K.OFF_JHDR + K.JSLOT, K.journal_bytes(j, master))
-            body.update(v=K.FORMAT_WANDELT, v_fertig=fmt)
+            K.stempeln(body)
             if karte is not None:
                 if len(karte) != -(-lay["daten"] // (K.CHUNK // bs)):
                     raise ValueError("Belegungskarte passt nicht zur Größe")
@@ -761,10 +773,15 @@ class Laufwerk:
             raise PermissionError("Laufwerk ist gesperrt")
         if self.nur_lesen or self.t.nur_lesen:
             raise PermissionError("Laufwerk ist schreibgeschützt")
+        if self.schutz_an:
+            raise Geschuetzt("Schreibgeschützt bis zum Sperren (Geheimfach)")
         bs, n = self.bs, len(data) // self.bs
         if len(data) % bs:
             raise ValueError("Nur ganze Sektoren")
         mv, v = memoryview(data), lba
+        if self.schutz and any(art == "daten" and a < sum(self.schutz) and self.schutz[0] < a + k for art, a, k in self._segmente(lba, n)):
+            self.schutz_an = True                    # Das Dateisystem hält das jetzt für geschrieben. Weiter geschrieben würde es nur durcheinander
+            raise Geschuetzt("Dort liegt das Geheimfach")
         for art, a, k in self._segmente(lba, n):
             chunk = mv[(v - lba) * bs:(v - lba + k) * bs]
             if art == "meta":
@@ -897,7 +914,7 @@ class Laufwerk:
         if self._haengt:                                 # die Platte nahm diesen Schritt nicht an: zuerst den
             self._haengt_nachholen()
             return True
-        if self.kopf["v"] in K.FORMATE:                  # vor dem 23.12.2026 begonnen: ab hier mit dem neuen Journal
+        if self.kopf["v"] in (1, 2, 3):                  # vor dem 23.12.2026 begonnen: ab hier mit dem neuen Journal
             with self._cv:
                 K.stempeln(self.kopf)
                 self._kopf_schreiben()

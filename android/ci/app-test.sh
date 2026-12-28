@@ -8,11 +8,15 @@ adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { cat "$OUT/install.txt"; 
 cat "$OUT/install.txt"
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow || true
 adb shell pm grant $PKG android.permission.RECORD_AUDIO || true
+python3 "$(dirname "$0")/finger.py" || true            # für das Schloss „Fingerabdruck“; klappt es nicht, wird nur diese Prüfung übersprungen
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity --ez selftest true
 RES=""
 for i in $(seq 1 240); do
   sleep 5; log
+  if grep -q "TROPFEN-FINGER: warten" "$OUT/logcat-tropfen.txt" && ! grep -q "TROPFEN-FINGER: fertig" "$OUT/logcat-tropfen.txt"; then
+    adb exec-out screencap -p > "$OUT/0-finger.png"; adb emu finger touch 1; sleep 1; adb emu finger remove 1
+  fi
   if grep -q "TROPFEN-SELFTEST: ERGEBNIS" "$OUT/logcat-tropfen.txt"; then RES=$(grep "TROPFEN-SELFTEST: ERGEBNIS" "$OUT/logcat-tropfen.txt" | tail -1); break; fi
   if grep -q "FATAL EXCEPTION" "$OUT/logcat-tropfen.txt"; then break; fi
 done

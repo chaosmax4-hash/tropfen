@@ -1,5 +1,5 @@
 /* Tropfen-Kern für Discord (WebAssembly): SHA-256/512, HMAC, HKDF, SHAKE256, XChaCha20-Poly1305,
-   Argon2id (v1.3, RFC 9106), scrypt (RFC 7914), Ed25519 (RFC 8032), Zusatz-Schichten (Kalyna, Kuznyechik, SM4, ARIA; zusatz.h).
+   Argon2id (v1.3, RFC 9106), scrypt (RFC 7914), Ed25519 (RFC 8032), Zusatz-Schichten (zusatz.h, zusatz2.h).
    Ohne libc; Speicher = einfacher Stapel-Allokator. */
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -726,10 +726,12 @@ __attribute__((export_name("ed25519_verify"))) int ed25519_verify(const u8 *m, s
 /* ---------- Zusatz-Schichten über S3: dieselbe Datei wie in der Laufwerks-Bibliothek der App ---------- */
 #define IMMER static inline __attribute__((always_inline))
 #include "../../tropfen/laufwerk/kern/zusatz.h"
+#include "../../tropfen/laufwerk/kern/zusatz2.h"
 
-/* mat: 192 Byte Schlüssel und Zähler-Anfänge; zaehler in zwei Hälften (JavaScript-Zahlen gehen nur bis 2^53); rechnet auf der Stelle */
-__attribute__((export_name("zusatz_auflegen"))) void zusatz_auflegen(const u8 *mat, u32 zaehler_hoch, u32 zaehler_tief, u8 *daten, size_t n) {
+/* mat: 192 Byte Schlüssel und Zähler-Anfänge, beim zweiten Satz 184; zaehler in zwei Hälften (JavaScript-Zahlen gehen nur bis 2^53); auf der Stelle */
+__attribute__((export_name("zusatz_auflegen"))) void zusatz_auflegen(const u8 *mat, u32 zaehler_hoch, u32 zaehler_tief, u8 *daten, size_t n, int zweiter) {
     static int da = 0;
-    if (!da) { zusatz_tabellen(); da = 1; }
-    zusatz(mat, (u64)zaehler_hoch << 32 | zaehler_tief, daten, 0, n);
+    u64 z = (u64)zaehler_hoch << 32 | zaehler_tief;
+    if (!da) { zusatz_tabellen(); zusatz2_tabellen(); da = 1; }
+    if (zweiter) zusatz2(mat, z, daten, 0, n); else zusatz(mat, z, daten, 0, n);
 }

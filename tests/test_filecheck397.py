@@ -68,6 +68,8 @@ for n, voll in (("roh.bin", roh), ("text.txt", text)):
         ok(b["zustand"] == "abgeschnitten" and len(d) == len(voll) and d[:4 * chunk] == voll[:4 * chunk] and not any(d[4 * chunk:]), f"{n} S{st}: abgeschnitten – der Anfang ist da")
         k = kopie(q, "k4.trpf", lambda d: d[:L[2][0] + 60] + d[L[2][0] + 67:]); b = C.pruefen(k, [A]); r, d = gerettet(k)
         ok(b["kaputt"] and d[:chunk] == voll[:chunk] and d[2 * chunk:] == voll[2 * chunk:], f"{n} S{st}: 7 Byte fehlen mittendrin – danach geht es weiter")
+        k = kopie(q, "k4b.trpf", lambda d: d[:L[2][0] + 60] + d[L[2][0] + 67:L[3][0] - 2] + b"\0\0" + d[L[3][0]:]); b = C.pruefen(k, [A]); r, d = gerettet(k)
+        ok(b["verloren"] == chunk and d[:chunk] == voll[:chunk] and d[2 * chunk:] == voll[2 * chunk:], f"{n} S{st}: … auch wenn direkt davor Nullen stehen: genau ein Block verloren")
         k = kopie(q, "k5.trpf", lambda d: d.__setitem__(L[0][0] + 20, d[L[0][0] + 20] ^ 8)); b = C.pruefen(k, [A]); r, d = gerettet(k)
         ok(b["zustand"] == "beschaedigt" and b["bund"] == "Anna" and d == voll, f"{n} S{st}: Name/Größe kaputt – Inhalt trotzdem vollständig")
         if st == 3:

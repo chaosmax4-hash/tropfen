@@ -12,7 +12,8 @@ Schichten mit BitLocker:
   • Beides gleichzeitig geht auch."""
 import base64, collections, itertools, json, os, shutil, sys, threading, time
 
-from tropfen.laufwerk import kopf as K, traeger as T, iscsi as I
+from tropfen.data import lwbunde
+from tropfen.laufwerk import geheimfach as G, kopf as K, traeger as T, iscsi as I
 from tropfen.resources import geduldig
 from tropfen.laufwerk.volume import Laufwerk
 
@@ -60,6 +61,8 @@ class Eintrag:
         self.modell = ""                # Linux: Bezeichnung des Datenträgers (USB-Stick, Platte)
         self.info = None
         self.lw = None
+        self.aussen = None              # offen ist gerade ein Geheimfach (lw): das äußere Laufwerk, gesperrt
+        self.versuche = 0               # falsche Schlüsselbunde nacheinander (geheimfach.oeffnen, beide)
         self.t = None
         self.ziel = None
         self.platte = None              # (3.9.7) Linux: von Tropfen selbst eingehängt (linux.Platte)
@@ -107,6 +110,11 @@ class Eintrag:
         return f"Datenträger {self.disk}, Partition {self.part}"
 
     @property
+    def fach(self) -> bool:
+        """Ist gerade ein Geheimfach offen? (geheimfach.py)"""
+        return self.lw is not None and self.lw.fach
+
+    @property
     def eingebunden(self) -> bool:
         return self.ziel is not None or (self.platte is not None and bool(self.platte.pfad))
 
@@ -136,7 +144,7 @@ class Eintrag:
             except OSError:
                 pass
             self.t = None
-        self.lw = None
+        self.lw = self.aussen = None
 
 
 class Verwaltung:
@@ -199,9 +207,7 @@ class Verwaltung:
                 elif e.platte is not None:
                     self.log(f"{e.name}: wurde außerhalb von Tropfen getrennt")
                     self._platte_ende(e, erzwingen=True)
-                    if e.lw is not None:
-                        e.lw.sperren()
-                        e.info = e.lw.info()
+                    self.zusperren(e)
             if self.linux:                                   # (3.9.7) unter Windows verschlüsselte Laufwerke und USB-Sticks
                 from tropfen.laufwerk import linux as X
                 for p in X.partitionen():
@@ -293,17 +299,22 @@ class Verwaltung:
             raise K.KopfFehler("Erst trennen")
         e.schliessen()
         t = e.traeger_oeffnen(log=self.log)
-        if Laufwerk.erkennen(t):
-            e.schliessen()
-            self._lesen(e)
-            raise K.KopfFehler("Der Kopf auf dem Laufwerk ist in Ordnung – nichts einzuspielen.")
         try:
+            if G.einspielen(t, blob, geheimnis, self.kdf):     # passt zu einem Geheimfach: Nur dessen Kopf kommt zurück (steht nicht im Protokoll)
+                return
+            if Laufwerk.erkennen(t):
+                raise K.KopfFehler("Der Kopf auf dem Laufwerk ist in Ordnung – nichts einzuspielen.")
             if not kopf_einspielen(t, blob, geheimnis):
                 raise PermissionError("Passwort oder Wiederherstellungsschlüssel passt nicht zu dieser Sicherung.")
         finally:
             e.schliessen()
-        self._lesen(e)
+            self._lesen(e)
         self.log(f"{e.name}: Kopf aus der Sicherung wiederhergestellt")
+
+    @staticmethod
+    def kopf_sicherung(e: Eintrag) -> bytes:
+        """Kopf-Sicherung: der Kopf und die beiden Stellen, an denen der eines Geheimfachs stünde – immer, auch ohne eines."""
+        return G.sicherung(e.aussen or e.lw)
 
     def container_merken(self, pfad: str, merken: bool = True):
         cfg = cfg_laden()
@@ -426,20 +437,46 @@ class Verwaltung:
             return None
 
     # ------------------------------------------------------------------ Einbinden / Trennen
-    def entsperren(self, e: Eintrag, geheimnis) -> bool:
+    def zusperren(self, e: Eintrag):
+        """Schlüssel vergessen. War ein Geheimfach offen, steht der Eintrag wieder für das äußere Laufwerk."""
+        if e.lw is None:
+            return
+        e.lw.sperren()
+        if e.aussen is not None:
+            e.lw, e.aussen = e.aussen, None
+        e.lw.schutz, e.lw.schutz_an = None, False
+        e.info = e.lw.info()
+
+    def entsperren(self, e: Eintrag, geheimnis, schuetzen=None) -> bool:
+        """schuetzen: Schlüsselbund eines Geheimfachs darin – dorthin schreibt dann niemand (nur mit dem Schlüsselbund für außen sinnvoll)."""
         if e.lw is None and not self._lesen(e):
             if e.fehler_art == "rechte":
                 self._linux_partition(e)
             else:
                 raise K.KopfFehler(e.fehler or "Laufwerk nicht lesbar")
-        if not e.lw.entsperren(geheimnis):
-            return False
+        if not e.lw.entsperren(geheimnis):               # Passt er zu einem Geheimfach? Das probiert Tropfen bei jedem Laufwerk
+            e.versuche += 1
+            fach = G.oeffnen(e.lw, geheimnis, self.kdf, beide=e.versuche > 1)
+            if fach is None:
+                return False
+            e.aussen, e.lw, e.versuche = e.lw, fach, 0
+            e.info = fach.info()
+            return True
+        e.versuche = 0
+        if schuetzen is not None:
+            fach = G.oeffnen(e.lw, schuetzen, self.kdf, beide=True)
+            if fach is None:
+                self.zusperren(e)
+                raise K.KopfFehler("Der zweite Schlüsselbund passt zu keinem Geheimfach in diesem Laufwerk. Es bleibt gesperrt.")
+            e.lw.schutz = fach.t.ab // e.lw.bs, fach.t.size // e.lw.bs
+            fach.sperren()
         e.info = e.lw.info()
+        lwbunde.merken(e.uuid, e.name, geheimnis)
         stellen = sum(k for _a, k, _was in e.lw.kopf.get("stellen") or ()) * e.lw.bs
         if stellen:
             self.log(f"{e.name}: unlesbare Stellen auf der Festplatte: {stellen >> 10} KiB")
         self._stellen_melden(e, 0, 0)
-        if K.verfahren(e.lw.kopf) != "s1":
+        if K.verfahren(e.lw.kopf) not in ("s1", "mehr"):
             self.log(f"{e.name}: älteres Verfahren, noch ohne das echte S1 – das Laufwerk geht ganz normal weiter. Für den "
                      "vollen Schutz: „Tropfen entfernen“ und neu verschlüsseln (Container: Daten in einen neuen kopieren).")
         return True
@@ -782,7 +819,7 @@ class Verwaltung:
             return
         e.lw.flush()
         if not schluessel_behalten:
-            e.lw.sperren()
+            self.zusperren(e)
         e.info = e.lw.info()
         if schluessel_behalten:
             self.log(f"{e.name}: getrennt (Schlüssel bleiben für den Abschluss im Speicher)")
@@ -852,8 +889,43 @@ class Verwaltung:
             self.log(f"{e.name}: beim Stromausfall verloren, bleibt gesperrt: {s['unbekannt'] >> 10} KiB")
         return s["unlesbar"], s["unbekannt"]
 
+    @staticmethod
+    def schonend() -> bool:
+        """Umwandeln, ohne zu stören: Andere Programme haben immer Vorrang (dafür dauert es länger). Einstellung im Fenster."""
+        return bool(cfg_laden().get("schonend", False))
+
+    def schonend_setzen(self, an: bool):
+        cfg = cfg_laden()
+        cfg["schonend"] = bool(an)
+        cfg_speichern(cfg)
+
+    @staticmethod
+    def _vorrang(schonend: bool):
+        """Vorrang des laufenden Umwandlungs-Fadens. Immer: weniger als Programme im Vordergrund. Schonend: auch die Festplatte bekommt er nur, wenn
+           sie sonst niemand braucht (Windows: Hintergrund-Modus, Linux: Ein-/Ausgabe-Klasse „idle“)."""
+        from tropfen.laufwerk import kern
+        kern.FADEN.allein = schonend                          # ohne Helfer: Die laufen mit normalem Vorrang
+        try:
+            if WIN:
+                import ctypes
+                k = ctypes.WinDLL("kernel32")                     # eigene Fassung: Angaben zu den Funktionen gelten sonst im ganzen Programm
+                k.GetCurrentThread.restype = ctypes.c_void_p
+                k.SetThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                ich = k.GetCurrentThread()
+                k.SetThreadPriority(ich, 0x10000 if schonend else 0x20000)      # Hintergrund-Modus an oder aus
+                if not schonend:
+                    k.SetThreadPriority(ich, -1)                                # „niedriger als normal“
+            elif sys.platform.startswith("linux"):
+                import ctypes, platform
+                nr = {"x86_64": 251, "aarch64": 30}.get(platform.machine())
+                if nr:                                        # ioprio_set(IOPRIO_WHO_PROCESS, 0 = dieser Faden, Klasse << 13)
+                    ctypes.CDLL(None).syscall(ctypes.c_long(nr), 1, 0, 3 << 13 if schonend else 0)
+                os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19 if schonend else 5)
+        except (OSError, AttributeError, ValueError):         # nur eine Bitte an das System
+            pass
+
     def _wandler(self, e: Eintrag, stop):
-        lw = e.lw
+        lw, sanft = e.lw, None
         gemeldet = lw.stat["unlesbar"], lw.stat["unbekannt"]
         try:
             messung = collections.deque()                     # (Zeit, umgewandelte Byte, erledigte Arbeit) der letzten zwei Minuten
@@ -862,6 +934,9 @@ class Verwaltung:
                     messung.clear()
                     stop.wait(0.3)
                     continue
+                if sanft != self.schonend():
+                    sanft = self.schonend()
+                    self._vorrang(sanft)
                 t0 = time.monotonic()
                 if not lw.schritt(untergrenze=lw.erster_schritt if e.quelle == "partition" else 0):
                     break
@@ -875,7 +950,7 @@ class Verwaltung:
                 if dt > 3 and arbeit > 0:
                     e.tempo, e.rest = (lw.stat["umgewandelt"] - messung[0][1]) / dt, (gesamt - fertig) / arbeit * dt
                 if jetzt - lw.stat["letzte_io"] < 1:          # Windows arbeitet gerade darauf: Es bekommt die Hälfte der Zeit
-                    stop.wait(min(jetzt - t0, 1.0))
+                    stop.wait(min(jetzt - t0, 1.0) * (4 if sanft else 1))
             e.info = lw.info()
             z = lw.kopf.get("zustand")
             if not stop.is_set() and (z == "klar" or (z == "entschluesseln" and lw.grenze <= lw.erster_schritt)):
@@ -899,19 +974,20 @@ class Verwaltung:
         return "ext4" if self.linux else "NTFS"
 
     @staticmethod
-    def _schutz(schutz) -> tuple:
+    def _schutz(schutz, zusatz: bool = False) -> tuple:
         """(3.9.7) Wie das neue Laufwerk aufgeht → (Schlüsselplätze, Format).
-           dict = Schlüsselbund (s1_master, s2_master, s3_master, extra) → Format 3: S1 → S2 → S3, alle Master nötig.
+           dict = Schlüsselbund (s1_master, s2_master, s3_master, extra) → Format 3: S1 → S2 → S3, alle Master nötig. zusatz: dazu die vier
+           Zusatz-Schichten (Format 6).
            str  = Passwort → Format 1 (alte Art, eine Schicht) – wird abgelehnt, außer Tests schalten
                   kopf.ALTFORMAT_ANLEGEN ein (Grok B10)."""
         if isinstance(schutz, dict):
             name = str(schutz.get("name") or "").strip()
-            return [("bund", schutz, ("Schlüsselbund " + name).strip() if name else "Schlüsselbund")], K.FORMAT
+            return [("bund", schutz, ("Schlüsselbund " + name).strip() if name else "Schlüsselbund")], K.FORMAT_MEHR if zusatz else K.FORMAT
         return [("passwort", schutz, "Passwort")], 1
 
     def neu_container(self, pfad: str, groesse: int, name: str, schutz, gruendlich: bool = False,
-                      fs: str = "", wunsch: str = "", fortschritt=None, mit_wh: bool = True, extra: dict = None, sichern=None) -> tuple:
-        """sichern(Text): bekommt den Wiederherstellungsschlüssel, BEVOR irgendetwas angelegt ist. Wirft es, bleibt alles, wie es war."""
+                      fs: str = "", wunsch: str = "", fortschritt=None, mit_wh: bool = True, extra: dict = None, sichern=None, zusatz: bool = False) -> tuple:
+        """zusatz: mit den vier Zusatz-Schichten. sichern(Text): bekommt den Wiederherstellungsschlüssel, BEVOR irgendetwas angelegt ist. Wirft es, bleibt alles, wie es war."""
         say = fortschritt or self.log
         fs = fs or self.fs_standard
         pfad = os.path.abspath(pfad)
@@ -922,11 +998,11 @@ class Verwaltung:
         try:
             e = Eintrag("container", pfad=pfad)
             t = e.traeger_oeffnen()
-            plaetze, fmt = self._schutz(schutz)
+            plaetze, fmt = self._schutz(schutz, zusatz)
             e.lw, wh = Laufwerk.anlegen(t, name, plaetze, "verschluesseln" if gruendlich else "fertig",
                                         dict({"art": "container", "fs": fs}, **(extra or {})), kdf=self.kdf,
                                         mit_wh=mit_wh, fmt=fmt, karte=self._alles_leer(t) if gruendlich else None)
-            e.info = e.lw.info()
+            e.info = e.lw.info(); lwbunde.merken(e.uuid, name, schutz)
         except Exception:
             try:
                 if e.t:
@@ -964,7 +1040,8 @@ class Verwaltung:
         return bytes(-(-K.aufteilung(t.size, t.bs)["daten"] * t.bs // K.CHUNK))
 
     def _einrichten(self, disk: int, part: int, p: dict, dk: dict, name: str, schutz, zustand: str, extra: dict,
-                    sperre, groesse: int, bs: int, say, mit_wh=True, karte=None, gruendlich: bool = True, stand: dict = None) -> tuple:
+                    sperre, groesse: int, bs: int, say, mit_wh=True, karte=None, gruendlich: bool = True, stand: dict = None,
+                    zusatz: bool = False) -> tuple:
         """Tropfen-Kopf auf eine Partition schreiben – ALLES über den gesperrten Volume-Griff (Windows erlaubt das
            Schreiben nur dort, solange es die Partition kennt). Der Anfang wird noch unter der Sperre unlesbar gemacht:
            beim Umwandeln verschlüsselt, bei „neu“ mit Zufall oder verschlüsselten Nullen überschrieben. Danach kann Windows die
@@ -986,9 +1063,10 @@ class Verwaltung:
             probe = groesse - K.HDR
             tv.write(probe, tv.read(probe, 4096))
             self.log(f"Einrichtung schreibt über: {tv.wege[tv.aktiv].name}")
-            plaetze, fmt = self._schutz(schutz)
+            plaetze, fmt = self._schutz(schutz, zusatz)
             lw, wh = Laufwerk.anlegen(tv, name, plaetze, zustand, extra, kdf=self.kdf, mit_wh=mit_wh, fmt=fmt, karte=karte,
                                       gruendlich=gruendlich)
+            lwbunde.merken(lw.kopf["uuid"], name, schutz)
             if stand is not None and extra.get("umgewandelt"): stand.update(master=lw.master, wh=wh)
             if zustand == "verschluesseln":
                 say("Anfang (mit dem Bootsektor) wird verschlüsselt …")
@@ -1004,7 +1082,7 @@ class Verwaltung:
 
     def _uebernehmen(self, disk: int, part: int, p: dict, dk: dict, name: str, schutz, zustand: str,
                      extra: dict, erzwingen: bool, say, pruefen=None, mit_wh: bool = True,
-                     muss_sperren: bool = False, gruendlich: bool = True, sichern=None) -> tuple:
+                     muss_sperren: bool = False, gruendlich: bool = True, sichern=None, zusatz: bool = False) -> tuple:
         """Gemeinsamer Ablauf für „umwandeln“ und „neu“: sperren → Buchstabe weg → Kopf + Anfang über den Griff →
            Sperre lösen → Typ „Tropfen“ + versteckt → über Tropfen einbinden.
            pruefen(Träger): letzte Prüfung unter der Sperre, gibt die Belegungskarte zurück (None = alles umwandeln).
@@ -1043,7 +1121,7 @@ class Verwaltung:
             karte = pruefen(T.GriffTraeger(sperre.h, bs, S)) if pruefen else None
             extra = dict(extra, orig_typ=alt["typ"], orig_stil=alt["stil"], orig_attr=alt.get("attr", 0))
             mit_wh = self._wh(mit_wh, sichern)
-            master, wh = self._einrichten(disk, part, p, dk, name, schutz, zustand, extra, sperre, S, bs, say, mit_wh, karte, gruendlich, stand)
+            master, wh = self._einrichten(disk, part, p, dk, name, schutz, zustand, extra, sperre, S, bs, say, mit_wh, karte, gruendlich, stand, zusatz)
         except Exception as ex:
             if not stand:                          # am Inhalt ist noch nichts geändert: alles wieder wie vorher
                 sperre.close()
@@ -1096,7 +1174,7 @@ class Verwaltung:
         return e, wh
 
     def neu_partition(self, ken: dict, name: str, schutz, gruendlich: bool = False, fs: str = "NTFS",
-                      fortschritt=None, mit_wh: bool = True, sichern=None) -> tuple:
+                      fortschritt=None, mit_wh: bool = True, sichern=None, zusatz: bool = False) -> tuple:
         """Partition oder ganzen Datenträger (ken: windows.kennung) NEU als Tropfen-Laufwerk – alles darauf wird gelöscht."""
         from tropfen.laufwerk import windows as W
         say = fortschritt or self.log
@@ -1129,23 +1207,69 @@ class Verwaltung:
         if p.get("System") or p.get("Tropfen"):
             raise W.WinFehler("Diese Partition geht nicht (sie gehört zu Windows oder ist schon ein Tropfen-Laufwerk).")
         e, wh = self._uebernehmen(dk["Number"], p["Nr"], p, dk, name, schutz, "verschluesseln" if gruendlich else "fertig",
-                                  {"art": "partition", "fs": fs}, True, say, self._alles_leer if gruendlich else None, mit_wh=mit_wh, sichern=sichern)
+                                  {"art": "partition", "fs": fs}, True, say, self._alles_leer if gruendlich else None, mit_wh=mit_wh, sichern=sichern,
+                                  zusatz=zusatz)
         say("Windows bindet das Laufwerk ein und formatiert es …")
         return self._gleich_einbinden(e, wh, wunsch=buchstabe, formatieren=fs, label=name)
 
-    def dauer_schaetzen(self, dk: dict, p: dict = None, neu: bool = False) -> dict:
-        """Ungefähr, wie lange das Verschlüsseln dauert: kurz vom Laufwerk lesen (nur lesen) und die Verschlüsselung messen. p None = ganzer
-           Datenträger, neu = alles darauf wird gelöscht. Rückgabe in Byte und Sekunden: {belegt, groesse, schnell, gruendlich}."""
-        from tropfen.laufwerk import windows as W
+    # ------------------------------------------------------------------ Geheimfach
+    def fach_platz(self, e: Eintrag) -> int:
+        """So groß kann ein Geheimfach in diesem offenen Laufwerk höchstens werden (Byte). Ist es eingebunden, wird es dafür getrennt."""
+        with self.lock:
+            if e.lw is None or not e.lw.offen or e.fach:
+                raise K.KopfFehler("Erst entsperren")
+            if e.eingebunden:
+                self.trennen(e, schluessel_behalten=True)
+            return G.belegung(e.lw).hoechstens
+
+    def fach_anlegen(self, e: Eintrag, groesse: int, bund: dict, zusatz: bool = False, mit_wh: bool = True, sichern=None, fs: str = "", fortschritt=None,
+                     abbruch=None) -> tuple:
+        """Geheimfach im freien Platz eines offenen Laufwerks (exFAT, FAT32) anlegen und gleich öffnen → (Eintrag, Wiederherstellungsschlüssel).
+           Steht mit Absicht nirgends im Protokoll. fortschritt(erledigt, gesamt) in Byte, solange der freie Platz mit Zufall gefüllt wird."""
+        with self.lock:
+            hoechstens = self.fach_platz(e)
+            if groesse > hoechstens:
+                raise G.FachFehler("So viel Platz ist am Ende des Laufwerks nicht frei.")
+            if self.auto_hat(e):                          # sonst ginge immer der äußere Teil von selbst auf, und das Fach wäre nicht zu erreichen
+                self.auto_aus(e)
+            wh, fs = self._wh(mit_wh, sichern), fs or self.fs_standard
+            wh = wh if isinstance(wh, str) else K.wh2_neu() if wh else ""
+            aussen = e.lw
+            fach = G.anlegen(aussen, groesse, bund, self.kdf, zusatz, wh, fortschritt=fortschritt, abbruch=abbruch, fs=fs)
+            aussen.sperren()
+            e.aussen, e.lw, e.info = aussen, fach, fach.info()
+            self.einbinden(e, formatieren=fs, label=e.name)
+            return e, wh
+
+    def fach_loeschen(self, e: Eintrag):
+        """Das offene Geheimfach für immer löschen; sein Platz gehört wieder dem äußeren Laufwerk."""
+        with self.lock:
+            if not e.fach:
+                raise K.KopfFehler("Gerade ist kein Geheimfach offen.")
+            if e.eingebunden:
+                self.trennen(e, schluessel_behalten=True)
+            e.lw.loeschen()
+            self.zusperren(e)
+
+    def tempo_krypto(self, bs: int = 512, zusatz: bool = False) -> float:
+        """So schnell verschlüsselt dieser Rechner (Byte je Sekunde, gemessen)."""
         from tropfen.laufwerk.xts import Kaskade
-        p = p or {"Offset": 0, "Size": dk["Size"]}
-        bs, groesse = dk.get("LBS") or 512, int(p["Size"])
-        lesen, sprung = W.tempo_messen(dk["Number"], p["Offset"], groesse)
-        probe, k = os.urandom(4 << 20), Kaskade(os.urandom(K.MASTER_LEN[K.FORMAT]), bs)
+        k = Kaskade(K.master_neu(K.FORMAT_MEHR if zusatz else K.FORMAT), bs)
+        probe = os.urandom(4 << 20 if k.kern is not None else 256 << 10)
+        k.encrypt(probe, 0)                                   # einmal warm laufen (Tabellen, Fäden)
         t0 = time.perf_counter()
         for _ in range(3):
             k.encrypt(probe, 0)
-        krypto = 3 * len(probe) / (time.perf_counter() - t0)
+        return 3 * len(probe) / (time.perf_counter() - t0)
+
+    def dauer_schaetzen(self, dk: dict, p: dict = None, neu: bool = False, zusatz: bool = False) -> dict:
+        """Ungefähr, wie lange das Verschlüsseln dauert: kurz vom Laufwerk lesen (nur lesen) und die Verschlüsselung messen. p None = ganzer
+           Datenträger, neu = alles darauf wird gelöscht. Rückgabe in Byte und Sekunden: {belegt, groesse, schnell, gruendlich}."""
+        from tropfen.laufwerk import windows as W
+        p = p or {"Offset": 0, "Size": dk["Size"]}
+        bs, groesse = dk.get("LBS") or 512, int(p["Size"])
+        lesen, sprung = W.tempo_messen(dk["Number"], p["Offset"], groesse)
+        krypto = self.tempo_krypto(bs, zusatz)
         lesen *= 0.8                                  # innen ist eine Festplatte langsamer als außen, Schreiben langsamer als Lesen
         frei = groesse if neu else int(p.get("Frei") or 0)
         voll = 3 * K.CHUNK / lesen + K.CHUNK / krypto + 6 * sprung      # lesen, ins Journal, an seine Stelle; dazwischen hin und her
@@ -1155,7 +1279,7 @@ class Verwaltung:
                 "gruendlich": belegt / K.CHUNK * voll + frei / K.CHUNK * leer}
 
     def umwandeln(self, ken: dict, name: str, schutz, fortschritt=None, mit_wh: bool = True, erzwingen: bool = False,
-                  gruendlich: bool = False, sichern=None) -> tuple:
+                  gruendlich: bool = False, sichern=None, zusatz: bool = False) -> tuple:
         """Vorhandenes NTFS-Laufwerk (ken: windows.kennung) OHNE Datenverlust verschlüsseln (wie BitLocker). Das Laufwerk ist danach sofort
            wieder benutzbar, die Verschlüsselung läuft im Hintergrund.
            gruendlich: auch den freien Platz unlesbar machen (alte Reste gelöschter Dateien), sonst nur den belegten. Neues wird immer verschlüsselt.
@@ -1254,7 +1378,8 @@ class Verwaltung:
         try:
             e, wh = self._uebernehmen(disk, part, p, dk, name, schutz, "verschluesseln",
                                       {"art": "partition", "fs": "NTFS", "buchstabe": p.get("Letter", ""), "umgewandelt": True},
-                                      erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True, gruendlich=gruendlich, sichern=sichern)
+                                      erzwingen, say, pruefen, mit_wh=mit_wh, muss_sperren=True, gruendlich=gruendlich, sichern=sichern,
+                                      zusatz=zusatz)
         except (W.LaufwerkBenutzt, W.Angefangen):     # benutzt: das Fenster fragt nach und versucht es gleich noch einmal
             raise
         except Exception:
@@ -1347,7 +1472,7 @@ class Verwaltung:
             self._ordner_hinweis(e)
 
     def ordner_verschluesseln(self, ordner: str, name: str, schutz, groesse: int = 0, mit_wh: bool = True,
-                              fortschritt=None, sichern=None) -> tuple:
+                              fortschritt=None, sichern=None, zusatz: bool = False) -> tuple:
         """Ordner an seinem Platz verschlüsseln (wie BitLocker). Rückgabe (Eintrag, Wiederherstellungsschlüssel).
            Bis zum Löschen der Originale ist nichts verändert – geht vorher etwas schief, verschwindet der neue
            Container wieder. Bleiben Originale übrig (offen, gerade verändert), kommt O.OrdnerRest: der Container
@@ -1367,7 +1492,7 @@ class Verwaltung:
         extra = {"art": "ordner", "ordner": info["pfad"], "ordner_zustand": "neu" if self.selbst else "fertig",
                  "dateien": info["dateien"] + info["ordner"]}
         e, wh = self.neu_container(info["container"], groesse, name, schutz, gruendlich=False, fortschritt=say,
-                                   mit_wh=mit_wh, extra=extra, sichern=sichern)
+                                   mit_wh=mit_wh, extra=extra, sichern=sichern, zusatz=zusatz)
         if self.anbinden:
             from tropfen.laufwerk import windows as W
             try:
@@ -1495,7 +1620,7 @@ class Verwaltung:
             self.trennen(e, erzwingen=True)
         p = e.pfad
         self.container_merken(p, merken=False)
-        self.auto_vergessen(e.uuid)
+        self.auto_vergessen(e.uuid); lwbunde.vergessen(e.uuid)
         e.schliessen()
         with self.lock:
             if e in self.eintraege:
@@ -1515,6 +1640,8 @@ class Verwaltung:
     def entfernen_starten(self, e: Eintrag):
         """Tropfen von einer Partition entfernen: im Hintergrund entschlüsseln (Laufwerk bleibt nutzbar). Wird es gerade erst verschlüsselt, geht
            es von dort aus zurück."""
+        if e.fach:
+            raise K.KopfFehler("Gerade ist das Geheimfach offen. Bitte sperren und mit dem Schlüsselbund für außen entsperren.")
         if e.quelle != "partition":
             raise K.KopfFehler("Container sind Dateien – einfach die Daten herauskopieren und die Datei löschen.")
         self.wandler_stop(e)
@@ -1556,7 +1683,7 @@ class Verwaltung:
             raise K.KopfFehler("Entschlüsseln wurde nicht fertig")
         kopf = dict(e.lw.kopf)
         e.lw.verwaltung_loeschen()
-        self.auto_vergessen(e.uuid)
+        self.auto_vergessen(e.uuid); lwbunde.vergessen(e.uuid)
         self._umgezogen(e)
         e.schliessen()
         stil = kopf.get("orig_stil", "GPT")

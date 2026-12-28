@@ -41,11 +41,11 @@ def lesbar(code, stufe):                                 # [:-1]: ohne den Zeile
 
 
 for stufe in (1, 2):
-    rc, code, err = tropfen("verschluesseln", "--stufe", str(stufe), "--master-stdin", ein=(KOPF + TEXT).encode())
+    rc, code, err = tropfen("verschluesseln", "--stufe", str(stufe), "--master-stdin", "--unsicher", ein=(KOPF + TEXT).encode())
     ok(rc == 0 and lesbar(code, stufe) == TEXT, f"Stufe {stufe}: Schlüssel und Text mit Umlauten, Chinesisch und Emoji kommen über stdin heil an" + ("" if rc == 0 else f" – {err[-300:]}"))
     rc, klar, err = tropfen("entschluesseln", "--stufe", str(stufe), "--master-stdin", ein=(KOPF + code[:-1]).encode())
     ok(rc == 0 and klar == TEXT + "\n", f"Stufe {stufe}: und lesbar wieder heraus" + ("" if rc == 0 else f" – {err[-300:]}"))
-rc, code, err = tropfen("verschluesseln", "--stufe", "2", "--master-stdin", ein=b"\xef\xbb\xbf" + (KOPF + TEXT).replace("\n", "\r\n").encode())
+rc, code, err = tropfen("verschluesseln", "--stufe", "2", "--master-stdin", "--unsicher", ein=b"\xef\xbb\xbf" + (KOPF + TEXT).replace("\n", "\r\n").encode())
 ok(rc == 0 and lesbar(code, 2) == TEXT, "Datei aus dem Windows-Editor (mit Kennung am Anfang und \\r\\n): dasselbe")
 if WIN:
     kurz = "Grüße aus Köln\n"
@@ -61,7 +61,6 @@ D = tempfile.mkdtemp(prefix="tropfen_cli_"); UMGEBUNG["TROPFEN_CONFIG"] = os.pat
 os.makedirs(os.path.join(D, "cfg")); P = lambda *n: os.path.join(D, *n)
 alt_cfg = os.environ.get("TROPFEN_CONFIG"); os.environ["TROPFEN_CONFIG"] = UMGEBUNG["TROPFEN_CONFIG"]
 from tropfen.data import kontakte
-from tropfen.core import filecrypt
 geheim = {"Anna": ("Anna-1 grüner Baum", "Anna-2 blaue Tür", "Anna-3 leise Uhr"), "Ben": ("Ben-1 alter Hut", "Ben-2 roter Zug", "Ben-3 kalter Tee")}
 for n, k in geheim.items(): kontakte.save(n, *k, "")
 def abgelegt(pfad, daten):
@@ -69,9 +68,9 @@ def abgelegt(pfad, daten):
     return pfad
 inhalt = os.urandom(300_000) * 9                                       # 2,7 MB: mehrere Blöcke
 abgelegt(P("urlaub.bin"), inhalt); abgelegt(P("notiz.txt"), "Grüße aus Köln\n".encode())
-rc, aus, err = tropfen("datei-verschluesseln", P("urlaub.bin"), "--stufe", "3", "--bund", "anna", "--fehlerschutz", "aus", "--ziel", P("urlaub.trpf"))
+rc, aus, err = tropfen("datei-verschluesseln", P("urlaub.bin"), "--stufe", "3", "--bund", "anna", "--fehlerschutz", "aus", "--unsicher", "--ziel", P("urlaub.trpf"))
 ok(rc == 0 and os.path.isfile(P("urlaub.trpf")), "--bund nimmt auch den Namen eines gespeicherten Schlüsselbunds (Groß- und Kleinschreibung egal)" + ("" if rc == 0 else f" – {err[-300:]}"))
-rc, aus, err = tropfen("datei-verschluesseln", P("notiz.txt"), "--bund", "Ben", "--ziel", P("notiz.trpf")); ok(rc == 0, "und für die zweite Person")
+rc, aus, err = tropfen("datei-verschluesseln", P("notiz.txt"), "--bund", "Ben", "--unsicher", "--ziel", P("notiz.trpf")); ok(rc == 0, "und für die zweite Person")
 rc, aus, err = tropfen("datei-verschluesseln", P("notiz.txt"), "--stufe", "2", "--bund", "Ben")
 ok(rc == 2 and "immer durch S1, S2 und S3" in err and not os.path.exists(P("notiz.txt.trpf")), "Dateien mit weniger Schichten gibt es nicht: --stufe 2 wird abgelehnt")
 from tropfen.core.filecrypt import peek_file

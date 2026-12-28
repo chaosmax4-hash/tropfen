@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>tropfen</id>
+    <version>{{VERSION}}</version>
+    <title>Tropfen</title>
+    <authors>chaosmax4-hash</authors>
+    <owners>chaosmax4-hash</owners>
+    <projectUrl>https://github.com/chaosmax4-hash/tropfen</projectUrl>
+    <packageSourceUrl>https://github.com/chaosmax4-hash/tropfen/tree/main/packaging/verzeichnisse/chocolatey</packageSourceUrl>
+    <licenseUrl>https://github.com/chaosmax4-hash/tropfen/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <tags>encryption files folders drives discord privacy</tags>
+    <summary>Encrypts text, files, folders and whole drives in three layers.</summary>
+    <description>Tropfen encrypts messages, files, folders and whole drives in three layers (S1, S2, S3), syncs keyrings between devices and works in Discord and in the browser. It is not checked by independent experts.</description>
+    <releaseNotes>https://github.com/chaosmax4-hash/tropfen/releases/tag/v{{VERSION}}</releaseNotes>
+  </metadata>
+  <files><file src="tools\**" target="tools" /></files>
+</package>

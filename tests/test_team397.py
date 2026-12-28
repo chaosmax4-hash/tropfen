@@ -48,7 +48,7 @@ ok([x for x in z.read()] == [b"gut"], "Sync-Ordner: zu große Datei wird überga
 
 # ------------------------------------------------------------------ Kommandozeile: nichts still überschreiben
 q = os.path.join(D, "brief.txt"); open(q, "w").write("Hallo"); og = os.path.join(D, "Ordner"); os.makedirs(og); open(os.path.join(og, "a.txt"), "w").write("a")
-def cli(*a): return subprocess.run([sys.executable, "-m", "tropfen.cli", *a, "--master1", "m1", "--master2", "m2", "--master3", "m3"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+def cli(*a): return subprocess.run([sys.executable, "-m", "tropfen.cli", *a, "--unsicher", "--master1", "m1", "--master2", "m2", "--master3", "m3"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                                    env=dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (os.environ.get("PYTHONPATH"), os.path.join(ROOT, "tests", "stubs_full")) if x)))
 da = os.path.join(D, "da.trpf"); open(da, "wb").write(b"wichtig"); voll = os.path.join(D, "voll"); os.makedirs(voll); open(os.path.join(voll, "alt.txt"), "w").write("alt")
 r = [cli("datei-verschluesseln", q, "--ziel", da), cli("ordner-verschluesseln", og, "--ziel", da), cli("ordner-verschluesseln", og, "--einzeln", "--ziel", voll)]
@@ -67,6 +67,7 @@ fragen, antwort = [], [False]
 for k in ("showinfo", "showwarning", "showerror"): setattr(messagebox, k, lambda *a, _k=k, **kw: fragen.append((_k, *a)) or "ok")
 messagebox.askyesno = lambda *a, **k: fragen.append(("askyesno", *a)) or antwort[0]
 from tropfen.gui import app as A, bausteine as B
+B.fehler = lambda _a, titel, satz, kapitel=None, eltern=None: messagebox.showerror(titel, satz)      # das echte Fenster wartet auf einen Klick
 app = A.App(); app.geometry("1100x800+0+0"); app.update()
 def fertig(sek=90):
     e = time.time() + sek
@@ -96,7 +97,7 @@ def druecke(name):
     app.after(80, los)
 def alle(w):
     for k in w.winfo_children(): yield k; yield from alle(k)
-druecke("Jede Datei einzeln"); e1 = app._ordner_wie("Fotos"); druecke("Als eine Datei"); e2 = app._ordner_wie("Fotos"); druecke("Abbrechen"); e3 = app._ordner_wie("Fotos")
+druecke("Jede Datei einzeln"); e1 = app._ordner_wie("Fotos", og); druecke("Als eine Datei"); e2 = app._ordner_wie("Fotos", og); druecke("Abbrechen"); e3 = app._ordner_wie("Fotos", og)
 ok((e1, e2, e3) == ("einzeln", "strom", None), f"„Ordner verschlüsseln“ fragt mit klaren Knöpfen {(e1, e2, e3)}")
 ziel = os.path.join(D, "Ziel"); os.makedirs(ziel); filedialog.askdirectory = lambda *a, **k: ziel
 app.folder_encrypt(og, "einzeln"); fertig(); app.folder_encrypt(og, "einzeln"); fertig()

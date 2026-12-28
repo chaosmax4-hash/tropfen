@@ -1,4 +1,5 @@
 // Schlüsselbund auf mehrere Personen aufteilen („3 von 5“, Shamir) – byte-genau wie tropfen/core/aufteilen.py, dort stehen Aufbau und Begründung.
+import { teilKarte } from "./notfallkarte.js";
 import pako from "pako";
 import { b32Decode, b32Encode, cat, eq, fromUtf8, hex, Q32, randomBytes, sha256, utf8 } from "./core.js";
 import { entpacken } from "./entpacken.js";
@@ -79,10 +80,13 @@ export function alsText({ T, fill }, code, nr, n, k, kennung) {
     T("So geht es: Tropfen öffnen, Seite „Schlüssel“, „Aus Teilen zusammensetzen…“."), "", "-----", ...zeilen, "-----", ""].join("\r\n");
 }
 /** Seite „Schlüsselbund aufteilen“. kr: Schlüsselbund, ablegen(Text, Name): speichern oder herunterladen */
-export function teilenView({ h, T, fill, engine, kr, ablegen, say }) {
+export function teilenView({ h, T, fill, engine, kr, ablegen, say, karten }) {
   const wahl = v => h("select", {}, [2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => h("option", { value: x, selected: x === v }, String(x)))), n = wahl(5), k = wahl(3);
   return h("div", { class: "trpf-teilen" }, h("p", {}, "Der Schlüsselbund kommt in mehrere Teile, zum Beispiel für fünf Personen oder fünf Orte. Erst genug davon zusammen ergeben ihn wieder; wer weniger hat, erfährt nichts über ihn."),
     h("label", {}, "Teile:", " ", n), " ", h("label", {}, "Davon nötig:", " ", k), h("p", {}, "Gib jedem nur einen Teil und schicke nie alle über denselben Weg. Der Schlüsselbund selbst bleibt, wie er ist."),
+    h("button", { onclick: async () => {                                                                   // (3.9.7) jeder Teil auf eine eigene Karte
+      const N = +n.value, K = +k.value; if (K > N) return say("Es können nicht mehr Teile nötig sein, als es gibt.", true);
+      try { const r = await engine.call("bundTeilen", kr, K, N); say(karten.drucken(r.teile.map((t, i) => teilKarte(t, i + 1, N, K, r.kennung, T, fill)))); } catch (e) { say(e.message, true); } } }, "Als Karten drucken…"),
     h("button", { class: "pri", onclick: async () => {
       const N = +n.value, K = +k.value; if (K > N) return say("Es können nicht mehr Teile nötig sein, als es gibt.", true);
       try {
@@ -92,7 +96,7 @@ export function teilenView({ h, T, fill, engine, kr, ablegen, say }) {
       } catch (e) { say(e.message, true); } } }, "Teile speichern…"));
 }
 /** Seite „Aus Teilen zusammensetzen“. waehlen(): Dateien, fertig(Schlüsselbund) */
-export function zusammenView({ h, T, fill, engine, waehlen, fertig, say }) {
+export function zusammenView({ h, T, fill, engine, waehlen, fertig, say, karten }) {
   const feld = h("textarea", { rows: 7, spellcheck: "false", oninput: () => pruefen() }), satz = h("p", {}), los = h("button", { class: "pri", disabled: true, onclick: async () => {
     try { await fertig(await engine.call("bundAusTeilen", feld.value)); } catch (e) { say(e.message, true); } } }, "Zusammensetzen");
   let lauf = 0;
@@ -106,5 +110,6 @@ export function zusammenView({ h, T, fill, engine, waehlen, fertig, say }) {
   return h("div", { class: "trpf-teilen" }, h("p", {}, "Wähle die Dateien mit den Teilen oder füge ihren Text ein. Sobald genug da sind, setzt Tropfen den Schlüsselbund zusammen."), feld, satz,
     h("button", { onclick: async () => {
       for (const f of await waehlen()) { if (f.size > 1 << 20) { say(`${f.name}: ${T("Das ist kein Teil eines Schlüsselbunds.")}`, true); continue; } feld.value += (await f.text()).trim() + "\n\n"; }
-      pruefen(); } }, "Dateien wählen…"), los);
+      pruefen(); } }, "Dateien wählen…"),
+    h("button", { onclick: async () => { try { const t = await karten.lesen(); if (t) { feld.value += t.trim() + "\n\n"; pruefen(); } } catch (e) { say(e.message, true); } } }, "Aus Foto oder Scan…"), los);
 }

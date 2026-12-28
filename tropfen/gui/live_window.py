@@ -140,6 +140,10 @@ class LiveWindow:
 
         # ---- Protokoll
         lf = B.karte(body, "Protokoll")
+        z = B.Fluss(lf); z.pack(fill="x", pady=(0, 6))
+        self.schnitt_txt = tk.StringVar(value=_t("Ton mitschneiden…"))
+        z.dazu(ttk.Button(z, textvariable=self.schnitt_txt, command=self.mitschneiden))
+        z.dazu(B.text(z, "Zur Fehlersuche: eine WAV-Datei, links das Gehörte, rechts das Gesendete. Darauf ist auch, was das Mikrofon sonst hört.", "mut", breite=520), links=10)
         self.log_w = B.mit_leiste(tk.Text(lf, height=8, wrap="word", font=theme.schrift("mono")))
         self.log_w.tag_configure("err", foreground=theme.farbe("err")); self.log_w.tag_configure("ok", foreground=theme.farbe("ok"))
         self.lines = []
@@ -186,6 +190,24 @@ class LiveWindow:
         except Exception:
             pass
         return self.app
+
+    def mitschneiden(self):
+        """(3.9.7) Ton in eine WAV-Datei schreiben, bis man es beendet (audio/mitschnitt.py)."""
+        r = self.runner
+        if r is None: self.log("Mitschneiden geht, sobald der Empfang läuft. Drücke zuerst „Empfang starten“.", "err"); return
+        if r.mitschnitt is not None: self._schnitt_ende(r); return
+        p = filedialog.asksaveasfilename(title=_t("Ton mitschneiden"), initialfile=time.strftime("Tropfen-Mitschnitt-%Y-%m-%d-%H%M.wav"), defaultextension=".wav",
+                                         initialdir=self.app._dir(), filetypes=[(_t("WAV-Datei"), "*.wav")], parent=self.dialog_parent())
+        if not p or self.runner is not r: return
+        try: r.mitschneiden(p)
+        except OSError as e: self.log(klartext(e), "err"); return
+        self.schnitt_txt.set(_t("Mitschnitt beenden")); self.log("Mitschnitt läuft.", "ok")
+
+    def _schnitt_ende(self, r):
+        m = r.mitschnitt_ende(); self.schnitt_txt.set(_t("Ton mitschneiden…"))
+        if m is None: return
+        if m.fehler: self.log(_t("Der Mitschnitt ist abgebrochen:") + " " + m.fehler, "err")
+        else: self.log(_t("Mitschnitt gespeichert: {0} ({1} s)").replace("{0}", os.path.basename(m.pfad)).replace("{1}", f"{m.sekunden:.0f}"), "ok")
 
     def running(self) -> bool:
         return self.runner is not None or self.starting
@@ -343,6 +365,7 @@ class LiveWindow:
         self.starting = False
         r, self.runner = self.runner, None
         if r is not None:
+            if r.mitschnitt is not None and self.win is not None: self._schnitt_ende(r)
             try:
                 r.stop()
             except Exception as e:
@@ -412,6 +435,7 @@ class LiveWindow:
             if len(meas["frames"]) >= 3: self.app._show_test_result(meas, "Live-Kanaltest")
         if self.sender is not None and self.sender.finished:
             self.state_txt.set(f"Empfang läuft – Senden: {self.sender.state}"); self.sender = None
+        if r.mitschnitt is not None and not r.mitschnitt.offen: self._schnitt_ende(r)      # Grenze erreicht oder Platte voll
         now = time.monotonic()
         if now - self._last_status > 1.0:
             self._last_status = now
@@ -602,7 +626,7 @@ class LiveWindow:
         src = path or filedialog.askopenfilename(title="Datei für den Live-Funk", initialdir=a._dir(), parent=self.dialog_parent())
         if not src or not a._unterschrift_bereit(lambda: self.send_file(src)): return
         try:
-            (m1, m2, m3, extra), zusatz, unter = a._file_keys(), int(a.zusatz.get()), a._unterschrift()
+            (m1, m2, m3, extra), wahl = a._file_keys(), dict(zusatz=int(a.zusatz.get()), unterschrift=a._unterschrift())
         except ValueError as e:
             a._fail("Live-Funk", e); return
 
@@ -612,7 +636,7 @@ class LiveWindow:
             data, info = res
             self.log(_t(f"Datei {info['name']} verschlüsselt ({human_size(len(data))}).") + " " + _t("Zuerst misst Tropfen das Tempo …"))
             self._start_sender(data, ITYPE_FILE, True)
-        a._run_bg("Verschlüssele Datei für Live-Funk …", lambda: file_radio_payload(src, m1, m2, m3, extra, zusatz, unter), done)
+        a._run_bg("Verschlüssele Datei für Live-Funk …", lambda: file_radio_payload(src, m1, m2, m3, extra, **wahl), done)
 
     def send_test(self):
         """(3.8) Qualitätstest ohne Verbindung: Kanaltest mit Ruf – die Gegenstelle (Live an, „automatisch antworten“)

@@ -1,6 +1,7 @@
 // Einmal-QR (34) – gemeinsame Oberfläche für Plugin und Web-App: QR zeigen (mit Ablauf-Uhr) und QR-Link übernehmen.
 import { encode, toCanvas } from "./qr.js";
 import { newCode, looksLike } from "./qrbund.js";
+import { TOKEN_HINWEIS, TOKEN_SEITE } from "./koppeln.js";
 
 const MIN = [[5, "5 Minuten"], [15, "15 Minuten"], [60, "1 Stunde"]];
 
@@ -25,11 +26,13 @@ export function qrShow(ctx, kr) {
       clearInterval(timer); timer = setInterval(() => { if (!pic.isConnected) return clearInterval(timer); tick(); }, 1000); tick();
     } catch (e) { ctx.onError ? ctx.onError(e) : info.textContent = e.message; }
   };
+  const github = kr.koppeln && ["gist", "repo"].includes(kr.koppeln().ziele.art);
   return h("div", {},
     h("div", { class: "trpf-note note" }, kr.koppeln ? "Das andere Gerät scannt den QR-Code mit der Kamera (es öffnet sich Tropfen im Browser) oder du fügst den Link dort in Tropfen ein. Es übernimmt Ablageort, Token und Sync-Passwort und gleicht sofort ab."
       : "Das andere Gerät scannt den Code mit der Kamera – es öffnet sich Tropfen im Browser – oder du fügst den Link dort in Tropfen ein. Jedes Gerät nimmt ihn nur einmal an."),
     h("label", {}, "Gültig:", min), h("div", { class: "trpf-note note" }, "Zum QR gehört ein Code mit 12 Zeichen. Sag ihn der anderen Person am besten am Telefon oder persönlich."),
-    h("div", { class: "row trpf-row" }, h("button", { class: "pri", onclick: make }, "QR zeigen"), kopier), pic, info);
+    h("div", { class: "row trpf-row" }, h("button", { class: "pri", onclick: make }, "QR zeigen"), kopier), pic, info,
+    github ? h("div", { class: "trpf-note note" }, TOKEN_HINWEIS, " ", h("a", { href: TOKEN_SEITE, target: "_blank", rel: "noopener noreferrer" }, "GitHub-Token erneuern…")) : null);
 }
 
 /** QR-Link übernehmen. ctx: {engine, used: string[], saveUsed(list), addKeyring(k), offen(), koppeln(paket)} ; codeEl: Eingabefeld (wird bei

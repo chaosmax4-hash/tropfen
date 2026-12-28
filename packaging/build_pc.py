@@ -32,6 +32,11 @@ try:                                                              # (3.9) tkdnd 
     args[4:4] = ["--collect-data", "tkinterdnd2"]
 except ImportError:
     pass
+try:                                                              # (3.9.7) Sicherheitsschlüssel (FIDO2) und Windows Hello; samt der Liste der Domain-Endungen
+    import fido2  # noqa: F401
+    args[4:4] = ["--collect-data", "fido2"]
+except ImportError:
+    pass
 # (3.9.7) schnelle Laufwerks-Verschlüsselung (C) – nur 64-Bit-Windows und -Linux; ohne sie rechnet Python
 subprocess.check_call([sys.executable, os.path.join(ROOT, "tools", "kern_bauen.py")]
                       + (["--muss", "--pruefen"] if "--kern-da" in sys.argv else ["--muss"] if "--kern-muss" in sys.argv else []))

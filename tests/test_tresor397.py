@@ -264,11 +264,14 @@ except Exception as e:
 if tk:
     LOG, NEXT, FEHL = [], {}, []
     for a in ("showerror", "showwarning", "showinfo"): setattr(messagebox, a, lambda t, m="", _a=a, **kw: LOG.append((_a, str(t), str(m))))
-    messagebox.askyesno = lambda t, m="", **kw: (LOG.append(("ask", str(t), str(m))), NEXT.get("ja", True))[1]
+    from tropfen.gui import bausteine as _B
+    _B.fehler = lambda _app, titel, satz, kapitel=None, eltern=None: messagebox.showerror(titel, satz)      # das echte Fenster wartet auf einen Klick
+    messagebox.askyesno = lambda t, m="", **kw: (LOG.append(("ask", str(t), str(m))), NEXT.get("ja", True) and "Papier" not in str(m))[1]      # Notfallkarte: test_fenster397.py
     filedialog.asksaveasfilename = lambda **kw: NEXT.get("save", ""); filedialog.askopenfilename = lambda **kw: NEXT.get("open", "")
     simpledialog.askstring = lambda *a, **kw: NEXT.get("text")
     tk.Tk.report_callback_exception = lambda self, *a: FEHL.append(a[1])
     T.konto_dienst = lambda: None
+    from tropfen.data import fido; fido.geht = lambda: ""                    # Sicherheitsschlüssel: test_schloss397.py
     d, kd = neu("gui"); os.environ["TROPFEN_CONFIG"] = os.path.join(d, "einstellungen.json")
     open(os.environ["TROPFEN_CONFIG"], "w").write(json.dumps({"update_check": False}))
     from tropfen.gui import app as G, tresordlg as TD, laufwerke as L
@@ -315,7 +318,11 @@ if tk:
     ok(pump(a, lambda: T.zustand(d) == "offen" and not fenster(a, "entsperren")) and len(a.kontakt_box.cget("values")) == 4, "Wiederherstellungsdatei öffnet, die Liste ist da")
     T.sperren(d); r = ttk.Frame(a); bw = L.BundWahl(r); a.update()
     ok(bw.gesperrt and bw.liste == [] and bw.auf is not None, "Laufwerke-Fenster: gesperrt – Knopf „Gespeicherte entsperren…“")
-    NEXT["text"] = PW; bw._entsperren(); ok(bw.liste == ["Anna Müller", "Bert", "Gustav"] and bw.auto, "Laufwerke-Fenster: entsperrt, alle Schlüsselbunde wählbar")
+    def tippen():                                                            # das Entsperren-Fenster wartet: Passwort eintippen, Knopf drücken
+        w = fenster(a, "entsperren")
+        if not w: a.after(100, tippen); return
+        finde(w[0], ttk.Entry)[0].insert(0, PW); finde(w[0], ttk.Button, "Entsperren")[0].invoke()
+    a.after(100, tippen); bw._entsperren(); ok(bw.liste == ["Anna Müller", "Bert", "Gustav"] and bw.auto, "Laufwerke-Fenster: entsperrt, alle Schlüsselbunde wählbar")
     sd = TD.SchutzDialog(a, d); sd.ausschalten(); ok(pump(a, lambda: "Ausgeschaltet" in sd.info.get()) and T.zustand(d) == "aus" and len(K.list_all(kd)) == 3, "ausschalten in der Oberfläche")
     a._on_close() if hasattr(a, "_on_close") else a.destroy()
     ok(not FEHL, f"keine Tk-Fehler {FEHL or ''}")

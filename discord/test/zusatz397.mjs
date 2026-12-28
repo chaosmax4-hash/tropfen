@@ -20,6 +20,13 @@ for (const schutz of [0, 1]) {
 const t = await T.encryptFile(daten, "a.bin", KR, { zusatz: 1 }), p = await pruefeDatei(t, [{ ...KR, id: "a", name: "Ich" }]); ok(T.peekFile(t).version === 5 && T.peekFile(t).zusatz === 1 && p.zustand === "ok" && p.bund === "Ich", "Datei-Prüfung liest Version 5");
 ok(T.peekFile(await T.encryptFile(daten, "a.bin", KR)).version === 3, "ohne Zusatz-Schichten bleibt es Version 3");
 const mit = (i, w) => { const b = t.slice(); b[i] = w; return b; }, sagt = async b => { try { await T.decryptFile(b, KR); return ""; } catch (e) { return e.message; } };
-ok(/nicht kennt/.test(await sagt(mit(7, 2))) && /beschädigt/.test(await sagt(mit(7, 0))) && await sagt(mit(t.length - 60, t[t.length - 60] ^ 1)) !== "", "unbekannte Schichten und Verändertes: klare Meldung");
+ok(/nicht kennt/.test(await sagt(mit(7, 3))) && /beschädigt/.test(await sagt(mit(7, 0))) && await sagt(mit(t.length - 60, t[t.length - 60] ^ 1)) !== "", "unbekannte Schichten und Verändertes: klare Meldung");
+// zweiter Satz: fünf weitere Chiffren (zusatz2.h), zusammen neun
+const V2 = JSON.parse(fs.readFileSync(new URL("../../tests/vectors/zusatz2.json", import.meta.url), "utf8")), KR2 = { s1_master: V2.nachricht.s1, s2_master: V2.nachricht.s2, s3_master: V2.nachricht.s3, s3_zusatzschluessel: "" };
+ok(V2.auflegen.length === 6 && V2.auflegen.every(v => T.hex(T.zusatzAuflegen(T.zusatzMaterial(T.unhex(v.haupt), 2), BigInt(v.zaehler), T.unhex(v.daten))) === v.aus), "neun Schlüsselströme (dazu Camellia, SEED, LEA, Serpent, Twofish) wie in Python");
+r = await T.decodeText(V2.nachricht.code, KR2); ok(r.plain === V2.nachricht.klar && r.zusatz === 2, "Nachricht aus der App mit neun Schichten: " + r.plain);
+const f2 = await T.decryptFile(T.unhex(V2.datei.trpf), KR2); ok(f2.name === V2.datei.name && T.hex(f2.data) === V2.datei.inhalt && f2.zusatz === 2, "Datei aus der App mit neun Schichten: " + f2.name);
+const c2 = await T.encodeText("neun", KR2, 3, 2), t2 = await T.encryptFile(gross, "g.bin", KR2, { zusatz: 2 }); ok((await T.decodeText(c2, KR2)).zusatz === 2 && c2.length === (await T.encodeText("neun", KR2, 3)).length && T.peekFile(t2).zusatz === 2 && T.eq((await T.decryptFile(t2, KR2)).data, gross), "hin und zurück, Text und Datei");
+const um = await T.umschluesseln(t2, KR2, KR, 0); ok(T.peekFile(um.data).zusatz === 2 && [true, false, 2, "1", undefined, 9].map(T.zusatzSatz).join() === "1,0,2,1,0,2", "umschlüsseln behält sie; alte Einstellung an/aus zählt weiter");
 const teile = await OPS.encodeParts("x".repeat(900), KR, 3, 2000, 1); ok(teile.length > 1 && (await T.decodeText(teile[0].code, KR)).zusatz === 1, "Discord: auch geteilte Nachrichten tragen sie");
 console.log(fails ? `\n${fails} FEHLER` : `\nALLE ${n} OK`); process.exit(fails ? 1 : 0);

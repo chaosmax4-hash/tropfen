@@ -159,12 +159,12 @@ class Schutz:
     # ---- Kopf-Sicherung
     def anbieten(self, e):
         """Nach dem Anlegen, nach einer Änderung an den Schlüsseln oder alle 30 Tage: Sicherung des Kopfes anbieten."""
-        warum = faellig(e.lw.kopf) if e.lw is not None else ""
+        warum = faellig(e.lw.kopf) if e.lw is not None and not e.fach else ""
         if not warum: return
         gefragt(e.lw.kopf)
         if messagebox.askyesno("Kopf sichern", _t(warum).replace("{0}", e.name) + "\n\n" + _t(
                 "Im Kopf des Laufwerks stehen die (verpackten) Schlüssel. Geht er kaputt, sind alle Daten verloren – auch mit dem richtigen Schlüsselbund. "
-                "Eine Sicherung an einem anderen Ort hilft dann, zum Beispiel auf einem USB-Stick. Sie ist nur 64 KiB groß.\n\nJetzt sichern?"), parent=self.f.w):
+                "Eine Sicherung an einem anderen Ort hilft dann, zum Beispiel auf einem USB-Stick. Sie ist sehr klein (192 KiB).\n\nJetzt sichern?"), parent=self.f.w):
             self.f.kopf_sichern(e)
 
     def erinnern(self, nur=None):
@@ -174,4 +174,4 @@ class Schutz:
         if self.f._zu: return
         if self.f.busy or any(isinstance(x, tk.Toplevel) and x.winfo_viewable() for x in w.winfo_children()): w.after(1000, lambda: self.erinnern(nur)); return
         for e in [nur] if nur else self.f.v.eintraege:
-            if e.lw is not None and e.lw.offen and faellig(e.lw.kopf): self.anbieten(e); return
+            if e.lw is not None and e.lw.offen and not e.fach and faellig(e.lw.kopf): self.anbieten(e); return

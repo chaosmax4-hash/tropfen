@@ -9,6 +9,8 @@
    HKDF für jede Chiffre ein eigener Schlüssel und Zähler-Anfang. Die Prüfsumme von S3 (HMAC-SHA-512) geht über das fertige Ergebnis.
    Vier unabhängige Schlüsselströme übereinander sind mindestens so stark wie der stärkste.
 
+   Satz 2 legt über diese vier noch fünf weitere (zusatz2.py: Camellia, SEED, LEA, Serpent, Twofish) – zusammen neun, jede mit eigenem Schlüssel.
+
    Gerechnet wird in C (laufwerk/kern/zusatz.h, dieselbe Datei steckt in der WebAssembly des Browsers), sonst mit numpy, zur Not in reinem
    Python (Blockchiffre, langsam). tests/test_zusatz397.py: amtliche Testwerte und alle drei gegeneinander."""
 import struct
@@ -16,10 +18,11 @@ from tropfen.core.primitives import _xor, hkdf_sha512
 from tropfen import deps
 from tropfen.deps import np
 
-SATZ = 1                                       # Nummer dieser vier (steht im Kopf von Dateien); 0 = ohne
+SATZ_MAX = 2                                   # Nummern (stehen im Kopf von Dateien): 0 = ohne, 1 = diese vier, 2 = dazu die fünf aus zusatz2.py
 NAME = "Kalyna-256/512 > Kuznyechik > SM4 > ARIA-256"
 CHIFFREN = (("Kalyna", 64, 32), ("Kuznyechik", 32, 16), ("SM4", 16, 16), ("ARIA", 32, 16))       # Name, Schlüssel, Block (Byte)
 LAENGE = sum(k + b - 8 for _n, k, b in CHIFFREN)                                                 # 192
+WAHL = {0: "keine", 1: "vier: Kalyna, Kuznyechik, SM4, ARIA", 2: "alle neun: dazu Camellia, SEED, LEA, Serpent, Twofish"}      # für die Fenster
 GRENZE_PYTHON = 256 << 10                      # so viel höchstens ohne C und ohne numpy (dauert dann schon Sekunden)
 
 _KAL = tuple(bytes.fromhex(h) for h in (
@@ -61,24 +64,40 @@ _ARIA2 = bytes.fromhex(
     "30c6514b1ea627f635d26e2416825fdae675a2ef2cb21c9f5d6f800a72449b6c900b5b337d5a52f361a1f7b0d63f7c6ded14e0a53d22b3f889de711aafbab581")
 
 
-def material(haupt: bytes) -> bytes:
-    """Schlüssel und Zähler-Anfänge aller vier Chiffren hintereinander (LAENGE Byte) aus dem Hauptschlüssel (64 Byte)."""
-    return b"".join(hkdf_sha512(haupt, b"", b"Tropfen/extra/" + n.encode("ascii"), k + b - 8) for n, k, b in CHIFFREN)
+def satz(x) -> int:
+    """Einstellung oder Angabe (auch True/False von früher) → 0, 1 oder 2"""
+    try: return min(SATZ_MAX, max(0, int(x)))
+    except (TypeError, ValueError): return 0
+
+
+def name(nr: int) -> str:
+    from tropfen.core import zusatz2
+    return NAME if nr == 1 else NAME + " > " + zusatz2.NAME
+
+
+def material(haupt: bytes, nr: int = 1) -> bytes:
+    """Schlüssel und Zähler-Anfänge aller Chiffren dieses Satzes hintereinander aus dem Hauptschlüssel (64 Byte)."""
+    from tropfen.core import zusatz2
+    teile = [(n, k + b - 8) for n, k, b in CHIFFREN] + ([(n, k + 8) for n, k in zusatz2.CHIFFREN] if nr == 2 else [])
+    return b"".join(hkdf_sha512(haupt, b"", b"Tropfen/extra/" + n.encode("ascii"), laenge) for n, laenge in teile)
 
 
 def auflegen(mat: bytes, zaehler: int, daten: bytes) -> bytes:
-    """Alle vier Schlüsselströme auf daten (Verschlüsseln und Entschlüsseln sind dasselbe). Zähler jeder Chiffre = ihr Anfang aus mat |
+    """Alle Schlüsselströme auf daten (Verschlüsseln und Entschlüsseln sind dasselbe). Zähler jeder Chiffre = ihr Anfang aus mat |
        zaehler + Blocknummer (8 Byte). Mit demselben mat nie zweimal denselben Zählerbereich benutzen."""
-    if len(mat) != LAENGE: raise ValueError("Zusatz-Schichten: Schlüssel hat die falsche Länge")
+    from tropfen.core import zusatz2
+    if len(mat) not in (LAENGE, LAENGE + zusatz2.LAENGE): raise ValueError("Zusatz-Schichten: Schlüssel hat die falsche Länge")
     if not daten: return b""
+    if len(mat) > LAENGE: daten = zusatz2.auflegen(mat[LAENGE:], zaehler, daten); mat = mat[:LAENGE]      # ein Schlüsselstrom nach dem anderen: Die Reihenfolge ist egal
     from tropfen.laufwerk import kern
     d = kern.bibliothek()
     if d is not None: return kern.zusatz(d, mat, zaehler, daten)
     return mit_numpy(mat, zaehler, daten) if deps.HAS_NP else mit_python(mat, zaehler, daten)
 
 
-def dauer(byte: float) -> float:
+def dauer(byte: float, nr: int = 1) -> float:
     """Ungefähre Sekunden für so viele Byte (nur für die Anzeige der Restzeit)"""
+    byte *= 1.9 if nr == 2 else 1
     from tropfen.laufwerk import kern
     return byte / (45e6 * min(kern.FAEDEN, 8) if kern.bibliothek() is not None else 9e6 if deps.HAS_NP else 1e5)
 

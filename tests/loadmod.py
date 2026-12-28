@@ -9,6 +9,10 @@ def load(path, name="T"):
     if os.path.isdir(os.path.join(root, "tropfen")) and (os.path.isdir(p) or os.path.basename(p).lower() == "tropfen.pyw"):
         if root not in sys.path: sys.path.insert(0, root)
         m = importlib.import_module("tropfen.flat"); sys.modules[name] = m
+        if "fake_tk" in (getattr(sys.modules.get("tkinter"), "__file__", "") or ""):      # nachgebautes Tk: Fehler zählt dort das Meldungsfenster mit
+            from tkinter import messagebox
+            from tropfen.gui import bausteine
+            bausteine.fehler = lambda app, titel, satz, kapitel=None, eltern=None: messagebox.showerror(titel, satz)
         return m
     loader = importlib.machinery.SourceFileLoader(name, path)
     spec = importlib.util.spec_from_loader(name, loader)

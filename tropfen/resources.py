@@ -4,7 +4,7 @@
    Aufträge (Encodieren, Decodieren, Dateien, Funk) laufen in einem Hintergrund-Thread. Er bekommt ein Job-Objekt
    (resources.running(job)); tief im Code melden checkpoint()/stage()/progress() Fortschritt und prüfen den Abbruch.
    Ohne laufenden Job sind diese Aufrufe wirkungslos – derselbe Code läuft also auch in Tests und Skripten."""
-import contextlib, sys, threading, time, zlib
+import collections, contextlib, sys, threading, time, zlib
 
 from tropfen.errors import Cancelled
 
@@ -56,6 +56,7 @@ class Job:
         self.frac = None                        # gemeldeter Anteil im aktuellen Abschnitt
         self.text = title
         self.actual = 0.0; self.expected_done = 0.0
+        self._bytes = collections.deque(maxlen=64); self._summe = self._zuletzt = 0      # (Zeit, Byte bis dahin) der letzten Sekunden
 
     # Arbeits-Thread
     def cancel(self):
@@ -87,11 +88,21 @@ class Job:
             self.cur = (key, now, known[1]); self.frac = None
             self.text = text or known[2]
 
-    def progress(self, frac: float, text: str = None):
+    def progress(self, frac: float, text: str = None, menge: int = None):
+        """menge: so viele Byte dieses Abschnitts sind fertig – daraus wird das Tempo."""
         self.check()
         with self._lock:
             self.frac = min(max(float(frac), 0.0), 1.0)
             if text: self.text = text
+            if menge is not None:
+                self._summe += menge - self._zuletzt if menge >= self._zuletzt else menge; self._zuletzt = menge      # kleiner als eben: die nächste Datei
+                self._bytes.append((time.monotonic(), self._summe))
+
+    def tempo(self):
+        """Byte je Sekunde über die letzten paar Sekunden – None, solange es noch nichts zu sagen gibt."""
+        with self._lock:
+            jetzt = time.monotonic(); l = [x for x in self._bytes if jetzt - x[0] < 5]
+            return (l[-1][1] - l[0][1]) / (l[-1][0] - l[0][0]) if len(l) > 2 and l[-1][0] - l[0][0] > 0.5 else None
 
     def _close(self, now):
         if self.cur is not None:
@@ -169,11 +180,11 @@ def stage(key: str, text: str = None, expected: float = None):
     else: j.stage(key, text, expected)
 
 
-def progress(frac: float, text: str = None):
+def progress(frac: float, text: str = None, menge: int = None):
     j, t = current_job(), getattr(_tls, "teil", None)
     if j is None: return
-    if t: j.progress(t[0] + min(max(float(frac), 0.0), 1.0) * (t[1] - t[0]), t[2](text) if text else None)
-    else: j.progress(frac, text)
+    if t: j.progress(t[0] + min(max(float(frac), 0.0), 1.0) * (t[1] - t[0]), t[2](text) if text else None, menge)
+    else: j.progress(frac, text, menge)
 
 
 def fmt_eta(seconds) -> str:

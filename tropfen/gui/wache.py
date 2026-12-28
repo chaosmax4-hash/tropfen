@@ -13,7 +13,6 @@ from tkinter import ttk
 
 from tropfen.data import bildschirm, tresor
 from tropfen.gui import ablage, bausteine as B, mass, theme, tresordlg
-from tropfen.i18n import t as _t
 
 NACH = {0: "nie", 2: "nach 2 Minuten", 5: "nach 5 Minuten", 10: "nach 10 Minuten", 30: "nach 30 Minuten", 60: "nach 1 Stunde"}
 TAKT, SCHLAF = 2000, 60                         # ms zwischen zwei Blicken; so viele Sekunden fehlen: der Rechner hat geschlafen

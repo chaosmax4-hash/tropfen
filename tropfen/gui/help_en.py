@@ -66,6 +66,8 @@ PART A – GETTING STARTED
    • Signature: shows who, of all those with the same keyring, wrote something (chapter 9).
    • ID: 24 characters by which you recognise a signature.
    • Recovery key: 512 characters for emergencies, if a keyring or password gets lost.
+   • Emergency card: a sheet of paper with a key on it as a QR code (chapter 9).
+   • Hidden compartment: a second, hidden drive in the free space of another one (chapter 8).
 
 PART B – HOW TO
 
@@ -78,16 +80,19 @@ PART B – HOW TO
    • S1 + S2 – fast and strong: real encryption as well.
    • S1 – disguise only: looks encrypted but does not protect.
    “Encrypt as”: text is the normal case. “Sound file (WAV)” turns it into sound (chapter 14), “Bits (0/1)” is for tinkerers.
+   “Valid”: if you like, Tropfen opens the message only up to a certain time, from one hour to 30 days, or only once on each device. This works from S1 + S2 on. To be honest: whoever has read it can still copy it down or photograph it.
    Very long texts from 100,000 characters are better encrypted as a file: as text the result becomes four to seven times as long. More than 16 million characters only work as a file.
    “Open…” opens text files and sound recordings, several at once too. Tropfen also recognises one-time QR links and keyrings when you paste them.
 
 6. Files, folders and images
    “Encrypt file…” takes any type and size. The result is a file ending in .trpf. Name, size, date and type are stored encrypted inside; from outside you only see roughly how big it is. Every file goes through all three layers: first S1, then S2, then S3.
-   “Encrypt folder…” packs a whole folder into one .trpf file; if you like, every file is encrypted separately instead. Decrypting restores the folder with all its subfolders. In the browser and in Discord you get it as a ZIP file; in Chrome and Edge “Unpack into a folder…” works too.
+   “Encrypt folder…” packs a whole folder into one .trpf file; if you like, every file is encrypted separately instead. Decrypting restores the folder with all its subfolders. In the browser and in Discord you get it as a ZIP file; in Chrome and Edge “Unpack into a folder…” works too. Beforehand you see how many files there are, how large they are together and roughly how long it takes. Files that another program is holding are listed by name.
    Browsers and Discord need the whole file in memory. For many gigabytes use the Tropfen app on your PC or phone.
    “Decrypt file…” first checks everything and then creates the file with its old name. If something is wrong, you never get half a file. If the name already exists, the existing file stays untouched.
    “Error protection” on the “Files” page puts extra data into the file, as with sound. If something gets damaged on the way or on an old USB stick, Tropfen repairs it by itself when it opens the file. The default is 5/6: the file gets 20 % larger, and in every section of just under 8 MB up to one sixth may be destroyed. 1/3 makes it three times as large, but then two thirds may be missing. It does not apply to hiding in images, sound files and files in the Discord chat.
    “Split into parts” turns one big file into several small ones, for example 20 MB each for Discord or 4 GB each for old USB sticks. To open it, choose any of the parts; the others must be in the same folder. In the Discord chat Tropfen splits files that are too big by itself.
+   “For others too…”: several people open the same file, each with their own keyring. Nobody sees who else it is for. At most 128 are possible.
+   “Valid” exists for files too: after that, Tropfen no longer opens them, or only once on each device. “Note with it” sends a few words along, the recipient reads them after opening. “Hide size” pads the file a little, by 6 % at most; from the outside, only the rough size of the content can be seen.
    “Delete the originals afterwards”: after encrypting, Tropfen compares every byte with the original. Only if everything matches is the original overwritten and deleted. Traces can still remain on SSDs and USB sticks. If the keyring gets lost, the file is gone for good.
    Changing the keyring: “Re-encrypt files…” and “Re-encrypt a whole folder…” switch existing .trpf files to the keyring selected at the top – for example if someone should no longer have the old one. The old one must still be saved. Copies that others already have can still be read with the old one.
    Faster ways:
@@ -122,6 +127,10 @@ PART B – HOW TO
    • Partition or whole disk from scratch: for example a USB stick. Everything on it is deleted.
    Every sector goes through S1 → S2 → S3. Opening it needs the whole keyring, all four keys. Tropfen does not accept the public default keys here.
    How much? Normally Tropfen encrypts only what is in use and everything new. “The empty space as well” is only needed if you deleted secrets there in the past; on large disks that takes days. Both times are shown beforehand.
+   File system: you choose it when setting up a new drive. NTFS is best for Windows; exFAT works on Windows and Linux and is needed for a hidden compartment.
+   Extra layers: if you like, Tropfen puts four more methods on top of S3 when setting up (chapter 22). It measures beforehand how fast your PC is with them. This cannot be switched afterwards.
+   Condition of the hard disk: Tropfen asks it beforehand how it is doing and warns you if it is failing. In that case, copy everything important to another one first.
+   “Gentle conversion” lets other programs go first: the PC stays quick, but it takes longer.
    Recovery key: 512 characters from all alphabets Tropfen knows. You decide where it goes: as a file in a place of your choice, only on the screen, or none at all. Best is a USB stick that is not near the PC. Tropfen saves it before it encrypts anything; if that fails, everything stays as it was. Without the keyring and without this key the data is gone forever.
    In daily use:
    • “Unlock…” opens the drive, “Lock” closes it. If you like, a drive unlocks by itself on this PC. That protects you if the disk is removed – but not against programs running under your account.
@@ -137,6 +146,12 @@ PART B – HOW TO
    • If a program holds on to the disk while locking (often one that monitors disks), the drive is closed at once anyway. Tropfen then keeps running for a moment until Windows lets go of the disk.
    • When encrypting a folder, the originals are only deleted after every file has been compared. The locked folder may be renamed and moved, also to a USB stick.
    • Bad places on the disk and power cuts do no harm to the conversion; it continues where it was. Making a backup first is still a must.
+   Hidden compartment: in the free space of a drive there can be a second, hidden one with its own keyring. When unlocking, the keyring decides which one opens. If somebody forces you to open the drive, you give them the one for the outside. Nothing says that there is more in it; there is only random data, just like in the rest of the free space.
+   1) Create a drive with exFAT and save a few files outside that anyone may see.
+   2) “More” → “Create hidden compartment…”: choose the size and a second keyring. Tropfen fills the free space with random data while doing so, which takes a while.
+   3) To switch: lock, then unlock with the other keyring.
+   • Save only little outside afterwards: the drive shows the space as free and overwrites the hidden compartment when it fills up. If you want to write outside, tick “Protect a hidden compartment in this drive” when unlocking.
+   • To be honest: Windows and other programs remember opened files, including those from the hidden compartment. Whoever can copy your drive twice sees where something has changed. And the second keyring should not be saved under a name that gives it away.
    Together with BitLocker: both ways work, a container file on a BitLocker drive or BitLocker on the Tropfen drive. The Windows drive C: itself can only be encrypted by BitLocker.
    Honestly about speed: Tropfen uses three layers and runs outside the Windows kernel. That is usually enough for USB sticks; on fast SSDs BitLocker is much faster.
    Linux: container files and single folders by click, without extra packages. When unlocking, Linux asks for your password. USB sticks and drives encrypted under Windows appear in the list by themselves. Converting whole drives only works on Windows.
@@ -148,6 +163,8 @@ PART B – HOW TO
    • “Save to file…” and “Load from file…”: the file is not encrypted. Whoever has it can read everything. Keep it like a house key and never send it openly.
    • If the checksum of a file does not match, Tropfen asks before using it.
    • “Bin…”: deleted and overwritten keyrings stay there for another 30 days and can be restored. Every device has its own bin.
+   • “Show all…” lists them all, with fingerprint, age and strength. After one or two years a new one is worthwhile; the security overview reminds you.
+   • If a keyring still opens a drive, Tropfen warns you before you delete or replace it.
    One-time QR:
    • “One-time QR…” shows the selected keyring as a QR code, valid for 5, 15 or 60 minutes.
    • It comes with a code of 12 characters. Tell it by phone or in person and never send it together with the QR code. A photo of the QR alone is useless.
@@ -157,6 +174,8 @@ PART B – HOW TO
    Splitting for emergencies:
    • “Split…” turns a keyring into several parts, for example five, of which three are enough. Give each one to a different person or keep it in a different place. Whoever has too few learns nothing about the keyring.
    • “Rebuild from parts…” restores it as soon as there are enough parts.
+   • “Emergency card…” prints a key on paper: the recovery key of a drive, of a folder or of your keyrings, or the parts of a split keyring, each on a card of its own. Use your own printer, not one at the office or in a copy shop.
+   • To get it back, a photo or scan of the card is enough: “From photo or scan…” is there wherever Tropfen asks for the key.
    Signature:
    • What for? Whoever has your keyring can read and also write. Only the signature shows which of you it was.
    • Creating one: “Signatures…” → “Create a signature”. From then on Tropfen signs messages and files by itself; the tick box “Sign messages and files” turns it off.
@@ -166,8 +185,11 @@ PART B – HOW TO
 10. Protecting keyrings on the device
    Without protection your keyrings are stored readable on the device. “Protect…” on the “Keys” page encrypts them, first with S1, then with S2. You can choose:
    • User account: nothing to type. Protects against other users and if someone removes the disk or copies the folder.
-   • Password: once at every start. The stronger protection: as long as Tropfen is not unlocked, nobody gets to the keyrings. The web app and the browser extension always use a password.
+   • Password: once at every start. The stronger protection: as long as Tropfen is not unlocked, nobody gets to the keyrings.
+   • Security key (on the PC and in the browser): a small key such as YubiKey or Nitrokey. Plug it in, enter the PIN, touch it. On Windows, Windows Hello with face, finger or PIN works too if the PC supports it for this.
+   • Fingerprint or face: on the phone from Android 11 on; in the web app and the browser extension if the browser and the device support it. It does not work in the Discord plugin; there the fingerprint would belong to Discord instead of Tropfen.
    • Recovery file: helps if you forget the password or reinstall the system. Put it on a USB stick, not next to the keyrings.
+   Several of them work together, and each one then opens on its own. A security key or finger alone is not enough for Tropfen: if it is lost, you could never get in again. That is why a password or a recovery file always goes with it.
    Tropfen can also lock by itself: chapter 17.
    A locked or deleted keyring is never silently replaced by the public default keys. No encryption helps against malware on your own device.
 
@@ -177,10 +199,10 @@ PART B – HOW TO
    Locations:
    • a folder that your cloud program keeps in sync (OneDrive, Dropbox, Google Drive …), or a USB stick – only in the app.
    • a private GitHub gist or a private GitHub repository.
-   • your own small server (tools/sync_server.py). Always give it a token; without one it only listens on its own computer. Over http:// someone in the same network can read the token, but not open the vault; outside your home network use https://.
+   • your own server on your PC: “Server on this PC…” starts it with one click and fills in everything. Your devices can reach it while Tropfen is running there. At home, the Wi-Fi is enough; over http://, somebody in the same network can read the token but not open the vault. For when you are out and about, Tropfen adds the free program Caddy, which takes care of https://; for that you need your own internet address.
    • only as a file: “Save vault to file…” and “Load vault from file…”.
-   Pairing another device: “Pair another device (QR)…” shows a QR code with all the details. The other device scans it, you enter the code, done. You do not have to type token and password there. That is exactly why: whoever has both the QR code and the code can get into your device sync. If someone saw both, change the sync password and create a new token.
-   Changes and deletions travel along; for each keyring the most recent change wins. With “sync by itself” this happens at start and after every change.
+   Pairing another device: “Pair another device (QR)…” shows a QR code with all the details. The other device scans it, you enter the code, done. You do not have to type token and password there. That is exactly why: whoever has both the QR code and the code can get into your device sync. If someone saw both, change the sync password and create a new token. “Renew GitHub token…” opens the right page for that.
+   Changes and deletions travel along; for each keyring the most recent change wins. With “sync by itself” this happens at start and after every change. If you changed the same one on two devices, Tropfen tells you; the older version stays in the bin for 30 days.
    Your signature and the signatures you remembered travel along too.
    “Older versions…” shows the last five versions of the vault. If another device deleted or overwrote something, you get it back from there.
    Choose a strong sync password: whoever guesses it and gets to the vault has all your keyrings.
@@ -196,7 +218,7 @@ PART B – HOW TO
    Speed: “Auto” measures by itself, separately in both directions. By hand there are 13 levels. “Error protection” 1/3 is the most robust, 5/6 the fastest. “Quality test” measures again, even in the middle of a file.
    Without a connection, “Send text” goes to everyone who is listening with the same keyring.
    If the connection breaks, Tropfen continues where it stopped next time.
-   “More…” shows the big window with chat, history, receive folder and all switches, for example sending and listening at the same time (only with separate paths, such as two cables).
+   “More…” shows the big window with chat, history, receive folder and all switches, for example sending and listening at the same time (only with separate paths, such as two cables). If something is stuck, “Record sound…” helps there: a WAV file, left what is heard, right what is sent.
    Honestly about speed: over radios 2 to 12 kbit/s are normal, over cables up to almost 30. One megabyte takes about 20 minutes at 10 kbit/s.
    Legal: encryption is forbidden in amateur radio. For PMR446, Freenet and CB it depends on the country whether data transmission is allowed.
 
@@ -232,12 +254,14 @@ PART B – HOW TO
    Discord plugin (BetterDiscord or Vencord):
    • Installing: double-click BD_INSTALLIEREN.bat or VENCORD_INSTALLIEREN.bat; on Mac and Linux the .sh files.
    • Click the lock next to the input field: from then on your messages in this channel go out encrypted. Received messages and .trpf attachments are decrypted automatically, visible only to you.
+   • If you sent something openly by mistake, “Delete and send encrypted” appears below it.
+   • Under “This channel”, use “Valid” to make new messages disappear by themselves or open only once.
    • Right-click the lock to open the window with the same pages as in the app, plus “This channel” and “Search”.
    • The button with the radio waves opens live radio over the voice channel.
    • The plugin runs inside Discord itself. Only the encrypted text is sent. Technically, though, Discord or another plugin could read what you type into the chat box or see decrypted. For real secrets, write in the Tropfen app and paste only the Tropfen code into Discord.
    • Discord does not officially allow modified clients.
    Web app (chaosmax4-hash.github.io/tropfen):
-   • Runs entirely in the browser, once loaded also without internet. “Add to home screen” turns it into an app.
+   • Runs entirely in the browser, once loaded also without internet. “Add to home screen” turns it into an app. Under “Settings” you find all downloads there, sorted by device.
    Browser extension (Chrome, Edge, Firefox):
    • On discord.com Tropfen starts by itself, just like the plugin.
    • You allow other websites one by one: open the website, click the Tropfen icon, “Allow on this website”. Then there is a lock on the text fields there.
@@ -253,7 +277,7 @@ PART B – HOW TO
 17. Settings, updates, languages and extensions
    Security: the overview shows at a glance what is fine and what you can still improve, each with a button for it.
    Protection while in use:
-   • Extra layers: puts four more methods on top of S3 (chapter 22). Off by default.
+   • Extra layers: puts four or nine more methods on top of S3 (chapter 22). Off at first.
    • Clipboard: Tropfen removes plain text and keys that you copy with a button again after 40 seconds. You can change the time. Encrypted text stays.
    • Locking by itself: after a while without input, if you like also with the screen or when the computer sleeps. Texts and keys are then hidden. “Lock” at the top right locks at once. This is only really safe with a password (chapter 10).
    • Screenshots (Windows and Android): the “Keys” page and windows with QR codes or recovery keys are missing from them, also when you share your screen.
@@ -262,6 +286,8 @@ PART B – HOW TO
    Updates: Tropfen looks for new versions at start and every 6 hours, downloads them in the background and checks checksum and signature. They are installed when you quit, on the phone at the next start. “Check for updates now” checks immediately. You can set it to “only tell me” or “off”. Open drives are never disconnected for an update.
    The signature comes from the author’s own PC. Even someone who takes over the GitHub account cannot slip you anything. On the phone, Android also checks that every update comes from the same author.
    Extensions: small JSON files without program code, for example with text snippets (“:hello” becomes your greeting), with replacements before encrypting and after decrypting, or with more languages.
+   Travel mode: “Travel mode…” puts settings, keyrings and updates into a folder next to the program, for example on your USB stick. Nothing of Tropfen stays behind on someone else’s PC. This works with the portable versions (portable zip, AppImage, Mac app). Protect your keyrings with a password first, in case the stick gets lost.
+   “For other devices…” opens the page with all downloads: Windows, macOS, Linux, Android, browser and Discord.
 
 18. Command line
    For scripts everything also works without a window. “tropfen --hilfe” shows all commands, for example:
@@ -269,6 +295,8 @@ PART B – HOW TO
     |  tropfen entschluesseln --eingabe message.txt --bund Anna     # decrypt it
     |  tropfen datei-verschluesseln film.mkv --bund Anna     # encrypt a file
     |  tropfen datei-entschluesseln film.mkv.trpf --ordner Videos --bund Anna
+    |  tropfen datei-verschluesseln film.mkv --bund Anna --auch-fuer Ben --gueltig-bis 7d     # for two people, for one week
+    |  tropfen datei-verschluesseln film.mkv --bund Anna --zusatzschichten alle     # with nine extra layers
     |  tropfen pruefen Backup         # check all .trpf files in it
     |  tropfen reparieren old.trpf   # intact copy from the error protection, without a key
     |  tropfen retten broken.trpf     # rescue what is still intact
@@ -278,8 +306,9 @@ PART B – HOW TO
     |  tropfen papierkorb             # deleted keyrings
     |  tropfen sicherheit             # security overview
     |  tropfen sync --ordner PATH     # device sync
+    |  tropfen sync-server --token GEHEIM     # own server for device sync
     |  tropfen laufwerke              # “Drives” window
-   “--bund” takes the name of a saved keyring or a file. Without keys Tropfen stops; the public default keys are only available with “--unsicher”.
+   “--bund” takes the name of a saved keyring or a file. Without keys Tropfen stops; the public default keys are only available with “--unsicher”. Keys that are easy to guess are also accepted for encryption only with it.
    Never type keys as parameters: they would show up in the process list and in the history. Use the environment variables TROPFEN_MASTER1 to TROPFEN_MASTER3 and TROPFEN_ZUSATZ, or “--fragen”.
    If the saved keyrings are protected with a password, Tropfen asks for it. In scripts it takes the environment variable TROPFEN_TRESOR_PASSWORT.
    Return value: 0 = fine, 1 = error, 2 = wrong call, 130 = cancelled.
@@ -304,10 +333,12 @@ PART C – WHEN SOMETHING DOES NOT WORK
    • The drive is gone after a restart: open drives and unlock it. An interrupted encryption continues there.
    • Keyring lost: unlock with the recovery key, then add a new keyring under “Keys…” and remove the old one.
    • “Header damaged”: Tropfen has two copies. If both are broken, your backup helps: “More → Restore header backup…”.
+   • The hidden compartment no longer opens: too much was saved outside and overwrote it. It cannot be brought back then.
    • “Folder not completely locked yet”: a file was open. Close the program, then “More → Finish locking folder”. Everything is already safe in the container.
    • The conversion was stopped: check cable and power, then “Continue conversion”. If it happens often, the disk may be failing – save your data first.
 
 20. Messages and what they mean
+   Many errors have the button “Help on this”. It opens the right chapter straight away.
    • “No keyring fits” or “checksum does not match”: wrong keyring or damaged text.
    • “S1 does not fit: the calendar …”: everything else is right, only the date is different from the encryption.
    • “The length does not match any S3 format”: the text is incomplete or was encrypted differently.
@@ -315,6 +346,7 @@ PART C – WHEN SOMETHING DOES NOT WORK
    • “… still missing”: load more recordings or ask for a top-up.
    • “Missing: part …”: the file is split. Put all parts in the same folder.
    • “you do not know this signature yet”: the other person has signed. Click “Remember…” and compare the ID together.
+   • “expired” or “could be opened only once”: the sender wanted it that way. Ask them to send it again.
    • “The signature is wrong”: do not trust the content. Somebody changed it or took over someone else’s signature.
    • “Not a Tropfen file”: there is nothing from Tropfen in this file, or its beginning is missing.
    • “Tropfen is not allowed to access your files yet” (phone): tap “Allow access”.
@@ -330,6 +362,7 @@ PART D – SECURITY AND TECHNOLOGY
    • Stored messages: whoever steals your keyring later can read old ones too. Create new keyrings now and then. The direct link does not have this problem; it uses fresh keys for every session.
    • Drives: while they are unlocked, all programs on your PC see the content, as with BitLocker. Targeted changes to single sectors are not detected.
    • Deleted files can sometimes be recovered.
+   • Memory: while Tropfen is open, keys and texts are there. If it crashes, the system writes no memory content to the disk. In hibernation, however, Windows always does; only shutting down or BitLocker on C: helps against that.
    • The encryption is checked against official test values and between all versions, but not yet by independent experts. Tropfen comes without warranty (MIT licence).
    Quantum computers: messages, files, drives and sync only use symmetric methods with 256-bit keys; these are considered safe even then. The key exchange when connecting live combines X25519 with ML-KEM-1024, the new standard against quantum computers. Handing over the keyring in person remains the safest way.
    The signature is an exception: a large quantum computer could forge it one day, but only if it also has your keyring.
@@ -340,14 +373,15 @@ PART D – SECURITY AND TECHNOLOGY
    • S1: Tropfen’s own alphabet. Four steps: dictionary (every letter becomes a symbol), permutation, digraphs (every symbol becomes a pair of letters) and a Feistel network with 10 rounds, column transposition and mask. For files and drives it is the real S1 too.
    • S2: XChaCha20-Poly1305. Every message gets its own key, derived with Argon2id (125 MiB) and scrypt (128 MiB). A binding makes sure that every message fits only one single keyring.
    • S3: SHAKE256, XChaCha20-Poly1305 and AES-256 in a row, with a much more expensive key (Argon2id with 320 MiB) from master S3 and the additional key. On top there is a checksum with HMAC-SHA-512. Even if one of these methods were broken, the others would still protect.
-   Drives use S1 and two rounds of XTS-AES-256 with separate keys. The additional key is a word, any file (for example a photo) or empty.
-   Extra layers: if you like, Kalyna (Ukraine), Kuznyechik (Russia), SM4 (China) and ARIA (South Korea) lie on top of S3, each with its own key. If one of the methods had a backdoor, the others would still protect. Honestly: they do not help against a backdoor in the random number generator, in the key derivation or in the program itself. They apply to messages with S3 and to files, not to drives. Large files take longer: on a PC about 35 MB per second and processor core.
+   Drives use S1 and XTS-AES-256 twice with separate keys, plus Kalyna, Kuznyechik, SM4 and ARIA with extra layers, also as XTS. The extra key is a word, any file (for example a photo) or empty.
+   Extra layers: if you like, four more methods are put on top of S3: Kalyna (Ukraine), Kuznyechik (Russia), SM4 (China) and ARIA (South Korea). Or all nine: also Camellia (Japan), SEED and LEA (South Korea), Serpent (Europe) and Twofish (USA). Each has its own key. If one of them had a back door, the others would still protect you. To be honest: they do not help against a back door in the random number generator, in the key derivation or in the program itself. They apply to messages with S3 and to files; for drives there are the first four. Large files take longer: on a PC, one processor core manages about 50 MB per second with four, about 25 MB with nine.
    Signature: Ed25519 over the content, the time and a binding to the keyring. It is encrypted inside the message or file; from outside nobody sees whether and by whom it was signed.
    Splitting a keyring: Shamir’s method over GF(2^8), with a checksum in every part. Fewer parts than needed reveal nothing, not even mathematically.
+   Files for several people: the file gets a random key of its own. For each recipient it is wrapped once inside, encrypted with their keyring, S1 → S2 → S3. Empty places are filled with random data; the number is rounded up to 4, 8, 16 and so on.
    Characters of the recovery key: 639 characters from Latin, Greek, Cyrillic, Arabic, Hebrew, Indian, Chinese and Japanese scripts and symbols; that is about 4772 bits.
 
 23. Installation
-   Ready-made packages without Python are at github.com/chaosmax4-hash/tropfen/releases: Windows (.msi or portable .zip), Linux (.AppImage or .tar.gz), Android (.apk). SHA256SUMS.txt contains the checksums.
+   Ready-made packages without Python are at github.com/chaosmax4-hash/tropfen/releases: Windows (.msi or portable .zip), macOS (.zip), Linux (.AppImage, .deb or .tar.gz), Android (.apk). SHA256SUMS.txt contains the checksums.
    With Python 3.9 or newer: “python -m pip install pynacl cryptography argon2-cffi numpy sounddevice pillow”, then double-click “Tropfen.pyw”. Linux may also need “sudo apt install python3-tk libportaudio2”.
    Your settings are in %APPDATA%\Tropfen on Windows and in ~/.config/tropfen on Linux.
 
@@ -363,13 +397,15 @@ PART E – WHAT IS NEW
 25. New in 3.9.7
    • New interface on all devices: clear pages instead of one long window, light and dark, sharp on high-resolution screens, all texts rewritten.
    • Encrypt drives, USB sticks, single folders and container files like with BitLocker, on Windows and Linux. You pick the drive from a list, the used space and everything new gets encrypted, and you decide where the recovery key goes.
+   • Hidden compartment: a second, hidden drive in the free space, with its own keyring. Plus extra layers for drives, gentle conversion and a warning when the hard disk is failing.
    • Encrypted folders come out as folders again in the browser and in Discord too.
    • Sound files and the channel test are now in the web app, the browser extension and in Discord as well.
    • Check and rescue files: Tropfen finds damaged .trpf files, names the keyring that fits and gets out what is still intact.
    • Error protection for files: Tropfen repairs broken places by itself when it opens a file, on old USB sticks as well as after an interrupted download.
    • Split files into parts, for example for Discord or email. Switch existing files to a new keyring. Delete originals after encrypting, but only after a comparison byte by byte.
+   • One file for several people, each with their own keyring. Plus expiry date, note and hidden size. Messages can disappear by themselves or open only once.
    • Signature: shows who, of all those with the same keyring, wrote something.
-   • Extra layers: if you like, four more methods from four countries lie on top of S3.
+   • Extra layers: if you like, four or nine more methods from many countries on top of S3.
    • Split a keyring among several people, for example 3 of 5. Deleted and overwritten ones stay in the bin for 30 days, and device sync keeps the last five versions.
    • If you like, Tropfen locks by itself; it removes secrets from the clipboard and keeps keys out of screenshots.
    • Keyboard shortcuts for everything important (chapter 3).
@@ -379,6 +415,10 @@ PART E – WHAT IS NEW
    • When decrypting, Tropfen tries all saved keyrings and recognises the level by itself.
    • S1 comes first everywhere: messages, files, drives, direct link, device sync and one-time QR. Files, folders and drives always go through all three layers: S1, S2 and S3.
    • Keyrings can be encrypted on the device, with your user account or a password.
+   • Unlock with fingerprint, face, Windows Hello or a security key such as YubiKey.
+   • Emergency cards on paper: a photo of one brings the key back.
+   • Your own sync server with one click, with https:// for on the go if you like.
+   • Travel mode: Tropfen on a USB stick, without leaving settings on someone else’s PC.
    • Chinese and Japanese, including this help.
    • Right-click and double-click also on Linux and macOS.
    • Updates are signed. “Check for updates now” checks immediately.

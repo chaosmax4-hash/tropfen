@@ -27,7 +27,7 @@
 import hashlib, json, os, platform, re, secrets, shutil, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
 from typing import Optional
 
-from tropfen.data import unterschrift
+from tropfen.data import reise, unterschrift
 from tropfen.resources import geduldig
 from tropfen.version import STAND, VERSION
 
@@ -615,6 +615,7 @@ EXT_RX = re.compile(r"^Tropfen-Browser-Erweiterung-([\d.]+)-chrome-edge\.zip$")
 def extension_dir() -> str:
     """Fester Ordner der entpackten Erweiterung (in Chrome/Edge einmal „Entpackte Erweiterung laden“)."""
     if kind() == "quelle": return os.path.join(program_dir(), "Browser-Erweiterung")
+    if reise.an(): return os.path.join(reise.ordner(), "Browser-Erweiterung")
     if sys.platform.startswith("win"):
         return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Tropfen", "Browser-Erweiterung")
     if sys.platform == "darwin": return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "Tropfen", "Browser-Erweiterung")

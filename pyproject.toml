@@ -19,7 +19,8 @@ ofdm = ["numpy>=1.22"]                                       # OFDM-Funkmodem, K
 live = ["numpy>=1.22", "sounddevice>=0.4.6"]                 # Live-Funk und Direktverbindung über die Soundkarte
 ptt  = ["pyserial>=3.5"]                                     # Sendetaste über RTS/DTR (z. B. Digirig)
 bild = ["pillow>=9"]                                         # im Bild verstecken: Fotos (JPG, WebP …) als Tarnbild
-alles = ["numpy>=1.22", "sounddevice>=0.4.6", "pyserial>=3.5", "pillow>=9"]
+schluessel = ["fido2>=2.2; python_version >= '3.11'"]          # Sicherheitsschlüssel (FIDO2) und Windows Hello für den Tresor
+alles = ["numpy>=1.22", "sounddevice>=0.4.6", "pyserial>=3.5", "pillow>=9", "fido2>=2.2; python_version >= '3.11'"]
 
 [project.scripts]
 tropfen = "tropfen.__main__:main"          # ohne Befehl: Oberfläche; mit Befehl: Kommandozeile (tropfen --hilfe)

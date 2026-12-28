@@ -136,10 +136,27 @@ def _audio_device():
 def _gui_build():
     import tkinter
     assert hasattr(tkinter, "Tk") and tkinter.Tk.__module__.startswith("tkweb")
-    from tropfen.gui import app as A
+    import tropfen.gui.app  # noqa: F401  (lässt sie sich hier laden?)
     from tropfen.gui import help as H
     assert len(H.HELP_TEXT) > 10000
     return "tkweb + tropfen.gui importiert"
+
+
+def _finger():
+    """Schloss „Fingerabdruck“ mit dem echten Android Keystore – nur, wenn hier ein Finger eingerichtet ist (im Emulator: android/ci/finger.py)"""
+    from tropfen.data import tresor
+    from tropfen.laufwerk.kopf import wh2_neu
+    if not tresor.finger_geht(): return "übersprungen (kein Finger eingerichtet oder Android vor 11)"
+    d = tempfile.mkdtemp(prefix="tropfen-selbsttest-"); print("TROPFEN-FINGER: warten auf den Finger", flush=True)
+    try:
+        tresor.einrichten(d, finger=True, wieder=wh2_neu())
+        x = tresor.verpacken(b"geheim", "bund", d); tresor.sperren(d)
+        assert tresor.zustand(d) == "zu" and not tresor.oeffnen("falsch", d) and tresor.zustand(d) == "zu"
+        assert tresor.oeffnen_finger(d) and tresor.auspacken(x, "bund", d) == b"geheim"
+        tresor.schloss_setzen("passwort", "fuenf zufaellige Woerter am Montag 77", d); tresor.schloss_setzen("finger", None, d)
+        tresor.sperren(d); assert not tresor.oeffnen_konto(d) and tresor.arten(d) == ["wiederherstellung", "passwort"]
+    finally: print("TROPFEN-FINGER: fertig", flush=True)
+    return "eingerichtet, gesperrt, mit dem Finger geöffnet, wieder entfernt"
 
 
 def run(args=None):
@@ -152,6 +169,7 @@ def run(args=None):
     _check("Direktverbindung", _link)
     _check("Android-Audio", _audio_device)
     _check("Oberfläche", _gui_build)
+    _check("Fingerabdruck", _finger)
     bad = [r for r in RESULTS if not r[1]]
     if bad:
         print(f"TROPFEN-SELFTEST: ERGEBNIS FEHLER ({len(bad)} von {len(RESULTS)}: "

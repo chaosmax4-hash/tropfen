@@ -2,7 +2,7 @@
    Oberfläche läuft über tkweb und wird wie von Hand bedient – Text, Dateien mit Dateiauswahl, Schlüsselbund,
    Ton-Datei, Meldungen, Hilfe, Live-Leiste und Live-Funk-Fenster („Mehr…“), Zurück-Taste, Beenden.
    Aufruf: python3 test_ui.py [Tropfen-Ordner]   (braucht: pip install playwright; playwright install chromium)"""
-import hashlib, os, re, shutil, sys, time
+import os, re, shutil, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 if len(sys.argv) > 1: os.environ["TROPFEN_SRC"] = os.path.abspath(sys.argv[1])

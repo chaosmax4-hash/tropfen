@@ -28,10 +28,12 @@ button.pri{background:var(--pri);color:var(--aufpri);border-color:var(--pri);fon
 button.bad{color:var(--bad)}button.still{border-color:transparent;background:transparent;color:var(--lnk)}button.still:hover{background:var(--kn2)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.row label{margin:0 6px 0 0}.row input[type=text]{flex:1 1 200px;width:auto}
 .fuss{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--bg);border-top:1px solid var(--bd);padding:8px 2px;margin-top:4px}
-.fuss:not(:has(.msg:not(:empty),button:not([hidden]))){visibility:hidden}
+.fuss .zustand{flex:1 0 100%;font-size:12.5px;opacity:.75;color:inherit;text-decoration:none}.fuss .zustand:hover{text-decoration:underline}
+.fuss .msg:empty{display:none}.hilfe-dazu{padding:2px 8px;font-size:12.5px}
 .msg{flex:1 1 200px;min-height:1.45em;overflow-wrap:anywhere}.msg.ok{color:var(--ok)}.msg.bad{color:var(--warn)}
 .warnung{color:var(--warn);margin:6px 0}.note{color:var(--mut)}.groesse{min-width:3.2em;text-align:center}
-.list{list-style:none;padding:0;margin:8px 0}.list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}.list li:last-child{border-bottom:0}.list li .row{margin:0}
+.list{list-style:none;padding:0;margin:8px 0}.list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}.list li:last-child{border-bottom:0}.list li .row{margin:0}.list li.bund .row{flex-basis:100%}.list li.bund .fp,.list li.bund .fpw{flex:none}
+.bund-suche{flex:1;min-width:180px}input.spaeter{width:min(420px,100%)}
 .fp{font-family:ui-monospace,Consolas,monospace;color:var(--mut);font-size:.87em;flex:1 1 180px}.fpw{color:var(--mut);font-size:.93em;flex:1 1 180px}pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:var(--feld);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
 .tab{overflow-x:auto}.tab table{border-collapse:collapse;width:100%}.tab th,.tab td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:middle}.tab th{color:var(--mut);font-weight:600}
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px}

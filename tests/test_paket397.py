@@ -123,5 +123,35 @@ from cryptography.hazmat.primitives import serialization as Z
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
 ok(F.schluessel_kennung(F.unterschrift.N, F.unterschrift.E) == hashlib.sha256(RSAPublicNumbers(F.unterschrift.E, F.unterschrift.N).public_key().public_bytes(Z.Encoding.DER, Z.PublicFormat.SubjectPublicKeyInfo)).hexdigest(),
    "Kennung des Tropfen-Schlüssels wie bei apksigner")
-import shutil; shutil.rmtree(T, ignore_errors=True)
+
+# ---- Pakete und Quelltext gehören zusammen: Datei für Datei wie im Repository, alle mit demselben Stand
+o = tempfile.mkdtemp(dir=T); F.fehler.clear(); name = f"Tropfen_{F.VERSION.replace('.', '_')}.zip"
+def quellzip(**anders):
+    with zipfile.ZipFile(os.path.join(o, name), "w") as z:
+        for p in ("tropfen/version.py", "LICENSE"): z.writestr("Tropfen/" + p, anders.get(p.split("/")[-1].split(".")[0], open(os.path.join(ROOT, p), "rb").read()))
+    F.fehler.clear(); st = anders.get("stand", P.STAND); open(os.path.join(o, "SHA256SUMS.txt"), "w").write(f"# Stand {st}  {name}\n{'0' * 64}  {name}\n")
+    with contextlib.redirect_stdout(io.StringIO()): F.quelltext(F.Pakete(o))
+    return list(F.fehler)
+a, b, c = quellzip(), quellzip(LICENSE=b"anders"), quellzip(stand=2020010101); ok(not a and len(b) == 1 and "anders: LICENSE" in b[0] and len(c) == 1 and "Stand" in c[0], "Release und Quelltext: gleich ist gut, eine geänderte Datei oder ein anderer Stand fällt auf"); F.fehler.clear()
+
+# ---- Debian-Paket und Dateien für die Paket-Verzeichnisse
+import shutil, tarfile
+o = tempfile.mkdtemp(dir=T); prog = os.path.join(o, "prog"); os.makedirs(os.path.join(prog, "_internal")); open(os.path.join(prog, "Tropfen"), "wb").write(b"#!/bin/sh\necho ja\n"); os.chmod(os.path.join(prog, "Tropfen"), 0o755); open(os.path.join(prog, "_internal", "Größe.txt"), "w").write("x"); os.symlink("Größe.txt", os.path.join(prog, "_internal", "zeiger"))
+roh = open(P.deb(prog, os.path.join(ROOT, "packaging", "linux"), os.path.join(ROOT, "LICENSE"), o), "rb").read(); teile, pos = {}, 8
+while pos < len(roh): kopf = roh[pos:pos + 60]; lang = int(kopf[48:58]); teile[kopf[:16].decode().strip()] = roh[pos + 60:pos + 60 + lang]; pos += 60 + lang + lang % 2
+t1, t2 = tarfile.open(fileobj=io.BytesIO(teile["control.tar.gz"])), tarfile.open(fileobj=io.BytesIO(teile["data.tar.xz"])); text = t1.extractfile("./control").read().decode(); inhalt = {m.name: m for m in t2.getmembers()}
+ok(roh[:8] == b"!<arch>\n" and list(teile) == ["debian-binary", "control.tar.gz", "data.tar.xz"] and teile["debian-binary"] == b"2.0\n" and f"Version: {P.VERSION}-{P.STAND}\n" in text and "Architecture: amd64\n" in text and not text.count("\n\n"), "deb: Aufbau und Beschreibung")
+ok(inhalt["./opt/tropfen/Tropfen"].mode == 0o755 and inhalt["./usr/bin/tropfen"].linkname == "/opt/tropfen/Tropfen" and inhalt["./opt/tropfen/_internal/zeiger"].issym() and "./usr/share/applications/tropfen.desktop" in inhalt and all(m.uid == 0 and m.uname == "root" for m in inhalt.values())
+   and [m.name for m in t1.getmembers()] == ["./", "./control", "./md5sums"] or [m.name for m in t1.getmembers()] == [".", "./control", "./md5sums"], "deb: Programm, Befehl, Startmenü; gehört root; keine Skripte, die beim Installieren laufen")
+if shutil.which("dpkg-deb"):
+    r = subprocess.run(["dpkg-deb", "-x", os.path.join(o, f"Tropfen-{P.VERSION}-linux-x64.deb"), os.path.join(o, "aus")], capture_output=True, text=True); ok(r.returncode == 0 and subprocess.run([os.path.join(o, "aus", "opt", "tropfen", "Tropfen")], capture_output=True, text=True).stdout == "ja\n", "deb: dpkg packt es aus, das Programm läuft " + r.stderr)
+for x in ("windows-x64.msi", "windows-x64-portable.zip", "windows-x86.msi", "windows-x86-portable.zip", "linux-x64.tar.gz"): open(os.path.join(o, f"Tropfen-{P.VERSION}-{x}"), "wb").write(x.encode())
+sys.path.insert(0, os.path.join(ROOT, "tools")); import release_pruefsummen
+with contextlib.redirect_stdout(io.StringIO()): release_pruefsummen.schreiben(o); v = P.verzeichnisse(o)
+sicht = lambda p: open(os.path.join(v, *p.split("/")), encoding="utf-8").read(); sha = lambda x: hashlib.sha256(x.encode()).hexdigest()
+ok(json.loads(sicht("scoop/tropfen.json"))["architecture"]["64bit"]["hash"] == sha("windows-x64-portable.zip") and sha("windows-x86.msi") in sicht("winget/chaosmax4-hash.Tropfen.installer.yaml") and sha("windows-x64.msi") in sicht("chocolatey/tools/chocolateyinstall.ps1")
+   and sha("linux-x64.tar.gz") in sicht("aur/PKGBUILD") and sha("linux-x64.tar.gz") in sicht("aur/.SRCINFO") and f"pkgver={P.VERSION}" in sicht("aur/PKGBUILD") and not any("{{" in sicht(os.path.relpath(os.path.join(w_, n), v).replace(os.sep, "/")) for w_, _o, d in os.walk(v) for n in d if n != "LIESMICH.md"),
+   "winget, Scoop, Chocolatey, AUR: Fassung und Prüfsummen eingesetzt, nichts bleibt offen")
+if shutil.which("bash"): ok(subprocess.run(["bash", "-n", os.path.join(v, "aur", "PKGBUILD")]).returncode == 0, "PKGBUILD: gültig")
+shutil.rmtree(T, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

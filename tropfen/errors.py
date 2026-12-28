@@ -17,6 +17,10 @@ class DecodeError(ValueError):
     """Entschlüsselung fehlgeschlagen – die Meldung sagt konkret, an welcher Stelle."""
 
 
+class Verfallen(DecodeError):
+    """Richtig entschlüsselt, aber nicht mehr zu öffnen: Frist vorbei oder nur für einmal gedacht (core/angaben.py). Ein anderer Schlüsselbund hilft nicht."""
+
+
 class OFDMNotFound(ValueError):
     """Kein lesbarer OFDM-Rahmen im Audio (dann ist es vermutlich BFSK)."""
 

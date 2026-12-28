@@ -4,7 +4,7 @@
 // Webseiten nicht erreichbar.
 const S = chrome.storage.local, SITZUNG = "tropfen.tresor_sitzung";
 const GEMEINSAM = { keyrings: "tropfen.keyrings", keyrings_beschaedigt: "tropfen.keyrings_beschaedigt", papierkorb: "tropfen.papierkorb", papierkorb_beschaedigt: "tropfen.papierkorb_beschaedigt",
-  unterschriften: "tropfen.unterschriften", unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt", tresor: "tropfen.tresor" };
+  unterschriften: "tropfen.unterschriften", unterschriften_beschaedigt: "tropfen.unterschriften_beschaedigt", tresor: "tropfen.tresor", einmal: "tropfen.einmal" };
 const PANEL = { ...GEMEINSAM, sync: "tropfen.sync", sync_beschaedigt: "tropfen.sync_beschaedigt", dc_sync: "tropfen.dc.sync" };
 const sauber = k => "tropfen.dc." + String(k).replace(/[^\w.-]/g, "_");
 

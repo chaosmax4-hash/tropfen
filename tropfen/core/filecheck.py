@@ -14,7 +14,7 @@ import contextlib, hashlib, hmac, json, os, re, struct, tarfile, time, zlib
 from collections import namedtuple
 
 from tropfen import resources
-from tropfen.core import fehlerschutz, filecrypt as F
+from tropfen.core import angaben, fehlerschutz, filecrypt as F
 from tropfen.core.folder import FolderError, _frei, _name_fuer_hier, _teile
 from tropfen.errors import CryptoError, DecodeError
 
@@ -28,12 +28,13 @@ class _Datei:
     def __init__(self, f, pfad: str, kopf, K):
         self.f, self.k, self.K = f, kopf, K
         self.gesamt = F.innen(f, pfad)
-        self.hh = hashlib.sha512(F._CTX + b"/head|" + kopf.head).digest()[:32]
+        self.hh = F._kopf_summe(kopf.head)
         self.mehr = 16 + (16 if kopf.stage == 3 else 0)            # Prüfsummen je Block (S2, S3)
         self.maxct = kopf.chunk + kopf.chunk // 100 + 1024 + 32
         self.ende = self.gesamt - (32 if kopf.stage == 3 else 0)   # hier endet eine vollständige Datei (dahinter der HMAC)
         self.gepackt = bool(kopf.flags & F.FLAG_ZLIB)
         self.geflickt = False                                      # eine Längenangabe war kaputt, der Block dahinter aber heil
+        self.daten = None                                          # so viele Blöcke gehören zum Inhalt (None: Größe unbekannt); dahinter liegt nur Füllung
         self.letzter = False                                       # der zuletzt geöffnete Block trägt das Zeichen „letzter“
 
     def _satz(self, pos: int):
@@ -63,8 +64,8 @@ class _Datei:
         return ""
 
     def _ohne_laenge(self, pos: int, i: int):
-        """Nur das Längenfeld ist kaputt? Ungepackte Blöcke sind alle gleich lang (der letzte füllt den Rest)."""
-        for n in {self.k.chunk + self.mehr, self.ende - 4 - (pos + 4)}:
+        """Nur das Längenfeld ist kaputt? Ungepackte Blöcke sind alle gleich lang (der letzte füllt den Rest; hinter ihm kann Füllung liegen)."""
+        for n in {self.k.chunk + self.mehr, self.ende - 4 - (pos + 4), *([self.rest + self.mehr] if self.daten else [])}:
             if self.mehr <= n <= self.maxct and pos + 4 + n <= self.gesamt:
                 self.f.seek(pos + 4); ct = self.f.read(n)
                 p = self.auf(i, ct, pos + 8 + n == self.ende)
@@ -84,7 +85,9 @@ class _Datei:
                 else: return q, j, s[0], p
                 j += 1; q += fest
         # sonst (gepackt, oder es fehlen/kommen Bytes dazu): nach etwas suchen, das wie ein Block aussieht, und es prüfen
-        muster = re.compile(rb"\x00[\x00-" + re.escape(bytes([min(255, (self.maxct >> 16) + 1)])) + rb"]", re.S)
+        # (3.9.7) mit Vorausschau, damit sich Fundstellen überlappen dürfen: Endet der kaputte Block davor mit einer Null, begann der Treffer ein Byte
+        # zu früh und verschluckte den echten Anfang – der nächste heile Block galt dann auch als verloren (1 von 256 Fällen)
+        muster = re.compile(rb"(?=\x00[\x00-" + re.escape(bytes([min(255, (self.maxct >> 16) + 1)])) + rb"])", re.S)
         q, grenze = pos + 1, min(self.gesamt, pos + (96 << 20))
         while q < grenze:
             self.f.seek(q); d = self.f.read(min(8 << 20, grenze - q) + 1)
@@ -131,6 +134,14 @@ class _Datei:
             for j in range(i, nxt[1]): yield j, None, nxt[0]
             pos, i = nxt[0], nxt[1]
 
+    def metadaten(self, meta: dict):
+        """Merken, wo der Inhalt aufhört – bei Dateien mit verborgener Größe folgen darauf noch Blöcke ohne Bedeutung."""
+        g = meta.get("size")
+        if F.hat_fuellung(self.k, meta) and isinstance(g, int) and g >= 0:
+            self.daten = -(-g // self.k.chunk); self.rest = g - (self.daten - 1) * self.k.chunk if g else 0
+
+    def fuellung(self, i: int) -> bool: return self.daten is not None and i > self.daten
+
     def siegel(self, p) -> bool:
         """Ist dieser gerade geöffnete Block die Unterschrift am Ende (core/filecrypt.py)? Sie gehört nicht zum Inhalt."""
         return bool(p is not None and self.letzter and len(p) == F._SIEGEL_LEN and p.startswith(F.SIEGEL))
@@ -148,14 +159,15 @@ def _passend(f, pfad: str, kopf, bunde, melden):
     """Den Schlüsselbund finden, mit dem sich die Datei öffnen lässt: (Name, _Datei, Metadaten (Bytes, gelesen)|None) oder None."""
     for nr, (name, m1, m2, m3, extra) in enumerate(bunde):
         if melden: melden(nr, len(bunde), name)
-        try: K = F._Keys(kopf.stage, m2, m3, extra, kopf.n2, kopf.salt3, kopf.n3, master1=m1, n1=kopf.n1, ver=kopf.ver, satz=kopf.satz)
+        try: K = F.schluessel(kopf, m1, m2, m3, extra)
         except (ValueError, CryptoError): continue
         d = _Datei(f, pfad, kopf, K)
         s = d._satz(len(kopf.head))
         p = d.auf(0, s[1], s[2]) if s else None
         if p is not None:
-            try: return name, d, _Meta(p, json.loads(p.decode("utf-8")))
+            try: meta = _Meta(p, json.loads(p.decode("utf-8")))
             except (ValueError, UnicodeDecodeError): continue       # Versionen 1/2: S2 passt, S1 nicht
+            d.metadaten(meta.werte); return name, d, meta
         if s:                                                       # Metadaten kaputt? Dann muss wenigstens Block 1 passen
             t = d._satz(len(kopf.head) + 4 + s[0])
             if t and d.auf(1, t[1], t[2]) is not None: return name, d, None
@@ -174,8 +186,8 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
        Rückgabe: zustand „ok“ | „reparierbar“ (der Fehlerschutz stellt alles wieder her) | „beschaedigt“ | „abgeschnitten“ |
        „schluessel“ (keiner passt) | „keine“ (keine Tropfen-Datei), bund, name, groesse, stufe, ordner, bloecke, kaputt [(erster, letzter)],
        verloren (Bytes), schutz (Stufe des Fehlerschutzes, 0 = ohne), repariert (so viele kaputte Teile stellt er wieder her),
-       unterschrift ({pk, zeit, ok} – nur wenn alles heil ist, sonst None)."""
-    aus = dict(pfad=pfad, zustand="keine", bund=None, name=None, groesse=None, stufe=None, ordner=False, bloecke=0, kaputt=[], verloren=0,
+       unterschrift ({pk, zeit, ok} – nur wenn alles heil ist, sonst None), angaben (Ablauf, einmal, Notiz), mehrere (Plätze für Schlüsselbunde, 0 = nur einer)."""
+    aus = dict(angaben={}, mehrere=0, pfad=pfad, zustand="keine", bund=None, name=None, groesse=None, stufe=None, ordner=False, bloecke=0, kaputt=[], verloren=0,
                grund="", dateigroesse=os.path.getsize(pfad), schutz=0, repariert=0, teile=0, teile_fehlend=[], teile_kaputt=[], unterschrift=None)
     with contextlib.ExitStack() as offen:
         try:
@@ -186,7 +198,7 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
             aus["grund"] = str(e)
             if aus["teile_fehlend"]: aus["zustand"], aus["grund"] = "abgeschnitten", _teile_grund(aus)      # der Anfang steckt in einem fehlenden Teil
             return aus
-        aus.update(stufe=kopf.stage, version=kopf.ver, zustand="schluessel")
+        aus.update(stufe=kopf.stage, version=kopf.ver, zustand="schluessel", mehrere=len(kopf.umschlaege))
         fund = _passend(f, pfad, kopf, bunde, melden)
         if fund is None:
             aus["grund"] = "Kein Schlüsselbund passt – oder der Anfang der Datei ist beschädigt."
@@ -196,12 +208,13 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
         name, d, meta = fund; meta_roh, meta = meta or (None, None)
         aus["bund"] = name
         resources.stage("pruefen|" + pfad, f"Datei prüfen: {os.path.basename(pfad)}", max(0.2, d.gesamt / 60e6 * (2 if kopf.stage == 3 else 1)))
-        if meta: aus.update(name=str(meta.get("name") or ""), groesse=int(meta.get("size") or 0), ordner=meta.get("ordner") is True, meta=meta)
-        fertig, stand, letzte, summe, siegel = 0, "ende", 0, hashlib.sha512(), None
+        if meta: aus.update(name=str(meta.get("name") or ""), groesse=int(meta.get("size") or 0), ordner=meta.get("ordner") is True, meta=meta, angaben=angaben.aus_meta(meta))
+        fertig, stand, letzte, summe, siegel, leer_kaputt = 0, "ende", 0, hashlib.sha512(), None, False
         for i, p, pos in d.bloecke():
             if i < 0: stand = p; break
             letzte = i
             if i > 0 and d.siegel(p): siegel = p; continue
+            if d.fuellung(i): leer_kaputt |= p is None; continue
             aus["bloecke"] = i
             if p is not None and i > 0:
                 p = d.auspacken(p)
@@ -209,7 +222,7 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
             if p is None:
                 if aus["kaputt"] and aus["kaputt"][-1][1] == i - 1: aus["kaputt"][-1] = (aus["kaputt"][-1][0], i)
                 else: aus["kaputt"].append((i, i))
-            resources.progress(pos / max(1, d.gesamt), f"Datei prüfen: {F._size(pos)} von {F._size(d.gesamt)}")
+            resources.progress(pos / max(1, d.gesamt), f"Datei prüfen: {F._size(pos)} von {F._size(d.gesamt)}", pos)
         aus["heil"] = fertig
         if aus["groesse"] is not None: aus["verloren"] = max(0, aus["groesse"] - fertig)
         elif aus["kaputt"]: aus["verloren"] = sum(b - a + 1 for a, b in aus["kaputt"] if a > 0) * kopf.chunk
@@ -218,6 +231,7 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
         elif aus["kaputt"]:
             aus["zustand"] = "beschaedigt"
             aus["grund"] = "Der Name und die Größe sind beschädigt, der Inhalt ist heil." if aus["kaputt"] == [(0, 0)] else "Ein Teil der Datei ist beschädigt."
+        elif leer_kaputt: aus["zustand"], aus["grund"] = "beschaedigt", "Nur die Füllung zum Verbergen der Größe ist beschädigt, der Inhalt ist heil."
         elif d.geflickt:                                           # normales Entschlüsseln bräche hier ab – „Retten“ macht sie wieder heil
             aus["zustand"], aus["grund"] = "beschaedigt", "Nur eine Längenangabe ist beschädigt, der Inhalt ist heil."
         else:
@@ -287,7 +301,8 @@ def retten(pfad: str, ordner: str, bund) -> dict:
         fund = _passend(f, pfad, kopf, [bund], None)
         if fund is None: raise DecodeError("Dieser Schlüsselbund passt nicht zu der Datei – oder ihr Anfang ist beschädigt.")
         _n, d, meta = fund
-        meta = meta.werte if meta else {}
+        meta = meta.werte if meta else {}; hinweise = angaben.aus_meta(meta)
+        angaben.pruefen(hinweise, kopf.n2, datei=True)
         name = "".join(c if c not in '<>:"/\\|?*\0' and ord(c) >= 32 else "_" for c in os.path.basename(str(meta.get("name") or "")))
         name = _name_fuer_hier(name).strip() or os.path.splitext(os.path.basename(pfad))[0] or "gerettet.bin"
         soll = int(meta["size"]) if str(meta.get("size", "")).isdigit() else None
@@ -299,7 +314,7 @@ def retten(pfad: str, ordner: str, bund) -> dict:
         try:
             for i, p, pos in d.bloecke():
                 if i < 0: break
-                if i == 0 or d.siegel(p): continue
+                if i == 0 or d.siegel(p) or d.fuellung(i): continue
                 start = (i - 1) * kopf.chunk
                 if p is not None: p = d.auspacken(p)
                 if p is None:
@@ -314,6 +329,7 @@ def retten(pfad: str, ordner: str, bund) -> dict:
                 else: luecken.append((ist, soll))
                 out.truncate(soll)
             ok = heil > 0 or soll == 0
+            if ok: ok = False; angaben.geoeffnet(hinweise, kopf.n2); ok = True
         finally:
             F._finish_temp(tmp, out, ziel, ok)
         if not ok: raise DecodeError("Es ist kein einziger heiler Block übrig – hier lässt sich nichts retten.")

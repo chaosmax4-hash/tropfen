@@ -21,6 +21,7 @@ dateien.forEach((b, i) => {
   mit("Name und Größe kaputt", c => { c[L[0][0] + 20] ^= 8; return c; });
   mit("abgeschnitten", c => c.slice(0, L[Math.min(5, L.length - 2)][0] + 30));
   mit("300 Byte fehlen mittendrin", c => T.cat(c.subarray(0, L[4][0] + 50), c.subarray(L[4][0] + 350)));
+  mit("300 Byte fehlen, davor zwei Nullen", c => { c[L[5][0] - 1] = c[L[5][0] - 2] = 0; return T.cat(c.subarray(0, L[4][0] + 50), c.subarray(L[4][0] + 350)); });      // der Anfang von Block 5 darf nicht übersehen werden
   mit("Kopf kaputt", c => { c[40] ^= 1; return c; });
   mit("fremde Daten am Ende", c => T.cat(c, zufall(500)));
   mit("vorletzter Block kaputt", c => { c[L[L.length - 3][0] + 30] ^= 1; return c; });

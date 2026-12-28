@@ -15,7 +15,7 @@ def P(kr, until):
 def umpacken(code, von, nach):
     """Wie ein Empfänger betrügen könnte: eine unterschriebene S2-Nachricht unter einem anderen Schlüsselbund weiterschicken."""
     from tropfen.core import s2; from tropfen.core.codec import b32_qwertz_decode, b32_qwertz_encode; from tropfen.core.kdf import kdf_root2
-    w = lambda k: kdf_root2(k["s2_master"], k["s1_master"]); c1, sig = s2.s2_oeffnen(b32_qwertz_decode(code), w(von)); return b32_qwertz_encode(s2.s2_seal(c1, w(nach), sig))
+    w = lambda k: kdf_root2(k["s2_master"], k["s1_master"]); c1, sig, _ang = s2.s2_oeffnen(b32_qwertz_decode(code), w(von)); return b32_qwertz_encode(s2.s2_seal(c1, w(nach), sig))
 out = []
 for job in json.load(sys.stdin):
     try:

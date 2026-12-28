@@ -168,6 +168,12 @@ export function zahl(t, x, nd = 1) {
   return !t || t.dez !== "." ? s.replace(".", ",") : s;
 }
 
+/** Größe für Menschen, wie in der App (human_size): „12,5 MiB“ */
+export function groesse(t, n) {
+  for (const [u, d] of [["GiB", 2 ** 30], ["MiB", 2 ** 20], ["KiB", 1024]]) if (n >= d) return zahl(t, n / d) + " " + u;
+  return (t ? t("{0} Byte") : "{0} Byte").replace("{0}", String(n));
+}
+
 /** Name in den Anführungszeichen der Sprache: Deutsch „…“, Englisch “…” (Sprachdatei-Schlüssel „“, wie in der App) */
 export function zitat(t, s) {
   const q = t ? t("„“") : "„“";

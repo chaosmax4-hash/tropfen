@@ -1,7 +1,7 @@
 import sys, json
 sys.path.insert(0, (__import__("os").path.abspath(__file__ + "/../../..") + "")); sys.path.insert(1, (__import__("os").path.abspath(__file__ + "/../../..") + "/tests/stubs_full"))
 from tropfen.core import mlkem_py as M
-from tropfen.core.linkkeys import LinkKeys, sas_code, exchanged_bundle, transcript, commit_hash, session_okm, cpace_generator, CPACE_CI
+from tropfen.core.linkkeys import LinkKeys, sas_code, exchanged_bundle, transcript, session_okm, cpace_generator, CPACE_CI
 from tropfen.core.keys import parse_extra
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives import serialization as S

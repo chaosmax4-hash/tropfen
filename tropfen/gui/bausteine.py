@@ -306,6 +306,20 @@ def knopfzeile(eltern, *knoepfe, pady=(12, 0)):
     return aus
 
 
+def fehler(app, titel: str, satz: str, kapitel: int = None, eltern=None):
+    """(3.9.7) Fehlermeldung mit „Hilfe dazu“: öffnet das passende Kapitel der Hilfe. Wartet, bis das Fenster zu ist."""
+    d = Fenster(eltern or app, titel, 520, spaeter=True)
+    text(d.innen, satz, "err", breite=470).pack(fill="x")
+
+    def hilfe():
+        d.destroy(); app.show_help(kapitel)
+    k = knopfzeile(d.innen, ("OK", d.destroy, "haupt"), *([("Hilfe dazu", hilfe, "rechts")] if kapitel else []))
+    d.bind("<Return>", lambda _e: d.destroy())
+    try: d.bell()
+    except (tk.TclError, AttributeError): pass
+    d.modal(k["OK"]); d.warten()
+
+
 def feldzeile(eltern, name: str, var, breite=44, w=18, geheim=False, dehnen=True, pady=3):
     """Zeile „Name: [Eingabefeld]“ – Rückgabe: (Zeile, Feld)."""
     z = Fluss(eltern); z.pack(fill="x", pady=pady)
@@ -489,6 +503,21 @@ def oeffnen(pfad: str, eltern=None) -> bool:
         return True
     except (OSError, AttributeError):
         return False
+
+
+def webseite(url: str, eltern=None) -> bool:
+    """Feste https-Adresse im Browser des Systems öffnen. Klappt es nicht, steht die Adresse zum Abschreiben da."""
+    if not url.startswith("https://"): return False
+    try:
+        if mass.web():
+            from java import jclass
+            from tropfen_android import main as handy
+            absicht, ort = jclass("android.content.Intent"), jclass("android.net.Uri")
+            i = absicht(absicht.ACTION_VIEW, ort.parse(url)); i.addFlags(absicht.FLAG_ACTIVITY_NEW_TASK); handy.ACT.startActivity(i); return True
+        if oeffnen(url, eltern): return True
+    except Exception: pass                                                   # kein Browser da
+    messagebox.showinfo("Webseite", _t("Der Browser ließ sich nicht öffnen. Die Adresse:") + "\n" + url, parent=eltern)
+    return False
 
 
 KOPIEREN_GEHT_NICHT = "Kopieren ging nicht: Ein anderes Programm hält die Zwischenablage gerade fest. Bitte noch einmal versuchen."

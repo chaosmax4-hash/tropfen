@@ -100,7 +100,7 @@ def auf(daten):
     try: F.decrypt_file(p("x.trpf"), None, K[1], K[2], dst=p("x.zur"), master1=K[0]); return ""
     except DecodeError as e: return str(e)
 def mit_byte(stelle, wert): c = bytearray(b); c[stelle] = wert; return c
-ok("nicht kennt" in auf(mit_byte(7, 2)), "unbekannte Schichten (Nummer 2): sagt, dass ein neueres Tropfen nötig ist")
+ok("nicht kennt" in auf(mit_byte(7, 3)), "unbekannte Schichten (Nummer 3): sagt, dass ein neueres Tropfen nötig ist")
 ok("beschädigt" in auf(mit_byte(7, 0)) and auf(mit_byte(4, 3)) and auf(mit_byte(-60, b[-60] ^ 1)), "Kopf oder Inhalt verändert: abgelehnt")
 ok(auf(b) == "", "die unveränderte geht auf")
 open(p("k.trpf"), "wb").write(bytes(b[:len(b) - 40])); x = FC.pruefen(p("k.trpf"), [("Ich", *K, None)]); ok(x["zustand"] == "abgeschnitten", f"Datei-Prüfung liest auch Version 5: {x['zustand']}")

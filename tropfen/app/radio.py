@@ -104,8 +104,8 @@ def wav_names(path: str, n: int) -> list:
 
 
 # ---------- Dateien ----------
-def file_radio_payload(src: str, master1: str, master2: str, master3: str, extra, zusatz: int = 0, unterschrift: bytes = None) -> tuple:
-    """Datei für den Funk: als .trpf-Container verschlüsseln (S1 → S2 → S3) und die Bytes liefern."""
+def file_radio_payload(src: str, master1: str, master2: str, master3: str, extra, **wahl) -> tuple:
+    """Datei für den Funk (wahl wie bei encrypt_file): als .trpf-Container verschlüsseln (S1 → S2 → S3) und die Bytes liefern."""
     size = os.path.getsize(src)
     if size > resources.MAX_SESSION_BYTES:
         raise ValueError(f"Datei zu groß für den Funk ({human_size(size)}, Grenze {human_size(resources.MAX_SESSION_BYTES)}) – "
@@ -114,7 +114,7 @@ def file_radio_payload(src: str, master1: str, master2: str, master3: str, extra
     d = tempfile.mkdtemp(prefix="tropfen_")
     q = os.path.join(d, "funk" + FILE_EXT)
     try:
-        info = encrypt_file(src, q, master1, master2, master3, extra, file_type=kind, zusatz=zusatz, unterschrift=unterschrift)
+        info = encrypt_file(src, q, master1, master2, master3, extra, file_type=kind, **wahl)
         with open(q, "rb") as f: data = f.read()
     finally:
         try: os.remove(q)

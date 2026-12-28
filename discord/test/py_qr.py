@@ -1,4 +1,4 @@
-import json, sys, os, time
+import json, sys, os
 _H = os.path.dirname(os.path.abspath(__file__))
 for _r in (os.path.join(_H, "..", ".."), os.path.join(_H, "..", "..", "Tropfen-Repo"), (__import__("os").path.abspath(__file__ + "/../../..") + "")):
     if os.path.isdir(os.path.join(_r, "tropfen")):

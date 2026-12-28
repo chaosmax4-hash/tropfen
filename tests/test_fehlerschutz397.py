@@ -97,8 +97,8 @@ def ruf(*a):
         return r, sys.stdout.getvalue(), sys.stderr.getvalue()
     finally: sys.stdout, sys.stderr = alt
 K = ("--master1", M[0], "--master2", M[1], "--master3", M[2])
-zc = os.path.join(T, "cli.trpf"); r = ruf("datei-verschluesseln", q, "--ziel", zc, *K); ok(r[0] == 0 and open(zc, "rb").read(6) == b"TRPF\x04\x01" and "Fehlerschutz 5/6" in r[2], "Kommandozeile: von selbst mit 5/6")
-r = ruf("datei-verschluesseln", q, "--ziel", zc + "2", "--fehlerschutz", "aus", *K); ok(open(zc + "2", "rb").read(5) == b"TRPF\x03", "--fehlerschutz aus")
+zc = os.path.join(T, "cli.trpf"); r = ruf("datei-verschluesseln", q, "--ziel", zc, "--unsicher", *K); ok(r[0] == 0 and open(zc, "rb").read(6) == b"TRPF\x04\x01" and "Fehlerschutz 5/6" in r[2], "Kommandozeile: von selbst mit 5/6")
+r = ruf("datei-verschluesseln", q, "--ziel", zc + "2", "--fehlerschutz", "aus", "--unsicher", *K); ok(open(zc + "2", "rb").read(5) == b"TRPF\x03", "--fehlerschutz aus")
 roh = open(zc, "rb").read(); open(zc, "wb").write(kaputt(roh, [(4000, 90_000)]))
 r = ruf("pruefen", zc, *K); ok(r[0] == 1 and "REPARIERBAR" in r[1], "pruefen: „BESCHÄDIGT, ABER REPARIERBAR“")
 r = ruf("reparieren", zc); p = r[1].strip(); ok(r[0] == 0 and p.endswith("cli (repariert).trpf") and open(p, "rb").read() == roh, "reparieren: heile Kopie daneben, ohne Schlüssel")

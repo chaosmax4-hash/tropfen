@@ -6,7 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from tropfen.data import koppeln, sync, tresor
 from tropfen.data.fileio import write_private_file
-from tropfen.gui import bausteine as B
+from tropfen.gui import bausteine as B, mass
 from tropfen.i18n import t as _t
 from tropfen.errors import klartext
 
@@ -45,6 +45,9 @@ class SyncDialog:
         row("repo", "Repository:", self.v["repo"])
         row("server", "Server-Adresse:", self.v["url"])
         row("server", "Token:", self.v["token"], secret=True)
+        if not mass.web():                                 # Handys schlafen ein – ein Server gehört auf den PC
+            fr = B.Fluss(self.box); fr.dazu(ttk.Label(fr, text="", width=16), mit=True)
+            fr.dazu(ttk.Button(fr, text="Server auf diesem PC…", command=self.server), links=0); self.rows["server"].append(fr)
         self.hint = tk.StringVar(); self.hint_lbl = B.hinweis(f, textvariable=self.hint, pady=(2, 8))
 
         self.pw = tk.StringVar(value=self.dev.get("pw", ""))
@@ -81,7 +84,15 @@ class SyncDialog:
                     "Geräten ein. Den Token gibt es auf github.com unter Settings → Developer settings → Personal access tokens (Recht „gist“).",
             "repo": "Als „besitzer/name“, zum Beispiel „anna/tropfen-sync“. Den Token gibt es auf github.com unter Settings → Developer "
                     "settings → Personal access tokens (feingranular, nur dieses Repository, „Contents: read & write“).",
-            "server": "Zum Beispiel http://192.168.1.10:8765/anna. Den Server startest du mit: python tools/sync_server.py --token GEHEIM"}[k])
+            "server": "„Server auf diesem PC…“ startet einen eigenen Server mit einem Klick und trägt hier alles ein." if not mass.web() else
+                      "Den Server startest du in der Tropfen-App am PC: Geräte-Sync, „Eigener Sync-Server“, „Server auf diesem PC…“."}[k])
+
+    def server(self):
+        """(3.9.7) Eigener Server mit einem Klick: läuft in diesem Tropfen (gui/serverdlg.py)."""
+        from tropfen.gui import serverdlg
+
+        def nehmen(url, token): self.v["url"].set(url); self.v["token"].set(token)
+        serverdlg.oeffnen(self.app, self.folder, nehmen)
 
     def _last(self):
         s = self.dev.get("letzter", "")
@@ -132,7 +143,9 @@ class SyncDialog:
         if pw: self._merken(stats.get("gist_id") or "", pw)
         msg = (f"Abgeglichen: {stats['neu']} neu, {stats['geaendert']} geändert, {stats['geloescht']} gelöscht – "
                f"{stats.get('eintraege', '?')} Schlüsselbunde auf allen Geräten.")
-        self.status.set(msg); self.app._set_status(msg, "ok")
+        satz = sync.beide_satz(stats)
+        if satz: msg = _t(msg) + " " + _t(satz)
+        self.status.set(msg); self.app._set_status(msg, "warn" if satz else "ok")
         try: self.app.kontakte_refresh()
         except Exception: pass
 
@@ -220,7 +233,8 @@ def auto_sync(app, folder: str):
     def bg():
         try:
             st = sync.sync_once(sync.target_from_config(dev["ziele"]), dev["pw"], folder)
-            msg = (f"Geräte-Sync: {st['neu']} neu, {st['geaendert']} geändert, {st['geloescht']} gelöscht.", "ok")
+            msg = (f"Geräte-Sync: {st['neu']} neu, {st['geaendert']} geändert, {st['geloescht']} gelöscht.", "ok"); satz = sync.beide_satz(st)
+            if satz: msg = (_t(msg[0]) + " " + _t(satz), "warn")
         except Exception as e:                                   # nie den Start stören
             msg = (f"Geräte-Sync nicht möglich: {klartext(e)}", "warn"); st = None
         def ui():

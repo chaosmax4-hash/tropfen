@@ -9,7 +9,7 @@ from tropfen.errors import CryptoError, DecodeError
 from tropfen.legacy.legacy2x import alt_s6_format
 
 
-@_secret_cache(maxsize=8)
+@_secret_cache(maxsize=160)                    # eine Datei kann für 128 Schlüsselbunde sein (core/filecrypt.py)
 def kdf_s3(secret: bytes, salt: bytes) -> Tuple[bytes, bytes, bytes, bytes, bytes]:
     """S3-Schlüssel pro Nachricht: (k_aead, k_shake, k_aes, k_mac, k_zusatz) – unabhängig per HKDF.
        Nur innerhalb eines Auftrags zwischengespeichert: Selbsttest und Auto-Korrektur rechnen Argon2id nicht neu."""
@@ -29,13 +29,14 @@ def kdf_s3(secret: bytes, salt: bytes) -> Tuple[bytes, bytes, bytes, bytes, byte
 # Schicht 3  = AES-256-CTR(k_aes, IV = Nonce[0:16])               AES / Rijndael     (SPN)  – NEU „oben drauf“
 # Tag        = HMAC-SHA-512(k_mac, Kontext|Salt|Nonce|Chiffre)[0:32]   (zweiter MAC + Key-Commitment)
 # Ausgabe    = QWERTZ32( Salt | Salt | Salt | Nonce | Tag | Chiffre )
-# Zusatz-Schichten (3.9.7, nur wenn eingeschaltet; core/zusatz.py): Kalyna, Kuznyechik, SM4 und ARIA über der Chiffre von Schicht 3; der
-#              Tag geht über das Ergebnis und benutzt S3_CONTEXT_Z. Länge und Aussehen bleiben gleich: Von außen ist nicht zu sehen,
-#              ob sie an sind. Wer öffnet, probiert beide Tags (billig, Argon2id läuft nur einmal).
+# Zusatz-Schichten (3.9.7, nur wenn eingeschaltet; core/zusatz.py): Kalyna, Kuznyechik, SM4 und ARIA über der Chiffre von Schicht 3 (Satz 1),
+#              auf Wunsch dazu Camellia, SEED, LEA, Serpent und Twofish (Satz 2); der Tag geht über das Ergebnis und benutzt den Kontext
+#              des Satzes. Länge und Aussehen bleiben gleich: Von außen ist nicht zu sehen, ob sie an sind. Wer öffnet, probiert alle drei
+#              Tags (billig, Argon2id läuft nur einmal).
 # Der Salt steht dreimal da: Bitfehler darin werden per Mehrheitsentscheid behoben, ohne Argon2 neu zu rechnen.
 S3_CONTEXT = (b"Tropfen3/S3|Argon2id(t=4,m=320MiB,p=4)+scrypt(N=2^17,r=8)|HKDF-SHA512|"
               b"SHAKE256>XChaCha20-Poly1305>AES-256-CTR|HMAC-SHA512-256")
-S3_CONTEXT_Z = b"Tropfen3.9.7/S3+Zusatz|" + Z.NAME.encode("ascii") + b"|CTR|HMAC-SHA512-256"
+S3_KONTEXTE = (S3_CONTEXT, *(b"Tropfen3.9.7/S3+Zusatz|" + Z.name(n).encode("ascii") + b"|CTR|HMAC-SHA512-256" for n in (1, 2)))
 S3_SALT_LEN, S3_SALT_COPIES, S3_TAG_LEN, S3_BUCKET = 32, 3, 32, 256
 # Summe der abweichenden Bits über die drei Kopienpaare. Zufälliger Müll liegt bei ≈384 (±15), ein echter S3-Text
 # mit k gestörten Salt-Bits bei 2·k. 96 trennt beides sicher und erlaubt ≈48 gestörte Salt-Bits.
@@ -70,17 +71,17 @@ def _s3_stream(k_shake: bytes, nonce: bytes, n: int) -> bytes:
 
 
 def _tag(k_mac: bytes, satz: int, salt: bytes, nonce: bytes, c: bytes) -> bytes:
-    return hmac.new(k_mac, (S3_CONTEXT_Z if satz else S3_CONTEXT) + salt + nonce + c, hashlib.sha512).digest()[:S3_TAG_LEN]
+    return hmac.new(k_mac, S3_KONTEXTE[satz] + salt + nonce + c, hashlib.sha512).digest()[:S3_TAG_LEN]
 
 
-def _zusatz(k_zusatz: bytes, nonce: bytes, c: bytes) -> bytes:
+def _zusatz(k_zusatz: bytes, nonce: bytes, c: bytes, satz: int) -> bytes:
     """Zusatz-Schichten auflegen oder abnehmen (dasselbe); eigene Schlüssel je Nachricht (Salt und Nonce)"""
-    return Z.auflegen(Z.material(hkdf_sha512(k_zusatz, nonce, b"Tropfen/extra|Nachricht", 64)), 0, c)
+    return Z.auflegen(Z.material(hkdf_sha512(k_zusatz, nonce, b"Tropfen/extra|Nachricht", 64), satz), 0, c)
 
 
 def s3_seal(inner: bytes, secret: bytes, zusatz: int = 0) -> bytes:
-    """zusatz: 1 = Kalyna, Kuznyechik, SM4 und ARIA kommen über S3 (core/zusatz.py), 0 = ohne"""
-    _need_x()
+    """zusatz: 1 = Kalyna, Kuznyechik, SM4 und ARIA kommen über S3 (core/zusatz.py), 2 = dazu noch fünf (zusatz2.py), 0 = ohne"""
+    _need_x(); zusatz = Z.satz(zusatz)
     if len(inner) > 0xFFFFFFFF:                          # (3.9.7, Grok C-26) die Länge steht in 4 Byte
         raise ValueError("S3: Text zu groß (über 4 GiB) – bitte als Datei verschlüsseln.")
     salt = secrets.token_bytes(S3_SALT_LEN); nonce = secrets.token_bytes(_NPUBBYTES)
@@ -90,9 +91,9 @@ def s3_seal(inner: bytes, secret: bytes, zusatz: int = 0) -> bytes:
     c1 = _xor(body, _s3_stream(k_shake, nonce, len(body)))
     c2 = _xenc(c1, S3_CONTEXT + salt, nonce, k_aead)
     c3 = aes256_ctr(k_aes, nonce[:16], c2)
-    if zusatz: c3 = _zusatz(k_zusatz, nonce, c3)
+    if zusatz: c3 = _zusatz(k_zusatz, nonce, c3, zusatz)
     raw = salt * S3_SALT_COPIES + nonce + _tag(k_mac, zusatz, salt, nonce, c3) + c3
-    if s3_oeffnen(raw, secret) != (inner, 1 if zusatz else 0):                    # Selbsttest – kdf_s3 kommt aus dem Auftrags-Cache
+    if s3_oeffnen(raw, secret) != (inner, zusatz):                    # Selbsttest – kdf_s3 kommt aus dem Auftrags-Cache
         raise RuntimeError("S3: interner Selbsttest fehlgeschlagen.")
     return raw
 
@@ -102,7 +103,7 @@ def s3_open(raw: bytes, secret: bytes, *, max_salt_diff: Optional[int] = S3_SALT
 
 
 def s3_oeffnen(raw: bytes, secret: bytes, *, max_salt_diff: Optional[int] = S3_SALT_DIFF_MAX) -> Tuple[bytes, int]:
-    """Nur Format 3. Rückgabe (innere Bytes, Zusatz-Schichten 0|1). Wirft DecodeError mit konkreter Ursache. Weichen die drei
+    """Nur Format 3. Rückgabe (innere Bytes, Zusatz-Schichten 0|1|2). Wirft DecodeError mit konkreter Ursache. Weichen die drei
        Salt-Kopien um mehr als max_salt_diff Bits ab, ist es kein S3-Text: Abbruch VOR Argon2id. None = keine Prüfung."""
     _need_x()
     if s3_format(len(raw)) != 3:
@@ -113,11 +114,11 @@ def s3_oeffnen(raw: bytes, secret: bytes, *, max_salt_diff: Optional[int] = S3_S
     p = S3_SALT_LEN * S3_SALT_COPIES
     nonce, tag, c3 = raw[p:p + _NPUBBYTES], raw[p + _NPUBBYTES:_S3_HEAD], raw[_S3_HEAD:]
     k_aead, k_shake, k_aes, k_mac, k_zusatz = kdf_s3(secret, salt)
-    satz = next((z for z in (0, 1) if hmac.compare_digest(_tag(k_mac, z, salt, nonce, c3), tag)), None)
+    satz = next((z for z in (0, 1, 2) if hmac.compare_digest(_tag(k_mac, z, salt, nonce, c3), tag)), None)
     if satz is None:
         raise DecodeError("S3: Prüfsumme (HMAC-SHA-512) passt nicht – Master S3 oder Zusatzschlüssel falsch, "
                           "oder der Text wurde verändert/beschädigt.")
-    if satz: c3 = _zusatz(k_zusatz, nonce, c3)
+    if satz: c3 = _zusatz(k_zusatz, nonce, c3, satz)
     try:
         c1 = _xdec(aes256_ctr(k_aes, nonce[:16], c3), S3_CONTEXT + salt, nonce, k_aead)
     except CryptoError:

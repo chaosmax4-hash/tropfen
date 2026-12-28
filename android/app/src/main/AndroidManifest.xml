@@ -19,6 +19,8 @@
     <!-- (3.9.4) Selbst-Update: neue Tropfen-APK (gleicher Schlüssel) aus dem GitHub-Release installieren -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- (3.9.7) Gespeicherte Schlüsselbunde mit Fingerabdruck oder Gesicht öffnen (Finger.java) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />

@@ -1,9 +1,10 @@
 // Tropfen Web (PWA) und Browser-Erweiterung: Nachrichten und Dateien ver-/entschlüsseln, Schlüsselbunde, Geräte-Sync, Live-Funk –
 // gleiche Formate, Seiten und Texte wie die Tropfen-App und das Discord-Plugin. Läuft komplett im Browser (offline-fähig).
 import { Engine } from "../src/engine.js";
-import { FP_VERSION, langHinweis, DEFAULT_KEYS } from "../src/core.js";
-import { target as syncTarget, syncOnce } from "../src/syncnet.js";
-import { pick as pickLang, languages, validLang, translateDom, zahl } from "../src/i18n.js";
+import { FP_VERSION, langHinweis, DEFAULT_KEYS, zusatzSatz } from "../src/core.js";
+import { syncOnce } from "../src/syncnet.js";
+import { beideSatz } from "../src/sync.js";
+import { groesse, pick as pickLang, languages, validLang, translateDom, zahl } from "../src/i18n.js";
 import "../src/lang/index.js";
 import * as Stego from "../src/stego.js";
 import { STANDARD as FEHLERSCHUTZ, WAHL as SCHUTZ_WAHL } from "../src/fehlerschutz.js";
@@ -12,12 +13,19 @@ import { qrShow, qrTake, looksLike as looksLikeQR } from "../src/qrui.js";
 import * as KOPPELN from "../src/koppeln.js";
 import * as EXT from "../src/erweiterungen.js";
 import { createLiveUI, LIVE_CSS } from "../src/liveui.js";
-import { hilfeView, HILFE_CSS } from "../src/hilfeui.js";
+import { hilfeView, HILFE_CSS, kapitelZu } from "../src/hilfeui.js";
 import { tastenHoeren } from "../src/tasten.js";
 import { ablegen, fehlerSatz, GROESSEN, gruppen } from "../src/teile.js";
-import { gleichInSich, sicherheitView, SICHER_CSS } from "../src/sicherheit.js";
+import { gleichInSich, seitWann, sicherheitView, SICHER_CSS } from "../src/sicherheit.js";
+import { ausWahl } from "../src/angaben.js";
+import { FORT_CSS, fortschrittZeile } from "../src/fortschritt.js";
+import { ANGABEN_CSS, dateiFelder, giltSatz, gueltigFeld, notizZeile, offenSatz } from "../src/angabenui.js";
+import { einmalSpeicher } from "../src/einmal.js";
 import { Fassungen, fassungenView, gleicherInhalt, korbView, KORB_CSS, Papierkorb, unterschied } from "../src/papierkorb.js";
 import { SIG_CSS, Signaturen, signaturView, sigZeile } from "../src/signaturen.js";
+import { bundInfo, bundListe } from "../src/bundliste.js";
+import { kartenWerk } from "../src/notfallkarte.js";
+import { DOWNLOAD_CSS, downloadsView } from "../src/downloads.js";
 import { teilenView, zusammenView } from "../src/aufteilen.js";
 import * as UPD from "../src/selfupdate.js";
 import { Tresor, TresorZu } from "../src/tresor.js";
@@ -27,8 +35,8 @@ import { ordnerWaehlen, einsammeln, auspacken, ordnerAnsicht } from "../src/ordn
 import { dateiLesen as inhalt, ablageBenutzen, kopieren, kopiertSatz, mimeOf, vorschau } from "../src/helfer.js";
 import { ablageLesen, ablageUhr, schutzView, SCHUTZ_STANDARD, sperrUhr } from "../src/wache.js";
 import { tonSeite } from "../src/tonui.js";
+import { passkey } from "../src/passkey.js";
 
-const $ = (s, r = document) => r.querySelector(s);
 // (38) Sprache: T übersetzt Anzeige-Texte (Deutsch = unverändert); Nutzertexte als Textknoten übergeben
 let T = s => s;
 // Meldung aus Vorlage + Werten: Vorlage übersetzt, Werte (Namen, Zahlen) nie – wie im Plugin
@@ -72,7 +80,7 @@ function download(bytes, name, type = "application/octet-stream") {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 const pick = (accept, multiple = false) => new Promise(res => { const i = h("input", { type: "file", accept, multiple, style: "display:none", onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } }); document.body.append(i); i.click(); });
-const fmtSize = n => n >= 1 << 20 ? zahl(T, n / 1048576) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+const fmtSize = n => groesse(T, n);
 
 /** Farben und Schriftgröße (style.css: data-modus, --skala) */
 function aussehen(s) {
@@ -89,14 +97,14 @@ export async function startApp(root, opts = {}) {
   // Erweiterung bringt ihre gemeinsame Ablage mit (ext-src/ablage.js)
   const ablage = opts.ablage || { laden: async k => store.get(k, null), speichern: async (k, v) => { localStorage.setItem("tropfen." + k, JSON.stringify(v)); },
     beobachten: f => addEventListener("storage", e => { if (/^tropfen\.(keyrings|tresor|unterschriften)$/.test(e.key || "")) f(e.key.slice(8)); }) };      // zweiter Tab
-  const tresor = new Tresor({ engine, laden: ablage.laden, speichern: ablage.speichern, sitzung: ablage.sitzung, weitere: ablage.weitere });
+  const tresor = new Tresor({ engine, laden: ablage.laden, speichern: ablage.speichern, sitzung: ablage.sitzung, weitere: ablage.weitere, passkey: passkey() });
   const korb = new Papierkorb(tresor), fassungen = new Fassungen(ablage.laden, ablage.speichern);       // (3.9.7) papierkorb.js
   // (3.9.7) Schutz beim Benutzen (wache.js): Zusatz-Schichten, Zwischenablage, von selbst sperren
   settings = { ...SCHUTZ_STANDARD, ...settings };
   const sig = new Signaturen({ tresor, engine, geaendert: () => syncSoon() }), wer = erg => (erg ? sigZeile({ h, T, fill, sig, erg, say }) : null);      // (3.9.7) signaturen.js
   /** Eigene Unterschrift für diesen Auftrag (geheimer Teil) oder null */
   const ich = () => (settings.unterschreiben === false ? null : sig.geheim);
-  const zusatz = () => +!!settings.zusatz, uhr = ablageUhr({ sekunden: () => settings.ablage, lesen: ablageLesen }); ablageBenutzen(uhr);
+  const zusatz = () => zusatzSatz(settings.zusatz), uhr = ablageUhr({ sekunden: () => settings.ablage, lesen: ablageLesen }); ablageBenutzen(uhr);
   /** Sperren: Schlüsselbunde zu, Text und Ergebnis weg, nur noch die Karte „entsperren“ */
   async function sperren(grund = "") {
     if (tresor.zustand !== "offen") return;
@@ -115,7 +123,7 @@ export async function startApp(root, opts = {}) {
     keyrings = kr; cfg = sy; await sig.laden();
   }
   await geheimLaden();
-  const saveSettings = () => { store.set("settings", settings); if (opts.sperren) opts.sperren({ nach: settings.sperrenNach, bildschirm: !!settings.sperrenBildschirm, stufe: settings.stage || 3, zusatz: !!settings.zusatz, unterschreiben: settings.unterschreiben !== false, lang: settings.lang || "auto" }); };
+  const saveSettings = () => { store.set("settings", settings); if (opts.sperren) opts.sperren({ nach: settings.sperrenNach, bildschirm: !!settings.sperrenBildschirm, stufe: settings.stage || 3, zusatz: zusatz(), unterschreiben: settings.unterschreiben !== false, lang: settings.lang || "auto" }); };
   const geheim = (k, v) => tresor.schreiben(k, v).catch(e => { say(`Nicht gespeichert: ${T(e.message)}`, true); throw e; });
   const save = () => { saveSettings(); if (!gesperrt()) { geheim("keyrings", keyrings).catch(() => {}); geheim("sync", cfg).catch(() => {}); } };
   // (3.9.7, E4) Fingerabdruck = langsame Ableitung; ältere (schnelle) Werte nie zeigen, im Hintergrund neu rechnen
@@ -127,7 +135,8 @@ export async function startApp(root, opts = {}) {
       for (;;) {
         const k = keyrings.find(x => x.fpv !== FP_VERSION);
         if (!k) break;
-        const fp = await engine.call("fingerprint", { s1_master: k.s1_master, s2_master: k.s2_master, s3_master: k.s3_master, s3_zusatzschluessel: k.s3_zusatzschluessel || "" });
+        const p = engine.call("fingerprint", { s1_master: k.s1_master, s2_master: k.s2_master, s3_master: k.s3_master, s3_zusatzschluessel: k.s3_zusatzschluessel || "" });
+        p.still = true; const fp = await p;                              // nebenbei: ohne Balken und „Abbrechen“
         if (keyrings.includes(k)) { k.fingerabdruck = fp; k.fpv = FP_VERSION; save(); if (tab === "bunde" && !editK) draw(); }
       }
     } catch { /* (nächster Start versucht es wieder) */ } finally { fpBusy = false; }
@@ -145,23 +154,29 @@ export async function startApp(root, opts = {}) {
   };
   applyLang();
   const all = () => [STD, ...keyrings], byId = id => all().find(k => k.id === id);
-  const status = h("div", { class: "msg", role: "status" }), say = (t, bad) => { status.className = "msg " + (bad ? "bad" : "ok"); status.textContent = T(t); };
+  const status = h("div", { class: "msg", role: "status" }), say = (t, bad) => {
+    status.className = "msg " + (bad ? "bad" : "ok"); status.textContent = T(t);
+    if (bad && tab !== "hilfe") status.append(" ", h("button", { class: "hilfe-dazu", onclick: () => { kapitel = kapitelZu(t, tab); zeige("hilfe"); } }, "Hilfe dazu"));
+  };
+  let kapitel = 0;
   // (3.9.7, Grok C-23) rechnet etwas länger als eine Sekunde: Knopf „Abbrechen“ unter der Statuszeile (wie in der PC-App)
   const abbrKnopf = h("button", { class: "bad", hidden: true }, "Abbrechen"); let abbrT = 0;
+  const lauf = fortschrittZeile(h, fill, fmtSize); let laufAn = false; lauf.el.append(abbrKnopf);
+  engine.onFort = (f, menge) => { lauf.melde(f, menge); lauf.el.hidden = !laufAn; };
   engine.onLauf = p => {
-    clearTimeout(abbrT); abbrKnopf.hidden = true;
-    if (p && engine.mode === "worker") { abbrKnopf.onclick = () => p.abbrechen(); abbrT = setTimeout(() => { abbrKnopf.hidden = false; }, 1000); }
+    clearTimeout(abbrT); abbrKnopf.hidden = true; laufAn = false; lauf.start();
+    if (p && !p.still && engine.mode === "worker") { abbrKnopf.onclick = () => p.abbrechen(); abbrT = setTimeout(() => { laufAn = true; abbrKnopf.hidden = lauf.el.hidden = false; }, 1000); }
   };
   const name = k => (k === STD ? T(STD.name) : k.name);
   const gewaehlt = () => byId(settings.kr) || keyrings[0] || STD;          // gemerkte Wahl; ohne eigenen Schlüsselbund: Standard
   const stufe = () => settings.stage || 3;
   /** „Schlüsselbund … Schutz …“ mit Warnung – auf den Seiten Nachricht und Dateien (dieselbe Wahl). kr(): der Schlüsselbund, der im Feld
    *  steht – gesperrt oder inzwischen gelöscht → Fehler, nie still ein anderer. */
-  function wahl(dateien = false) {
+  function wahl(dateien = false, dazu = null) {
     const warn = h("div", { class: "warnung" }), zu = gesperrt() && settings.kr !== "std";
-    const sel = h("select", { class: "w-kr", onchange: () => { settings.kr = sel.value; saveSettings(); zeig(); } }, zu ? h("option", { value: "" }, "gesperrt – erst entsperren") : null,
+    const sel = h("select", { class: "w-kr", onchange: () => { settings.kr = sel.value; saveSettings(); zeig(); zustandZeigen(); } }, zu ? h("option", { value: "" }, "gesperrt – erst entsperren") : null,
       all().map(k => h("option", { value: k.id, selected: !zu && k === gewaehlt() }, roh(fpOf(k) ? `${k.name} · ${fpOf(k)}` : name(k)))));
-    const st = h("select", { class: "w-stufe", onchange: () => { settings.stage = +st.value; saveSettings(); zeig(); } },
+    const st = h("select", { class: "w-stufe", onchange: () => { settings.stage = +st.value; saveSettings(); zeig(); zustandZeigen(); } },
       [3, 2, 1].map(s => h("option", { value: s, selected: stufe() === s }, STUFEN[s])));
     const zeig = () => {
       const w = sel.value === "std" ? "Achtung: Das sind die Standard-Schlüssel – jeder mit Tropfen kann mitlesen. Lege auf der Seite „Schlüssel“ einen eigenen an."
@@ -169,7 +184,7 @@ export async function startApp(root, opts = {}) {
       warn.textContent = T(w); warn.hidden = !w;
     };
     zeig();
-    return { el: h("div", {}, h("div", { class: "row" }, h("label", {}, "Schlüsselbund:", " ", sel), h("label", {}, "Schutz:", " ", dateien ? h("span", {}, "S1 + S2 + S3 – bei Dateien immer") : st)), warn),
+    return { el: h("div", {}, h("div", { class: "row" }, h("label", {}, "Schlüsselbund:", " ", sel), h("label", {}, "Schutz:", " ", dateien ? h("span", {}, "S1 + S2 + S3 – bei Dateien immer") : st), dazu), warn),
       kr() {
         if (!sel.value) throw new TresorZu();
         const k = byId(sel.value); if (!k) throw new Error("Dieser Schlüsselbund ist nicht mehr da – bitte einen anderen wählen.");
@@ -178,10 +193,11 @@ export async function startApp(root, opts = {}) {
   }
   /** Entschlüsseln: zuerst der gewählte Schlüsselbund, dann alle anderen – man muss nie suchen, welcher passt */
   const reihe = () => { const g = gewaehlt(); return [g, ...keyrings.filter(k => k !== g), ...(g === STD ? [] : [STD])]; };
+  const einmal = einmalSpeicher({ laden: () => ablage.laden("einmal"), speichern: v => ablage.speichern("einmal", v) });      // (3.9.7) schon geöffnete Einmal-Nachrichten
   async function probieren(op, ...args) {
     let last = null;
     for (const kr of reihe()) {
-      try { return { ...await engine.call(op, args[0], kr, ...args.slice(1)), kr: name(kr) }; } catch (e) { last = e; if (e.kind !== "auth" && e.kind !== undefined) break; }
+      try { return { ...await einmal.oeffnen(await engine.call(op, args[0], kr, ...args.slice(1))), kr: name(kr) }; } catch (e) { last = e; if (e.kind !== "auth" && e.kind !== undefined) break; }
     }
     throw last && last.kind !== "auth" ? last : new Error("Kein Schlüsselbund passt.");
   }
@@ -191,6 +207,7 @@ export async function startApp(root, opts = {}) {
     await offen();                                         // gesperrt: Meldung statt still verlieren
     k = { name: (k.name || "").trim().slice(0, 60), s1_master: k.s1_master, s2_master: k.s2_master, s3_master: k.s3_master, s3_zusatzschluessel: k.s3_zusatzschluessel || "", kalender: k.kalender || null };
     if (!k.name) throw new Error("Bitte einen Namen angeben.");
+    const alt = keyrings.find(x => gleicherInhalt(x, k)); k.seit = alt && seitWann(alt) || Date.now();
     k.fingerabdruck = await engine.call("fingerprint", k); k.fpv = FP_VERSION;     // (3.9.7, E4) langsam, im Worker
     const same = keyrings.find(x => x.id !== replaceId && fold(x.name) === fold(k.name));
     k.id = same ? same.id : replaceId || "k" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -201,7 +218,7 @@ export async function startApp(root, opts = {}) {
   async function krSetzen(list) { keyrings = list.slice().sort((a, b) => fold(a.name).localeCompare(fold(b.name))); const p = geheim("keyrings", keyrings); fpFill(); await p; }
   /** Ergebnis eines Abgleichs übernehmen – was dabei verschwindet oder ersetzt wird, kommt zuerst in den Papierkorb */
   async function abgleichUebernehmen(r) {
-    await korb.hinein(unterschied(keyrings, r.keyrings)); cfg.dev = r.dev;
+    await korb.hinein([...unterschied(keyrings, r.keyrings), ...(r.weg || []).map(kr => ({ grund: "sync-ersetzt", kr }))]); cfg.dev = r.dev;
     if (r.sig && JSON.stringify(r.sig) !== JSON.stringify(sig.d)) await sig.setzen(r.sig, false);
     await krSetzen(r.keyrings); save();
   }
@@ -215,9 +232,10 @@ export async function startApp(root, opts = {}) {
   const syncReady = () => cfg.auto && cfg.pw && ["gist", "repo", "server"].includes(cfg.art);
   function syncSoon() { if (syncReady()) { clearTimeout(syncT); syncT = setTimeout(() => runSync(true).catch(() => {}), 2500); } }
   async function runSync(silent, pw = cfg.pw) {
-    let r;
+    let r; const beide = [], weg = [];
     for (let i = 0; i < 4; i++) {                          // hat sich hier inzwischen etwas geändert: noch einmal mit der neuen Liste, nichts geht verloren
       const stand = keyrings, unter = sig.d; r = await syncOnce({ http, engine, cfg, keyrings, dev: cfg.dev, pw, merken: b => fassungen.merken(b), sig: sig.fuerSync });
+      beide.push(...r.stats.beide); weg.push(...r.weg); r.stats.beide = [...new Set(beide)]; r.weg = weg.slice();
       if (r.gist_id) cfg.gist_id = r.gist_id;
       if (keyrings === stand && sig.d === unter) break;
     }
@@ -225,7 +243,7 @@ export async function startApp(root, opts = {}) {
     if (!silent) draw();
     return r;
   }
-  const syncMsg = st => fill("Abgeglichen: {0} neu, {1} geändert, {2} gelöscht – {3} Schlüsselbunde auf allen Geräten.", st.neu, st.geaendert, st.geloescht, st.eintraege);
+  const syncMsg = st => fill("Abgeglichen: {0} neu, {1} geändert, {2} gelöscht – {3} Schlüsselbunde auf allen Geräten.", st.neu, st.geaendert, st.geloescht, st.eintraege) + beideSatz(st.beide, fill);
   /** (3.9.7) Koppel-QR eines anderen Geräts: Einstellungen übernehmen und gleich abgleichen */
   async function koppeln(p) {
     if (p.ziele.art === "ordner") throw new Error("Ein Ordner als Ablageort geht nur in der Tropfen-App. Für Browser und Discord: Gist, Repository oder eigener Server.");
@@ -262,7 +280,8 @@ export async function startApp(root, opts = {}) {
         qrPending = ""; settings.kr = k.id; saveSettings(); draw(); say(fill("Schlüsselbund „{0}“ übernommen ({1}).", k.name, k.fingerabdruck));
       } catch (e) { say(e.message, true); }
     };
-    const el = h("div", { class: "row" }, inp, code, h("button", { class: "pri", onclick: run }, "Übernehmen"));
+    const el = h("div", { class: "row" }, inp, code, h("button", { class: "pri", onclick: run }, "Übernehmen"),
+      h("button", { onclick: async () => { try { const t = await karten.lesen(); if (t) { inp.value = t.trim(); await run(); } } catch (e) { say(e.message, true); } } }, "Aus Foto oder Scan…"));
     if (qrPending) setTimeout(run, 50);
     return el;
   }
@@ -272,7 +291,7 @@ export async function startApp(root, opts = {}) {
   if (!tabs.some(([k]) => k === tab)) tab = "text";
   const zeige = k => { tab = k; editK = null; if (!opts.embedded) location.hash = k; draw(); };
   // (3.9.2) Live-Link (Ton) und Hilfe wie in App und Discord-Plugin – alle Plattformen haben alles
-  if (!document.getElementById("trpf-css-live")) document.head.append(h("style", { id: "trpf-css-live" }, document.createTextNode(LIVE_CSS + HILFE_CSS + SICHER_CSS + KORB_CSS + SIG_CSS)));
+  if (!document.getElementById("trpf-css-live")) document.head.append(h("style", { id: "trpf-css-live" }, document.createTextNode(LIVE_CSS + HILFE_CSS + SICHER_CSS + KORB_CSS + SIG_CSS + ANGABEN_CSS + FORT_CSS + DOWNLOAD_CSS)));
   const isExt = typeof chrome !== "undefined" && !!(chrome.runtime && chrome.runtime.id);
   const live = createLiveUI({ h, web: true, t: s => T(s), get tr() { return T; }, toast: (t, bad) => say(t, bad), download: (d, n) => download(d, n),
     allKeyrings: () => all(), krById: id => all().find(k => k.id === id), chanKr: () => null, curCid: () => "",
@@ -280,25 +299,33 @@ export async function startApp(root, opts = {}) {
   // (3.9.7) Erweiterung: Leiste „Auf dieser Website erlauben“ (ext-src/seiten.js) – unabhängig vom Rest neu gezeichnet
   const kopf = h("div", {}), kopfLaden = async () => { if (opts.leiste) { try { kopf.replaceChildren(await opts.leiste({ h, zeichnen: kopfLaden }) || ""); } catch (e) { console.warn("[Tropfen]", e); } } };
   let zuKnopf = null;
+  // (3.9.7) Fußzeile wie in der App: womit gerade verschlüsselt wird, immer zu sehen
+  const zustand = h("a", { class: "zustand", href: "#bunde", onclick: e => { e.preventDefault(); zeige("bunde"); } }), zustandZeigen = () => {
+    zustand.textContent = `${T("Schlüsselbund:")} ${gesperrt() && settings.kr !== "std" ? T("gesperrt") : name(gewaehlt())}  ·  ${T("Schutz:")} ${["S1", "S2", "S3"].slice(0, stufe()).join(" + ")}  ·  ${T("Schlüsselbunde auf diesem Gerät:")} ${T({ aus: "nicht geschützt", zu: "gesperrt", offen: "geschützt, gerade offen" }[tresor.zustand] || "nicht lesbar")}`;
+  };
+  const sucheBund = {};
   const karte = (titel, ...kids) => h("section", {}, titel ? h("h3", {}, titel) : null, ...kids), note = t => h("p", { class: "note" }, t);
   function draw() {
     root.replaceChildren(kopf,
       h("nav", {}, tresor.zustand === "offen" ? h("button", { class: "sperren", title: "Schlüsselbunde schließen, Entschlüsseltes verbergen", onclick: () => sperren() }, "Sperren") : null, tabs.map(([k, t]) => h("button", { class: tab === k ? "on" : "", "aria-current": tab === k ? "page" : null, onclick: () => zeige(k) }, t))),
-      gesperrt() && !spaeter && !["bunde", "sync"].includes(tab) ? schutzKarte(() => { spaeter = true; verdeckt = false; draw(); }) : "", ...(verdeckt && gesperrt() && !["bunde", "sync"].includes(tab) ? [] : [seite()].flat()), h("div", { class: "fuss" }, status, abbrKnopf));
+      gesperrt() && !spaeter && !["bunde", "sync"].includes(tab) ? schutzKarte(() => { spaeter = true; verdeckt = false; draw(); }) : "", ...(verdeckt && gesperrt() && !["bunde", "sync"].includes(tab) ? [] : [seite()].flat()), h("div", { class: "fuss" }, status, lauf.el, zustand));
+    zustandZeigen();
     // Fenster über einer Website: „Schließen“ gleich oben neben dem Namen, nicht erst am Ende
     if (opts.schliessen) { zuKnopf?.remove(); (document.querySelector("header") || root).append(zuKnopf = h("button", { class: "zu", onclick: opts.schliessen }, "Schließen")); }
   }
   tastenHoeren(window, { sperren: () => sperren(), seite: i => { if (!tabs[i]) return false; zeige(tabs[i][0]); return true; } });
   // (3.9.7) „Schützen…“: Schlüsselbunde auf diesem Gerät verschlüsseln, entsperren, Passwort … (gleiche Schritte wie in App und Plugin)
-  const schutzUI = () => tresorUI({ h, T, tresor, download, pick, klassen: { hinweis: "note", warnung: "warnung" },
-    nachher: async () => { await geheimLaden(); fpFill(); if (ladeFehler) say(ladeFehler, true); if (syncReady()) runSync(true).catch(() => {}); } });
+  const karten = kartenWerk({ tr: () => T, fill, engine, pick, download, direkt: true });      // (3.9.7) Notfallkarten drucken und einlesen
+  const schutzUI = () => tresorUI({ h, T, tresor, download, karten, pick, klassen: { hinweis: "note", warnung: "warnung" },
+    nachher: async () => { await geheimLaden(); fpFill(); zustandZeigen(); if (ladeFehler) say(ladeFehler, true); if (syncReady()) runSync(true).catch(() => {}); } });
   const schutzKarte = weg => karte("Gespeicherte Schlüsselbunde entsperren", schutzUI().entsperren(draw, weg));
 
   /** Entschlüsselte Datei: Vorschau und „Speichern“ – ein Ordner mit „Als ZIP speichern“ und „In einen Ordner auspacken…“ */
   function dateiAnsicht(r, satz, gleich = false) {
-    if (r.ordner) { const a = ordnerAnsicht({ h, T, fill, download, fmtSize, satz }, auspacken(r), gleich); return r.unterschrift ? h("div", {}, wer(r.unterschrift), a) : a; }
+    const notiz = notizZeile(h, r.angaben, "note");
+    if (r.ordner) { const a = ordnerAnsicht({ h, T, fill, download, fmtSize, satz }, auspacken(r), gleich); return r.unterschrift || notiz ? h("div", {}, wer(r.unterschrift), notiz, a) : a; }
     const typ = mimeOf(r.name), url = /^(image|video|audio)\//.test(typ) ? vorschau(r.data, typ) : "";
-    return h("div", {}, h("p", {}, roh(satz + " "), dragOut(h("a", { href: URL.createObjectURL(new Blob([r.data])), download: r.name }, "Speichern"), r.name, typ, r.data)), wer(r.unterschrift),
+    return h("div", {}, h("p", {}, roh(satz + " "), dragOut(h("a", { href: URL.createObjectURL(new Blob([r.data])), download: r.name }, "Speichern"), r.name, typ, r.data)), wer(r.unterschrift), notiz,
       /^image\//.test(typ) ? h("img", { src: url, style: "max-width:100%" }) : /^video\//.test(typ) ? h("video", { src: url, controls: true, style: "max-width:100%" })
         : /^audio\//.test(typ) ? h("audio", { src: url, controls: true }) : /^text\//.test(typ) && r.data.length < 200000 ? h("pre", {}, roh(new TextDecoder().decode(r.data))) : "");
   }
@@ -308,7 +335,7 @@ export async function startApp(root, opts = {}) {
   const SEITEN = {
     // ---- Nachricht
     text() {
-      const w = wahl(), inp = h("textarea", { rows: 6, value: opts.text || "" }), out = h("textarea", { rows: 6, readOnly: true, value: opts.ergebnis || "" });
+      const w = wahl(false, h("label", {}, "Gültig:", " ", gueltigFeld(h, opts.gueltig, v => { opts.gueltig = v; }))), inp = h("textarea", { rows: 6, value: opts.text || "" }), out = h("textarea", { rows: 6, readOnly: true, value: opts.ergebnis || "" });
       inp.addEventListener("input", () => { opts.text = inp.value; });
       const unter = h("div", {}), sigZeig = (erg, satz = "") => { opts.sig = [erg, satz]; unter.replaceChildren(erg ? wer(erg) : satz ? note(satz) : ""); };
       const zeig = t => { out.value = opts.ergebnis = t; sigZeig(null); };          // Text und Ergebnis bleiben beim Seitenwechsel stehen (nur im Speicher dieser Seite)
@@ -318,7 +345,7 @@ export async function startApp(root, opts = {}) {
         say("Entschlüssele …"); zeig("");
         try {
           const r = await probieren("decode", inp.value, true), hw = []; zeig(EXT.afterDecrypt(exts, r.plain, hw)); opts.klar = true; sigZeig(r.unterschrift);
-          say(fill("Entschlüsselt, alle Prüfungen in Ordnung (S{0}, Schlüsselbund „{1}“).", r.stage, r.kr) + hw.map(x => " – " + T(x)).join(""), hw.length > 0);
+          say(fill("Entschlüsselt, alle Prüfungen in Ordnung (S{0}, Schlüsselbund „{1}“).", r.stage, r.kr) + offenSatz(r.angaben, { T, fill }, false) + hw.map(x => " – " + T(x)).join(""), hw.length > 0);
         } catch (e) { say(e.message, true); }
       };
       return karte("", opts.hinweis ? h("div", { class: opts.hinweis.startsWith("Achtung") ? "warnung" : "note" }, opts.hinweis) : null, w.el,
@@ -327,10 +354,10 @@ export async function startApp(root, opts = {}) {
           h("button", { class: "pri", "data-taste": "zu", onclick: async () => {
             say("Verschlüssele und prüfe …"); ein.replaceChildren(); zeig("");
             try {
-              const kr = w.kr(), st = stufe(), hw = []; zeig(await engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr, st, zusatz(), ich())); opts.klar = false;
+              const kr = w.kr(), st = stufe(), hw = [], ang = ausWahl(opts.gueltig || "immer"); zeig(await engine.call("encode", EXT.beforeEncrypt(exts, inp.value, hw), kr, st, zusatz(), ich(), ang)); opts.klar = false;
               if (ich()) sigZeig(null, st >= 2 ? "Mit deiner Unterschrift." : "Ohne Unterschrift: Die gibt es erst ab S1 + S2.");
               const lang = langHinweis(inp.value.length, out.value.length);
-              say(fill("Verschlüsselt (Stufe {0}) und zur Probe wieder entschlüsselt – alles in Ordnung.", st) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : "")
+              say(fill("Verschlüsselt (Stufe {0}) und zur Probe wieder entschlüsselt – alles in Ordnung.", st) + giltSatz(ang, { T, fill }) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : "")
                 + [...hw, ...lang].map(x => " – " + T(x)).join(""), kr === STD || hw.length > 0);
               if (opts.einsetzen) {                       // Fenster über einer Website: Schwaches nicht ungefragt in ihr Feld setzen
                 const schwach = kr === STD ? "Die Standard-Schlüssel sind öffentlich – jeder mit Tropfen kann das lesen." : st === 1 ? "Stufe 1 ist nur Tarnung, keine echte Verschlüsselung." : "";
@@ -358,31 +385,32 @@ export async function startApp(root, opts = {}) {
     // ---- Dateien
     datei() {
       const w = wahl(true), res = h("div", {}), liste = h("div", {}), schutz = () => settings.datei_schutz ?? FEHLERSCHUTZ;
+      const felder = dateiFelder({ h, T, fill, entwurf: opts.datei = opts.datei || {}, bunde: () => keyrings, gewaehlt, settings, saveSettings });
       const rechne = (...a) => engine.call(...a), teilWahl = h("select", { class: "w-teile", onchange: () => { settings.datei_teile = +teilWahl.value; saveSettings(); } }, Object.entries(GROESSEN).map(([k, t]) => h("option", { value: k, selected: +k === (settings.datei_teile || 0) }, t)));
       const laden = async (enc, n) => { const t = await ablegen(enc, n, settings.datei_teile, { rechne, download, sprache: T.lang }); return t ? " " + fill("Aufgeteilt in {0} Teile – zum Öffnen alle zusammen auswählen.", t) : ""; };
       const schutzWahl = h("select", { onchange: () => { settings.datei_schutz = +schutzWahl.value; saveSettings(); } }, SCHUTZ_WAHL.map(([k, t]) => h("option", { value: String(k), selected: k === schutz() }, t)));
       const zuDateien = async files => {
-        let kr; try { kr = w.kr(); } catch (e) { return say(e.message, true); }
+        let kr, neu; try { kr = w.kr(); neu = felder.wahl(); } catch (e) { return say(e.message, true); }
         const salt3 = crypto.getRandomValues(new Uint8Array(32));       // ein Auftrag, ein Salz: die langsame Ableitung läuft nur einmal
         for (const f of files) {
           try {
             say(fill("Lese {0} ({1}) …", f.name, fmtSize(f.size))); const b = await inhalt(f);
             say(fill("Verschlüssele {0} ({1}) …", f.name, fmtSize(f.size)));
-            const enc = await engine.call("encryptFile", b, f.name, kr, { salt3, schutz: schutz(), zusatz: zusatz(), unterschrift: ich() }), teile = await laden(enc, f.name + ".trpf");
-            say(fill("Datei verschlüsselt: {0} → {1} ({2}).", f.name, f.name + ".trpf", fmtSize(enc.length)) + teile + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD);
+            const enc = await engine.call("encryptFile", b, f.name, kr, { salt3, schutz: schutz(), zusatz: zusatz(), unterschrift: ich(), ...neu }), teile = await laden(enc, f.name + ".trpf");
+            say(fill("Datei verschlüsselt: {0} → {1} ({2}).", f.name, f.name + ".trpf", fmtSize(enc.length)) + teile + felder.satz(neu) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD);
           } catch (e) { say(e.message, true); return; }
         }
       };
       const zuOrdner = async files => {
         if (!files.length) return;
-        let kr; try { kr = w.kr(); } catch (e) { return say(e.message, true); }
+        let kr, neu; try { kr = w.kr(); neu = felder.wahl(); } catch (e) { return say(e.message, true); }
         const top = (files[0].webkitRelativePath || files[0].name).split("/")[0] || T("Ordner");
         try {
           const { liste: l, ordner } = await einsammeln(files, (f, i) => say(fill("Lese Datei {0} von {1} …", i, files.length)));
-          say(fill("{0}: {1} Dateien packen …", top, files.length)); const tar = await engine.call("tarBuild", l, ordner); l.length = 0;
+          say(fill("{0}: {1} Dateien ({2}) packen …", top, files.length, fmtSize(files.reduce((a, f) => a + f.size, 0)))); const tar = await engine.call("tarBuild", l, ordner); l.length = 0;
           say(fill("Verschlüssele {0} ({1}) …", top, fmtSize(tar.length)));
-          const enc = await engine.call("encryptFile", tar, top + ".tar", kr, { schutz: schutz(), zusatz: zusatz(), unterschrift: ich(), compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length } });
-          const teile = await laden(enc, top + ".trpf"); say(fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Beim Entschlüsseln wird wieder ein Ordner daraus.", top, top, files.length, fmtSize(enc.length)) + teile + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD);
+          const enc = await engine.call("encryptFile", tar, top + ".tar", kr, { schutz: schutz(), zusatz: zusatz(), unterschrift: ich(), compress: false, typ: "Ordner (tar)", metaExtra: { ordner: true, dateien: files.length }, ...neu });
+          const teile = await laden(enc, top + ".trpf"); say(fill("Ordner „{0}“ → {1}.trpf ({2} Dateien, {3}). Beim Entschlüsseln wird wieder ein Ordner daraus.", top, top, files.length, fmtSize(enc.length)) + teile + felder.satz(neu) + (kr === STD ? " " + T("Achtung: Standard-Schlüssel sind öffentlich.") : ""), kr === STD);
         } catch (e) { say(e.message, true); }
       };
       const aufDatei = async f => {                          // f: ein Eintrag aus gruppen() – eine Datei oder alle Teile einer aufgeteilten
@@ -391,19 +419,20 @@ export async function startApp(root, opts = {}) {
           let bytes = await f.lesen(); say(fill("Entschlüssele {0} …", f.name));
           if (Stego.isPng(bytes)) { const hid = await engine.call("stegoExtract", bytes); if (!hid) throw new Error("In diesem Bild ist keine Tropfen-Datei versteckt."); bytes = hid; }   // (32)
           const r = await probieren("decryptFile", bytes), geflickt = r.repariert ? " " + fill("{0} beschädigte Stellen hat der Fehlerschutz repariert. Mache am besten eine neue Kopie der verschlüsselten Datei („Dateien prüfen…“ → „Reparieren…“).", r.repariert) : "";
-          if (r.ordner) { res.replaceChildren(dateiAnsicht(r, fill("Entschlüsselt und vollständig geprüft (S{0}, „{1}“).", r.stage, r.kr), true)); return say(T("Ordner entschlüsselt und vollständig geprüft.") + geflickt, !!geflickt); }
+          const dazu = offenSatz(r.angaben, { T, fill });
+          if (r.ordner) { res.replaceChildren(dateiAnsicht(r, fill("Entschlüsselt und vollständig geprüft (S{0}, „{1}“).", r.stage, r.kr), true)); return say(T("Ordner entschlüsselt und vollständig geprüft.") + dazu + geflickt, !!geflickt); }
           res.replaceChildren(dateiAnsicht(r, fill("Entschlüsselt: {0} ({1}, S{2}, „{3}“)", r.name, fmtSize(r.data.length), r.stage, r.kr)));
-          download(r.data, r.name); say(fill("Datei entschlüsselt und vollständig geprüft: {0} liegt bei deinen Downloads.", r.name) + geflickt, !!geflickt);
+          download(r.data, r.name); say(fill("Datei entschlüsselt und vollständig geprüft: {0} liegt bei deinen Downloads.", r.name) + dazu + geflickt, !!geflickt);
         } catch (e) { say(fehlerSatz(f, e), true); }
       };
       const aufDateien = async files => { for (const g of await gruppen(files, inhalt, rechne)) await aufDatei(g); };
       const umschluesseln = async files => {
-        let neu; try { neu = w.kr(); } catch (e) { return say(e.message, true); }
+        let neu, empf; try { neu = w.kr(); empf = felder.wahl().mehr; } catch (e) { return say(e.message, true); }
         if (neu === STD) return say("Wähle oben zuerst den neuen Schlüsselbund. Die Standard-Schlüssel sind öffentlich und schützen nichts.", true);
         const andere = [...keyrings, STD].filter(k => k !== neu), gut = [], schon = [], schlecht = [], alle = await gruppen(files, inhalt, rechne); let ohne = 0;
         for (const [i, g] of alle.entries()) {
           say(fill("{0} von {1}", i + 1, alle.length) + ": " + fill("Schlüssele {0} um …", g.name));
-          try { const enc = await engine.call("umschluesseln", await g.lesen(), neu, andere, zusatz(), sig.geheim); if (enc) { await laden(enc.data, g.name); gut.push(g.name); ohne += !!enc.weg; } else schon.push(g.name); }
+          try { const enc = await engine.call("umschluesseln", await g.lesen(), neu, andere, zusatz(), sig.geheim, empf); if (enc) { await laden(enc.data, g.name); gut.push(g.name); ohne += !!enc.weg; } else schon.push(g.name); }
           catch (e) { schlecht.push(`${g.name}: ${T(fehlerSatz(g, e))}`); }
         }
         say([gut.length && fill("{0} Dateien haben jetzt den neuen Schlüsselbund. Sie liegen bei deinen Downloads – ersetze damit die alten.", gut.length), schon.length && fill("{0} hatten ihn schon.", schon.length), ohne && fill("Bei {0} fiel die Unterschrift eines anderen weg: Sie galt nur mit dem alten Schlüsselbund.", ohne), ...schlecht].filter(Boolean).join(" "), schlecht.length > 0);
@@ -426,7 +455,7 @@ export async function startApp(root, opts = {}) {
             } }, "Reparieren…") : rettbar ? h("button", { onclick: async () => {
               say(fill("Rette {0} …", f.name));
               try {
-                const r = await engine.call("fileRescue", b, reihe().find(k => k.id === x.kr) || gewaehlt()); say(fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren)));
+                const r = await einmal.oeffnen(await engine.call("fileRescue", b, reihe().find(k => k.id === x.kr) || gewaehlt())); say(fill("Gerettet: {0} – {1} heil, {2} fehlen.", r.name, fmtSize(r.heil), fmtSize(r.verloren)));
                 if (r.ordner) return res.replaceChildren(dateiAnsicht(r, "", true)); download(r.data, r.name);
               } catch (e) { say(e.message, true); }
             } }, "Retten…") : null)));
@@ -443,6 +472,7 @@ export async function startApp(root, opts = {}) {
           h("p", { class: "note" }, "Jede Art von Datei. Heraus kommt eine Datei mit der Endung .trpf; Name, Größe und Datum stecken verschlüsselt mit darin.", matchMedia("(pointer: coarse)").matches ? null : roh(" " + T("Noch schneller: Dateien auf diese Seite ziehen.")),
             roh(" " + T("Hier muss alles in den Arbeitsspeicher passen; Dateien von vielen Gigabyte verschlüsselt die Tropfen-App (PC, Handy)."))),
           h("div", { class: "row" }, h("label", {}, "Fehlerschutz:", " ", schutzWahl), h("label", {}, "In Teile aufteilen:", " ", teilWahl)),
+          h("div", { class: "row" }, felder.el), note(felder.HINWEIS),
           note("Mit Fehlerschutz repariert Tropfen kaputte Stellen beim Öffnen von selbst, zum Beispiel nach einem abgebrochenen Download oder auf einem alten USB-Stick. Die Datei wird dafür größer. Aufgeteilte Dateien öffnest du, indem du alle Teile zusammen auswählst.")),
         karte("Entschlüsseln", h("div", { class: "row" },
             h("button", { class: "pri", onclick: async () => aufDateien(await pick(".trpf,*/*", true)) }, "Datei entschlüsseln…"),
@@ -464,7 +494,7 @@ export async function startApp(root, opts = {}) {
             try {
               const kr = w.kr();
               say(fill("Verstecke {0} im Bild …", f.name));
-              const enc = await engine.call("encryptFile", await inhalt(f), f.name, kr, { zusatz: zusatz(), unterschrift: ich() }), img = cov ? await Stego.imageFromFile(await inhalt(cov), cov.type) : null;
+              const enc = await engine.call("encryptFile", await inhalt(f), f.name, kr, { zusatz: zusatz(), unterschrift: ich(), ...felder.wahl() }), img = cov ? await Stego.imageFromFile(await inhalt(cov), cov.type) : null;
               const png = await engine.call("stegoEmbed", img, enc), n = cov ? cov.name.replace(/\.[^.]+$/, "") + ".png" : "bild.png";
               download(png, n, "image/png"); say(fill("Datei versteckt: {0} im Bild {1} ({2}). Öffnen mit „Datei entschlüsseln…“ (Bild wählen).", f.name, n, fmtSize(png.length)));
             } catch (e) { say(e.message, true); }
@@ -497,8 +527,8 @@ export async function startApp(root, opts = {}) {
       if (gesperrt()) return schutzKarte();
       const zurueck = h("div", { class: "row" }, h("button", { onclick: () => { editK = null; draw(); } }, "← Zurück"));
       if (editK && editK.schutz) return karte("Gespeicherte Schlüsselbunde schützen", schutzUI().schutz(), zurueck);
-      if (editK && editK.teilen) return karte("", h("h3", {}, roh(T("Schlüsselbund aufteilen") + " – " + editK.teilen.name)), teilenView({ h, T, fill, engine, kr: editK.teilen, say, ablegen: (t, n) => download(new TextEncoder().encode(t), n, "text/plain;charset=utf-8") }), zurueck);
-      if (editK === "zusammen") return karte("Aus Teilen zusammensetzen", zusammenView({ h, T, fill, engine, say, waehlen: () => pick(".txt,text/plain", true), fertig: async kr => {
+      if (editK && editK.teilen) return karte("", h("h3", {}, roh(T("Schlüsselbund aufteilen") + " – " + editK.teilen.name)), teilenView({ h, T, fill, engine, karten, kr: editK.teilen, say, ablegen: (t, n) => download(new TextEncoder().encode(t), n, "text/plain;charset=utf-8") }), zurueck);
+      if (editK === "zusammen") return karte("Aus Teilen zusammensetzen", zusammenView({ h, T, fill, engine, karten, say, waehlen: () => pick(".txt,text/plain", true), fertig: async kr => {
         const name = kr.name || T("Wiederhergestellt"), da = new Set(keyrings.map(k => fold(k.name))); let frei = name; for (let i = 2; da.has(fold(frei)); i++) frei = `${name} (${i})`;
         const k = await addKeyring({ ...kr, name: frei }); editK = null; settings.kr = k.id; saveSettings(); draw(); say(fill("„{0}“ ist wieder bei deinen Schlüsselbunden.", k.name)); } }), zurueck);
       if (editK && editK.qr) return karte("", h("h3", {}, roh(T("Einmal-QR") + " – " + editK.qr.name)), qrShow({ h, T, engine, onError: e => say(e.message, true) }, editK.qr), zurueck);
@@ -512,6 +542,16 @@ export async function startApp(root, opts = {}) {
           say(fill("Schlüsselbund „{0}“ ist angelegt und wird benutzt. Gib ihn jetzt der anderen Seite: „Einmal-QR…“, „Geräte-Sync“ oder „In Datei speichern…“.", k.name));
         } catch (e) { say(e.message, true); }
       };
+      const liste = bundListe({ h, keyrings, merker: sucheBund, abdruck: k => fpOf(k) || "", eltern: h("ul", { class: "list" }, h("li", {}, h("b", {}, STD.name), h("span", { class: "fpw" }, "jeder kann mitlesen – nur zum Ausprobieren"))),
+        zeile: k => h("li", { class: "bund" }, h("b", {}, roh(k.name)), h("span", { class: "fp" }, roh(fpOf(k) || "…")), h("span", { class: "fpw" }, roh(bundInfo(k, fill))), h("div", { class: "row" },
+          h("button", { onclick: () => { editK = k; draw(); } }, "Bearbeiten…"),
+          h("button", { onclick: () => { editK = { qr: k }; draw(); } }, "Einmal-QR…"),
+          h("button", { onclick: async () => { download(new TextEncoder().encode(await engine.call("bundleToJson", k)), (k.name || "bund").replace(/[^\w.-]+/g, "_") + ".json", "application/json"); say("Schlüsselbund gespeichert. Die Datei ist NICHT verschlüsselt: wer sie hat, kann alles lesen."); } }, "In Datei speichern…"),
+          h("button", { onclick: () => { editK = { teilen: k }; draw(); } }, "Aufteilen…"),
+          h("button", { class: "bad", onclick: async () => {
+            if (!confirm(fill("„{0}“ löschen?\nEr bleibt noch 30 Tage im Papierkorb und lässt sich dort zurückholen.", k.name))) return;
+            try { await korb.hinein([{ grund: "geloescht", kr: k }]); await krSetzen(keyrings.filter(x => x !== k)); } catch (e) { return say(e.message, true); }
+            syncSoon(); draw(); say(fill("„{0}“ gelöscht. Er liegt noch 30 Tage im Papierkorb.", k.name)); } }, "Löschen…"))) });
       return [karte("Gespeicherte Schlüsselbunde – einer je Person oder Gruppe",
         h("div", { class: "row" }, h("button", { class: "pri", onclick: neu }, "Neuer Schlüsselbund…"), h("button", { onclick: () => { editK = "neu"; draw(); } }, "Von Hand eingeben…"),
           h("button", { onclick: async () => {
@@ -525,16 +565,7 @@ export async function startApp(root, opts = {}) {
             }
             if (n) { settings.kr = letzter.id; saveSettings(); draw(); say(fill("{0} Schlüsselbund(e) geladen.", n)); }
           } }, "Aus Datei laden…"), h("button", { onclick: () => { editK = "zusammen"; draw(); } }, "Aus Teilen zusammensetzen…")),
-        h("ul", { class: "list" }, h("li", {}, h("b", {}, STD.name), h("span", { class: "fpw" }, "jeder kann mitlesen – nur zum Ausprobieren")),
-          keyrings.map(k => h("li", {}, h("b", {}, roh(k.name)), h("span", { class: "fp" }, roh(fpOf(k) || "…")), h("div", { class: "row" },
-            h("button", { onclick: () => { editK = k; draw(); } }, "Bearbeiten…"),
-            h("button", { onclick: () => { editK = { qr: k }; draw(); } }, "Einmal-QR…"),
-            h("button", { onclick: async () => { download(new TextEncoder().encode(await engine.call("bundleToJson", k)), (k.name || "bund").replace(/[^\w.-]+/g, "_") + ".json", "application/json"); say("Schlüsselbund gespeichert. Die Datei ist NICHT verschlüsselt: wer sie hat, kann alles lesen."); } }, "In Datei speichern…"),
-            h("button", { onclick: () => { editK = { teilen: k }; draw(); } }, "Aufteilen…"),
-            h("button", { class: "bad", onclick: async () => {
-              if (!confirm(fill("„{0}“ löschen?\nEr bleibt noch 30 Tage im Papierkorb und lässt sich dort zurückholen.", k.name))) return;
-              try { await korb.hinein([{ grund: "geloescht", kr: k }]); await krSetzen(keyrings.filter(x => x !== k)); } catch (e) { return say(e.message, true); }
-              syncSoon(); draw(); say(fill("„{0}“ gelöscht. Er liegt noch 30 Tage im Papierkorb.", k.name)); } }, "Löschen…"))))),
+        liste.kopf, liste.liste,
         note("Der Fingerabdruck ist bei beiden gleich, wenn alle Schlüssel stimmen – am besten vorlesen und vergleichen."),
         keyrings.length ? note("„In Datei speichern…“ schreibt alle Schlüssel lesbar in eine Datei: Wer sie bekommt, kann alles lesen. Sicherer sind „Einmal-QR…“ und der Geräte-Sync.") : null,
         korbView({ h, T, fill, korb, keyrings: () => keyrings, speichern: async l => { await krSetzen(l); syncSoon(); }, nachher: draw, say })),
@@ -559,7 +590,7 @@ export async function startApp(root, opts = {}) {
           note("Lass die Gist-ID beim ersten Gerät leer: Tropfen legt einen privaten Gist an. Trage seine ID dann auf den anderen Geräten ein. Den Token gibt es auf github.com unter Settings → Developer settings → Personal access tokens (Recht „gist“).")],
         repo: () => [h("label", {}, "GitHub-Token:", token), h("label", {}, "Repository:", repo),
           note("Als „besitzer/name“, zum Beispiel „anna/tropfen-sync“. Den Token gibt es auf github.com unter Settings → Developer settings → Personal access tokens (feingranular, nur dieses Repository, „Contents: read & write“).")],
-        server: () => [h("label", {}, "Server-Adresse:", url), h("label", {}, "Token:", token), note("Zum Beispiel http://192.168.1.10:8765/anna. Den Server startest du mit: python tools/sync_server.py --token GEHEIM")], datei: () => [] };             // erst beim Zeigen bauen: dasselbe Token-Feld steht in drei Listen
+        server: () => [h("label", {}, "Server-Adresse:", url), h("label", {}, "Token:", token), note("Den Server startest du in der Tropfen-App am PC: Geräte-Sync, „Eigener Sync-Server“, „Server auf diesem PC…“."), isExt ? "" : note("Die Web-App erreicht nur Server mit https://. Für http:// im eigenen Netz nimm die Browser-Erweiterung.")], datei: () => [] };             // erst beim Zeigen bauen: dasselbe Token-Feld steht in drei Listen
       const fields = h("div", {}), zeig = () => fields.replaceChildren(...rows[art.value]()); art.onchange = zeig; zeig();
       // Ort, Passwort und „von selbst“ gehören zusammen: gemerkt wird das Passwort erst nach einem gelungenen Abgleich (wie in App und Plugin)
       const ort = () => ({ art: art.value, token: token.value.trim(), gist_id: gid.value.trim(), repo: repo.value.trim(), url: url.value.trim() });
@@ -625,6 +656,7 @@ export async function startApp(root, opts = {}) {
         karte("Erweiterungen", h("ul", { class: "list" }, exts.map(e => h("li", {}, h("b", {}, roh(e.name + (e.version ? " " + e.version : ""))), h("span", { class: "fpw" }, roh(e.beschreibung || "")),
             h("button", { class: "bad", onclick: () => { extRaw = extRaw.filter(x => x.id !== e.id); store.set("erweiterungen", extRaw); loadExts(); draw(); } }, "Entfernen")))),
           h("div", { class: "row" }, h("button", { onclick: () => extFile.click() }, "Erweiterung laden…"), extFile)),
+        karte("Tropfen für deine Geräte", downloadsView({ h, say, laden: u => { const a = h("a", { href: u, rel: "noopener noreferrer" }); document.body.append(a); a.click(); a.remove(); }, seite: u => window.open(u, "_blank", "noopener") })),
         karte("Über Tropfen", isExt ? h("p", {}, "Tropfen verschlüsselt und entschlüsselt hier in deinem Browser und schickt nichts an einen eigenen Server. Was du auf einer Website oder in Discord abschickst, geht verschlüsselt über deren Server. Dort sieht man, dass du etwas schickst, wann und wie viel – nicht, was darin steht.")
             : h("p", {}, "Alles läuft in deinem Browser. Nichts wird an einen Server geschickt – nur der Geräte-Sync legt seinen verschlüsselten Tresor dort ab, wo du es willst. Einmal geladen, geht die Seite auch ohne Internet; „Zum Startbildschirm hinzufügen“ macht eine App daraus."),
           isExt ? h("p", {}, "Auf discord.com startet Tropfen mit dieser Erweiterung von selbst: Schloss neben dem Chat-Feld, Nachrichten und Anhänge werden automatisch entschlüsselt. Die Schlüsselbunde hier gelten auch dort.") : null,
@@ -633,7 +665,7 @@ export async function startApp(root, opts = {}) {
           h("p", {}, h("a", { href: "https://github.com/chaosmax4-hash/tropfen", target: "_blank", rel: "noopener" }, "Quelltext und Downloads auf GitHub")))];
     },
 
-    hilfe() { return h("section", {}, hilfeView(h, T.lang || "de")); },
+    hilfe() { const k = kapitel; kapitel = 0; return h("section", {}, hilfeView(h, T.lang || "de", k)); },
   };
   // nachschlagen nur unter eigenen Namen: die Adresse in der Browserzeile kann alles Mögliche enthalten
   const SEITE = new Map(Object.entries(SEITEN)), seite = () => { const f = SEITE.get(tab); return typeof f === "function" ? f() : SEITEN.text(); };

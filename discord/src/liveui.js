@@ -2,8 +2,9 @@
 // Hauptthread: Geräte (Eingang aufnehmen, Ausgang abspielen) und Fenster; das Modem läuft in einem eigenen Worker.
 import { Engine } from "./engine.js";
 import { VoiceRecorder, voiceName, isVoice, playVoice, MAX_VOICE_S, VOICE_FS } from "./voice.js";
-import { zahl, zitat } from "./i18n.js";
+import { groesse, zahl, zitat } from "./i18n.js";
 import { dateiLesen } from "./helfer.js";
+import { Mitschnitt } from "./mitschnitt.js";
 
 const STUFEN = [["chat", "Discord / Sprach-Chat (Opus) – Standard"], ["fm", "Kabel ohne Codec (direkt, breit)"], ["walkie", "Walkie-Talkie"], ["frei", "frei (alle Stufen)"]];
 const LOOPBACK = /stereo ?mix|stereomix|what u hear|loopback|hi-?fi cable output|cable-[ab] output|voicemeeter out|aux output/i;
@@ -103,7 +104,7 @@ export function createLiveUI(ctx) {
     logEl.scrollTop = logEl.scrollHeight;
   }
   function onLive(m) {
-    if (m[0] === "tx") { if (audio) audio.play(m[1]); log("⇢ " + sendungText(m[2]), "trpf-sys"); return; }
+    if (m[0] === "tx") { if (schnitt) schnitt.gesendet(m[1]); if (audio) audio.play(m[1]); log("⇢ " + sendungText(m[2]), "trpf-sys"); return; }
     const [, kind, d] = m;
     if (kind === "pegel") {
       level = d.db; st = d.status;
@@ -181,7 +182,7 @@ export function createLiveUI(ctx) {
       h("div", {}, h("div", { class: "trpf-note" }, "Konstellation"), constellation(konst))));
   }
   // ---------- (1.4) Übertragungen: Balken, Restzeit, Tempo-Kurve, Meldung bei Fertig ----------
-  const fmtB = n => n >= 1 << 20 ? zz(n / 1048576) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+  const fmtB = n => groesse(ctx.tr || null, n);
   const fmtT = s => !Number.isFinite(s) ? "…" : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.max(1, Math.round(s))} s`;
   function progress(d) {
     const key = d.richtung + ":" + d.tid, now = Date.now();
@@ -231,7 +232,16 @@ export function createLiveUI(ctx) {
     ctrlEl.append(
       conn || busy ? h("button", { onclick: () => engine.direct("live_disconnect") }, "Trennen") : h("button", { class: "pri", onclick: () => engine.direct("live_connect") }, "Verbinden"),
       h("button", { disabled: !conn, onclick: () => engine.direct("live_test") }, "Qualitätstest"),
+      h("button", { title: "Zur Fehlersuche: eine WAV-Datei, links das Gehörte, rechts das Gesendete. Darauf ist auch, was das Mikrofon sonst hört.",
+        onclick: () => { if (schnitt) return mitschnittEnde(); schnitt = new Mitschnitt(audio.fs); log("Mitschnitt läuft.", "trpf-ok"); drawControls(); } }, schnitt ? "Mitschnitt beenden" : "Ton mitschneiden"),
       h("button", { class: "bad", onclick: stop }, "Live beenden"));
+  }
+  // (3.9.7) Mitschnitt zur Fehlersuche: beim Beenden wird er als Datei gespeichert
+  let schnitt = null;
+  function mitschnittEnde() {
+    const m = schnitt; schnitt = null; if (!m || !m.n) return drawControls();
+    const d = new Date(), z = n => String(n).padStart(2, "0"), name = `Tropfen-Mitschnitt-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.wav`;
+    ctx.download(m.wav(), name, "audio/wav"); log(fill("Mitschnitt gespeichert: {0} ({1} s)", name, Math.round(m.sekunden)), "trpf-ok"); drawControls();
   }
   async function start(sel) {
     const kr = ctx.krById(sel.kr);
@@ -240,7 +250,7 @@ export function createLiveUI(ctx) {
       engine = new Engine();
       if ((await engine.start(HOST.makeWorker)) !== "worker") throw new Error(WEB ? "Live-Funk braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt dieser Browser hier nicht." : "Live-Funk braucht einen eigenen Rechen-Thread (Web Worker) – den erlaubt diese Discord-Version nicht.");
       engine.onLive = onLive;
-      audio = new LiveAudio(blk => engine.post("live_audio", [blk], [blk.buffer]));
+      audio = new LiveAudio(blk => { if (schnitt && !schnitt.gehoert(blk)) mitschnittEnde(); engine.post("live_audio", [blk], [blk.buffer]); });
       const fs = await audio.start(sel.inId, sel.outId);
       const r = await engine.direct("live_start", { fs, kr: strip(kr), krs: ctx.allKeyrings().map(strip), public: kr.id === "std", kex: sel.kex, stufen: sel.stufen, duplex: false, stage: ctx.stage(), zusatz: +!!S.zusatz, txCr: sel.cr || "auto", rxCr: sel.cr || "auto" });
       kennung = r.kennung; running = true; st = { zustand: "frei" };
@@ -254,7 +264,7 @@ export function createLiveUI(ctx) {
   async function stop() {
     // höchstens 1,5 s auf das Trennen warten (rechnet der Worker gerade viel, soll „Stop“ trotzdem sofort gehen)
     if (engine && running) { try { await Promise.race([engine.direct("live_disconnect").then(() => new Promise(r => setTimeout(r, 300))), new Promise(r => setTimeout(r, 1500))]); } catch {} }
-    running = false;
+    running = false; if (schnitt) mitschnittEnde();
     try { restoreDiscord(); } catch {}
     try { audio && audio.stop(); } catch {}
     try { engine && engine.stop(); } catch {}

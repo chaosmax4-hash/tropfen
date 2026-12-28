@@ -1,6 +1,6 @@
 """tkweb – kleiner HTTP-Server für Tests am PC: liefert die Oberfläche (assets/web) aus, sendet Änderungen per
    Server-Sent Events (/stream) und nimmt Ereignisse an (POST /ev). Nur für Entwicklung und automatische Tests."""
-import json, os, queue, threading
+import os, queue, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import tkweb
 

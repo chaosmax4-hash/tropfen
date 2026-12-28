@@ -164,6 +164,79 @@ def test_container(L: Lauf, v: Verwaltung):
             L.log(f"Aufräumen: Container-Datei bleibt liegen: {ex}")
 
 
+def test_geheimfach(L: Lauf, v: Verwaltung):
+    """(3.9.7) Zusatz-Schichten (Format 6), exFAT und darin ein Geheimfach: beide Schlüsselbunde, echte Dateien, Schutz beim Vollschreiben."""
+    pfad, e, innen = os.path.join(L.ordner, "selbsttest-fach.tlw"), None, dict(_test_bund(), name="")
+    try:
+        t0 = time.time()
+        e, _wh = v.neu_container(pfad, 320 << 20, "TTEST-F", BUND, fs="exFAT", mit_wh=False, zusatz=True)
+        root = e.buchstabe + ":\\"
+        L.ok(bool(e.buchstabe) and e.lw.format == 6 and W.dateisystem_von(root)[0].upper() == "EXFAT", f"Container mit Zusatz-Schichten und exFAT als {e.buchstabe}: ({time.time() - t0:.1f} s)")
+        soll = _dateien(os.path.join(root, "daten"), n=3, mib=9)
+        platz, t0 = v.fach_platz(e), time.time()
+        L.ok(200 << 20 < platz < 288 << 20 and not e.eingebunden, f"Platz für ein Geheimfach: {platz >> 20} MiB")
+        v.fach_anlegen(e, 160 << 20, innen, mit_wh=False, fs="NTFS")
+        root = e.buchstabe + ":\\"
+        L.ok(e.fach and W.dateisystem_von(root)[0].upper() == "NTFS" and not os.path.exists(root + "daten"), f"Geheimfach angelegt und als {e.buchstabe}: offen ({time.time() - t0:.1f} s)")
+        geheim = _dateien(os.path.join(root, "geheim"), n=4, mib=20)
+        _trennen(L, v, e)
+        root = v.einbinden(e, BUND) + ":\\"
+        L.ok(not e.fach and _pruefen(os.path.join(root, "daten"), soll) and not os.path.exists(root + "geheim"), "mit dem Schlüsselbund für außen: nur die äußeren Dateien, alle heil")
+        _trennen(L, v, e)
+        root = v.einbinden(e, innen) + ":\\"
+        L.ok(e.fach and _pruefen(os.path.join(root, "geheim"), geheim) and not os.path.exists(root + "daten"), "mit dem anderen: das Geheimfach, alles da")
+        _trennen(L, v, e)
+        L.ok(v.entsperren(e, BUND, innen) and e.lw.schutz is not None, "außen entsperrt, Geheimfach geschützt")
+        root = v.einbinden(e) + ":\\"
+        try:
+            with open(root + "voll.bin", "wb", buffering=0) as f:
+                for _ in range(260):
+                    f.write(os.urandom(1 << 20))
+                os.fsync(f.fileno())
+            geschrieben = "ohne Fehler"
+        except OSError as ex:
+            geschrieben = str(ex)
+        for _ in range(60):                                   # Windows schreibt manches erst später weg
+            if e.lw.schutz_an: break
+            time.sleep(0.5)
+        L.ok(e.lw.schutz_an, f"außen vollgeschrieben: Tropfen hält vor dem Geheimfach an ({geschrieben[:80]})")
+        try:
+            v.trennen(e, erzwingen=True)
+        except Exception as ex:
+            L.log(f"Trennen nach dem Schutz: {ex}")
+            v.trennen(e, erzwingen=True)
+        root = v.einbinden(e, innen) + ":\\"
+        L.ok(e.fach and _pruefen(os.path.join(root, "geheim"), geheim), "das Geheimfach ist danach noch ganz heil")
+        _trennen(L, v, e)
+        v.entsperren(e, innen)
+        v.fach_loeschen(e)
+        L.ok(not v.entsperren(e, innen) and not v.entsperren(e, innen) and v.entsperren(e, BUND), "Geheimfach gelöscht: nur noch der äußere Teil geht auf")
+        v.zusperren(e)
+    finally:
+        if e is not None:
+            try:
+                v.trennen(e, erzwingen=True)
+            except Exception as ex:
+                L.log(f"Aufräumen (trennen): {ex}")
+            e.schliessen()
+            v.container_merken(pfad, False)
+        try:
+            if os.path.exists(pfad):
+                os.remove(pfad)
+        except OSError as ex:
+            L.log(f"Aufräumen: Container-Datei bleibt liegen: {ex}")
+
+
+def test_gesundheit(L: Lauf, v: Verwaltung):
+    """(3.9.7) Zustand der Festplatten lesen. Virtuelle Platten sagen oft nichts – dann muss es ehrlich „unbekannt“ heißen."""
+    from tropfen.laufwerk import gesundheit as H
+    for d in W.inventar()["disks"]:
+        t0, roh = time.time(), H.roh(d["Number"])
+        x = H.lesen(d["Number"])
+        L.log(f"Datenträger {d['Number']} ({d['Name']}): {roh}")
+        L.ok(isinstance(roh, dict) and x["stand"] in (H.GUT, H.ACHTUNG, H.SCHLECHT, H.UNBEKANNT), f"Zustand von Datenträger {d['Number']}: {H.satz(x)[0]} ({time.time() - t0:.1f} s)")
+
+
 def test_vergleich(L: Lauf, root: str, soll: dict):
     """(3.9.7) Ordnerschutz entfernen: Bestand und Vergleich mit einem ganzen Laufwerk als Quelle. Davon hängt ab, ob der Container
        gelöscht wird – der Vergleich muss eine andere Datei wirklich finden."""
@@ -248,13 +321,15 @@ def test_neu(L: Lauf, v: Verwaltung):
             f.write("wird geloescht")
         for ganz, was in ((False, "Partition"), (True, "ganzer Datenträger")):
             t0 = time.time()
-            e, wh = v.neu_partition(_ken(d, ganz), "TTEST-N", BUND, gruendlich=ganz, fortschritt=L.log)
+            v.schonend_setzen(ganz)                       # beim zweiten Mal im Hintergrund-Modus von Windows
+            e, wh = v.neu_partition(_ken(d, ganz), "TTEST-N", BUND, gruendlich=ganz, fortschritt=L.log, zusatz=ganz)
             root = e.buchstabe + ":\\"
             L.ok(bool(e.buchstabe) and os.path.isdir(root) and not os.path.exists(root + "alt.txt") and not os.path.exists(root + "daten"),
                  f"{was} neu eingerichtet, leer, als {e.buchstabe}: eingebunden ({time.time() - t0:.1f} s)")
             soll = _dateien(os.path.join(root, "daten"), n=3, mib=6)
             if ganz:
-                L.ok(_warten(e, "fertig"), "gründlich: auch der freie Platz ist verschlüsselt")
+                L.ok(_warten(e, "fertig"), "gründlich und schonend: auch der freie Platz ist verschlüsselt")
+                v.schonend_setzen(False)
             _trennen(L, v, e)
             nr = e.disk
             e.schliessen()
@@ -750,7 +825,7 @@ def main(argv=None) -> int:
     except W.WinFehler:
         iscsi_vorher = ""
     v = Verwaltung(log=L.log)
-    for name, fn in (("Container", test_container), ("Umwandeln wie BitLocker", test_umwandeln), ("Zwei gleiche Platten", test_zwei_gleiche),
+    for name, fn in (("Zustand der Festplatten", test_gesundheit), ("Container", test_container), ("Geheimfach", test_geheimfach), ("Umwandeln wie BitLocker", test_umwandeln), ("Zwei gleiche Platten", test_zwei_gleiche),
                      ("Neu einrichten", test_neu), ("Container auf FAT32", test_fat32),
                      ("Ordner wie BitLocker", test_ordner), ("Eine 24-TB-Platte", test_gross)):
         L.log(f"--- {name} ---")

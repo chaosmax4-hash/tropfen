@@ -40,7 +40,7 @@ def _kdf_chain(secret: bytes, salt: bytes, label: bytes, a2_params, sc_params) -
     return hkdf_sha512(a + s, salt, b"Tropfen3/kdf|" + label, 64)
 
 
-@_secret_cache(maxsize=8)
+@_secret_cache(maxsize=160)
 def kdf_root(stage: str, master: str) -> bytes:
     """Wurzelschlüssel (512 Bit) für S1 – und für S2 bis Generation 3 (nur noch lesen). Fester, stufenspezifischer Salt
        (deterministisch). Nur innerhalb eines Auftrags zwischengespeichert (siehe _secret_cache).
@@ -49,7 +49,7 @@ def kdf_root(stage: str, master: str) -> bytes:
     return _kdf_chain(nfkc(master), sha256(label + b"/salt")[:16], label, KDF_ROOT_A2, KDF_ROOT_SCRYPT)
 
 
-@_secret_cache(maxsize=8)
+@_secret_cache(maxsize=160)
 def kdf_root2(master2: str, master1: str) -> bytes:
     """(3.9.7, Grok E1) Wurzelschlüssel S2 ab Generation 4: der Salt kommt aus Master S1, ist also bei jedem
        Schlüsselbund ein anderer. Vorher war er für alle Menschen gleich: eine einmal gerechnete Liste häufiger

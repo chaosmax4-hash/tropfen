@@ -3,19 +3,20 @@
    packaging/selbst-bauen/ALLES_BAUEN.bat.
 
    python3 packaging/pakete.py klein <Zielordner>    Python-Fassung, Discord-Plugin, Browser-Erweiterungen, Web-App (läuft überall)
-   python3 packaging/pakete.py linux <Zielordner>    Linux: Tropfen-…-linux-x64.tar.gz und .AppImage (auf einem Linux mit 64 Bit)
+   python3 packaging/pakete.py linux <Zielordner>    Linux: Tropfen-…-linux-x64.tar.gz, .AppImage und .deb (auf einem Linux mit 64 Bit)
    python3 packaging/pakete.py mac   <Zielordner>    macOS: Tropfen-…-macos-arm64.zip und -x64.zip mit Tropfen.app – zusammengesetzt aus
                                                      fertigen Teilen, ein Mac ist dafür nicht nötig (auf einem Linux mit 64 Bit)
    python3 packaging/pakete.py windows <Zielordner>  Windows: MSI und portables Zip, 64 und 32 Bit – auf einem Linux mit Wine, mit denselben
                                                      Werkzeugen wie auf einem Windows-PC (PC_PAKETE_BAUEN.bat); ein Fenster geht dabei nicht auf
    python3 packaging/pakete.py alles <Zielordner>    alle vier
    python3 packaging/pakete.py summen <Zielordner>   SHA256SUMS.txt für alle fertigen Dateien im Ordner
+   python3 packaging/pakete.py verzeichnisse <Ordner> danach: Dateien für winget, Scoop, Chocolatey und AUR ausfüllen (packaging/verzeichnisse)
 
    Quelltext ist immer src.zip (git archive --prefix=src/): die Datei neben dem ausgepackten Ordner „src“, sonst mit --quelle DATEI. So kommt
    nichts hinein, was nicht im Repository steht. Der Inhalt der kleinen Pakete ist dadurch überall gleich (die gepackten Bytes hängen noch von zlib ab).
    Heruntergeladen wird nur mit fester Prüfsumme (Python, Werkzeuge) bzw. fester Fassung (Python-Pakete, packaging/pakete.txt), alles in den
    Arbeitsordner (--arbeit, sonst ~/.cache/tropfen-bau); installiert wird nichts."""
-import argparse, calendar, getpass, glob, hashlib, os, platform, plistlib, re, shlex, shutil, stat, struct, subprocess, sys, tarfile, time, urllib.request, zipfile
+import argparse, calendar, getpass, glob, hashlib, io, os, platform, plistlib, re, shlex, shutil, stat, struct, subprocess, sys, tarfile, time, urllib.request, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from tropfen.version import STAND, VERSION, stand_text                                                                  # noqa: E402
@@ -220,7 +221,55 @@ def linux(q: Quelle, ziel: str, arbeit: str):
          env={**os.environ, "ARCH": "x86_64", "VERSION": VERSION}, cwd=arbeit)
     os.chmod(bild + ".neu", 0o755); os.replace(bild + ".neu", bild)
     lauf(bild, "--appimage-extract-and-run", "selbsttest", cwd=arbeit)
-    for p in (tgz, bild): print(f"    {os.path.basename(p)}  {os.path.getsize(p) / 1048576:.1f} MB")
+    paket = deb(prog, os.path.join(src, "packaging", "linux"), os.path.join(src, "LICENSE"), ziel)
+    for p in (tgz, bild, paket): print(f"    {os.path.basename(p)}  {os.path.getsize(p) / 1048576:.1f} MB")
+
+
+DEB_BRAUCHT = f"libc6 (>= 2.{GLIBC}), libx11-6, libxext6, libasound2t64 | libasound2"
+
+
+def deb(prog: str, linux_ordner: str, lizenz: str, ziel: str) -> str:
+    """Paket für Debian, Ubuntu, Mint – ohne fremdes Werkzeug: ein ar-Archiv mit Beschreibung und Inhalt. Es enthält keine Skripte, die beim
+       Installieren als root liefen. Nach /opt/tropfen, dazu Startmenü-Eintrag, Symbol und der Befehl „tropfen“."""
+    zeit = calendar.timegm(ZEIT + (0, 0, 0)); groesse, summen_, baum = 0, [], []
+    baum.append(("opt/tropfen", None, 0o755))
+    for wurzel, ordner, dateien in os.walk(prog):
+        ordner.sort(); r = os.path.relpath(wurzel, prog); r = "" if r == "." else r + "/"
+        for n in ordner:
+            p = os.path.join(wurzel, n); baum.append((f"opt/tropfen/{r}{n}", p if os.path.islink(p) else None, 0o755))
+        for n in sorted(dateien): p = os.path.join(wurzel, n); baum.append((f"opt/tropfen/{r}{n}", p, 0o755 if os.access(p, os.X_OK) else 0o644))
+    for d in ("usr", "usr/bin", "usr/share", "usr/share/applications", "usr/share/icons", "usr/share/icons/hicolor", "usr/share/icons/hicolor/256x256",
+              "usr/share/icons/hicolor/256x256/apps", "usr/share/doc", "usr/share/doc/tropfen"): baum.append((d, None, 0o755))
+    baum += [("usr/share/applications/tropfen.desktop", os.path.join(linux_ordner, "tropfen.desktop"), 0o644), ("usr/share/doc/tropfen/copyright", lizenz, 0o644),
+             ("usr/share/icons/hicolor/256x256/apps/tropfen.png", os.path.join(linux_ordner, "tropfen.png"), 0o644)]
+
+    def eintrag(t, name, art, inhalt=b"", rechte=0o644, zeiger=""):
+        i = tarfile.TarInfo("./" + name); i.mtime, i.uname, i.gname, i.type, i.mode, i.linkname, i.size = zeit, "root", "root", art, rechte, zeiger, len(inhalt)
+        t.addfile(i, io.BytesIO(inhalt) if art == tarfile.REGTYPE else None)
+    inhalt = io.BytesIO()
+    with tarfile.open(fileobj=inhalt, mode="w:xz", preset=6, format=tarfile.GNU_FORMAT) as t:
+        eintrag(t, "", tarfile.DIRTYPE, rechte=0o755); eintrag(t, "opt", tarfile.DIRTYPE, rechte=0o755)
+        for name, p, rechte in baum:
+            if p is None: eintrag(t, name, tarfile.DIRTYPE, rechte=rechte)
+            elif os.path.islink(p): eintrag(t, name, tarfile.SYMTYPE, rechte=0o777, zeiger=os.readlink(p))
+            else:
+                with open(p, "rb") as f: b = f.read()
+                groesse += len(b); summen_.append(f"{hashlib.md5(b).hexdigest()}  {name}"); eintrag(t, name, tarfile.REGTYPE, b, rechte)
+        for n in ("Tropfen", "tropfen"): eintrag(t, "usr/bin/" + n, tarfile.SYMTYPE, rechte=0o777, zeiger="/opt/tropfen/Tropfen")
+    text = (f"Package: tropfen\nVersion: {VERSION}-{STAND}\nArchitecture: amd64\nMaintainer: chaosmax4-hash <chaosmax4-hash@users.noreply.github.com>\n"
+            f"Installed-Size: {groesse // 1024 + 1}\nDepends: {DEB_BRAUCHT}\nSuggests: open-iscsi, policykit-1 | polkitd\nSection: utils\nPriority: optional\n"
+            "Homepage: https://github.com/chaosmax4-hash/tropfen\nDescription: encrypts text, files, folders and whole drives in three layers\n"
+            " Tropfen encrypts messages, files, folders and drives (S1, S2, S3), syncs keyrings\n between devices and works in Discord and in the browser.\n")
+    kopf = io.BytesIO()
+    with tarfile.open(fileobj=kopf, mode="w:gz", format=tarfile.GNU_FORMAT) as t:
+        eintrag(t, "", tarfile.DIRTYPE, rechte=0o755); eintrag(t, "control", tarfile.REGTYPE, text.encode()); eintrag(t, "md5sums", tarfile.REGTYPE, ("\n".join(summen_) + "\n").encode())
+    aus = os.path.join(ziel, f"Tropfen-{VERSION}-linux-x64.deb")
+    with open(aus + ".neu", "wb") as f:
+        f.write(b"!<arch>\n")
+        for name, b in (("debian-binary", b"2.0\n"), ("control.tar.gz", kopf.getvalue()), ("data.tar.xz", inhalt.getvalue())):
+            f.write(f"{name:<16}{zeit:<12}{0:<6}{0:<6}{'100644':<8}{len(b):<10}`\n".encode()); f.write(b + b"\n" * (len(b) % 2))
+    os.replace(aus + ".neu", aus)
+    return aus
 
 
 # ------------------------------------------------------------------ macOS
@@ -345,7 +394,7 @@ WIN_FASSUNG = {"x86": {"cryptography": "48.0.1"}}                               
 WIN_BAUZEUG = ("pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.11", "altgraph==0.17.5", "packaging==26.4", "pefile==2024.8.26", "pywin32-ctypes==0.2.3", "setuptools==84.2.1")
 WIN_LAUFZEIT = ("ucrtbase.dll", "msvcp140.dll")                                                            # C- und C++-Laufzeit von Microsoft; Weitergeben ist erlaubt
 WIN_MUSS = ("Tropfen.exe", "_internal/python313.dll", "_internal/tcl86t.dll", "_internal/tk86t.dll", "_internal/tropfen/i18n/en.json", "_internal/tropfen/core/staerke_listen.json",
-            "_internal/tropfen/gui/tropfen.png")
+            "_internal/tropfen/gui/tropfen.png", "_internal/fido2/public_suffix_list.dat")
 # DLLs, die Windows 10 und neuer selbst mitbringt (alle anderen müssen im Paket liegen)
 WIN_SYSTEM = set("advapi32 bcrypt bcryptprimitives cabinet cfgmgr32 comctl32 comdlg32 crypt32 dbghelp dnsapi dwmapi gdi32 imm32 iphlpapi kernel32 mpr msi msvcrt ncrypt netapi32 "
                  "normaliz ntdll ole32 oleaut32 powrprof propsys psapi rpcrt4 secur32 setupapi shell32 shlwapi ucrtbase user32 userenv uxtheme version winhttp wininet winmm winspool.drv "
@@ -479,17 +528,44 @@ def summen(ziel: str):
     from release_pruefsummen import lesen, schreiben
     text = schreiben(ziel); print(text, end=""); da = lesen(text)
     soll = [f"Tropfen-{VERSION}-{x}" for x in ("windows-x64.msi", "windows-x64-portable.zip", "windows-x86.msi", "windows-x86-portable.zip", "linux-x64.AppImage",
-            "linux-x64.tar.gz", "macos-arm64.zip", "macos-x64.zip", "android.apk", "android-32bit.apk")]
+            "linux-x64.tar.gz", "linux-x64.deb", "macos-arm64.zip", "macos-x64.zip", "android.apk", "android-32bit.apk")]
     for n in soll:                                                                                          # nur ein Hinweis: ein Teil darf später kommen
         if n not in da: print(f"Hinweis: {n} fehlt noch")
         elif da[n][1] < STAND: print(f"Hinweis: {n} ist von einem älteren Stand ({da[n][1]})")
 
 
+def verzeichnisse(ziel: str) -> str:
+    """Dateien für winget, Scoop, Chocolatey und AUR aus den Vorlagen (packaging/verzeichnisse): Fassung und Prüfsummen eingesetzt. Eingereicht wird
+       nichts – dafür braucht jedes Verzeichnis ein eigenes Konto."""
+    sage("Dateien für die Paket-Verzeichnisse")
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    from release_pruefsummen import lesen
+    with open(os.path.join(ziel, "SHA256SUMS.txt"), encoding="utf-8") as f: da = lesen(f.read())
+    vorlagen, aus = os.path.join(ROOT, "packaging", "verzeichnisse"), frisch(os.path.join(ziel, "Verzeichnisse"))
+
+    def ersetzen(m):
+        art, _p, was = m[1].partition(":")
+        if art == "VERSION": return VERSION
+        if art == "URL": return f"https://github.com/chaosmax4-hash/tropfen/releases/download/v{VERSION}"
+        if art == "SHA":
+            n = f"Tropfen-{VERSION}-{was}"
+            if n not in da: sys.exit(f"{n} fehlt in SHA256SUMS.txt")
+            return da[n][0]
+        with open(os.path.join(ROOT, was), "rb") as f: return hashlib.sha256(f.read()).hexdigest()                # DATEI: liegt im Quelltext
+    for wurzel, _o, dateien in os.walk(vorlagen):
+        for n in dateien:
+            p = os.path.join(wurzel, n); z = os.path.join(aus, os.path.relpath(p, vorlagen)); os.makedirs(os.path.dirname(z), exist_ok=True)
+            with open(p, encoding="utf-8") as f: t = f.read()
+            with open(z, "w", encoding="utf-8", newline="\n") as f: f.write(t if n == "LIESMICH.md" else re.sub(r"\{\{([^{}]+)\}\}", ersetzen, t))
+    return aus
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("was", choices=("klein", "linux", "mac", "windows", "alles", "summen")); a.add_argument("ziel"); a.add_argument("--quelle"); a.add_argument("--arbeit")
+    a.add_argument("was", choices=("klein", "linux", "mac", "windows", "alles", "summen", "verzeichnisse")); a.add_argument("ziel"); a.add_argument("--quelle"); a.add_argument("--arbeit")
     o = a.parse_args(); ziel = os.path.abspath(o.ziel); os.makedirs(ziel, exist_ok=True)
     if o.was == "summen": return summen(ziel)
+    if o.was == "verzeichnisse": print(verzeichnisse(ziel)); return
     q = Quelle(o.quelle or os.path.join(os.path.dirname(ROOT), "src.zip"))
     arbeit = os.path.abspath(o.arbeit or os.path.join(os.path.expanduser("~"), ".cache", "tropfen-bau")); os.makedirs(arbeit, exist_ok=True)
     if o.was in ("klein", "alles"): klein(q, ziel)

@@ -79,6 +79,7 @@ from tropfen.gui import laufwerke as LW
 from tropfen.gui.app import App
 class Fenster:                                               # nur was update_check und _finish_close brauchen
     update_check, _update_bereit, _finish_close = App.update_check, App._update_bereit, App._finish_close
+    sync_server = type("S", (), {"ende": lambda _s: None})()
     def __init__(self, **werte): self._config, self.sagt, self.zu = dict(werte), [], False
     def after(self, ms, f): f()
     def save_settings(self): pass
