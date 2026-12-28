@@ -44,6 +44,38 @@ Blockchiffren aus vielen Ländern, jede mit eigenem Schlüssel und eigenem Zähl
 - Ablauf und „nur einmal öffnen“ sind eine Absprache, kein Schloss: Sie stecken geschützt in Nachricht oder Datei, aber nur Tropfen hält sich daran. Gemerkt wird je Einmal-Nachricht eine Prüfsumme ihrer Zufallszahl.
 - „Größe verbergen“ füllt mit Nullen (verschlüsselt) auf die nächste Stufe auf, nach dem Verfahren Padmé: höchstens 6 % mehr, und von der Größe bleiben nur die ersten paar Binärstellen übrig.
 
+### Den richtigen Schlüsselbund finden
+
+- Jeder Versuch mit einem falschen Schlüsselbund kostet absichtlich 1 bis 2 Sekunden. Bei hundert gespeicherten waren das Minuten. Neue Schlüsselbunde haben darum einen gewürfelten Merkschlüssel (128 Bit), und die letzten 4 Byte der öffentlichen Zufallswerte einer Nachricht oder Datei sind damit berechnet (HMAC-SHA-512). Tropfen rechnet das für alle Schlüsselbunde in Mikrosekunden nach und nimmt den passenden zuerst (`core/merkzeichen.py`).
+- Für alle anderen sind diese Bytes Zufall wie der Rest. Man sieht nicht, ob ein Merkzeichen darin steckt, von wem es ist und ob zwei Nachrichten zusammengehören. Beim Raten der Schlüssel hilft es nicht, weil der Merkschlüssel nichts mit ihnen zu tun hat.
+- Ältere Schlüsselbunde haben keins; bei ihnen probiert Tropfen wie bisher alle der Reihe nach. Gemessen: Datei, passender Schlüsselbund an 71. Stelle von 100 – vorher 201 Sekunden, jetzt 1,7.
+
+### Pause und Fortsetzen
+
+- Pause hält zwischen zwei Blöcken an, der Speicher bleibt belegt. Ein abgebrochenes Verschlüsseln großer Dateien (ab 256 MB fertig) setzt die App später fort. Sie prüft erst, dass das Original noch genau dasselbe ist, sonst käme unter denselben Schlüsseln etwas anderes heraus (`core/fortsetzen.py`).
+- Beim Entschlüsseln gibt es das nicht: Dafür müsste Klartext liegen bleiben.
+
+### Von überall sperren
+
+- Windows: ein unsichtbares Fenster je Tropfen-Programm, eine eigene Fenster-Nachricht und RegisterHotKey. Linux und Mac: ein Socket in einem Ordner, den nur der Benutzer lesen darf. Die Taste belegt unter X11 XGrabKey, auf dem Mac RegisterEventHotKey, beides in einem eigenen kleinen Programm; unter Wayland vergibt sie das System (Portal GlobalShortcuts).
+- Symbol neben der Uhr: Windows Shell_NotifyIcon; Linux StatusNotifierItem über einen eigenen kleinen D-Bus-Anschluss (`data/dbus.py`), ohne GTK oder Qt.
+- Über diesen Weg lässt sich nur sperren oder das Fenster nach vorn holen, nichts lesen und nichts öffnen.
+
+### Direkt in anderen Programmen
+
+- „Tropfen“ im Menü über markiertem Text ist eine Funktion von Android (ACTION_PROCESS_TEXT). Tropfen bekommt genau den markierten Text und gibt bei einem Eingabefeld den Code zurück. Die andere App erfährt vom Klartext nichts, was sie nicht schon hatte. Ist Tropfen gesperrt, öffnet es sich selbst; nach einem Passwort fragt das kleine Fenster nie (`app/imtext.py`, `ImText.java`).
+- Ab Android 11 sieht eine App andere Apps nur, wenn sie danach fragt (Paket-Sichtbarkeit). Darum steht „Tropfen“ nicht überall im Menü. Mit jeder App geht die Kachel „Kopierter Text“ (`TextKachel.java`): Sie öffnet dasselbe Fenster mit dem Inhalt der Zwischenablage.
+- Am PC öffnet dasselbe eine zweite Taste, die überall gilt, das Symbol neben der Uhr oder „tropfen kopiert“ (`gui/kopiertdlg.py`). Der Auftrag „kopiert“ geht immer nur an ein Hauptfenster: Unter Windows fragt `SendMessageTimeout` der Reihe nach, bis eins zusagt; unter Linux und macOS liegt neben dem Socket eines Hauptfensters die Datei `….haupt`. Das kleine Fenster gehört zu keinem anderen, steht vor allen Programmen und erscheint beim Mauszeiger.
+- Der Anfang des Textes steht im Fenster, bevor man verschlüsselt: In der Zwischenablage könnte noch etwas ganz anderes liegen.
+- In der Browser-Erweiterung öffnet Alt + Umschalt + K Tropfen über der Seite, für das Markierte oder das Textfeld (`commands` im Manifest, `aufSeite` in `background.js`).
+
+### Ganze USB-Sticks ohne Einbinden (Handy, Mac)
+
+- Ein Stick, den Tropfen am PC ganz verschlüsselt hat, ist eine Partition mit eigenem Typ. `laufwerk/platte.py` liest die Aufteilung (GPT mit beiden Fassungen, MBR mit erweiterten Partitionen) und gibt jede Partition mit einem Tropfen-Kopf als „Abschnitt“ weiter. Ab da ist alles wie bei einer Laufwerk-Datei (`datei.py`, `inhalt.py`).
+- Handy: Android zeigt Apps nur Sticks, deren Dateisystem es kennt. Tropfen spricht darum selbst mit dem Stick: SCSI-Befehle über „Bulk-Only Transport“ (`Massenspeicher.java`), das Kabel dazu in `UsbPlatte.java`. Android fragt vorher nach der Erlaubnis und gibt das Gerät so lange her. `Massenspeicher.java` kommt ohne Android aus und wird an nachgebauten Sticks mit ihren Eigenheiten geprüft (`tests/java/Stick.java`): leere Pakete, angehaltene Seiten, ausbleibende Antworten, 4096er Sektoren, mehr als 2 TB, Kartenleser mit leeren Fächern.
+- Mac: `authopen` gehört zum System, fragt nach dem Passwort und gibt genau das eine geöffnete Gerät an Tropfen weiter (`laufwerk/mac.py`). Tropfen läuft dabei nie mit mehr Rechten.
+- Browser: Web-Seiten dürfen Speicher über WebUSB nicht ansprechen. Dort bleibt es bei Laufwerk-Dateien.
+
 ### Arbeitsspeicher
 
 - Stürzt Tropfen ab, schreibt das System kein Speicherabbild (Windows-Fehlerberichte ohne Speicherinhalt, unter Linux und macOS keine core-Datei). Schlüssel von Laufwerken liegen in Speicher, der nie ausgelagert und beim Sperren überschrieben wird (`tropfen/speicherschutz.py`).
@@ -282,11 +314,13 @@ tropfen/legacy/   Altformate      nur lesen: Tropfen 2.0/2.1
 tropfen/audio/    Übertragung     BFSK, OFDM, LDPC, Kanaltest, Fountain-Code, Sitzungen, Live-Audio, Tempo-Messung,
                                   Direktverbindung, Funk-Arten mit 10 Stufen
 tropfen/data/     Daten           Schlüsselbund (auch der automatische), Papierkorb, bekannte Unterschriften,
-                                  Geräte-Sync, eigener Sync-Server, Tresor, Sicherheitsschlüssel, Reisemodus, QR-Codes
-                                  lesen, Dateitypen, Einstellungen, sicheres Schreiben und Löschen
-tropfen/app/      Anwendung       Aufträge ohne Oberfläche (Verschlüsseln, Entschlüsseln, Funk, Dateien), Notfallkarten
+                                  Geräte-Sync, eigener Sync-Server, Tresor, Wartezeit, Protokoll, Sicherheitsschlüssel,
+                                  Reisemodus, QR-Codes lesen, Dateitypen, Einstellungen, sicheres Schreiben und Löschen
+tropfen/app/      Anwendung       Aufträge ohne Oberfläche (Verschlüsseln, Entschlüsseln, Funk, Dateien), Notfallkarten,
+                                  Dateien zu einem Schlüsselbund suchen, direkt im Text anderer Apps (Android)
 tropfen/laufwerk/ Laufwerke       Windows und Linux: Sektoren, Kopf, Umwandeln, Geheimfach, Zustand der Festplatte,
-                                  Rechenwerk in C (kern/)
+                                  Rechenwerk in C (kern/); überall: Laufwerk-Dateien ohne Einbinden (exFAT, FAT32,
+                                  NTFS, ext4)
 tropfen/gui/, tropfen/cli.py      Oberfläche (Hauptfenster mit Live-Leiste) und Kommandozeile
 ```
 

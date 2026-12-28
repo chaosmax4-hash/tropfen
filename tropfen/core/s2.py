@@ -1,5 +1,6 @@
 """Krypto-Schicht: S2 = XChaCha20-Poly1305 mit Schlüssel je Nachricht."""
 import hmac, secrets
+from tropfen.core import merkzeichen
 from tropfen.core.backends import _NPUBBYTES, _need_x, _xdec, _xenc
 from tropfen.core.primitives import hkdf_sha512, sha256
 from tropfen.errors import CryptoError, DecodeError
@@ -50,7 +51,7 @@ def s2_neu(raw: bytes) -> bool:
 def s2_seal(c1: str, root2: bytes, unterschrift: bytes = b"", angaben: bytes = b"") -> bytes:
     """root2 = kdf_root2(Master S2, Master S1); unterschrift: aus signatur.in_nachricht, angaben: aus angaben.in_nachricht, leer = ohne"""
     _need_x()
-    z = secrets.token_bytes(_NPUBBYTES - 2)
+    z = merkzeichen.nonce(_NPUBBYTES - 2, merkzeichen.S2)              # Zufall; hinten steht auf Wunsch das Merkzeichen
     nonce = z + _kennzeichen(z)
     text = c1.encode("utf-8")
     if len(unterschrift) not in (0, S2_UNTERSCHRIFT) or len(angaben) not in (0, S2_ANGABEN): raise ValueError("S2: Unterschrift oder Angaben haben die falsche Länge")

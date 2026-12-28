@@ -3,7 +3,9 @@
 
 export class Fortschritt {
   constructor(jetzt = () => performance.now()) { this.jetzt = jetzt; this.neu(); }
-  neu() { this.start = this.jetzt(); this.anteil = 0; this.punkte = []; }
+  neu() { this.start = this.jetzt(); this.anteil = 0; this.punkte = []; this.seit = 0; }
+  /** Pause: Diese Zeit zählt weder zur Restzeit noch zum Tempo */
+  halt(an) { const t = this.jetzt(); if (an) this.seit = this.seit || t; else if (this.seit) { this.start += t - this.seit; this.seit = 0; this.punkte = []; } }
   melde(anteil, menge) {
     const t = this.jetzt(); this.anteil = Math.min(1, Math.max(0, anteil || 0));
     this.punkte.push([t, menge || 0]); while (this.punkte.length > 2 && t - this.punkte[0][0] > 5000) this.punkte.shift();
@@ -19,11 +21,17 @@ export class Fortschritt {
   }
 }
 
-/** Zeile mit Balken und Text: {el, start(), melde(anteil, menge), ende()} – erst zu sehen, wenn der Auftrag etwas gemeldet hat */
-export function fortschrittZeile(h, fill, fmtSize) {
-  const f = new Fortschritt(), balken = h("progress", { max: "1", value: "0" }), text = h("span", {}), el = h("div", { class: "trpf-fort", hidden: true, "data-notr": "1" }, balken, text);
-  return { el, start() { f.neu(); el.hidden = true; }, ende() { el.hidden = true; },
-    melde(anteil, menge) { f.melde(anteil, menge); balken.value = f.anteil; text.textContent = f.text(fill, fmtSize); el.hidden = false; } };
+/** Zeile mit Balken und Text: {el, start(), melde(anteil, menge), ende()} – erst zu sehen, wenn der Auftrag etwas gemeldet hat. werk() → Engine: dazu der Knopf
+    „Pause“/„Weiter“ (nur bei Aufträgen, die sich melden – andere rechnen am Stück und lassen sich nicht anhalten) */
+export function fortschrittZeile(h, fill, fmtSize, werk = null) {
+  const f = new Fortschritt(), balken = h("progress", { max: "1", value: "0" }), text = h("span", {}), angehalten = () => !!(werk && werk() && werk().halt);
+  const knopf = h("button", { hidden: true, onclick: () => { werk().pause(!angehalten()); zeige(); } }), el = h("div", { class: "trpf-fort", hidden: true, "data-notr": "1" }, balken, text, knopf);
+  function zeige() {
+    const an = angehalten(); f.halt(an); knopf.textContent = fill(an ? "Weiter" : "Pause");
+    text.textContent = an ? `${Math.floor(f.anteil * 100)} %  ${fill("Angehalten")}` : f.text(fill, fmtSize);
+  }
+  return { el, start() { f.neu(); knopf.hidden = !angehalten(); zeige(); el.hidden = true; }, ende() { el.hidden = true; },
+    melde(anteil, menge) { f.melde(anteil, menge); balken.value = f.anteil; knopf.hidden = !werk; zeige(); el.hidden = false; } };
 }
 export const FORT_CSS = `
 .trpf-fort{display:flex;gap:10px;align-items:center;margin:4px 0;font-size:13px;font-variant-numeric:tabular-nums}.trpf-fort[hidden]{display:none}

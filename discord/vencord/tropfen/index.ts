@@ -8,7 +8,7 @@ import { findByProps, findByPropsLazy } from "@webpack";
 import { NavigationRouter, React } from "@webpack/common";
 
 // @ts-ignore – fertig gebautes Tropfen-Modul (build.mjs)
-import { createTropfen, genericPatch, uploadVia } from "./tropfen.js";
+import { createTropfen, genericPatch, nativOrdner, uploadVia } from "./tropfen.js";
 
 const MessageStore = findByPropsLazy("getMessage", "getMessages");
 const ChannelStore = findByPropsLazy("getChannel", "getDMFromUserId");
@@ -67,6 +67,7 @@ export default definePlugin({
                 const r = await n.syncHttp(method, url, headers, body ?? null);
                 return { status: r.status, headers: r.headers, body: new Uint8Array(r.body) };
             },
+            ordner: native()?.ordnerWaehlen ? nativOrdner(native()) : null,
             navigate: (path: string) => { NavigationRouter.transitionTo(path); },
             upload: (files: File[], cid: string) => uploadVia(UploadHandler, ChannelStore, files, cid),
             boost: (cid: string) => GuildStore.getGuild(ChannelStore.getChannel(cid)?.guild_id)?.premiumTier || 0,

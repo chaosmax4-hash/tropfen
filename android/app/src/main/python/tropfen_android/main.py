@@ -55,6 +55,15 @@ def _setup_env():
         tempfile.tempdir = cache
 
 
+def _sprache():
+    """(3.9) Sprache „automatisch“ = Sprache des Handys"""
+    try:
+        from java.util import Locale
+        os.environ.setdefault("LANG", str(Locale.getDefault().toLanguageTag()).replace("-", "_") + ".UTF-8")
+    except Exception:
+        pass
+
+
 def _run():
     import tkweb
     from tkweb import core
@@ -73,11 +82,9 @@ def _run():
             from tropfen_android import selftest
             selftest.run(ARGS)
         print(f"TROPFEN: Start der Oberfläche (Android API {ARGS.get('sdk')}, {ARGS.get('model', '')})", flush=True)
-        try:                                                          # (3.9) Sprache „automatisch“ = Sprache des Handys
-            from java.util import Locale
-            os.environ.setdefault("LANG", str(Locale.getDefault().toLanguageTag()).replace("-", "_") + ".UTF-8")
-        except Exception:
-            pass
+        _sprache()
+        from tropfen.data import sync
+        sync.DokumentTarget.zugriff = RT.platform                     # Geräte-Sync über eine Datei in Google Drive, OneDrive …
         from tropfen.gui import app as A
         A.run(ARGS.get("view"))
         print("TROPFEN: Oberfläche beendet", flush=True)
@@ -144,8 +151,20 @@ def on_share(json_text):
             if tries[0] < 50:
                 tries[0] += 1; threading.Timer(0.2, go).start()
             return
-        a.after(0, lambda: a.receive_shared(d.get("text") or "", list(d.get("files") or [])))
+        a.after(0, lambda: a.receive_shared(d.get("text") or "", list(d.get("files") or []), d.get("kopie") or ""))
     go()
+
+
+def im_text(args_json, was, text, name="", nur_lesen=False) -> str:
+    """„Tropfen“ im Menü über markiertem Text einer anderen App (ImText.java; tropfen/app/imtext.py). Läuft auch, ohne dass Tropfen selbst offen ist."""
+    global ARGS
+    if not ARGS:                                   # das Hauptfenster war noch nicht da: Ordner und Sprache wie dort
+        ARGS = json.loads(args_json or "{}"); _setup_env(); _sprache()
+        from tropfen import i18n
+        from tropfen.data.config import load_config
+        i18n.set_language(load_config().get("sprache", "auto"))
+    from tropfen.app import imtext
+    return json.dumps(imtext.auftrag(str(was), str(text), str(name), bool(nur_lesen)))
 
 
 def on_message(text):
@@ -159,6 +178,12 @@ def on_permission(name, granted):
     if ev is not None: ev.set()
 
 
+def on_dokument(adresse, name):
+    """Antwort der Datei-Auswahl des Systems (Geräte-Sync über eine Cloud-App); leer = abgebrochen"""
+    from tkweb.core import RT, add_timer
+    add_timer(0, lambda: setattr(RT, "dokument", (str(adresse), str(name))))
+
+
 def on_resume():
     from tkweb.core import RT
     if RT.platform is not None and hasattr(RT.platform, "resumed"): RT.platform.resumed()
@@ -167,7 +192,21 @@ def on_resume():
 def on_stop():
     """Die App ist nicht mehr vorn. Sperren entscheidet und macht gui/wache.py, im Faden der Oberfläche."""
     from tkweb.core import RT, add_timer
-    if RT.on_weg is not None: add_timer(0, RT.on_weg)
+    if RT.on_weg is not None and not RT.waehlt: add_timer(0, RT.on_weg)          # nur die Datei-Auswahl liegt davor
+
+
+def ist_offen() -> bool:
+    """Für die Kachel in den Schnelleinstellungen (SperrKachel.java): Gibt es gerade etwas zu sperren?"""
+    from tropfen.gui import app as A
+    a = getattr(A, "CURRENT", None)
+    return a is not None and not a.wache.zu
+
+
+def on_sperren():
+    from tkweb.core import add_timer
+    from tropfen.gui import app as A
+    a = getattr(A, "CURRENT", None)
+    if a is not None: add_timer(0, a.alles_sperren)
 
 
 def on_destroy(activity):

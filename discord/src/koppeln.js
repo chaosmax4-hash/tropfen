@@ -10,10 +10,12 @@ const kennt = a => typeof a === "string" && Object.hasOwn(FELDER, a), leer = v =
 
 export const istPaket = o => !!o && typeof o === "object" && o.format === FORMAT;
 
+/** Ein Ordner liegt auf jedem Gerät woanders: Das neue Gerät wählt ihn selbst */
+export const ORDNER_WAEHLEN = "Verbunden. Wähle jetzt noch den Ordner, den dein Cloud-Programm auf diesem Gerät abgleicht, und klicke auf „Jetzt abgleichen“.";
 /** Inhalt des QR-Codes aus den Sync-Einstellungen dieses Geräts */
 export function paket(cfg, pw, auto = true) {
   const art = cfg && cfg.art;
-  if (!kennt(art) || art === "ordner") throw new Error("Erst den Geräte-Sync hier einrichten: Ablageort wählen und einmal abgleichen.");
+  if (!kennt(art)) throw new Error("Erst den Geräte-Sync hier einrichten: Ablageort wählen und einmal abgleichen.");
   if (!pw) throw new Error("Bitte erst das Sync-Passwort eingeben.");
   if (PFLICHT[art].some(k => leer(cfg[k]))) throw new Error("Erst einmal „Jetzt abgleichen“ – danach stehen alle Angaben fest, die das andere Gerät braucht.");
   return { format: FORMAT, v: VERSION, ziele: { art, ...Object.fromEntries(FELDER[art].map(k => [k, String(cfg[k] || "").trim()])) }, pw, auto: !!auto };

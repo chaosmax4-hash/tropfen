@@ -28,7 +28,10 @@ import base64, hashlib, hmac, json, os, re, secrets, shutil, subprocess, sys, th
 from tropfen.core.backends import _argon2id_raw, _xdec, _xenc
 from tropfen.core.primitives import hkdf_sha512
 from tropfen.core.s1daten import S1Daten
+from tropfen.core import merkzeichen
+from tropfen.data import bremse, protokoll
 from tropfen.data.fileio import write_private_file
+from tropfen.i18n import N_
 from tropfen.resources import geduldig
 
 FORMAT, VERSION, NAME, ENDUNG = "tropfen-tresor", 1, "tresor.json", ".trpk"
@@ -254,9 +257,12 @@ def _k(ordner: str = None) -> tuple:
     return x
 
 
-def _auf(ordner, o, k: bytes) -> bool:
+def _auf(ordner, o, k: bytes, womit: str) -> bool:
     if k is None or not hmac.compare_digest(_probe(k, o["id"]), o["probe"]): return False
     with _LOCK: _OFFEN[_pfad(ordner)] = (o["id"], k)
+    falsche = bremse.anzahl("tresor"); bremse.ergebnis("tresor", True)      # auch über Konto, Finger oder Sicherheitsschlüssel: Hier sitzt der Richtige
+    if falsche: protokoll.eintragen("falsch", str(falsche), ordner)
+    protokoll.eintragen("auf", womit, ordner)
     _umziehen(ordner)                                     # einen abgebrochenen Umzug zu Ende führen
     return True
 
@@ -267,21 +273,22 @@ def oeffnen_konto(ordner: str = None) -> bool:
     if o is None or zustand(ordner) == "offen": return o is not None
     for s in o["schloesser"]:
         if s["art"] == "konto":
-            try: return _auf(ordner, o, _konto_holen(s.get("dienst"), o["id"], s.get("daten")))
+            try: return _auf(ordner, o, _konto_holen(s.get("dienst"), o["id"], s.get("daten")), N_("mit dem Benutzerkonto"))
             except Exception: return False                # anderes Konto, kein Schlüsselspeicher, Java-Fehler … → Passwort/Wiederherstellung
     return False
 
 
 def oeffnen(geheim: str, ordner: str = None) -> bool:
-    """Mit Passwort oder Wiederherstellungsschlüssel (512 Zeichen) öffnen."""
+    """Mit Passwort oder Wiederherstellungsschlüssel (512 Zeichen) öffnen. Wirft bremse.Bremst, wenn es vorher zu oft das falsche war."""
     o = _lesen(ordner)
     if o is None: return True
     from tropfen.laufwerk.kopf import wh2_lesen
-    wh = wh2_lesen(geheim)
+    bremse.pruefen("tresor"); wh = wh2_lesen(geheim); gut = False
     for s in o["schloesser"]:
         g = wh if s["art"] == "wiederherstellung" else geheim if s["art"] == "passwort" and not wh else None
-        if g and _auf(ordner, o, _schloss_auf(s, g, o["id"])): return True
-    return False
+        if g and _auf(ordner, o, _schloss_auf(s, g, o["id"]), N_("mit dem Wiederherstellungsschlüssel") if wh else N_("mit dem Passwort")): gut = True; break
+    if not gut: bremse.ergebnis("tresor", False)
+    return gut
 
 
 def oeffnen_finger(ordner: str = None) -> bool:
@@ -289,7 +296,7 @@ def oeffnen_finger(ordner: str = None) -> bool:
     o = _lesen(ordner)
     s = next((x for x in o["schloesser"] if x["art"] == "finger"), None) if o else None
     if s is None: return o is None
-    try: return _auf(ordner, o, _konto_holen("finger", o["id"], s.get("daten")))
+    try: return _auf(ordner, o, _konto_holen("finger", o["id"], s.get("daten")), N_("mit Fingerabdruck oder Gesicht"))
     except TresorFehler: raise
     except Exception:                                     # der Schlüssel im Chip gilt nicht mehr: Neue Finger oder keine Bildschirmsperre mehr
         raise TresorFehler("Der Fingerabdruck passt nicht mehr dazu (es wurde ein neuer eingerichtet oder die Bildschirmsperre entfernt). Bitte anders entsperren und ihn dann neu dazunehmen.") from None
@@ -310,10 +317,12 @@ def oeffnen_fido(frage=None, halt=None, ordner: str = None) -> bool:
     if o is None or not liste: return o is None
     kennung, geheim = fido.rechnen(o["id"], [x["kennung"] for x in liste], frage, halt)
     s = next((x for x in o["schloesser"] if x["art"] == _kurz(kennung)), None)
-    return s is not None and _auf(ordner, o, _schloss_auf(s, geheim, o["id"]))
+    return s is not None and _auf(ordner, o, _schloss_auf(s, geheim, o["id"]), N_("mit dem Sicherheitsschlüssel"))
 
 
-def sperren(ordner: str = None) -> None:
+def sperren(ordner: str = None, grund: str = "") -> None:
+    if zustand(ordner) == "offen": protokoll.eintragen("zu", grund or N_("von Hand"), ordner)
+    merkzeichen.vergessen()
     with _LOCK: _OFFEN.pop(_pfad(ordner), None)
 
 
@@ -538,7 +547,7 @@ def ausschalten(ordner: str = None) -> int:
         fertig.append(p); n += 1
     o = _lesen(ordner)
     for p in fertig: geduldig(os.remove, p)
-    geduldig(os.remove, _pfad(ordner)); sperren(ordner)
+    protokoll.leeren(ordner, ganz=True); geduldig(os.remove, _pfad(ordner)); sperren(ordner)
     for s in o["schloesser"]:
         if s["art"] in ("konto", "finger"): _konto_vergessen(s.get("dienst"), tid)
     return n

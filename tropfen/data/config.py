@@ -57,11 +57,14 @@ SCHEMA = {
     "ui_modus": _ONE("system", "hell", "dunkel"), "ui_scale": _NUM(0.8, 2.5), "ui_kontrast": _BOOL,   # 3.9: Aussehen
     "explorer_dateien": _BOOL, "explorer_laufwerke": _BOOL,           # 3.9.7: Explorer-Rechtsklick (Windows)
     "unterschreiben": _BOOL,                                         # 3.9.7: Nachrichten und Dateien unterschreiben, sobald es eine Unterschrift gibt
-    "zusatz_schichten": _BOOL,                                       # 3.9.7: Kalyna, Kuznyechik, SM4 und ARIA über S3 (core/zusatz.py)
+    "zusatz_schichten": lambda v: isinstance(v, int) and 0 <= v <= 2,         # 3.9.7: Zusatz-Schichten über S3, 0 = ohne, 1 = vier, 2 = neun (core/zusatz.py); früher True/False
     "ablage_leeren": _ONE(0, 20, 40, 120),                           # 3.9.7: kopierte Texte und Schlüssel nach n s löschen (gui/ablage.py)
     "kein_foto": _BOOL,                                              # 3.9.7: Fenster mit Schlüsseln fehlen auf Bildschirmfotos (gui/wache.py)
     "sperren_nach": _ONE(0, 2, 5, 10, 30, 60), "sperren_bildschirm": _BOOL, "sperren_laufwerke": _BOOL,       # 3.9.7: von selbst sperren
     "lw_sperren_nach": _ONE(0, 2, 5, 10, 30, 60), "lw_sperren_bildschirm": _BOOL,       # 3.9.7: dasselbe für offene Laufwerke (gui/lwschutz.py)
+    "stand": _NUM(0, 1e11), "protokoll": _BOOL, "protokoll_dateien": _BOOL,                   # 3.9.7: mitschreiben, was geschah (data/protokoll.py), nur mit „Schützen…“
+    "einfach": _BOOL,                                                 # 3.9.7: einfache Ansicht – nur Nachrichten, Dateien, Laufwerke und Schlüsselbunde (gui/bausteine.py Ansicht)
+    "leiste": _BOOL, "leiste_bleiben": _BOOL, "sperr_taste": _STR(12), "kopiert_taste": _STR(12),   # 3.9.7: Symbol neben der Uhr, dort weiterlaufen, Tasten von überall (data/ueberall.py)
     "schluessel_zeigen": _BOOL,                                       # 3.9.7: Schlüssel im Klartext oder als Punkte
 }
 

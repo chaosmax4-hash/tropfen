@@ -29,7 +29,13 @@ def _bekannt(name: str) -> str:
 
 
 def orte(inv: dict = None) -> list:
-    """Vorschläge: Dokumente, Schreibtisch und alles, was über USB angeschlossen ist. inv: Bestand von windows.inventar()."""
+    """Vorschläge: Dokumente, Schreibtisch und alles, was über USB angeschlossen ist. inv: Bestand von windows.inventar(). Am Handy: Dokumente, Downloads,
+       Speicherkarte – der eigene Ordner der App ist dort für niemanden zu sehen."""
+    if hasattr(sys, "getandroidapilevel") or "ANDROID_ROOT" in os.environ:
+        innen = os.environ.get("TROPFEN_SPEICHER") or "/storage/emulated/0"; out = [os.path.join(innen, n) for n in ("Documents", "Download")]
+        try: out += [os.path.join("/storage", n) for n in sorted(os.listdir("/storage")) if re.fullmatch(r"[0-9A-F]{4}-[0-9A-F]{4}", n)]
+        except OSError: pass
+        return [o for o in out if os.path.isdir(o) and os.access(o, os.W_OK)]
     out = [_bekannt("DOCUMENTS"), _bekannt("DESKTOP")]
     if WIN:
         out += [p["Letter"] + ":\\" for d in (inv or {}).get("disks", []) if d.get("Bus") == "USB" for p in d["Teile"]

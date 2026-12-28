@@ -14,9 +14,9 @@ import contextlib, hashlib, hmac, json, os, re, struct, tarfile, time, zlib
 from collections import namedtuple
 
 from tropfen import resources
-from tropfen.core import angaben, fehlerschutz, filecrypt as F
+from tropfen.core import angaben, fehlerschutz, filecrypt as F, merkzeichen
 from tropfen.core.folder import FolderError, _frei, _name_fuer_hier, _teile
-from tropfen.errors import CryptoError, DecodeError
+from tropfen.errors import CryptoError, DecodeError, Verfallen
 
 
 _Meta = namedtuple("_Meta", "roh werte")
@@ -156,10 +156,18 @@ class _Datei:
 
 
 def _passend(f, pfad: str, kopf, bunde, melden):
-    """Den Schlüsselbund finden, mit dem sich die Datei öffnen lässt: (Name, _Datei, Metadaten (Bytes, gelesen)|None) oder None."""
+    """Den Schlüsselbund finden, mit dem sich die Datei öffnen lässt: (Name, _Datei, Metadaten (Bytes, gelesen)|None) oder None. Steht ein
+       Merkzeichen darin (core/merkzeichen.py), ist es dieser; sonst rechnet Tropfen bei jedem zuerst nur die äußere Schicht nach."""
+    t = treffer(kopf, bunde); bunde, d, erste, pos = [t] if t else bunde, _Datei(f, pfad, kopf, None), [], len(kopf.head)
+    for i in (0, 1):
+        s = d._satz(pos) if len(bunde) > 1 else None
+        if s is None: break
+        erste.append((i, s[1])); pos += 4 + s[0]
     for nr, (name, m1, m2, m3, extra) in enumerate(bunde):
         if melden: melden(nr, len(bunde), name)
-        try: K = F.schluessel(kopf, m1, m2, m3, extra)
+        try:
+            if erste and not F.aussen_passt(kopf, m3, extra, erste): continue
+            K = F.schluessel(kopf, m1, m2, m3, extra)
         except (ValueError, CryptoError): continue
         d = _Datei(f, pfad, kopf, K)
         s = d._satz(len(kopf.head))
@@ -174,6 +182,26 @@ def _passend(f, pfad: str, kopf, bunde, melden):
     return None
 
 
+def treffer(kopf, bunde: list):
+    """Der Schlüsselbund, dessen Merkzeichen in dieser Datei steht, oder None"""
+    return merkzeichen.treffer(bunde, merkzeichen.DATEI, kopf.n3, kopf.salt3) if kopf.stage == 3 else None
+
+
+def oeffnen(pfad: str, bunde: list, tun) -> dict:
+    """tun(Schlüsselbund) entschlüsselt die Datei: mit dem, dessen Merkzeichen darin steht, sonst mit dem ersten (gerade gewählten), und passt der nicht, mit dem
+       richtigen unter allen anderen. Ergebnis von tun(), dazu „bund“: sein Name, wenn es nicht der erste war. Passt keiner, zählt die Meldung des ersten."""
+    try:
+        with F.lesen(pfad) as f: t = treffer(F.read_header(f), bunde)
+    except (OSError, ValueError): t = None                        # tun() nennt gleich den Grund
+    erster = t or bunde[0]
+    try: return dict(tun(erster), bund=None if erster is bunde[0] else erster[0])
+    except Verfallen: raise
+    except DecodeError:
+        name = welcher_bund(pfad, bunde[1:]) if t is None and len(bunde) > 1 else None      # mit Treffer ist die Datei beschädigt: Weitersuchen bringt nichts
+        if name is None: raise
+        return dict(tun(next(x for x in bunde[1:] if x[0] == name)), bund=name)
+
+
 def welcher_bund(pfad: str, bunde):
     """Name des Schlüsselbunds, mit dem sich die Datei öffnen lässt – oder None."""
     with F.lesen(pfad) as f:
@@ -186,8 +214,9 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
        Rückgabe: zustand „ok“ | „reparierbar“ (der Fehlerschutz stellt alles wieder her) | „beschaedigt“ | „abgeschnitten“ |
        „schluessel“ (keiner passt) | „keine“ (keine Tropfen-Datei), bund, name, groesse, stufe, ordner, bloecke, kaputt [(erster, letzter)],
        verloren (Bytes), schutz (Stufe des Fehlerschutzes, 0 = ohne), repariert (so viele kaputte Teile stellt er wieder her),
-       unterschrift ({pk, zeit, ok} – nur wenn alles heil ist, sonst None), angaben (Ablauf, einmal, Notiz), mehrere (Plätze für Schlüsselbunde, 0 = nur einer)."""
-    aus = dict(angaben={}, mehrere=0, pfad=pfad, zustand="keine", bund=None, name=None, groesse=None, stufe=None, ordner=False, bloecke=0, kaputt=[], verloren=0,
+       unterschrift ({pk, zeit, ok} – nur wenn alles heil ist, sonst None), angaben (Ablauf, einmal, Notiz), mehrere (Plätze für Schlüsselbunde, 0 = nur einer),
+       sha256 (Prüfsumme des Originals – nur wenn sie in der Datei steht und stimmt)."""
+    aus = dict(sha256="", angaben={}, mehrere=0, pfad=pfad, zustand="keine", bund=None, name=None, groesse=None, stufe=None, ordner=False, bloecke=0, kaputt=[], verloren=0,
                grund="", dateigroesse=os.path.getsize(pfad), schutz=0, repariert=0, teile=0, teile_fehlend=[], teile_kaputt=[], unterschrift=None)
     with contextlib.ExitStack() as offen:
         try:
@@ -209,7 +238,7 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
         aus["bund"] = name
         resources.stage("pruefen|" + pfad, f"Datei prüfen: {os.path.basename(pfad)}", max(0.2, d.gesamt / 60e6 * (2 if kopf.stage == 3 else 1)))
         if meta: aus.update(name=str(meta.get("name") or ""), groesse=int(meta.get("size") or 0), ordner=meta.get("ordner") is True, meta=meta, angaben=angaben.aus_meta(meta))
-        fertig, stand, letzte, summe, siegel, leer_kaputt = 0, "ende", 0, hashlib.sha512(), None, False
+        fertig, stand, letzte, summe, orig, siegel, leer_kaputt = 0, "ende", 0, hashlib.sha512(), hashlib.sha256(), None, False
         for i, p, pos in d.bloecke():
             if i < 0: stand = p; break
             letzte = i
@@ -218,7 +247,7 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
             aus["bloecke"] = i
             if p is not None and i > 0:
                 p = d.auspacken(p)
-                if p is not None: fertig += len(p); summe.update(p)
+                if p is not None: fertig += len(p); summe.update(p); orig.update(p)
             if p is None:
                 if aus["kaputt"] and aus["kaputt"][-1][1] == i - 1: aus["kaputt"][-1] = (aus["kaputt"][-1][0], i)
                 else: aus["kaputt"].append((i, i))
@@ -243,6 +272,10 @@ def pruefen(pfad: str, bunde, melden=None) -> dict:
         if meta and meta.get("unterschrift") == 1 and not aus["kaputt"] and aus["zustand"] == "ok":
             if siegel: aus["unterschrift"] = F.siegel_pruefen(d.K, siegel, meta_roh, summe)
             else: aus["zustand"], aus["grund"] = "beschaedigt", "Die Unterschrift am Ende fehlt, der Inhalt ist heil."
+        soll = F.original_summe(meta or {})
+        if aus["zustand"] == "ok" and soll:
+            if orig.hexdigest() == soll: aus["sha256"] = soll
+            else: aus["zustand"], aus["grund"] = "beschaedigt", "Die Prüfsumme des Originals stimmt nicht."
         if aus["zustand"] == "ok" and aus["repariert"]:
             aus["zustand"], aus["grund"] = "reparierbar", "Die Datei hat kaputte Stellen, aber der Fehlerschutz stellt alles wieder her."
         elif aus["zustand"] != "ok" and (aus["teile_fehlend"] or aus["teile_kaputt"]):

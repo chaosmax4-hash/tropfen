@@ -6,3 +6,12 @@ Exec=Tropfen %F
 Icon=tropfen
 Categories=Utility;Security;
 MimeType=application/x-tropfen;
+Actions=sperren;
+
+[Desktop Action sperren]
+Name=Lock everything
+Name[de]=Alles sperren
+Name[ja]=すべてロック
+Name[zh_CN]=全部锁定
+Icon=tropfen
+Exec=Tropfen sperren

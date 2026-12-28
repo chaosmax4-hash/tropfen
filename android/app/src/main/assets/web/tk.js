@@ -727,7 +727,8 @@
   }
 
   // ------------------------------------------------------------ Anordnung
-  const GEO_PROPS = ['margin', 'flex', 'alignSelf', 'justifySelf', 'gridRow', 'gridColumn', 'order', 'minWidth',
+  const ANKER = { n: [-50, 0], ne: [-100, 0], e: [-100, -50], se: [-100, -100], s: [-50, -100], sw: [0, -100], w: [0, -50], center: [-50, -50] };   // place(anchor=…), Vorgabe nw
+  const GEO_PROPS = ['transform', 'margin', 'flex', 'alignSelf', 'justifySelf', 'gridRow', 'gridColumn', 'order', 'minWidth',
     'minHeight', 'marginLeft', 'marginTop', 'position', 'left', 'top', 'width', 'height', 'paddingLeft', 'paddingRight',
     'paddingTop', 'paddingBottom'];
   function resetGeo(n) {
@@ -777,7 +778,7 @@
       else if (k.el.parentNode !== hold) hold.appendChild(k.el);
     }
     const box = n.box;
-    box.classList.remove('tk-col', 'tk-row', 'tk-grid', 'tk-gridwrap', 'roll', 'tk-place');
+    box.classList.remove('tk-col', 'tk-row', 'tk-grid', 'tk-gridwrap', 'roll', 'tk-place', 'tk-verdeckt');
     box.style.gridTemplateColumns = ''; box.style.gridTemplateRows = '';
     if (grid.length) layoutGrid(n, grid);
     else layoutPack(n, pack);
@@ -790,6 +791,9 @@
         st.top = g.rely !== undefined ? `calc(${g.rely * 100}% + ${g.y || 0}px)` : (g.y || 0) + 'px';
         if (g.relwidth !== undefined) st.width = (g.relwidth * 100) + '%'; else if (g.width) st.width = g.width + 'px';
         if (g.relheight !== undefined) st.height = (g.relheight * 100) + '%'; else if (g.height) st.height = g.height + 'px';
+        const [ax, ay] = ANKER[g.anchor] || [0, 0]; if (ax || ay) st.transform = `translate(${ax}%, ${ay}%)`;
+        // Was alles überdeckt (Sperrbild, gui/wache.py), ist undurchsichtig, und darunter ist nichts mehr zu sehen – auch nicht für Vorleseprogramme
+        const ganz = g.relwidth >= 1 && g.relheight >= 1; k.el.classList.toggle('tk-decke', ganz); if (ganz) box.classList.add('tk-verdeckt');
         box.appendChild(k.el);
       }
     }

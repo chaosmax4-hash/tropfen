@@ -63,7 +63,7 @@ def umschluesseln(pfade: list, neu: tuple, bunde: list, zusatz: int = 0, untersc
                 _ersetzen(p, tmp); tmp = None
                 if weg: aus["ohne"].append(p)
             aus["fertig"].append(p)
-        except resources.Cancelled: raise
+        except resources.Cancelled as e: e.fertig += len(aus["fertig"]); raise
         except (OSError, ValueError, RuntimeError) as e: aus["fehler"].append((p, klartext(e)))
         finally:
             if tmp and os.path.exists(tmp): os.remove(tmp)

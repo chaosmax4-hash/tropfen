@@ -1,5 +1,6 @@
 /* Tropfen-Kern für Discord (WebAssembly): SHA-256/512, HMAC, HKDF, SHAKE256, XChaCha20-Poly1305,
-   Argon2id (v1.3, RFC 9106), scrypt (RFC 7914), Ed25519 (RFC 8032), Zusatz-Schichten (zusatz.h, zusatz2.h).
+   Argon2id (v1.3, RFC 9106), scrypt (RFC 7914), Ed25519 (RFC 8032), Zusatz-Schichten (zusatz.h, zusatz2.h),
+   Laufwerk-Sektoren (sektor.h, zusatzxts.h).
    Ohne libc; Speicher = einfacher Stapel-Allokator. */
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -96,6 +97,11 @@ static void sha256_final(sha256_ctx *c, u8 *out) {
 __attribute__((export_name("sha256"))) void sha256(const u8 *in, size_t n, u8 *out) {
     sha256_ctx c; sha256_init(&c); sha256_update(&c, in, n); sha256_final(&c, out);
 }
+/* dasselbe in Stuecken (Pruefsumme des Originals, aufgeteilte Dateien jeder Groesse) */
+__attribute__((export_name("sha256_size"))) u32 sha256_size(void) { return sizeof(sha256_ctx); }
+__attribute__((export_name("sha256_start"))) void sha256_start(sha256_ctx *c) { sha256_init(c); }
+__attribute__((export_name("sha256_weiter"))) void sha256_weiter(sha256_ctx *c, const u8 *p, size_t n) { sha256_update(c, p, n); }
+__attribute__((export_name("sha256_ende"))) void sha256_ende(sha256_ctx *c, u8 *o) { sha256_final(c, o); }
 typedef struct { sha256_ctx i, o; } hmac256_ctx;
 static void hmac256_init(hmac256_ctx *h, const u8 *key, size_t kn) {
     u8 k[64], t[64]; int i;
@@ -734,4 +740,80 @@ __attribute__((export_name("zusatz_auflegen"))) void zusatz_auflegen(const u8 *m
     u64 z = (u64)zaehler_hoch << 32 | zaehler_tief;
     if (!da) { zusatz_tabellen(); zusatz2_tabellen(); da = 1; }
     if (zweiter) zusatz2(mat, z, daten, 0, n); else zusatz(mat, z, daten, 0, n);
+}
+
+/* ---------- Laufwerk-Dateien (.tlw): Sektoren mit S1 -> S2 -> S3, dieselben Dateien wie in der Laufwerks-Bibliothek der App ---------- */
+#include "../../tropfen/laufwerk/kern/sektor.h"
+#include "../../tropfen/laufwerk/kern/zusatzxts.h"
+
+/* S1 für Daten jeder Länge (core/s1daten.py). tab: 576 Byte (T, Ti, Schlüssel für Spalten und Maske); ab: Nummer des Abschnitts, höchstens 16 Byte.
+   0 = gut; sonst rechnet JavaScript selbst */
+typedef struct { u8 b[RATE]; u32 z; } Strom;
+static void strom_anfang(Strom *s, const u8 *schluessel, const u8 *ab, u32 abn, u32 n, int spalten) {
+    char l[64]; u32 e = 10, p;
+    memcpy(l, "abschnitt=", 10);
+    for (u32 i = 0; i < abn; i++) { l[e++] = "0123456789abcdef"[ab[i] >> 4]; l[e++] = "0123456789abcdef"[ab[i] & 15]; }
+    if (spalten) { char z[10]; int k = 0; l[e++] = '|'; l[e++] = 'n'; l[e++] = '='; for (u32 v = n; v; v /= 10) z[k++] = (char)('0' + v % 10); while (k) l[e++] = z[--k]; }
+    memset(s->b, 0, RATE);
+    p = anhaengen(s->b, 0, "Tropfen3/KeyStream|", 19); p = anhaengen(s->b, p, (const u8[4]){0, 0, 0, (u8)e}, 4); p = anhaengen(s->b, p, l, e);
+    p = anhaengen(s->b, p, (const u8[4]){0, 0, 0, 32}, 4); p = anhaengen(s->b, p, schluessel, 32);
+    s->z = p; s->b[p + 8] = 0x1f; s->b[RATE - 1] |= 0x80;
+}
+static void strom_stueck(Strom *s, u64 nr, u8 *aus) {                    /* STUECK Byte */
+    u64 k[25] = {0};
+    for (u32 i = 0; i < 8; i++) s->b[s->z + i] = (u8)(nr >> (56 - 8 * i));
+    memcpy(k, s->b, RATE); KECCAK(u64, k) memcpy(aus, k, RATE); KECCAK(u64, k) memcpy(aus + RATE, k, RATE);
+}
+__attribute__((export_name("s1_daten"))) int s1_daten(const u8 *tab, const u8 *ab, u32 abn, u32 n, const u8 *ein, u8 *aus, int ent) {
+    const u8 *T = tab, *Ti = tab + 256; Strom s; u8 perm[MAX_SPALTEN], m[STUECK]; int cols; u32 k = 0, w = STUECK; u64 nr = 0;
+    if (abn > 16 || !n) return -1;
+    strom_anfang(&s, tab + 512, ab, abn, n, 1); strom_stueck(&s, 0, m);
+    if (!(cols = ziehen(m, STUECK / 4, perm))) return -2;
+    strom_anfang(&s, tab + 544, ab, abn, n, 0);
+    for (int c = 0; c < cols; c++)
+        for (u32 j = perm[c]; j < n; j += (u32)cols, k++, w++) {
+            u32 z, x;
+            if (w == STUECK) { strom_stueck(&s, nr++, m); w = 0; }
+            x = m[w];
+            if (!ent) { z = T[ein[j]]; aus[k] = (u8)((((z & 0xf0) + (x & 0xf0)) & 0xf0) | (((z & 15) + (x & 15)) & 15)); }
+            else { z = ein[k]; aus[j] = Ti[(((z & 0xf0) - (x & 0xf0)) & 0xf0) | (((z & 15) - (x & 15)) & 15)]; }
+        }
+    wipe(&s, sizeof s); wipe(m, sizeof m);
+    return 0;
+}
+
+/* Fehlerschutz (fehlerschutz.js): m Reihen Zusatz aus 30 Reihen Inhalt zu n Byte, in GF(2^8) mit dem Polynom 0x11D. Acht Byte auf einmal: erst x, 2x, 4x ... 128x,
+   dann je Reihe die, deren Bit im Faktor steht. faktoren: m mal 30 Byte */
+__attribute__((export_name("rs_zusatz"))) void rs_zusatz(const u8 *daten, u32 n, u32 m, const u8 *faktoren, u8 *zusatz) {
+    memset(zusatz, 0, (size_t)m * n);
+    for (u32 ab = 0; ab < n; ab += 1024) {
+        u32 bis = ab + 1024 < n ? ab + 1024 : n;
+        for (u32 i = 0; i < 30; i++) {
+            u64 maske[60][8];
+            for (u32 j = 0; j < m; j++) for (int b = 0; b < 8; b++) maske[j][b] = 0 - (u64)(faktoren[j * 30 + i] >> b & 1);
+            for (u32 x = ab; x < bis; x += 8) {
+                u64 p[8]; u32 l = bis - x;
+                if (l >= 8) memcpy(p, daten + (size_t)i * n + x, 8); else { p[0] = 0; for (u32 y = 0; y < l; y++) ((u8 *)p)[y] = daten[(size_t)i * n + x + y]; }
+                for (int b = 1; b < 8; b++) { u64 v = p[b - 1], h = v >> 7 & 0x0101010101010101ULL; p[b] = (v & 0x7f7f7f7f7f7f7f7fULL) << 1 ^ h * 0x1d; }
+                for (u32 j = 0; j < m; j++) {
+                    const u64 *k = maske[j]; u8 *z = zusatz + (size_t)j * n + x;
+                    u64 a = (p[0] & k[0]) ^ (p[1] & k[1]) ^ (p[2] & k[2]) ^ (p[3] & k[3]) ^ (p[4] & k[4]) ^ (p[5] & k[5]) ^ (p[6] & k[6]) ^ (p[7] & k[7]);
+                    if (l >= 8) { u64 w; memcpy(&w, z, 8); w ^= a; memcpy(z, &w, 8); } else for (u32 y = 0; y < l; y++) z[y] ^= ((u8 *)&a)[y];
+                }
+            }
+        }
+    }
+}
+
+/* tab: 576 Byte (S1-Tabellen und -Schlüssel), xts: 128 Byte (S2, S3), mehr: 256 Byte für die Zusatz-Schichten oder 0; Sektornummer in zwei Hälften.
+   Rechnet anzahl Sektoren zu bs Byte auf der Stelle. 0 = gut */
+__attribute__((export_name("lw_sektoren"))) int lw_sektoren(const u8 *tab, const u8 *xts, const u8 *mehr, u32 hoch, u32 tief, u32 anzahl, u32 bs, u8 *daten, int ent) {
+    static int da = 0;
+    u64 erster = (u64)hoch << 32 | tief;
+    int r;
+    if (mehr && !da) { zusatz_tabellen(); zusatz2_tabellen(); zxts_tabellen(); da = 1; }
+    if (mehr && ent) zxts(mehr, erster, anzahl, daten, bs, 1);
+    r = sk_sektoren(tab, xts, erster, anzahl, bs, daten, ent);
+    if (!r && mehr && !ent) zxts(mehr, erster, anzahl, daten, bs, 0);
+    return r;
 }

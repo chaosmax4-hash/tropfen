@@ -1,9 +1,9 @@
 """Anwendungs-Schicht: Encodieren/Decodieren als Aufträge (ohne GUI, testbar)."""
-import array
+import array, re
 from typing import Optional, Tuple
 from tropfen import deps
 from tropfen.deps import NUMPY_HINT
-from tropfen.i18n import N_
+from tropfen.i18n import N_, t as _t
 from tropfen.app.ofdm_settings import message_payload, ofdm_message_wavs
 from tropfen.audio.autofix import auto_search, pick_s1_text
 from tropfen.audio.bfsk import binary_to_wav, wav_load
@@ -17,11 +17,11 @@ from tropfen.core.codec import _MAP32_DEC, b32_qwertz_decode, b32_qwertz_encode
 from tropfen.core.kdf import kdf_root, kdf_root2
 from tropfen.core.keys import s3_secret
 from tropfen.core.primitives import clear_secret_caches
-from tropfen.core.s1 import S1Keys, cal_day, s1_decode, s1_encode, s1_keys
+from tropfen.core.s1 import RESERVED_CHARS, S1Keys, cal_day, s1_decode, s1_encode, s1_keys
 from tropfen.core.primitives import ohne_ersatzzeichen
-from tropfen.core import angaben, signatur
+from tropfen.core import angaben, merkzeichen, signatur
 from tropfen.core.s2 import s2_neu, s2_oeffnen, s2_open3, s2_seal
-from tropfen.core.s3 import S3_SALT_DIFF_MAX, s3_format, s3_oeffnen, s3_salt, s3_seal
+from tropfen.core.s3 import S3_SALT_DIFF_MAX, S3_SALT_LEN, s3_format, s3_oeffnen, s3_salt, s3_seal
 from tropfen.errors import CryptoError, DecodeError, IntegrityError, OFDMNotFound, Verfallen
 from tropfen.legacy.legacy2x import (ALT_S6V1_SALT_LEN, ALT_S6V2_SALT_LEN, alt_derive_s14_seeds, alt_derive_s5_seed,
     alt_s14_decode, alt_s5_key, alt_s5_open, alt_s6_open, alt_s6_secret)
@@ -133,7 +133,9 @@ def file_plan(stage: int, size: int, verb: str, zusatz: int = 0, mehr: int = 0) 
     T = resources.KDF_TIMES
     # (3.9.7) S1 kommt immer zuerst – seine Ableitung gehört in den Plan; sonst kam sie als ungeplanter Schritt dazu,
     # die Summe wuchs und der Balken sprang zurück
-    plan = [("file-kdf", 0.05, "Schlüssel berechnen"), ("kdf:S1", T["chain_root"], "Schlüssel berechnen (S1)"),
+    from tropfen.core.filecrypt import SUMME_BIS
+    vorher = [("file-summe", max(0.05, size / 800e6), "Prüfsumme des Originals")] if verb == "enc" and size <= SUMME_BIS else []
+    plan = vorher + [("file-kdf", 0.05, "Schlüssel berechnen"), ("kdf:S1", T["chain_root"], "Schlüssel berechnen (S1)"),
             ("kdf:S2", T["chain_root"], "Schlüssel berechnen (S2)")]
     if stage == 3: plan.append(("kdf:S3", T["chain_s3"], "Schlüssel berechnen (S3)"))
     for n in range(2, mehr + 2): plan += [(f"kdf:{x}#{n}", T["chain_s3" if x == "S3" else "chain_root"], f"Schlüssel berechnen ({x})") for x in ("S1", "S2", "S3")]
@@ -171,7 +173,7 @@ def resolve_plaintext(raw: str, in_fmt: str) -> Tuple[str, str]:
 
 def encode_job(p: dict) -> dict:
     try:
-        return _encode_job(p)
+        with merkzeichen.benutzen(merkzeichen.fuer(p.get("master1"), p.get("master2"), p.get("master3"), p.get("extra3"))): return _encode_job(p)
     finally:
         clear_secret_caches()
 
@@ -386,6 +388,13 @@ _S2_NAMES = {4: "S2 v4", 3: "S2 v3", 2: "S2 Altformat (2.x, S5)"}
 _S1_NAMES = {3: "S1 v3", 2: "S1 Altformat (2.x, S1–S4)"}
 
 
+def sieht_nach_code(text: str) -> bool:
+    """Tropfen-Geheimtext (S2/S3: QWERTZ32, lang) oder S1 (Symbol-Alphabet)?"""
+    t = "".join(text.split())
+    if len(t) >= 60 and re.fullmatch(r"[qwertzuiopasdfghjklyxcvbnm234567]+", t, re.I): return True
+    return sum(1 for c in t if c in RESERVED_CHARS) >= max(3, len(t) // 3)
+
+
 def decode_job(p: dict) -> dict:
     try:
         return _decode_job(p)
@@ -403,10 +412,42 @@ def guess_stage(raw: str) -> int:
     return 1 if looks_like_s1_text(t) else 2
 
 
+def _roh(text: str) -> tuple:
+    """(Rohbytes, 3 | 2 | 0): Trägt der Text sicher das Kennzeichen von S3 (drei gleiche Salt-Kopien) oder S2 (in der Nonce)?"""
+    if looks_like_bits(text): text = bits_as_text(clean_bits(text)) or ""
+    if not text or looks_like_s1_text(text): return b"", 0
+    try: raw = b32_qwertz_decode(text.lower(), strip_foreign=True)
+    except ValueError: return b"", 0
+    if s3_format(len(raw)) == 3 and s3_salt(raw)[1] <= S3_SALT_DIFF_MAX: return raw, 3
+    return (raw, 2) if s2_neu(raw) else (raw, 0)
+
+
+def treffer(text: str, bunde: list):
+    """Der aus bunde [(Name, S1, S2, S3, Zusatz-Bytes), …], dessen Merkzeichen in dieser Nachricht steht (core/merkzeichen.py), oder None"""
+    if len(text) > resources.MAX_INPUT_CHARS: return None
+    raw, stufe = _roh(text)
+    if stufe == 3: ab = 3 * S3_SALT_LEN; return merkzeichen.treffer(bunde, merkzeichen.S3, raw[ab:ab + _NPUBBYTES], s3_salt(raw)[0])
+    return merkzeichen.treffer(bunde, merkzeichen.S2, raw[:_NPUBBYTES - 2]) if stufe == 2 else None
+
+
+def unter_vielen(p: dict, bunde: list) -> dict:
+    """decode_auto(p) mit dem passenden von bunde (der gerade gewählte steht vorn): dem, dessen Merkzeichen darin steht, sonst alle der Reihe nach. Ergebnis dazu
+       „bund“: sein Name, None = der erste. Passt keiner, zählt die Fehlermeldung des ersten."""
+    t, fehler = treffer(p["raw"], bunde), None; reihe = [t] if t else bunde
+    for i, (name, m1, m2, m3, x) in enumerate(reihe):
+        q, bund = dict(p, master1=m1, master2=m2, master3=m3, extra3=x), None if (t or reihe[i]) is bunde[0] else name
+        try:
+            if i == 0: return dict(decode_auto(q), bund=bund)
+            with resources.teil(i / len(reihe), (i + 1) / len(reihe), _t(f"Schlüsselbund {i + 1} von {len(reihe)}")): return dict(decode_auto(q), bund=bund)
+        except Verfallen: raise
+        except DecodeError as e: fehler = fehler or e
+    raise fehler
+
+
 def decode_auto(p: dict) -> dict:
     """Entschlüsseln ohne Stufenwahl: zuerst die wahrscheinliche Stufe, passt sie nicht, die andere. Schlägt beides
        fehl, zählt die Fehlermeldung der wahrscheinlichen Stufe (sie nennt die eigentliche Ursache). Die Ableitung von
-       Master S1 wird dabei nur einmal gerechnet."""
+       Master S1 wird dabei nur einmal gerechnet. Trägt der Text das Kennzeichen von S3 oder S2, kann es kein S1-Text sein."""
     first = guess_stage(p["raw"])
     try:
         try:
@@ -414,6 +455,7 @@ def decode_auto(p: dict) -> dict:
         except Verfallen: raise                              # richtig geöffnet, nur nicht mehr gültig: Weitersuchen bringt nichts
         except DecodeError as e:
             err = e
+        if first >= 2 and _roh(p["raw"])[1]: raise err
         try:
             return _decode_job(dict(p, until=1 if first >= 2 else 2, auto_stage=True))
         except DecodeError:

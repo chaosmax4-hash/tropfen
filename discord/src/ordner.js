@@ -1,5 +1,7 @@
 // (3.9.7) Ordner in Browser und Discord: einsammeln, nach dem Entschlüsseln auspacken, als ZIP speichern oder in einen Ordner schreiben,
 // den man auswählt. Gleiche Regeln wie tropfen/core/folder.py: nie aus dem Ziel heraus, nie still überschreiben, keine Verknüpfungen.
+import { crc32 } from "./crc.js";
+import { quelle } from "./quelle.js";
 const u8 = s => new TextEncoder().encode(s), text = b => new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
 const KAPUTT = "Das Ordner-Archiv ist beschädigt.";
 const RESERVIERT = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
@@ -12,13 +14,12 @@ export const ordnerWaehlen = h => new Promise(fertig => {
   document.body.append(i); i.click();
 });
 
-/** Dateien eines gewählten Ordners lesen – für tarBuild(liste, ordner). lies(datei, nummer): Anzeige „Lese …“ */
-export async function einsammeln(files, lies = () => {}) {
+/** Dateien eines gewählten Ordners – für tarBuild(liste, ordner). Gelesen werden sie erst beim Verschlüsseln, Stück für Stück */
+export function einsammeln(files) {
   const pfad = f => f.webkitRelativePath || f.name, ordner = new Set(), liste = [];
   for (const f of files) {
     const p = pfad(f).split("/"); for (let i = 1; i < p.length; i++) ordner.add(p.slice(0, i).join("/"));
-    lies(f, liste.length + 1);
-    liste.push({ path: pfad(f), data: new Uint8Array(await f.arrayBuffer()), mtime: f.lastModified / 1000 });
+    liste.push({ path: pfad(f), data: f, mtime: f.lastModified / 1000 });
   }
   return { liste, ordner: [...ordner].sort().map(path => ({ path })) };
 }
@@ -49,21 +50,24 @@ function teileVon(name) {
   return t;
 }
 
-/** Ordner-Strom lesen. luecken [[von, bis]]: aus einer beschädigten Datei gerettet – dann zählt nur, was ganz heil ist.
-    Rückgabe: {eintraege: [{teile, ordner, data, mtime}], fehlt: [Name], uebersprungen} – der erste Teil ist der Name des Ordners selbst */
-export function tarLesen(b, luecken = null) {
-  const eintraege = [], fehlt = [], alle = new Map(); let eigen = null, lang = null, uebersprungen = 0;
+const stroemen = b => async function* () { for (let i = 0; i < b.size; i += 4 << 20) yield new Uint8Array(await b.slice(i, i + (4 << 20)).arrayBuffer()); };
+/** Ordner-Strom (Bytes oder Blob) lesen. luecken [[von, bis]]: aus einer beschädigten Datei gerettet – dann zählt nur, was ganz heil ist.
+    Rückgabe: {eintraege: [{teile, ordner, data | strom und groesse, mtime}], fehlt: [Name], uebersprungen} – der erste Teil ist der Name des Ordners selbst.
+    Aus einem Blob werden nur die Köpfe gelesen, der Inhalt kommt später Stück für Stück (strom) */
+export async function tarLesen(b, luecken = null) {
+  const q = quelle(b), L = q.laenge, eintraege = [], fehlt = [], alle = new Map(); let eigen = null, lang = null, uebersprungen = 0;
   const heil = (a, z) => !luecken || !luecken.some(([x, y]) => x < z && y > a);
-  for (let p = 0; p + 512 <= b.length;) {
-    const h = b.subarray(p, p + 512), a = p + 512;
+  for (let p = 0; p + 512 <= L;) {
+    const h = await q.lesen(p, 512), a = p + 512;
     if (h.every(x => !x)) { if (!luecken) break; p = a; continue; }
     const typ = String.fromCharCode(h[156] || 48), n = eigen && eigen.has("size") ? +eigen.get("size") : zahl(h.subarray(124, 136));
-    if (!pruefsumme(h) || !Number.isSafeInteger(n) || n < 0 || a + n > b.length) {
+    if (!pruefsumme(h) || !Number.isSafeInteger(n) || n < 0 || a + n > L) {
       if (!luecken) throw new Error(KAPUTT);
       eigen = lang = null; p = a; continue;                // gerettet: beim nächsten heilen Eintrag weiter
     }
-    const data = b.subarray(a, a + n); p = a + Math.ceil(n / 512) * 512;
+    p = a + Math.ceil(n / 512) * 512;
     if ("xgLK".includes(typ)) {
+      if (n > 1 << 24) throw new Error(KAPUTT); const data = await q.lesen(a, n);
       if (!heil(a, a + n)) { eigen = lang = null; continue; }
       if (typ === "L") lang = text(bis0(data)); else if (typ !== "K") { const m = paxSaetze(data, typ === "g" ? alle : new Map(alle)); if (typ === "x") eigen = m; }
       continue;
@@ -76,7 +80,7 @@ export function tarLesen(b, luecken = null) {
     else if (typ !== "0" && typ !== "7") uebersprungen++;  // Verknüpfungen, Geräte …
     else if (!heil(a, a + n)) fehlt.push(teile.slice(1).join("/"));
     else if (teile.length < 2) throw new Error("Unsicherer Pfad im Ordner-Archiv: " + JSON.stringify(name));
-    else eintraege.push({ teile, ordner: false, data, mtime });
+    else eintraege.push(b.size === undefined ? { teile, ordner: false, data: b.subarray(a, a + n), mtime } : { teile, ordner: false, strom: stroemen(b.slice(a, a + n)), groesse: n, mtime });
   }
   return { eintraege, fehlt, uebersprungen };
 }
@@ -112,20 +116,12 @@ export function einordnen(eintraege, win) {
     if (e.ordner) { ordnerFuer(t); continue; }
     const o = ordnerFuer(t.slice(0, -1)), n = t[t.length - 1], pfad = frei(o, nameHier(n, win));
     if (pfad !== vor(o) + n) umbenannt++;
-    da.set(klein(pfad), { ordner: false, pfad }); dateien.push({ pfad, data: e.data, mtime: e.mtime });
+    da.set(klein(pfad), { ordner: false, pfad }); dateien.push({ pfad, data: e.data, mtime: e.mtime, ...(e.strom ? { strom: e.strom, groesse: e.groesse } : null) });
   }
   return { ordner, dateien, umbenannt };
 }
 
 // ---------------------------------------------------------------- ZIP schreiben (ohne Packen; ZIP64, wo es nötig ist)
-const CRC = (() => { const t = [new Uint32Array(256)]; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[0][n] = c >>> 0; }
-  for (let j = 1; j < 4; j++) { t[j] = new Uint32Array(256); for (let n = 0; n < 256; n++) t[j][n] = t[0][t[j - 1][n] & 255] ^ (t[j - 1][n] >>> 8); } return t; })();
-export function crc32(b, c = 0) {
-  let i = 0; const [a0, a1, a2, a3] = CRC; c = ~c;
-  for (const n = b.length - 3; i < n; i += 4) { c ^= b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24; c = a3[c & 255] ^ a2[c >>> 8 & 255] ^ a1[c >>> 16 & 255] ^ a0[c >>> 24]; }
-  for (; i < b.length; i++) c = a0[(c ^ b[i]) & 255] ^ (c >>> 8);
-  return ~c >>> 0;
-}
 const le = (...felder) => {                                // [Bytes, Wert] …
   const o = new Uint8Array(felder.reduce((s, [n]) => s + n, 0)); let p = 0;
   for (let [n, w] of felder) for (; n; n--) { o[p++] = w % 256; w = Math.floor(w / 256); }
@@ -133,19 +129,26 @@ const le = (...felder) => {                                // [Bytes, Wert] …
 };
 const atmen = () => new Promise(r => setTimeout(r));
 
-/** → Blob. fortschritt(bytes, von). ab64: ab hier 64-Bit-Felder (nur zum Prüfen kleiner) */
+const groesseVon = d => d.data ? d.data.length : d.groesse;
+/** Inhalt in Stücken: aus dem Arbeitsspeicher – oder strom(), wenn er von woanders kommt (Laufwerk-Datei) */
+async function* stuecke(d) { if (d.strom) yield* d.strom(); else for (let i = 0; i < d.data.length; i += 1 << 24) { yield d.data.subarray(i, i + (1 << 24)); if (i && !(i % (1 << 25))) await atmen(); } }
+/** → Blob. dateien: {pfad, mtime, data | strom, groesse}. fortschritt(bytes, von). ab64: ab hier 64-Bit-Felder (nur zum Prüfen kleiner) */
 export async function zipBauen({ ordner, dateien }, fortschritt = () => {}, ab64 = 0xffffffff) {
-  const teile = [], liste = []; let wo = 0, fertig = 0, pause = 0; const gesamt = dateien.reduce((s, d) => s + d.data.length, 0);
+  const teile = [], liste = []; let wo = 0, fertig = 0; const gesamt = dateien.reduce((s, d) => s + groesseVon(d), 0);
   const dazu = (...b) => { for (const x of b) { teile.push(x); wo += x.length; } };
   for (const e of [...ordner.map(o => ({ pfad: o + "/", data: new Uint8Array(0), dir: true })), ...dateien]) {
-    const name = u8(e.pfad), n = e.data.length, t = Number.isFinite(e.mtime) ? e.mtime : Date.now() / 1000, d = new Date(t * 1000), j = d.getFullYear();
-    let c = 0;                                             // Prüfsumme in Stücken: das Fenster bleibt bedienbar
-    for (let i = 0; i < n; i += 1 << 24) { const s = e.data.subarray(i, i + (1 << 24)); c = crc32(s, c); fertig += s.length; pause += s.length; if (pause > 1 << 25) { pause = 0; fortschritt(fertig, gesamt); await atmen(); } }
+    const name = u8(e.pfad), t = Number.isFinite(e.mtime) ? e.mtime : Date.now() / 1000, d = new Date(t * 1000), j = d.getFullYear();
+    let c = 0, n = 0, rest = [], viel = 0; const inhalt = [];                                     // Prüfsumme in Stücken: das Fenster bleibt bedienbar
+    for await (const s of stuecke(e)) {
+      c = crc32(s, c); n += s.length; fertig += s.length; fortschritt(fertig, gesamt);
+      if (e.strom) { rest.push(s); viel += s.length; if (viel > 1 << 25) { inhalt.push(new Blob(rest)); rest = []; viel = 0; } }      // große lagert der Browser aus
+    }
+    inhalt.push(...rest); if (!e.strom && n) inhalt.push(e.data);
     const zeit = j < 1980 || j > 2107 || Number.isNaN(j) ? [0, 33] : [d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, (j - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate()];
     const ut = t >= 0 && t < 2 ** 31 ? le([2, 0x5455], [2, 5], [1, 1], [4, Math.floor(t)]) : new Uint8Array(0), gross = n >= ab64, start = wo;
     const kopf = [[2, gross ? 45 : 20], [2, 0x800], [2, 0], [2, zeit[0]], [2, zeit[1]], [4, c], [4, gross ? 0xffffffff : n], [4, gross ? 0xffffffff : n], [2, name.length]];
     const x1 = gross ? le([2, 1], [2, 16], [8, n], [8, n]) : new Uint8Array(0);
-    dazu(le([4, 0x04034b50], ...kopf, [2, x1.length + ut.length]), name, x1, ut); if (n) dazu(e.data);
+    dazu(le([4, 0x04034b50], ...kopf, [2, x1.length + ut.length]), name, x1, ut); teile.push(...inhalt); wo += n;
     const weit = start >= ab64, x2 = gross || weit ? le([2, 1], [2, (gross ? 16 : 0) + (weit ? 8 : 0)], ...(gross ? [[8, n], [8, n]] : []), ...(weit ? [[8, start]] : [])) : new Uint8Array(0);
     if (gross || weit) kopf[0] = [2, 45];
     liste.push(le([4, 0x02014b50], [2, 45], ...kopf, [2, x2.length + ut.length], [2, 0], [2, 0], [2, 0], [4, e.dir ? 0x10 : 0], [4, weit ? 0xffffffff : start]), name, x2, ut);
@@ -169,7 +172,7 @@ export async function inOrdner({ ordner, dateien }, name, ziel, fortschritt = ()
     let k = 0;
     for (const d of dateien) {
       const i = d.pfad.lastIndexOf("/"), w = await (await griff.get(d.pfad.slice(0, Math.max(0, i))).getFileHandle(d.pfad.slice(i + 1), { create: true })).createWritable();
-      try { await w.write(d.data); } catch (e) { await w.abort().catch(() => {}); throw e; }
+      try { if (d.strom) for await (const s of d.strom()) await w.write(s); else await w.write(d.data); } catch (e) { await w.abort().catch(() => {}); throw e; }
       await w.close(); fortschritt(++k, dateien.length);
     }
   } catch (e) { await ziel.removeEntry(n, { recursive: true }).catch(() => {}); throw e; }
@@ -177,13 +180,15 @@ export async function inOrdner({ ordner, dateien }, name, ziel, fortschritt = ()
 }
 
 /** Entschlüsselter Ordner (decryptFile mit .ordner, oder gerettet mit .luecken) → Name, Inhalt und Zahlen für die Anzeige */
-export function auspacken(r) {
-  const { eintraege, fehlt, uebersprungen } = tarLesen(r.data, r.luecken || null), inhalt = einordnen(eintraege);
-  return { ...inhalt, name: nameHier(r.name.replace(/\.tar$/i, "")) || "Ordner", fehlt, uebersprungen, groesse: inhalt.dateien.reduce((s, d) => s + d.data.length, 0) };
+export async function auspacken(r) {
+  const { eintraege, fehlt, uebersprungen } = await tarLesen(r.data, r.luecken || null), inhalt = einordnen(eintraege);
+  return { ...inhalt, name: nameHier(r.name.replace(/\.tar$/i, "")) || "Ordner", fehlt, uebersprungen, groesse: inhalt.dateien.reduce((s, d) => s + groesseVon(d), 0) };
 }
 
-/** Anzeige des Ergebnisses: Satz und Knöpfe, für Browser und Discord gleich. gleich: das ZIP sofort speichern */
-export function ordnerAnsicht({ h, T, fill, download, fmtSize, satz = "" }, o, gleich = false) {
+/** Anzeige des Ergebnisses: Satz und Knöpfe, für Browser und Discord gleich. o: von auspacken (auch noch als Versprechen). gleich: das ZIP sofort speichern */
+export function ordnerAnsicht(ctx, o, gleich = false) {
+  const { h, T, fill, download, fmtSize, satz = "" } = ctx;
+  if (typeof o.then === "function") { const platz = h("div", {}); o.then(x => platz.replaceChildren(ordnerAnsicht(ctx, x, gleich)), e => { platz.textContent = T(e.message); }); return platz; }
   const info = h("div", { role: "status" }), roh = s => document.createTextNode(s), sag = (t, ...w) => { info.textContent = fill(t, ...w); };
   const versuche = f => async () => { try { await f(); } catch (e) { info.textContent = e.name === "AbortError" ? "" : T(e.message); } };
   const zip = versuche(async () => {

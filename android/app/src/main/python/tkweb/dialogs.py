@@ -186,6 +186,18 @@ def asksaveasfile(mode="w", **options):
     return open(p, mode) if p else None
 
 
+def askdocument(neu=False, name="datei"):
+    """Erweiterung (kein tkinter): eine einzelne Datei in einer Cloud-App (Google Drive, OneDrive …) aussuchen oder dort anlegen, mit der Auswahl des Systems.
+       → (Adresse, Name) oder None; lesen und schreiben: RT.platform.dokument_lesen/_schreiben."""
+    pf = _platform(); RT.dokument, RT.waehlt = None, True
+    try:
+        if not pf.dokument_waehlen(neu, name): return None
+        core.run_until(lambda: RT.dokument is not None)
+        r = RT.dokument
+        return r if r and r[0] else None
+    finally: RT.dokument, RT.waehlt = None, False
+
+
 def browse(directory, **options):
     """Erweiterung (kein tkinter): Ordner ansehen, Dateien mit einer anderen App öffnen oder teilen."""
     _file("browse", dict(options, initialdir=directory, title=options.get("title") or core.tr("Dateien")))

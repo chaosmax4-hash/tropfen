@@ -13,6 +13,9 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "laufwerke":
         from tropfen.gui.laufwerke import run as laufwerke_run
         laufwerke_run(auto="--auto" in sys.argv); return
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "--taste-hoeren":      # (3.9.7) Linux und Mac: Hilfsprogramm für die Taste, die überall gilt
+        from tropfen.data.ueberall import main_taste
+        sys.exit(main_taste(*sys.argv[2:]))
     # (3.9.7) Explorer: Rechtsklick auf ein Laufwerk („Tropfen“ → Verschlüsseln/Sperren/Verwalten), Doppelklick auf .tlw
     if len(sys.argv) > 1 and sys.argv[1].startswith("--laufwerk-"):
         from tropfen.gui.laufwerke import auftrag_geben

@@ -110,17 +110,32 @@ def arbeitsflaeche(win):
     return 0, 0, win.winfo_screenwidth(), win.winfo_screenheight() - (px(60) if sys.platform.startswith("linux") else 0)
 
 
+def _bildschirm_bei(win, x: int, y: int):
+    """Wie arbeitsflaeche(), aber für den Bildschirm, auf dem dieser Punkt liegt (nur Windows kennt hier mehrere)"""
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+            from ctypes import wintypes as W
+            class Lage(ctypes.Structure): _fields_ = [("cbSize", W.DWORD), ("ganz", W.RECT), ("frei", W.RECT), ("dwFlags", W.DWORD)]
+            u = ctypes.WinDLL("user32"); u.MonitorFromPoint.argtypes, u.MonitorFromPoint.restype = [W.POINT, W.DWORD], W.HANDLE; u.GetMonitorInfoW.argtypes = [W.HANDLE, ctypes.POINTER(Lage)]
+            m = Lage(cbSize=ctypes.sizeof(Lage))
+            if u.GetMonitorInfoW(u.MonitorFromPoint(W.POINT(x, y), 2), ctypes.byref(m)): r = m.frei; return r.left, r.top, r.right - r.left, r.bottom - r.top
+        except (AttributeError, OSError): pass
+    return arbeitsflaeche(win)
+
+
 def groesse(win, b: int, h: int, ueber=None, mindest=None):
     """Fenster b × h (Maße für 100 %), höchstens so groß wie der Bildschirm, mittig – über dem Fenster „ueber“ oder auf dem Bildschirm.
-       mindest=(b, h): kleinste Größe beim Ziehen."""
+       mindest=(b, h): kleinste Größe beim Ziehen. win.zeiger = (x, y): dort, wo der Mauszeiger war, als das Fenster aufging."""
     if web() or not hasattr(win, "winfo_screenwidth"): return
     try:
-        ax, ay, ab, ah = arbeitsflaeche(win)
+        zeiger = getattr(win, "zeiger", None); ax, ay, ab, ah = _bildschirm_bei(win, *zeiger) if zeiger else arbeitsflaeche(win)
         rand = px(38)                                              # Titelleiste und Rahmen
         w_, h_ = min(px(b), ab), min(px(h), ah - rand)
         if ueber is not None and ueber.winfo_ismapped():
             x = ueber.winfo_rootx() + (ueber.winfo_width() - w_) // 2
             y = ueber.winfo_rooty() + (ueber.winfo_height() - h_) // 3
+        elif zeiger: x, y = zeiger[0] - w_ // 2, zeiger[1] - h_ // 3
         else:
             x, y = ax + (ab - w_) // 2, ay + (ah - rand - h_) // 2
         if ax <= x < ax + ab or ueber is None:                     # zweiter Bildschirm: dort lassen, sonst ganz ins Bild rücken

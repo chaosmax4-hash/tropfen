@@ -1,6 +1,6 @@
 """Selbsttest auf dem Gerät/Emulator (adb shell am start … --ez selftest true). Prüft Kern, Krypto-Bibliotheken,
    Ton-Verfahren, Direktverbindung und die Android-Audio-Anbindung; schreibt TROPFEN-SELFTEST-Zeilen ins Logcat."""
-import os, sys, tempfile, time, traceback
+import json, os, shutil, sys, tempfile, time, traceback
 
 RESULTS = []
 
@@ -87,6 +87,22 @@ def _neues_397():
     bild = np.pad(np.kron(1 - feld, np.ones((5, 5), np.uint8)) * 200, 30, constant_values=200) + np.random.default_rng(7).integers(0, 40, dtype=np.uint8, size=[(n + 8) * 5 + 20 for n in feld.shape])
     assert text.encode() in qrlesen.finden(bild), "QR-Code nicht gelesen"
     return f"zwei Schlüsselbunde, neun Zusatz-Schichten, Unterschrift ({', '.join(zeiten)}), QR-Code vom Bild gelesen"
+
+
+def _direkt_im_text():
+    """„Tropfen“ über markiertem Text (main.im_text, ImText.java): mit einem Schlüsselbund aus einem Wegwerf-Ordner verschlüsseln und wieder lesen"""
+    from tropfen.data import kontakte
+    from tropfen_android import main
+    alt = os.environ.get("TROPFEN_CONFIG"); d = tempfile.mkdtemp(prefix="tropfen-selbsttest-"); os.environ["TROPFEN_CONFIG"] = os.path.join(d, "einstellungen.json")
+    try:
+        ruf = lambda *a: json.loads(main.im_text("{}", *a)); leer = ruf("lage", "Hallo"); assert leer["tun"] == "nichts", leer
+        kontakte.save("Selbsttest", "Anfang-Qz7!kT2#vLp9", "Mitte-Rw4$hN8%xJd3", "Ende-Mb6&yC1*sGf5", ""); r = ruf("lage", "Hallo"); assert r["tun"] == "schreiben" and r["namen"] == ["Selbsttest"], r
+        t0 = time.time(); code = ruf("schreiben", "Grüße 😀", "Selbsttest")["text"]; t1 = time.time(); r = ruf("lesen", code); assert r.get("text") == "Grüße 😀", r
+        return f"{len(code)} Zeichen, schreiben {t1 - t0:.1f}s, lesen {time.time() - t1:.1f}s"
+    finally:
+        if alt is None: os.environ.pop("TROPFEN_CONFIG", None)
+        else: os.environ["TROPFEN_CONFIG"] = alt
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def _audio_roundtrip():
@@ -192,6 +208,7 @@ def run(args=None):
     _check("Text S1/S2/S3", _text_roundtrip)
     _check("Datei 3 MiB", _file_roundtrip)
     _check("Neues aus 3.9.7", _neues_397)
+    _check("Direkt im Text", _direkt_im_text)
     _check("Ton BFSK/OFDM", _audio_roundtrip)
     _check("Direktverbindung", _link)
     _check("Android-Audio", _audio_device)

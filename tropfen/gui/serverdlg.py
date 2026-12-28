@@ -1,5 +1,6 @@
 """Fenster „Sync-Server auf diesem PC“ (3.9.7): Der Geräte-Sync läuft dann über deinen eigenen Rechner statt über eine Cloud. Ein Klick startet ihn,
-   das Zugangs-Token würfelt Tropfen. Für unterwegs setzt Tropfen auf Wunsch HTTPS davor (Caddy, data/caddy.py).
+   das Zugangs-Token würfelt Tropfen. Für unterwegs setzt Tropfen auf Wunsch HTTPS davor (Caddy, data/caddy.py). Auf dem Handy geht dasselbe im WLAN,
+   solange Tropfen offen ist: Handys halten Programme im Hintergrund an, darum bleibt dabei der Bildschirm an.
 
    Die Angaben stehen bei den Sync-Einstellungen (sync_geraet.json) – mit „Schützen…“ liegen sie verschlüsselt."""
 import os, secrets
@@ -8,10 +9,17 @@ from tkinter import messagebox, ttk
 
 from tropfen.data import caddy, sync, syncserver, tresor
 from tropfen.errors import klartext
-from tropfen.gui import bausteine as B
+from tropfen.gui import bausteine as B, mass
 from tropfen.i18n import t as _t
 
 PORT, NAME = 8765, "tropfen"
+
+
+def _handy(an: bool):
+    """Handy: Bildschirm anlassen, solange der Server läuft, und vorher die Erlaubnis für das Heimnetz holen (tropfen_android/platform.py)."""
+    if not mass.web(): return
+    from tkweb.core import RT
+    if hasattr(RT.platform, "server_an"): RT.platform.server_an(an)
 
 
 class Dienst:
@@ -22,6 +30,7 @@ class Dienst:
         """Rechnet und lädt – nicht im Fenster-Thread aufrufen. d: {"port", "token", "https"}"""
         self.ende()
         if d.get("https"): programm = caddy.holen(caddy.standard_ordner()); adresse = caddy.adresse_pruefen(d["https"])
+        _handy(True)
         self.server = syncserver.Server(os.path.join(os.path.dirname(sync.state_path(folder)), "sync-server"), d["token"], int(d["port"]), nur_hier=bool(d.get("https")))
         if d.get("https"):
             try: self.caddy = caddy.Caddy(programm, adresse, self.server.port)
@@ -35,6 +44,7 @@ class Dienst:
 
     def ende(self):
         c, s, self.caddy, self.server = self.caddy, self.server, None, None
+        if s is not None: _handy(False)
         for x in (c, s):
             try:
                 if x is not None: x.ende()
@@ -49,8 +59,8 @@ def autostart(app, folder: str, danach):
     if not (d.get("an") and d.get("token")) or app.sync_server.server is not None: danach(); return
 
     def bg():
-        try: app.sync_server.starten(folder, d); m = ("Der Sync-Server auf diesem PC läuft.", "ok")
-        except Exception as e: m = (_t("Der Sync-Server auf diesem PC startet nicht:") + " " + _t(klartext(e)), "warn")
+        try: app.sync_server.starten(folder, d); m = ("Der eigene Sync-Server läuft.", "ok")
+        except Exception as e: m = (_t("Der eigene Sync-Server startet nicht:") + " " + _t(klartext(e)), "warn")
         try: app.after(0, lambda: (app._set_status(*m), danach()))
         except Exception: pass
     threading.Thread(target=bg, daemon=True).start()
@@ -62,19 +72,14 @@ class ServerDialog:
         self.app, self.folder, self.uebernehmen = app, folder, uebernehmen
         d = sync.load_device(folder).get("server") or {}
         self.token = d.get("token") or secrets.token_urlsafe(24)
-        self.win, f = B.fenster(app, "Sync-Server auf diesem PC", 660)
-        B.text(f, "Deine Geräte gleichen sich dann über diesen PC ab, ohne Cloud. Das klappt, solange Tropfen hier läuft. Auf dem Server liegt nur der "
+        self.titel = "Sync-Server auf diesem Handy" if mass.web() else "Sync-Server auf diesem PC"; self.win, f = B.fenster(app, self.titel, 660)
+        B.text(f, "Deine Geräte gleichen sich dann über dieses Handy ab, ohne Cloud. Das klappt im selben WLAN, solange Tropfen hier offen ist; der Bildschirm bleibt "
+                  "dafür an. Auf dem Server liegt nur der verschlüsselte Tresor; das Zugangs-Token würfelt Tropfen." if mass.web() else
+                  "Deine Geräte gleichen sich dann über diesen PC ab, ohne Cloud. Das klappt, solange Tropfen hier läuft. Auf dem Server liegt nur der "
                   "verschlüsselte Tresor; das Zugangs-Token würfelt Tropfen.").pack(fill="x", pady=(0, 10))
         self.port = tk.StringVar(value=str(d.get("port", PORT)))
-        self.weg = tk.StringVar(value="https" if d.get("https") else "netz"); self.https = tk.StringVar(value=d.get("https", ""))
-        k = B.karte(f, "Von wo sollen die Geräte ihn erreichen?")
-        ttk.Radiobutton(k, text="Nur zu Hause, im selben Netz (WLAN)", variable=self.weg, value="netz", command=self._felder).pack(anchor="w")
-        B.hinweis(k, "Windows fragt beim ersten Mal nach der Firewall – erlaube „Private Netzwerke“. Gib diesem PC im Router am besten eine feste Adresse.", pady=(0, 8))
-        ttk.Radiobutton(k, text="Auch von unterwegs, mit HTTPS", variable=self.weg, value="https", command=self._felder).pack(anchor="w")
-        _z, self.feld = B.feldzeile(k, "Internet-Adresse:", self.https, 34, 18)
-        B.hinweis(k, "Dafür brauchst du eine eigene Internet-Adresse, die auf deinen Anschluss zeigt (Domain oder DynDNS, zum Beispiel sync.example.org), und im "
-                     "Router die Weiterleitung der Ports 80 und 443 auf diesen PC. Das Zertifikat holt sich Caddy selbst. Tropfen lädt dieses freie "
-                     "Programm einmal von GitHub (18 MB) und prüft es.")
+        self.weg = tk.StringVar(value="https" if d.get("https") else "netz"); self.https = tk.StringVar(value=d.get("https", "")); self.feld = None
+        if not mass.web(): self._wege(f)
         self.auto = tk.BooleanVar(value=bool(d.get("an", True)))
         ttk.Checkbutton(f, text="Mit Tropfen zusammen starten", variable=self.auto, command=self._merken).pack(anchor="w", pady=(10, 0))
         self.stand = tk.StringVar(); self.stand_lbl = B.text(f, textvariable=self.stand, art="fett"); self.stand_lbl.pack(fill="x", pady=(10, 0))
@@ -83,7 +88,18 @@ class ServerDialog:
         self.k_start, self.k_stopp, self.k_nehmen = k["Starten"], k["Anhalten"], k["Für den Geräte-Sync benutzen"]
         self._felder(); self.zeigen()
 
-    def _felder(self): self.feld.configure(state="normal" if self.weg.get() == "https" else "disabled")
+    def _wege(self, f):
+        k = B.karte(f, "Von wo sollen die Geräte ihn erreichen?")
+        ttk.Radiobutton(k, text="Nur zu Hause, im selben Netz (WLAN)", variable=self.weg, value="netz", command=self._felder).pack(anchor="w")
+        B.hinweis(k, "Windows fragt beim ersten Mal nach der Firewall – erlaube „Private Netzwerke“. Gib diesem PC im Router am besten eine feste Adresse.", pady=(0, 8))
+        ttk.Radiobutton(k, text="Auch von unterwegs, mit HTTPS", variable=self.weg, value="https", command=self._felder).pack(anchor="w")
+        _z, self.feld = B.feldzeile(k, "Internet-Adresse:", self.https, 34, 18)
+        B.hinweis(k, "Dafür brauchst du eine eigene Internet-Adresse, die auf deinen Anschluss zeigt (Domain oder DynDNS, zum Beispiel sync.example.org), und im "
+                     "Router die Weiterleitung der Ports 80 und 443 auf diesen PC. Das Zertifikat holt sich Caddy selbst. Tropfen lädt dieses freie "
+                     "Programm einmal von GitHub (18 MB) und prüft es.")
+
+    def _felder(self):
+        if self.feld: self.feld.configure(state="normal" if self.weg.get() == "https" else "disabled")
 
     def _angaben(self) -> dict:
         p = self.port.get().strip()
@@ -124,14 +140,14 @@ class ServerDialog:
         def fertig(_r, e):
             if e is None: self._merken()
             self.zeigen(klartext(e) if e is not None else "")
-        self.app._run_bg("Sync-Server …", lambda: self.app.sync_server.starten(self.folder, d), fertig, sonst=lambda _g: self.zeigen())
+        self.app._run_bg("Sync-Server …", lambda: self.app.sync_server.starten(self.folder, d), fertig, sonst=lambda _g: self.zeigen(), pause=False)
 
     def stopp(self):
         self.app.sync_server.ende(); self._merken(an=False); self.zeigen()
 
     def nehmen(self):
         self._merken(); self.uebernehmen(self.app.sync_server.url(), self.token); self.win.destroy()
-        messagebox.showinfo("Sync-Server auf diesem PC", "Der Server ist jetzt dein Ablageort. Gib noch ein Sync-Passwort ein und klicke auf „Jetzt abgleichen“. "
+        messagebox.showinfo(self.titel, "Der Server ist jetzt dein Ablageort. Gib noch ein Sync-Passwort ein und klicke auf „Jetzt abgleichen“. "
                             "Mit „Weiteres Gerät koppeln (QR)…“ holst du danach Handy, Browser und Discord dazu.", parent=self.app)
 
 

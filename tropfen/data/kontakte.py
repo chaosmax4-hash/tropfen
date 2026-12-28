@@ -8,9 +8,11 @@
 import hashlib, json, os, re, time
 
 from tropfen import resources
+from tropfen.core import merkzeichen
+from tropfen.core.keys import parse_extra
 from tropfen.data.bundle import bundle_from_json_text, bundle_make, bundle_to_json
 from tropfen.data.config import config_path
-from tropfen.data import tresor
+from tropfen.data import protokoll, tresor
 from tropfen.data.fileio import same_file
 from tropfen.errors import klartext
 
@@ -68,8 +70,8 @@ def _read_text(text: str, path: str):
     return name, d, warn
 
 
-def _scan(folder: str = None):
-    """([(Name, Prüfwert, Pfad)], [(Dateiname, Grund, Name)]) – lesbare und nicht lesbare Schlüsselbund-Dateien."""
+def _scan(folder: str = None, ganz: bool = False):
+    """([(Name, Prüfwert, Pfad)], [(Dateiname, Grund, Name)]) – lesbare und nicht lesbare Schlüsselbund-Dateien. ganz: statt des Pfads der Inhalt."""
     gut, kaputt = [], []
     try:
         files = sorted(os.listdir(store_dir(folder)))[:MAX_ENTRIES]
@@ -83,7 +85,7 @@ def _scan(folder: str = None):
         except (OSError, ValueError, TypeError, RecursionError) as e:
             kaputt.append((fn, klartext(e), _name_roh(p, fn)))
             continue
-        gut.append((name, d["pruefwert"], p))
+        gut.append((name, d["pruefwert"], dict(d, pfad=p) if ganz else p))
     return sorted(gut, key=lambda x: x[0].casefold()), kaputt
 
 
@@ -103,6 +105,12 @@ def list_all(folder: str = None) -> list:
        interner, schneller Wert – nie anzeigen; den Fingerabdruck dazu liefert bundle.fingerprint_known, wenn schon
        berechnet.)"""
     return _scan(folder)[0]
+
+
+def alle(folder: str = None) -> list:
+    """[(Name, Inhalt wie bundle_parse, dazu „pfad“)] aller gespeicherten – jede Datei einmal gelesen (load() sucht jedes Mal den ganzen Ordner durch: Bei hundert
+       Schlüsselbunden stand das Fenster dafür zwei Sekunden still)"""
+    return [(name, d) for name, _pw, d in _scan(folder, ganz=True)[0]]
 
 
 def kaputte(folder: str = None) -> list:
@@ -127,6 +135,7 @@ def save(name: str, m1: str, m2: str, m3: str, extra_text: str, herkunft: str = 
         if n.casefold() == name.casefold():
             name = n; alt.append(p); werte.append(pw)
     b = bundle_make(m1, m2, m3, extra_text)
+    if "merkzeichen" not in b: b["merkzeichen"] = merkzeichen.neu(); merkzeichen.lernen(m1, m2, m3, parse_extra(extra_text), b["merkzeichen"])      # (3.9.7) core/merkzeichen.py
     b["name"] = name
     if herkunft: b["herkunft"] = herkunft
     neu = bundle_from_json_text(bundle_to_json(b))[0]["pruefwert"]
@@ -141,6 +150,7 @@ def save(name: str, m1: str, m2: str, m3: str, extra_text: str, herkunft: str = 
         if not same_file(x, p):
             try: resources.geduldig(os.remove, x)
             except OSError: pass
+    protokoll.eintragen("bund_neu", name, os.path.dirname(store_dir(folder)))
     return p
 
 
@@ -193,7 +203,7 @@ def delete(name: str, folder: str = None, grund: str = "geloescht") -> bool:
     for nm, _fp, p in list_all(folder):
         if nm.casefold() == n:
             papierkorb.hinein(dict(json.loads(text_lesen(p)), name=nm), grund, folder)
-            resources.geduldig(os.remove, p); return True
+            resources.geduldig(os.remove, p); protokoll.eintragen("bund_weg", nm, os.path.dirname(store_dir(folder))); return True
     return False
 
 

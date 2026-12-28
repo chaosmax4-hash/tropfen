@@ -1,5 +1,5 @@
 // Kleine Helfer für Browser und Discord
-/** Datei ganz lesen. Browser und Discord brauchen sie dafür im Arbeitsspeicher (die Tropfen-App liest in Stücken) */
+/** Datei ganz lesen – für Kleines wie Tresore, Bilder, Aufnahmen. Dateien zum Ver- und Entschlüsseln gehen selbst an den Rechen-Thread, der sie stückweise liest */
 export async function dateiLesen(f) {
   try { return new Uint8Array(await f.arrayBuffer()); }
   catch { throw new Error(f.size > 1 << 28 ? ZU_GROSS : "Die Datei lässt sich nicht lesen."); }

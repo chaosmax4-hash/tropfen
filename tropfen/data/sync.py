@@ -25,7 +25,7 @@ from tropfen import resources
 from tropfen.core.backends import _argon2id_raw, _xdec, _xenc
 from tropfen.core.primitives import hkdf_sha512
 from tropfen.core.s1daten import S1Daten
-from tropfen.data import kontakte, papierkorb, signaturen, tresor
+from tropfen.data import kontakte, papierkorb, protokoll, signaturen, tresor
 from tropfen.data.bundle import bundle_parse, bundle_to_json
 from tropfen.data.fileio import same_file, write_private_file
 from tropfen.errors import klartext
@@ -525,9 +525,35 @@ class ServerTarget:
         self.etag = rh.get("ETag") or rh.get("Etag")
 
 
+class DokumentTarget:
+    """Eine einzelne Datei in einer Cloud-App auf dem Handy (Google Drive, OneDrive, Dropbox, Nextcloud …). Diese Apps geben keinen Ordner her, aber über die
+       Auswahl des Systems genau diese eine Datei – dieselbe, die FolderTarget am PC in den Cloud-Ordner legt. zugriff: Objekt mit dokument_lesen(Adresse,
+       höchstens) und dokument_schreiben(Adresse, Bytes), nur auf dem Handy da (tropfen_android/platform.py)."""
+    kind, zugriff = "dokument", None
+
+    def __init__(self, adresse: str):
+        if self.zugriff is None: raise SyncError("Eine Datei in einer Cloud-App als Ablageort gibt es nur auf dem Handy.")
+        if not adresse: raise SyncError("Wähle zuerst die Datei in deiner Cloud-App.")
+        self.adresse = adresse
+
+    def _ruf(self, name, *a):
+        try: return getattr(self.zugriff, name)(self.adresse, *a)
+        except Exception: raise SyncError("Die Datei in der Cloud-App ist gerade nicht erreichbar. Gibt es sie noch? Sonst wähle sie neu.") from None      # Java-Fehler haben keinen Satz für Menschen
+
+    def read(self) -> List[bytes]:
+        b = self._ruf("dokument_lesen", MAX_BLOB)
+        if len(b) > MAX_BLOB: raise SyncError("Das ist kein Tropfen-Tresor: Die Datei ist viel zu groß.")
+        return [b] if b else []                            # frisch angelegt: noch leer
+
+    def write(self, blob: bytes) -> None:
+        self._ruf("dokument_schreiben", blob)
+        if self._ruf("dokument_lesen", MAX_BLOB) != blob: raise SyncError("Die Cloud-App hat die Datei nicht richtig gespeichert. Versuche es noch einmal.")
+
+
 def target_from_config(z: dict):
     k = z.get("art")
     if k == "ordner": return FolderTarget(z["ordner"])
+    if k == "dokument": return DokumentTarget(z.get("dokument", ""))
     if k == "gist": return GistTarget(z["token"], z.get("gist_id", ""))
     if k == "repo": return RepoTarget(z["token"], z["repo"], z.get("pfad", FILE_NAME), z.get("branch", ""))
     if k == "server": return ServerTarget(z["url"], z.get("token", ""))
@@ -623,6 +649,7 @@ def sync_once(target, password: str, folder: str = None, log: Callable[[str], No
         save_device(dev, folder)
         stats["hochgeladen"] = bool(changed_remote)
         stats["eintraege"] = sum(1 for it in merged["items"].values() if it["k"] == "bund" and not it["del"])
+        if any(stats[k] for k in ("neu", "geaendert", "geloescht")): protokoll.eintragen("sync", f"{stats['neu']} neu, {stats['geaendert']} geändert, {stats['geloescht']} gelöscht", os.path.dirname(kontakte.store_dir(folder)))
         log(f"Sync fertig: {stats['neu']} neu, {stats['geaendert']} geändert, {stats['geloescht']} gelöscht, "
             f"{stats['eintraege']} Schlüsselbunde insgesamt.")
         return stats

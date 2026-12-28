@@ -26,7 +26,9 @@ class OFDMNotFound(ValueError):
 
 
 class Cancelled(Exception):
-    """Vom Benutzer abgebrochen (kein Fehler – wird in der Oberfläche nur gemeldet)."""
+    """Vom Benutzer abgebrochen (kein Fehler – wird in der Oberfläche nur gemeldet). Was bis dahin fertig war und bleibt: fertig (so viele Dateien), geloescht (so
+       viele verglichene Originale), liegt (Pfad einer angefangenen Verschlüsselung, core/fortsetzen.py)."""
+    fertig, geloescht, liegt = 0, 0, ""
 
 
 class OFDMError(ValueError):

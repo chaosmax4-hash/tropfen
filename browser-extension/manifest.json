@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "Tropfen",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "description": "__MSG_beschreibung__",
   "icons": {
     "16": "icon16.png",
@@ -13,6 +13,20 @@
   "action": {
     "default_title": "Tropfen",
     "default_popup": "panel.html"
+  },
+  "commands": {
+    "tropfen": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "__MSG_menue__"
+    },
+    "sperren": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "__MSG_sperren__"
+    }
   },
   "background": {
     "service_worker": "background.js"

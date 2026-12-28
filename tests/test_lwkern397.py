@@ -43,6 +43,13 @@ for lauf in range(240):
     a = p.encrypt(daten, erster)
     n += k.kern is not None and k.encrypt(daten, erster) == a and k.decrypt(a, erster) == daten and p.decrypt(a, erster) == daten and k.encrypt(memoryview(bytearray(daten)), erster) == a
 ok(n == 240, f"{n} von 240: Python und C gleich (512 bis 4096 Byte, bis Sektor 2^64, mit und ohne AVX2), hin und zurück"); d.kann = kann
+weich = ctypes.CDLL(LIB).lwk_weich; weich.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_int]; n = 0
+for bs in (512, 1024, 2048, 4096):
+    for erster in (0, 7, (1 << 32) - 2, 1 << 45):
+        for anzahl in (1, 3, 4, 5, 9):
+            key = r.randbytes(192); p = X.Kaskade(key, bs, schnell=False); daten = r.randbytes(anzahl * bs); b = ctypes.create_string_buffer(daten, len(daten)); tab = bytes(p.s1.T) + bytes(p.s1.T_inv) + bytes(p.s1.k_trans) + bytes(p.s1.k_mask)
+            a = weich(tab, key[64:], erster, anzahl, bs, b, 0) == 0 and b.raw == p.encrypt(daten, erster); n += a and weich(tab, key[64:], erster, anzahl, bs, b, 1) == 0 and b.raw == daten
+ok(n == 80, f"{n} von 80: auch ohne besondere Prozessor-Befehle gleich (sektor.h – so rechnet der Browser)")
 s1 = S1Daten(b"\x07" * 64, b"Tropfen-LW/S1-Daten"); daten = r.randbytes(9 * 4096); nur = C.Kern(d, s1, b"", 4096); eine = C.Kern(d, s1, bytes(range(64)), 4096)
 ok(nur.rechnen(daten, 77, False) == s1.sektoren_ver(daten, 77, 4096) and nur.rechnen(s1.sektoren_ver(daten, 77, 4096), 77, True) == daten, "nur S1 (1a–1d): gleich")
 ok(eine.rechnen(daten, 77, False) == X.XTS(bytes(range(64)), 4096).encrypt(s1.sektoren_ver(daten, 77, 4096), 77), "S1 und eine XTS-Schicht: gleich")

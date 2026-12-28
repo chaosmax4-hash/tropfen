@@ -13,5 +13,8 @@
   },
   "chat_schreiben": {
     "message": "Verschlüsselt schreiben: Tropfens eigene Zeile öffnen"
+  },
+  "sperren": {
+    "message": "Tropfen sperren (überall im Browser)"
   }
 }

@@ -84,17 +84,17 @@ m = ofdm_test_rx(np.frombuffer(to_wav_bytes(t, 48000), dtype="<i2", offset=44) /
 open(os.path.join(d, "py_antwort.wav"), "wb").write(test_reply_wav(m, 2.0, 48000, 0.5, True)[0])
 json.dump(dict(n=len(s), beste=[b["pid"], b["b"], b["ri"], b["level_db"]]), open(os.path.join(d, "py.json"), "w"))`, T);
 const info = JSON.parse(readFileSync(p("py.json"), "utf8")), auf = (...n) => n.map(name => ({ name, data: bytes(name) }));
-let a = TON.tonLesen(auf("py_kurz.wav")); ok(a.nachrichten.length === 1 && (await decodeText(a.nachrichten[0].code, KR)).plain === "Grüße aus der App", "Ton-Nachricht der App (44,1 kHz, etwas Rauschen) → hier entschlüsselt");
+let a = await TON.tonLesen(auf("py_kurz.wav")); ok(a.nachrichten.length === 1 && (await decodeText(a.nachrichten[0].code, KR)).plain === "Grüße aus der App", "Ton-Nachricht der App (44,1 kHz, etwas Rauschen) → hier entschlüsselt");
 const namen = Array.from({ length: info.n }, (_, i) => `py_datei${i}.wav`);
-a = TON.tonLesen(auf(namen[0])); ok(info.n > 1 && !a.dateien.length && a.teile.length === 1 && a.teile[0].fehlen > 0, `erster Teil allein: ${a.teile[0]?.da} von ${a.teile[0]?.noetig} Paketen da`);
-a = TON.tonLesen(auf(...namen.slice(1))); const f = a.dateien.length ? await decryptFile(a.dateien[0], KR) : null; ok(f && f.name === "foto.bin" && Buffer.compare(Buffer.from(f.data), readFileSync(p("foto.bin"))) === 0, "die übrigen Teile später dazu: Datei vollständig, Name und Inhalt stimmen");
-a = TON.tonLesen(auf("py_bund.wav")); ok(a.bunde.length === 1 && a.bunde[0].s1_master === "B1" && a.bunde[0].s3_zusatzschluessel === "B4" && !a.bunde[0].warn, "Schlüsselbund als Ton");
-a = TON.tonLesen(auf("py_test.wav")); const t = a.tests[0], b = TON.einstellung({ stufe: t.beste.stufe, rate: t.beste.rate });
+a = await TON.tonLesen(auf(namen[0])); ok(info.n > 1 && !a.dateien.length && a.teile.length === 1 && a.teile[0].fehlen > 0, `erster Teil allein: ${a.teile[0]?.da} von ${a.teile[0]?.noetig} Paketen da`);
+a = await TON.tonLesen(auf(...namen.slice(1))); const f = a.dateien.length ? await decryptFile(a.dateien[0], KR) : null; ok(f && f.name === "foto.bin" && Buffer.compare(Buffer.from(f.data), readFileSync(p("foto.bin"))) === 0, "die übrigen Teile später dazu: Datei vollständig, Name und Inhalt stimmen");
+a = await TON.tonLesen(auf("py_bund.wav")); ok(a.bunde.length === 1 && a.bunde[0].s1_master === "B1" && a.bunde[0].s3_zusatzschluessel === "B4" && !a.bunde[0].warn, "Schlüsselbund als Ton");
+a = await TON.tonLesen(auf("py_test.wav")); const t = a.tests[0], b = TON.einstellung({ stufe: t.beste.stufe, rate: t.beste.rate });
 ok(t.zeilen.length === 9 && JSON.stringify([b.pid, b.b, b.ri, t.beste.level_db]) === JSON.stringify(info.beste), `Kanaltest der App ausgewertet: dieselbe Empfehlung (${t.beste.text})`);
-a = TON.tonLesen(auf("py_antwort.wav")); ok(a.berichte.length === 1 && a.berichte[0].beste.stufe === t.beste.stufe && a.tests.length === 1, "Antwort der App: Bericht und Gegentest in einer Aufnahme");
-const antwort = TON.testAntwort(t.bericht, false).wav; a = TON.tonLesen([{ name: "x", data: antwort }]); ok(a.berichte.length === 1 && a.berichte[0].beste.rate === t.beste.rate, "eigene Antwort ist lesbar");
-a = TON.tonLesen([{ name: "stille.wav", data: TON.wavSchreiben(new Float64Array(48000), 48000) }, { name: "text.txt", data: new Uint8Array(9) }]); ok(a.leer.join() === "stille.wav" && /text\.txt/.test(a.fehler[0]), "Stille und fremde Dateien: klar benannt");
+a = await TON.tonLesen(auf("py_antwort.wav")); ok(a.berichte.length === 1 && a.berichte[0].beste.stufe === t.beste.stufe && a.tests.length === 1, "Antwort der App: Bericht und Gegentest in einer Aufnahme");
+const antwort = TON.testAntwort(t.bericht, false).wav; a = await TON.tonLesen([{ name: "x", data: antwort }]); ok(a.berichte.length === 1 && a.berichte[0].beste.rate === t.beste.rate, "eigene Antwort ist lesbar");
+a = await TON.tonLesen([{ name: "stille.wav", data: TON.wavSchreiben(new Float64Array(48000), 48000) }, { name: "text.txt", data: new Uint8Array(9) }]); ok(a.leer.join() === "stille.wav" && /text\.txt/.test(a.fehler[0]), "Stille und fremde Dateien: klar benannt");
 // 4) Nachschub
-const nach = TON.nachschub(3); ok(nach.pakete === 3 && TON.tonLesen(nach.wavs.map((data, i) => ({ name: `n${i}`, data }))).teile[0]?.da === 3, "Nachschub: drei neue Pakete derselben Sitzung");
+const nach = TON.nachschub(3); ok(nach.pakete === 3 && (await TON.tonLesen(nach.wavs.map((data, i) => ({ name: `n${i}`, data })))).teile[0]?.da === 3, "Nachschub: drei neue Pakete derselben Sitzung");
 rmSync(T, { recursive: true, force: true });
 console.log(fehler ? `${fehler} FEHLER` : "ALLE OK"); process.exit(fehler ? 1 : 0);

@@ -300,6 +300,22 @@ def build_parser():
     p.add_argument("datei"); p.add_argument("--ordner", help="Zielordner (Standard: neben der Datei)")
     _keys(p)
 
+    p = sub.add_parser("laufwerk-datei", help="(3.9.7) Laufwerk-Datei (.tlw) ohne Einhängen: anlegen, auflisten, herausholen, hineinlegen, umbenennen, löschen",
+                       formatter_class=argparse.RawDescriptionHelpFormatter,
+                       description="tropfen laufwerk-datei neu X.tlw --groesse 2GB --bund Anna --wiederherstellung schluessel.txt\n"
+                                   "tropfen laufwerk-datei liste X.tlw [Ordner darin]\n"
+                                   "tropfen laufwerk-datei holen X.tlw [Dateien oder Ordner darin …] --ziel Ordner\n"
+                                   "tropfen laufwerk-datei legen X.tlw Dateien oder Ordner … [--in Ordner darin] [--ueberschreiben]\n"
+                                   "tropfen laufwerk-datei ordner X.tlw Neuer/Ordner\n"
+                                   "tropfen laufwerk-datei umbenennen X.tlw Alt/Name Neuer-Name\n"
+                                   "tropfen laufwerk-datei loeschen X.tlw Dateien oder Ordner darin …")
+    p.add_argument("aktion", choices=["neu", "liste", "holen", "legen", "ordner", "umbenennen", "loeschen"]); p.add_argument("datei", help="die Laufwerk-Datei (.tlw)")
+    p.add_argument("pfade", nargs="*", help="je nach Aktion, siehe oben"); p.add_argument("--ziel", help="holen: Zielordner (Standard: aktueller Ordner)")
+    p.add_argument("--in", dest="darin", default="", help="legen: Ordner im Laufwerk (Standard: ganz oben)"); p.add_argument("--groesse", help="neu: zum Beispiel 500MB oder 2GB")
+    p.add_argument("--name", default="Tropfen", help="neu: Name des Laufwerks"); p.add_argument("--fuellen", action="store_true", help="neu: leeren Platz mit Zufall füllen")
+    p.add_argument("--wiederherstellung", metavar="DATEI", help="neu: hierhin kommt der Wiederherstellungsschlüssel (oder „keiner“); sonst: mit dieser Datei öffnen statt mit dem Schlüsselbund")
+    p.add_argument("--zusatzschichten", choices=["aus", "an"], default="aus", help="neu: vier Zusatz-Schichten über S3"); _ersetzen(p); _keys(p)
+
     p = sub.add_parser("sicherheit", help="(3.9.7) Übersicht: was an diesem Tropfen sicher ist und was noch offen (ohne --bund: der zuletzt benutzte Schlüsselbund)")
     _keys(p)
 
@@ -362,6 +378,8 @@ def build_parser():
 
     sub.add_parser("sync-server", help="(3.9.7) eigener Server für den Geräte-Sync (speichert nur verschlüsselte Tresore)")
 
+    sub.add_parser("sperren", help="(3.9.7) alle offenen Tropfen-Fenster und Tropfen-Laufwerke sofort sperren (auch für eigene Tastenkürzel des Systems)")
+    sub.add_parser("kopiert", help="(3.9.7) kleines Fenster für kopierten Text: liest einen Tropfen-Code oder verschlüsselt (auch für eigene Tastenkürzel des Systems)")
     sub.add_parser("benchmark", help="Geschwindigkeit messen (Schlüsselableitung, LDPC, Modem, Fountain)")
     sub.add_parser("selbsttest", help="kurzer Rundweg aller Stufen, Datei-Container und OFDM")
     return ap
@@ -457,7 +475,6 @@ def _angegeben(a) -> bool:
 
 def _alle_bunde(a) -> list:
     """Für „pruefen“ und „retten“: angegebene Schlüssel zuerst, dann alle gespeicherten Schlüsselbunde – [(Name, S1, S2, S3, Zusatz)]."""
-    from tropfen.core.keys import parse_extra
     from tropfen.data import kontakte
     aus = []
     try: _tresor_auf()
@@ -466,10 +483,7 @@ def _alle_bunde(a) -> list:
         _say(f"Hinweis: {e}")
     if _angegeben(a) or a.unsicher:
         k = _secrets(a); aus.append(("angegeben", k["master1"], k["master2"], k["master3"], k["extra3"]))
-    for n, _pw, _p in kontakte.list_all():
-        try: d, _w = kontakte.load(n)
-        except (KeyError, ValueError, OSError): continue
-        aus.append((n, d["s1_master"], d["s2_master"], d["s3_master"], parse_extra(d["extra_text"])))
+    aus += [(n, d["s1_master"], d["s2_master"], d["s3_master"], d["extra"]) for n, d in kontakte.alle()]
     if not aus: raise ValueError("Kein Schlüsselbund: --bund DATEI angeben (oder in der App einen speichern).")
     return aus
 
@@ -685,13 +699,14 @@ def cmd_datei_verschluesseln(a):
     kind = detect_file(a.datei)
     comp = None if a.kompression == "auto" else (a.kompression == "an")
     t0 = time.monotonic()
-    info = _run(a, lambda: encrypt_file(a.datei, dst, k["master1"], k["master2"], k["master3"], k["extra3"], comp, kind, **wahl),
+    info = _run(a, lambda: encrypt_file(a.datei, dst, k["master1"], k["master2"], k["master3"], k["extra3"], comp, kind, merken=True, **wahl),
                 file_plan(3, os.path.getsize(a.datei), "enc", wahl["zusatz"], len(wahl["mehr"])))
     dst = info["path"]
     _say(f"verschlüsselt ({STUFE3[info['zusatz']]}): {info['name']} – {info['typ']}, {human_size(info['size'])} → {dst} "
          f"({human_size(info['out_size'])}{', komprimiert' if info['komprimiert'] else ''}{_mit_schutz(info['schutz'])}{', unterschrieben' if info.get('unterschrift') else ''}"
          f"{', für ' + str(info['mehrere'] + 1) + ' Schlüsselbunde' if info['mehrere'] else ''}) in {time.monotonic() - t0:.1f} s")
-    _teile_sagen(info)
+    if info["fortgesetzt"]: _say(f"fortgesetzt: {human_size(info['fortgesetzt'])} waren schon da")
+    _teile_sagen(info); _say(f"SHA-256 des Originals: {info['sha256']}")
     if a.original_loeschen:
         from tropfen.app.stapel import original_loeschen
         _run(a, lambda: original_loeschen(a.datei, dst, k["master1"], k["master2"], k["master3"], k["extra3"])); _say("Original verglichen und gelöscht")
@@ -783,6 +798,7 @@ def cmd_datei_entschluesseln(a):
     _say(f"entschlüsselt und geprüft (Stufe {info['stage']}): {info['path']} ({info.get('typ') or 'Datei'}, "
          f"{human_size(int(info.get('size', 0)))})" + (f" – {info['repariert']} beschädigte Stellen repariert" if info["repariert"] else ""))
     _unterschrift_sagen(info["unterschrift"]); _angaben_sagen(info["angaben"])
+    if info.get("sha256"): _say(f"SHA-256 des Originals: {info['sha256']}")
     print(info["path"])
     return 0
 
@@ -983,6 +999,7 @@ def cmd_pruefen(a):
         print(f"{wort}: {p}" + (f" – Schlüsselbund „{b['bund']}“" if b["bund"] else "") + (f", {b['name']} ({human_size(b['groesse'])})" if b["name"] else "")
               + (f" – {b['grund']}" if b["grund"] else "") + (f" Verloren: {human_size(b['verloren'])}." if b["verloren"] else ""))
         _unterschrift_sagen(b["unterschrift"]); _angaben_sagen({k: v for k, v in b["angaben"].items() if k != "einmal"})
+        if b["sha256"]: _say(f"SHA-256 des Originals: {b['sha256']}")
         if b["angaben"].get("einmal"): _say("Lässt sich auf jedem Gerät nur einmal öffnen.")
     _say(f"{gut} von {len(liste)} Dateien in Ordnung.")
     return 0 if gut == len(liste) else 1
@@ -1012,6 +1029,73 @@ def cmd_retten(a):
     else: _say(f"gerettet: {human_size(r['heil'])}" + (f"; es fehlen {human_size(r['verloren'])} (dort stehen Nullen)" if r["verloren"] else ""))
     print(r["path"])
     return 0 if not r["verloren"] else 1
+
+
+def cmd_laufwerk_datei(a):
+    from tropfen.data.filetypes import human_size
+    from tropfen.laufwerk import datei as D, inhalt as I, kopf as K
+    if a.aktion == "neu":
+        from tropfen.laufwerk import ablage
+        if not a.groesse: raise ValueError("Wie groß? Zum Beispiel --groesse 2GB")
+        if not a.wiederherstellung: raise ValueError("--wiederherstellung DATEI fehlt: Dorthin kommt der Wiederherstellungsschlüssel, falls der Schlüsselbund verloren geht (oder „keiner“).")
+        k = _secrets(a, True); _stark(a, k); mit = a.wiederherstellung.casefold() != "keiner"
+        name = _gespeichert(a.bund) if a.bund and not os.path.exists(a.bund) else ""
+        bund = dict(name=name or "", s1_master=k["master1"], s2_master=k["master2"], s3_master=k["master3"], extra=k["extra3"])
+        ab = ablage.Ablage("datei" if mit else "keiner", os.path.abspath(a.wiederherstellung), a.name, os.path.abspath(a.datei))
+        try: d = _run(a, lambda: D.neu(a.datei, D.groesse_lesen(a.groesse), a.name, bund, mit, ab.sichern if mit else None, a.zusatzschichten == "an", a.fuellen))
+        except BaseException: ab.zurueck(); raise
+        _say(f"angelegt: {human_size(d.fs.anzahl * d.fs.c)} Platz" + (f"; Wiederherstellungsschlüssel: {a.wiederherstellung}" if mit else "; ohne Wiederherstellungsschlüssel")); d.schliessen()
+        print(a.datei); return 0
+    with D.LaufwerkDatei(a.datei) as d:
+        if a.wiederherstellung:
+            with open(a.wiederherstellung, encoding="utf-8") as f: wh = K.wh2_aus_text(f.read(1 << 16))
+            if not wh: raise ValueError("In der Datei steht kein Wiederherstellungsschlüssel mit 512 Zeichen.")
+            offen = _run(a, lambda: d.versuchen(wh, True))
+        else:
+            bunde = [dict(name="" if n == "angegeben" else n, s1_master=x, s2_master=y, s3_master=z, extra=e) for n, x, y, z, e in _alle_bunde(a)]
+            offen = _run(a, lambda: d.probieren(bunde))
+        if not offen: raise ValueError("Kein Schlüssel passt zu dieser Laufwerk-Datei.")
+        fs = d.fs
+        if fs.warnung: _say(f"Hinweis: {fs.warnung}")
+        if a.aktion == "liste":
+            o = fs.finden(a.pfade[0]) if a.pfade else fs.wurzel; alle = fs.liste(o) if o.ordner else [o]
+            for e in alle: print(f"{'Ordner' if e.ordner else human_size(e.groesse):>12}  {time.strftime('%Y-%m-%d %H:%M', time.localtime(e.zeit)) if e.zeit else '':16}  {e.name}{'/' if e.ordner else ''}")
+            _say(f"{fs.art}, frei: {human_size(fs.frei)}"); return 0
+        if a.aktion in ("holen", "legen"):
+            if a.aktion == "holen": r = _run(a, lambda: I.herausholen(fs, [fs.finden(p) for p in a.pfade] or [fs.wurzel], os.path.abspath(a.ziel or ".")))
+            else:
+                if not a.pfade: raise ValueError("Welche Dateien oder Ordner sollen hinein?")
+                fehlt = [p for p in a.pfade if not os.path.lexists(p)]
+                if fehlt: raise FileNotFoundError(f"Datei nicht gefunden: {fehlt[0]}")
+                r = _run(a, lambda: I.hineinlegen(fs, a.pfade, fs.finden(a.darin), a.ueberschreiben))
+            for p, grund in r["ausgelassen"]: _say(f"ausgelassen: {p} – {grund}")
+            _say(f"{r['dateien']} Dateien, {r['ordner']} Ordner, {human_size(r['byte'])}"); return 0 if not r["ausgelassen"] else 1
+        if not a.pfade or a.aktion == "umbenennen" and len(a.pfade) != 2: raise ValueError("Bitte angeben, was (und bei „umbenennen“ auch der neue Name).")
+        if a.aktion == "ordner":
+            for p in a.pfade:
+                o = fs.wurzel
+                for teil in [t for t in p.replace("\\", "/").split("/") if t]: o = fs.darin(o, teil) or fs.ordner_neu(o, teil)
+        elif a.aktion == "umbenennen": fs.umbenennen(fs.finden(a.pfade[0]), a.pfade[1])
+        else:
+            for e in [fs.finden(p) for p in a.pfade]: fs.loeschen(e)
+        _say("fertig."); return 0
+
+
+def cmd_sperren(a):
+    """Allen Tropfen-Fenstern dieses Benutzers sagen: sofort sperren (data/ueberall.py)"""
+    from tropfen.data import ueberall
+    n = ueberall.melden()
+    _say("Tropfen läuft gerade nicht. Es gibt nichts zu sperren." if not n else "Gesperrt." if n == 1 else f"Gesperrt: {n} Fenster von Tropfen.")
+    return 0
+
+
+def cmd_kopiert(a):
+    """Das kleine Fenster für kopierten Text (gui/kopiertdlg.py). Läuft Tropfen noch nicht, startet es dafür"""
+    from tropfen.data import ueberall
+    if not ueberall.melden("kopiert"):
+        from tropfen.gui.app import run
+        run(kopiert=True)
+    return 0
 
 
 def cmd_sicherheit(a):
@@ -1151,7 +1235,8 @@ COMMANDS = {"unterschrift": cmd_unterschrift, "bund-aufteilen": cmd_bund_aufteil
             "datei-funk": cmd_datei_funk, "kanaltest-erzeugen": cmd_kanaltest_erzeugen,
             "kanaltest-auswerten": cmd_kanaltest_auswerten, "bund-erzeugen": cmd_bund_erzeugen,
             "pruefen": cmd_pruefen, "retten": cmd_retten, "reparieren": cmd_reparieren, "sicherheit": cmd_sicherheit,
-            "benchmark": cmd_benchmark, "selbsttest": cmd_selbsttest}
+            "laufwerk-datei": cmd_laufwerk_datei,
+            "sperren": cmd_sperren, "kopiert": cmd_kopiert, "benchmark": cmd_benchmark, "selbsttest": cmd_selbsttest}
 
 
 def cmd_sync_server(angaben: list) -> int:
@@ -1181,14 +1266,17 @@ def main(argv=None) -> int:
         except OSError:
             pass
         return 1
-    except KeyboardInterrupt:
-        _say("abgebrochen."); return 130
-    except Cancelled:
-        _say("abgebrochen."); return 130
+    except (KeyboardInterrupt, Cancelled) as e:
+        _say("abgebrochen."); _liegt_noch(e); return 130
     except (ValueError, RuntimeError, OSError, MemoryError) as e:
-        _say(f"Fehler: {klartext(e)}"); return 1
+        _say(f"Fehler: {klartext(e)}"); _liegt_noch(e); return 1
     except Exception as e:                                # Krypto-/Decodierfehler u. a. – immer verständlich melden
         _say(f"Fehler ({type(e).__name__}): {e}"); return 1
+
+
+def _liegt_noch(e: BaseException):
+    """Eine angefangene Verschlüsselung geht beim nächsten Mal weiter (core/fortsetzen.py)."""
+    if getattr(e, "liegt", ""): _say(f"Angefangen liegt noch da: {e.liegt} – derselbe Befehl macht dort weiter, sonst kannst du sie löschen.")
 
 
 def gui_main():

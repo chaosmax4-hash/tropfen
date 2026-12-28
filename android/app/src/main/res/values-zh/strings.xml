@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kachel">锁定 Tropfen</string>
+    <string name="kachel_text">已复制的文本</string>
+</resources>

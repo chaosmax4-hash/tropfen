@@ -9,8 +9,8 @@ from tropfen.core.backends import _AES_BACKEND, _HAS_ARGON2, _HAS_SCRYPT, _HAS_X
 from tropfen.core.keys import MITTEL, SCHWACH, estimate_bits, s3_bits
 from tropfen.core.linkkeys import HAS_KEM
 from tropfen.core.primitives import nfkc
-from tropfen.data import kontakte, sync, tresor
-from tropfen.i18n import t as _t
+from tropfen.data import kontakte, sync, systemplatte, tresor
+from tropfen.i18n import N_, t as _t
 
 
 def _punkt(stufe, titel, text, tat=""):
@@ -68,13 +68,8 @@ def _gleiche(m1: str, m2: str, m3: str, bunde: list):
 
 
 def _alle(kontakt_ordner: str) -> list:
-    aus = []
-    try: namen = kontakte.list_all(kontakt_ordner)
-    except (OSError, ValueError): return aus
-    for name, _pw, _p in namen:
-        try: d, _w = kontakte.load(name, kontakt_ordner); aus.append((name, d["s1_master"], d["s2_master"], d["s3_master"], d["extra_text"]))
-        except (KeyError, ValueError, OSError): pass
-    return aus
+    try: return [(name, d["s1_master"], d["s2_master"], d["s3_master"], d["extra_text"]) for name, d in kontakte.alle(kontakt_ordner)]
+    except (OSError, ValueError): return []
 
 
 ALT_MONATE, SEHR_ALT = 12, 24
@@ -122,6 +117,12 @@ def _sync(kontakt_ordner: str, geschuetzt: bool):
     return _punkt("ok", "Geräte-Sync", "Eingerichtet; am Ablageort liegen nur verschlüsselte Daten.")
 
 
+def _platte(nachsehen: bool):
+    """Festplatte mit dem System (data/systemplatte.py). None: Dieses Gerät verrät es nicht"""
+    x = systemplatte.lage() if nachsehen else systemplatte.zuletzt()
+    return x and _punkt(x[0], N_("Speicher dieses Geräts") if systemplatte._HANDY() else N_("Festplatte dieses Geräts"), x[1], "festplatte" if x[2] else "")
+
+
 def _updates(c: dict):
     wahl = c.get("updates", "auto")
     if wahl == "aus": return _punkt("warn", "Updates", "Ausgeschaltet. Sicherheits-Verbesserungen kommen so nicht bei dir an.", "updates")
@@ -137,14 +138,14 @@ def _bausteine():
     return _punkt("ok", "Verschlüsselungs-Bausteine", "Alles da, auch der quantensichere Schlüsseltausch für die Direktverbindung.")
 
 
-def punkte(m1: str, m2: str, m3: str, extra: str, until: int, einstellungen: dict, ordner: str, gewuerfelt=frozenset()) -> list:
-    """Alle Prüfpunkte. ordner = Einstellungsordner (dort liegen die gespeicherten Schlüsselbunde)."""
+def punkte(m1: str, m2: str, m3: str, extra: str, until: int, einstellungen: dict, ordner: str, gewuerfelt=frozenset(), platte: bool = True) -> list:
+    """Alle Prüfpunkte. ordner = Einstellungsordner (dort liegen die gespeicherten Schlüsselbunde). platte: nach der Festplatte sehen (kann kurz dauern) – sonst gilt, was zuletzt herauskam"""
     import os
     kd = os.path.join(ordner, kontakte.DIR_NAME)
     try: geschuetzt = tresor.zustand(ordner) != "aus"
     except ValueError: geschuetzt = False
     return [p for p in (_schluessel(m1, m2, m3, extra, gewuerfelt), _gleiche(m1, m2, m3, _alle(kd)), _alter(kd), _stufe(until), _gespeicherte(ordner, kd),
-                        _sync(kd, geschuetzt), _updates(einstellungen), _bausteine()) if p]
+                        _platte(platte), _sync(kd, geschuetzt), _updates(einstellungen), _bausteine()) if p]
 
 
 def fazit(liste: list) -> tuple:

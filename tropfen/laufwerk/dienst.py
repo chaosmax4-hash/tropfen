@@ -12,7 +12,7 @@ Schichten mit BitLocker:
   • Beides gleichzeitig geht auch."""
 import base64, collections, itertools, json, os, shutil, sys, threading, time
 
-from tropfen.data import lwbunde
+from tropfen.data import bremse, lwbunde
 from tropfen.laufwerk import geheimfach as G, kopf as K, traeger as T, iscsi as I
 from tropfen.resources import geduldig
 from tropfen.laufwerk.volume import Laufwerk
@@ -442,6 +442,8 @@ class Verwaltung:
         if e.lw is None:
             return
         e.lw.sperren()
+        if e.quelle == "container" and e.t is not None:
+            T.freigeben(e.t)
         if e.aussen is not None:
             e.lw, e.aussen = e.aussen, None
         e.lw.schutz, e.lw.schutz_an = None, False
@@ -454,10 +456,13 @@ class Verwaltung:
                 self._linux_partition(e)
             else:
                 raise K.KopfFehler(e.fehler or "Laufwerk nicht lesbar")
+        if e.quelle == "container" and not T.allein(e.t):          # gerade ohne Einhängen offen (datei.py), vielleicht in einem anderen Tropfen
+            raise K.KopfFehler("Diese Laufwerk-Datei ist gerade woanders offen – eingebunden als Laufwerk oder in einem anderen Tropfen. Bitte dort zuerst sperren.")
         if not e.lw.entsperren(geheimnis):               # Passt er zu einem Geheimfach? Das probiert Tropfen bei jedem Laufwerk
             e.versuche += 1
             fach = G.oeffnen(e.lw, geheimnis, self.kdf, beide=e.versuche > 1)
             if fach is None:
+                if e.quelle == "container": T.freigeben(e.t)
                 return False
             e.aussen, e.lw, e.versuche = e.lw, fach, 0
             e.info = fach.info()
@@ -480,6 +485,12 @@ class Verwaltung:
             self.log(f"{e.name}: älteres Verfahren, noch ohne das echte S1 – das Laufwerk geht ganz normal weiter. Für den "
                      "vollen Schutz: „Tropfen entfernen“ und neu verschlüsseln (Container: Daten in einen neuen kopieren).")
         return True
+
+    def versuchen(self, e: Eintrag, geheimnis, schuetzen=None) -> bool:
+        """Ein Versuch von Hand: wie entsperren(), nach drei falschen aber mit Wartezeit (data/bremse.py, wirft dann Bremst)."""
+        if e.lw is None: self._lesen(e)
+        was = bremse.laufwerk(e.uuid or e.pfad or str(e.nr)); bremse.pruefen(was)
+        gut = self.entsperren(e, geheimnis, schuetzen); bremse.ergebnis(was, gut); return gut
 
     def einbinden(self, e: Eintrag, geheimnis=None, wunsch: str = "", formatieren: str = "", label: str = "",
                   als_laufwerk: bool = False, nur_lesen: bool = False) -> str:
@@ -997,7 +1008,7 @@ class Verwaltung:
         T.container_anlegen(pfad, groesse)
         try:
             e = Eintrag("container", pfad=pfad)
-            t = e.traeger_oeffnen()
+            t = e.traeger_oeffnen(); T.allein(t)
             plaetze, fmt = self._schutz(schutz, zusatz)
             e.lw, wh = Laufwerk.anlegen(t, name, plaetze, "verschluesseln" if gruendlich else "fertig",
                                         dict({"art": "container", "fs": fs}, **(extra or {})), kdf=self.kdf,

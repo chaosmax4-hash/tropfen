@@ -184,6 +184,33 @@ def name_kuerzen(name: str, max_bytes: int = 200) -> str:
     return (utf8_kuerzen(stamm, max_bytes - len(ext.encode("utf-8", "surrogatepass"))) or "_") + ext
 
 
+def sperren(griff: int, geteilt: bool = False) -> bool:
+    """Eine offene Datei für dieses Programm reservieren, bis sie geschlossen wird. griff: unter Windows ihr HANDLE, sonst der Dateideskriptor. geteilt: mit anderen,
+       die auch nur lesen. False: Ein anderer hat sie schon. Kennt der Ort keine Sperren (manche Netzlaufwerke), geht es ohne."""
+    if WIN:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.LockFileEx.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+        ov = ctypes.create_string_buffer(2 * ctypes.sizeof(ctypes.c_size_t) + 8 + ctypes.sizeof(ctypes.c_void_p))          # OVERLAPPED
+        ov[2 * ctypes.sizeof(ctypes.c_size_t) + 4:2 * ctypes.sizeof(ctypes.c_size_t) + 8] = (0x7FFFFFF0).to_bytes(4, "little")   # ein Byte weit hinter dem Ende: hält niemanden vom Lesen ab
+        if k32.LockFileEx(griff, 0x1 | (0 if geteilt else 0x2), 0, 1, 0, ov): return True
+        return ctypes.get_last_error() not in (32, 33)     # „wird verwendet“, „gesperrt“
+    try:
+        import fcntl
+        fcntl.flock(griff, (fcntl.LOCK_SH if geteilt else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError): return False
+    except (ImportError, AttributeError, OSError, TypeError): pass
+    return True
+
+
+def allein(f) -> bool:
+    """sperren() für ein Datei-Objekt"""
+    if WIN:
+        import msvcrt
+        return sperren(msvcrt.get_osfhandle(f.fileno()))
+    return sperren(f.fileno())
+
+
 def temp_name(path: str) -> str:
     """Name einer Temp-Datei neben path: kurz genug für jedes Dateisystem, auch bei sehr langen Namen."""
     return os.path.join(os.path.dirname(os.path.abspath(path)),

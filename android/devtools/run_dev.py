@@ -20,6 +20,8 @@ from tkweb.platform import DesktopPlatform
 RT.platform = DesktopPlatform(home=home)
 srv, tr = devserver.serve(os.path.abspath(WEB), port)
 print(f"tkweb: http://127.0.0.1:{srv.server_address[1]}/", flush=True)
+from tropfen.data import sync
+sync.DokumentTarget.zugriff = RT.platform
 from tropfen.gui import app as A
 A.run(view)
 print("tkweb: Oberfläche beendet", flush=True)

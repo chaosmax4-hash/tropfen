@@ -1,9 +1,10 @@
 // (3.9.7) Ton-Dateien (WAV) und Kanaltest in Browser und Discord – dieselben Töne wie in der App (tropfen/app/radio.py, audio/wavio.py):
-// Nachrichten und kleine Dateien als Ton speichern, Aufnahmen lesen, die Strecke zur Gegenstelle ausmessen. Läuft im Rechen-Thread.
+// Nachrichten und kleine Dateien als Ton speichern, Aufnahmen lesen, die Strecke zur Gegenstelle ausmessen. Läuft im Rechen-Thread. BFSK und Bits: bfsk.js
+import { BFSK_STANDARD, alsBits, bfskLesen, bfskWav, bitsText, drehen, finden, istBits, mitWerten } from "./bfsk.js";
 import { b32Decode, b32Encode, bundleParse, decryptFile, encodeText, encryptFile, eq, fromUtf8, utf8 } from "../core.js";
 import { entpacken } from "../entpacken.js";
 import { HAND_STUFEN, kbpsText, modeText } from "./presets.js";
-import { OFDM_MAX_PAYLOAD, OFDM_PROFILE_DEFS, PTYPE_BUNDLE, PTYPE_CTRL, PTYPE_FOUNTAIN, PTYPE_LINK, PTYPE_RAW, PTYPE_TEST, PTYPE_TEXT, ofdmNetBps, ofdmRxAll, ofdmTx } from "./ofdm.js";
+import { OFDM_MAX_PAYLOAD, OFDM_MODS, OFDM_PROFILE_DEFS, OFDM_RATES, PTYPE_BUNDLE, PTYPE_CTRL, PTYPE_FOUNTAIN, PTYPE_LINK, PTYPE_RAW, PTYPE_TEST, PTYPE_TEXT, ofdmNetBps, ofdmRxAll, ofdmTx } from "./ofdm.js";
 import { ITYPE_BUNDLE, ITYPE_FILE, ITYPE_NAMES, ITYPE_RAW, ITYPE_TEXT, MAX_SESSION_BYTES, OutSession, SESSION_HEAD, SessionCollector, frameCapacity } from "./session.js";
 import { ctrlSignal, ofdmRecommend, ofdmTestRx, ofdmTestTx, parseCtrl, reportFrom, reportRec } from "./channeltest.js";
 
@@ -58,34 +59,50 @@ export function wavLesen(b) {
 }
 
 // ---------------------------------------------------------------- Nachricht, Datei → Ton
-/** Tempo-Stufe 1–13 und Fehlerschutz (Nummer der Rate) → Einstellungen wie in der App */
-export function einstellung({ stufe = 7, rate = 2, level_db = 0, max_wav_s = 0 } = {}) {
+const zwischen = (v, a, b, satz) => { if (!(Number.isFinite(v) && v >= a && v <= b)) throw new Error(satz); return v; };
+/** Tempo-Stufe 1–13 und Fehlerschutz (Nummer der Rate) → Einstellungen wie in der App. einzeln: alle Werte von Hand (pid, b, ri, level_db, lead_s, frame_s, max_wav_s,
+ *  extra_pct, spitze, sr) statt Stufe und Rate; Grenzen wie tropfen/app/radio.py radio_opts */
+export function einstellung({ stufe = 7, rate = 2, level_db = 0, max_wav_s = 0, einzeln = null } = {}) {
+  if (einzeln) {
+    const e = einzeln, P = OFDM_PROFILE_DEFS[e.pid]; if (!P || !OFDM_MODS.includes(e.b) || !OFDM_RATES[e.ri]) throw new Error("OFDM: unbekanntes Profil, Modulation oder Coderate.");
+    zwischen(e.lead_s, 0, 10, "OFDM: Vorlauf muss zwischen 0 und 10 Sekunden liegen."); zwischen(e.level_db, -40, 0, "OFDM: Pegel muss zwischen −40 und 0 dB liegen."); zwischen(e.frame_s, 2, 120, "Rahmenlänge muss zwischen 2 und 120 Sekunden liegen.");
+    if (e.max_wav_s !== 0) zwischen(e.max_wav_s, 5, 3600, "„WAV max.“ muss 0 (keine Grenze) oder 5 … 3600 Sekunden sein."); zwischen(e.extra_pct, 0, 200, "Zusatzpakete müssen zwischen 0 und 200 % liegen.");
+    if (!["leistung", "sauber"].includes(e.spitze)) throw new Error("Spitzenbegrenzung: unbekannte Auswahl."); if (!Number.isInteger(e.sr) || e.sr < P[2] || e.sr > MAX_SR) throw new Error(`OFDM: Abtastrate sr muss für Profil P${e.pid} zwischen ${P[2]} und ${MAX_SR} liegen (jetzt ${e.sr}) – üblich: 48000.`);
+    return { pid: e.pid, b: e.b, ri: e.ri, level_db: e.level_db, lead_s: e.lead_s, frame_s: e.frame_s, extra_pct: e.extra_pct, max_wav_s: e.max_wav_s, spitze: e.spitze, sr: e.sr };
+  }
   const [pid, b] = HAND_STUFEN[Math.min(HAND_STUFEN.length, Math.max(1, stufe | 0)) - 1], max = max_wav_s ? Math.min(3600, Math.max(5, +max_wav_s)) : 0;
   return { pid, b, ri: rate >= 0 && rate < 5 ? rate | 0 : 0, level_db: Math.min(0, Math.max(-40, +level_db || 0)), lead_s: 0.5, frame_s: max ? Math.min(12, max - 1) : 12, extra_pct: 10,
-    max_wav_s: max, spitze: "leistung" };
+    max_wav_s: max, spitze: "leistung", sr: RATE };
 }
 function signale(nutz, itype, o) {
   const passt = Math.min(frameCapacity(o.pid, o.b, o.ri, o.frame_s) + SESSION_HEAD, OFDM_MAX_PAYLOAD);
-  if (itype !== ITYPE_FILE && nutz.length <= passt) return { sigs: [ofdmTx(nutz, P_AUS_I[itype], o.pid, o.b, o.ri, RATE, o.lead_s, o.level_db, null, 0, o.spitze)], sess: null };
+  if (itype !== ITYPE_FILE && nutz.length <= passt) return { sigs: [ofdmTx(nutz, P_AUS_I[itype], o.pid, o.b, o.ri, o.sr, o.lead_s, o.level_db, null, 0, o.spitze)], sess: null };
   const sess = new OutSession(nutz, itype, o.pid, o.b, o.ri, o.frame_s, o.spitze);
-  return { sigs: sess.signals(sess.firstBatch(o.extra_pct), RATE, o.lead_s, o.level_db, o.max_wav_s), sess };
+  return { sigs: sess.signals(sess.firstBatch(o.extra_pct), o.sr, o.lead_s, o.level_db, o.max_wav_s), sess };
 }
 /** Die fertigen WAVs müssen genau die Nutzlast liefern – sonst wird nichts gespeichert */
 function probe(wavs, nutz, itype, sess) {
   const col = new SessionCollector();
-  for (const w of wavs) for (const fr of ofdmRxAll(wavLesen(w).x, RATE).frames) {
+  for (const w of wavs) for (const fr of (({ x, sr }) => ofdmRxAll(x, sr))(wavLesen(w)).frames) {
     if (!sess) { if (fr.ptype === P_AUS_I[itype] && eq(fr.payload, nutz)) return; } else if (fr.ptype === PTYPE_FOUNTAIN) { const [fertig, st] = col.add(fr.payload); if (fertig && eq(col.payload(st), nutz)) return; }
   }
   throw new Error("Selbsttest OFDM fehlgeschlagen – die WAV wäre nicht exakt lesbar.");
 }
 let letzte = null;                                                    // für „Nachschub“: die zuletzt erzeugte Sitzung
 function fertig(nutz, itype, o) {
-  const { sigs, sess } = signale(nutz, itype, o), wavs = sigs.map(s => wavSchreiben(s, RATE)); probe(wavs, nutz, itype, sess);
+  const { sigs, sess } = signale(nutz, itype, o), wavs = sigs.map(s => wavSchreiben(s, o.sr)); probe(wavs, nutz, itype, sess);
   if (sess) letzte = { sess, o };
-  return { wavs, sekunden: sigs.reduce((s, x) => s + x.length, 0) / RATE, laengste: Math.max(...sigs.map(x => x.length)) / RATE, bytes: nutz.length,
+  return { wavs, sekunden: sigs.reduce((s, x) => s + x.length, 0) / o.sr, laengste: Math.max(...sigs.map(x => x.length)) / o.sr, bytes: nutz.length,
     kbps: ofdmNetBps(o.pid, o.b, o.ri) / 1000, pakete: sess ? sess.nextEsi : 1, noetig: sess ? sess.K : 1, sitzung: !!sess };
 }
+/** Text → verschlüsselt → Bits (0 und 1), auf Wunsch getauscht und rückwärts */
+export async function textBits(text, kr, stufe, { inv = false, rev = false } = {}, zusatz = 0, ich = null) { return drehen(alsBits(await encodeText(text, kr, stufe, zusatz, ich)), inv, rev); }
 export async function textTon(text, kr, stufe, wahl, zusatz = 0, ich = null) {
+  if (wahl && wahl.verfahren === "bfsk") {
+    const w = { ...BFSK_STANDARD, ...wahl.bfsk }, bits = await textBits(text, kr, stufe, wahl, zusatz, ich), wav = bfskWav(bits, w), sekunden = (wav.length - 44) / 2 / w.sr;
+    if (mitWerten(wavLesen(wav).x, w) !== bits) throw new Error("Selbsttest BFSK fehlgeschlagen – die WAV wäre nicht exakt lesbar.");
+    return { bits, wavs: [wav], sekunden, laengste: sekunden, bytes: bits.length / 8, kbps: w.sr / Math.floor(w.sr / w.bps) / 1000, pakete: 1, noetig: 1, sitzung: false };
+  }
   const code = await encodeText(text, kr, stufe, zusatz, ich), o = einstellung(wahl);
   return { code, ...fertig(stufe >= 2 ? b32Decode(code) : utf8(code), stufe >= 2 ? ITYPE_RAW : ITYPE_TEXT, o) };
 }
@@ -99,26 +116,31 @@ export async function dateiTon(data, name, kr, wahl, zusatz = 0, ich = null) {
 export function nachschub(n) {
   if (!letzte) throw new Error("Nachschub gibt es für die zuletzt erzeugte lange Nachricht oder Datei, solange dieses Fenster offen ist.");
   const { sess, o } = letzte; n = Math.min(2048, Math.max(1, n | 0 || Math.ceil(sess.K * 0.25)));
-  const wavs = sess.signals(sess.more(n), RATE, o.lead_s, o.level_db, o.max_wav_s).map(s => wavSchreiben(s, RATE));
+  const wavs = sess.signals(sess.more(n), o.sr, o.lead_s, o.level_db, o.max_wav_s).map(s => wavSchreiben(s, o.sr));
   return { wavs, pakete: n };
 }
 
 // ---------------------------------------------------------------- Aufnahmen lesen
 let sammler = new SessionCollector();
 export function vergessen() { sammler = new SessionCollector(); letzte = null; }
-/** aufnahmen: [{name, data}] → {nachrichten: [{code, stufe1, snr}], bunde: [k], dateien: [bytes], teile: [Satz], tests, berichte, fehler, leer: [Name]} */
-export function tonLesen(aufnahmen) {
+/** aufnahmen: [{name, data}]; bunde: Schlüsselbunde für BFSK (dort entscheidet erst ihre Prüfsumme, welche Bits die Nachricht sind), der gewählte zuerst; wahl: Werte für
+ *  BFSK {bfsk: {bps, f0, f1}, messen, inv, rev} → {nachrichten: [{code, snr, info}], bunde: [k], dateien: [bytes], teile: [Satz], tests, berichte, fehler, leer: [Name]} */
+export async function tonLesen(aufnahmen, bunde = [], wahl = {}) {
   const aus = { nachrichten: [], bunde: [], dateien: [], teile: [], tests: [], berichte: [], fehler: [], leer: [] }, beruehrt = new Map();
   const nimm = (itype, nutz, snr) => {
     if (itype === ITYPE_FILE) aus.dateien.push(nutz);
     else if (itype === ITYPE_BUNDLE) aus.bunde.push(bundleParse(fromUtf8(entpacken(nutz, MAX_BUND)), "", true));
     else aus.nachrichten.push({ code: itype === ITYPE_RAW ? b32Encode(nutz) : fromUtf8(nutz), snr });
   };
+  const bfsk = async w => {                                          // kein OFDM: zwei Töne?
+    try { const messen = wahl.messen !== false, r = bfskLesen(w.x, w.sr, { ...BFSK_STANDARD, ...wahl.bfsk }, messen); if (messen && !r.mess && wahl.verfahren !== "bfsk") return false; const f = await finden(r.cands, bunde, { ...wahl, fehler: messen }); aus.nachrichten.push({ code: f.code, info: `BFSK – ${r.info}` }); return true; }
+    catch (e) { if (e.kind === "auth") { aus.fehler.push("BFSK – " + e.message); return true; } return false; }
+  };
   const I_AUS_P = { [PTYPE_RAW]: ITYPE_RAW, [PTYPE_TEXT]: ITYPE_TEXT, [PTYPE_BUNDLE]: ITYPE_BUNDLE };
   for (const { name, data } of aufnahmen) {
     const melde = e => aus.fehler.push(`${name}: ${e.message || e}`); let w; try { w = wavLesen(data); } catch (e) { melde(e); continue; }
     const { frames, errs } = ofdmRxAll(w.x, w.sr); errs.forEach(melde);
-    if (!frames.length) { if (!errs.length) aus.leer.push(name); continue; }
+    if (!frames.length) { if (!errs.length && !await bfsk(w)) aus.leer.push(name); continue; }
     let test = false, live = false;
     for (const fr of frames) {
       try {
@@ -139,6 +161,12 @@ export function tonLesen(aufnahmen) {
   return aus;
 }
 export const tonDatei = (trpf, kr) => decryptFile(trpf, kr);
+/** Nullen und Einsen → {code, info}; code nimmt „Entschlüsseln“ an */
+export async function bitsLesen(bits, bunde, wahl = {}) {
+  if (!istBits(bits)) throw new Error("Eingabe-Format „Binär“: nur 0/1 und Leerraum erlaubt (mind. 8 Bits).");
+  return finden([["Eingabe", bits, null]], bunde, wahl);
+}
+export { bitsText, istBits };
 
 // ---------------------------------------------------------------- Kanaltest
 const stufeVon = (pid, b) => HAND_STUFEN.findIndex(([p, x]) => p === pid && x === b) + 1;

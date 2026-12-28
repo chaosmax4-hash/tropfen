@@ -32,6 +32,30 @@ class DesktopPlatform:
     def request_storage(self):
         return True
 
+    def dokument_waehlen(self, neu, name):
+        """Für Tests am PC: Diesen Pfad sucht „der Benutzer“ aus („“ = abgebrochen)"""
+        from tkweb.core import RT
+        p = os.environ.get("TROPFEN_DOKUMENT", "")
+        if neu and p: open(p, "wb").close()
+        RT.dokument = (p, os.path.basename(p)); return True
+
+    def dokument_lesen(self, adresse, hoechstens):
+        with open(adresse, "rb") as f: return f.read(hoechstens + 1)
+
+    def dokument_schreiben(self, adresse, inhalt):
+        with open(adresse, "wb") as f: f.write(inhalt)
+
+    def speicher_schutz(self):
+        """Für Tests am PC: TROPFEN_SPEICHER = „1,0“ (verschlüsselt, Bildschirmsperre)"""
+        w = os.environ.get("TROPFEN_SPEICHER", "1,1")
+        return tuple(x == "1" for x in w.split(","))
+
+    def kachel_anbieten(self, text=False):
+        self.opened.append(("kachel", "text" if text else "")); return os.environ.get("TROPFEN_KACHEL", "1") == "1"
+
+    def sicherheit_oeffnen(self):
+        self.opened.append(("sicherheit", ""))
+
     def open_path(self, path):
         self.opened.append(("open", path)); return True
 

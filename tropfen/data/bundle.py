@@ -9,6 +9,7 @@ from tropfen.audio.bits import bits_to_bytes, clean_bits
 from tropfen.audio.ofdm import (OFDM_MOD_NAMES, OFDM_PROFILE_DEFS, OFDM_RATE_NAMES, PTYPE_BUNDLE, ofdm_info_text,
     ofdm_rx, ofdm_tx)
 from tropfen.audio.wavio import read_wav_np, to_wav_bytes
+from tropfen.core import merkzeichen
 from tropfen.core.keys import EXTRA_PREFIX_HEX, parse_extra
 from tropfen.core.primitives import _lp, nfkc, sha256
 from tropfen.core.s1 import parse_human_date
@@ -68,13 +69,14 @@ def bundle_make(m1: str, m2: str, m3: str, extra_text: str, *, cal_active: Optio
        aktuelle Einstellung stehen)."""
     if cal_active and not (cal_date or "").strip():                       # (Grok C-30) gar nicht erst so speichern
         raise ValueError(KAL_OHNE_DATUM)
+    ex = parse_extra(extra_text); merk = merkzeichen.fuer(m1, m2, m3, ex)          # (3.9.7) reist mit, damit die andere Seite ihn sofort erkennt
     return {
-        "format": BUNDLE_FORMAT, "version": BUNDLE_VERSION,
+        "format": BUNDLE_FORMAT, "version": BUNDLE_VERSION, **({"merkzeichen": merk.hex()} if merk else {}),
         "erstellt": datetime.datetime.now().replace(microsecond=0).isoformat(),
         "s1_master": m1, "s2_master": m2, "s3_master": m3, "s3_zusatzschluessel": extra_text or "",
         "kalender": None if cal_active is None else {"aktiv": bool(cal_active), "datum": cal_date or ""},
         "audio": audio,
-        "fingerabdruck": bundle_pruefwert(m1, m2, m3, parse_extra(extra_text)),   # Feldname seit 3.0 (E4: nur Prüfwert)
+        "fingerabdruck": bundle_pruefwert(m1, m2, m3, ex),   # Feldname seit 3.0 (E4: nur Prüfwert)
     }
 
 
@@ -177,7 +179,7 @@ def bundle_parse(obj) -> Tuple[dict, Optional[str]]:
     if obj.get("fingerabdruck") and obj["fingerabdruck"] != pw:          # (Werte selbst nicht zeigen – E4)
         warns.append("Der gespeicherte Prüfwert passt nicht zu den Geheimnissen in der Datei – sie wurde verändert (von "
                      "Hand?) oder ist beschädigt.")
-    d["pruefwert"] = pw
+    d["pruefwert"] = pw; merkzeichen.lernen(d["s1_master"], d["s2_master"], d["s3_master"], d["extra"], obj.get("merkzeichen"))
     return d, ("\n".join(warns) or None)            # je Satz eine Zeile: so übersetzt die Sprachdatei beide
 
 

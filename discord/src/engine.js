@@ -3,7 +3,7 @@ import WORKER_SRC from "tropfen:worker-src";
 import { runOp } from "./worker.js";
 
 export class Engine {
-  constructor() { this.mode = null; this.worker = null; this.seq = 0; this.wait = new Map(); this.chain = Promise.resolve(); this.busy = 0; }
+  constructor() { this.mode = null; this.worker = null; this.seq = 0; this.wait = new Map(); this.chain = Promise.resolve(); this.busy = 0; this.halt = null; }
   /** makeWorker (optional): eigener Rechen-Thread vom Gastgeber – z. B. (3.9.6) die Browser-Erweiterung auf discord.com,
    *  deren Thread nicht an die Sicherheitsregeln der Seite gebunden ist. Sonst Blob-Worker, sonst Hauptthread. */
   async start(makeWorker) {
@@ -52,19 +52,21 @@ export class Engine {
       if (ab) throw ab;
       this.busy++; this.laeuft = p; p.beginn && p.beginn(); this.onLauf && this.onLauf(p);
       try {
+        while (this.halt) await this.halt.p;
+        if (ab) throw ab;
         if (this.mode === "worker" && !this.worker) await this.start(this.mk);
         if (ab) throw ab;
         if (this.worker) { const q = this._post(op, args); id = this.seq; return await q; }
         await new Promise(r => setTimeout(r, 30));            // Oberfläche kurz zeichnen lassen
         return await runOp(op, args);
-      } finally { this.busy--; id = 0; this.laeuft = null; this.onLauf && this.onLauf(null); }
+      } finally { this.busy--; id = 0; this.laeuft = null; this.onLauf && this.onLauf(null); if (this.halt) setTimeout(() => { if (!this.busy) this.pause(false); }, 10000); }
     };
     const kette = this.chain.then(run, run);
     this.chain = kette.catch(() => {});
     const p = new Promise((res, rej) => { ablehnen = rej; kette.then(res, rej); });
     p.abbrechen = () => {
       if (ab) return;
-      ab = Object.assign(new Error("Abgebrochen."), { kind: "abbruch" });
+      ab = Object.assign(new Error("Abgebrochen."), { kind: "abbruch" }); this.pause(false);
       const w = id && this.wait.get(id);
       if (w) {
         this.wait.delete(id);
@@ -76,6 +78,13 @@ export class Engine {
       ablehnen(ab);
     };
     return p;
+  }
+  /** „Pause“ und „Weiter“: Der Rechen-Thread hält zwischen zwei Blöcken an, und der nächste Auftrag (die nächste von vielen Dateien) beginnt erst danach. Kommt
+   *  keiner mehr, endet die Pause von selbst – sonst stünde irgendwann ein ganz anderer Auftrag still. */
+  pause(an) {
+    if (!an === !this.halt) return;
+    if (an) { const x = {}; x.p = new Promise(r => { x.los = r; }); this.halt = x; } else { const x = this.halt; this.halt = null; x.los(); }
+    if (this.worker) this.worker.postMessage({ pause: !!an });
   }
   /** ohne Antwort (Audio für den Live-Link) */
   post(op, args, transfer) { if (this.worker) this.worker.postMessage({ op, args }, transfer || []); }

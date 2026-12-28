@@ -1,11 +1,16 @@
 // Eine .trpf in Teile fester Größe aufteilen und wieder zusammensetzen (3.9.7) – Format und Regeln wie tropfen/core/teile.py der App:
 //   Teil = Kopf (48) | Ausschnitt | SHA-256(Ausschnitt | Kopf)[0:16]
 //   Kopf = "TRPT" | 1 0 0 0 | Kennung (8) | Nummer u32 (ab 1) | Anzahl u32 | Länge der ganzen Datei u64 | Stelle u64 | Länge dieses Teils u64
-import { cat, eq, randomBytes, sha256 } from "./core.js";
+import { cat, eq, randomBytes, sha256, Sha256 } from "./core.js";
+import { anfang, GROSS, laenge as lang, Quelle } from "./quelle.js";
 
 export const KOPF = 48, ENDE = 16, MAX_TEILE = 9999;
 /** SHA-256 über viele Megabyte rechnet der Browser selbst am schnellsten; ohne sichere Verbindung (http) der eigene Rechenkern */
-const summe = async (a, b) => { const x = cat(a, b), s = globalThis.crypto && crypto.subtle; return (s ? new Uint8Array(await s.digest("SHA-256", x)) : sha256(x)).slice(0, ENDE); };
+const summe = async (a, b) => {
+  if (a.size !== undefined && a.size > GROSS) { const h = new Sha256(), q = new Quelle(a); for (let ab = 0; ab < a.size; ab += 4 << 20) h.update(await q.lesen(ab, 4 << 20)); return h.update(b).digest().slice(0, ENDE); }
+  const x = cat(a.size === undefined ? a : new Uint8Array(await a.arrayBuffer()), b), s = globalThis.crypto && crypto.subtle; return (s ? new Uint8Array(await s.digest("SHA-256", x)) : sha256(x)).slice(0, ENDE);
+};
+const stueck = (b, a, e) => (b.size === undefined ? b.subarray(a, e) : b.slice(a, e));
 const MAGIC = [0x54, 0x52, 0x50, 0x54];
 /** Höchstgröße einer Datei: Wert → Aufschrift (dieselbe Auswahl wie in der App) */
 export const GROESSEN = { 0: "nein", 18: "je 18 MB (E-Mail)", 20: "je 20 MB (Discord)", 50: "je 50 MB (Discord mit Nitro Basic)", 100: "je 100 MB",
@@ -29,15 +34,15 @@ function kopfLesen(b) {
   return k;
 }
 
-/** trpf → [Teile], jeder höchstens groesse Byte. kennung nur für Prüfungen */
+/** trpf (Bytes oder Blob) → [Teile], jeder höchstens groesse Byte. kennung nur für Prüfungen */
 export async function teilen(trpf, groesse, kennung = randomBytes(8)) {
-  const platz = groesse - KOPF - ENDE, m = Math.ceil(trpf.length / platz);
+  const platz = groesse - KOPF - ENDE, ganz = lang(trpf), m = Math.ceil(ganz / platz);
   if (platz < 1024) throw new Error("Diese Teile wären zu klein."); if (m > MAX_TEILE) throw new Error("Das wären zu viele Teile – bitte größere wählen.");
   const aus = [];
   for (let i = 0; i < m; i++) {
-    const inhalt = trpf.subarray(i * platz, (i + 1) * platz), k = new Uint8Array(KOPF), v = new DataView(k.buffer);
-    k.set([...MAGIC, 1]); k.set(kennung, 8); v.setUint32(16, i + 1); v.setUint32(20, m); v.setBigUint64(24, BigInt(trpf.length)); v.setBigUint64(32, BigInt(i * platz)); v.setBigUint64(40, BigInt(inhalt.length));
-    aus.push(cat(k, inhalt, await summe(inhalt, k)));
+    const inhalt = stueck(trpf, i * platz, Math.min(ganz, (i + 1) * platz)), k = new Uint8Array(KOPF), v = new DataView(k.buffer);
+    k.set([...MAGIC, 1]); k.set(kennung, 8); v.setUint32(16, i + 1); v.setUint32(20, m); v.setBigUint64(24, BigInt(ganz)); v.setBigUint64(32, BigInt(i * platz)); v.setBigUint64(40, BigInt(lang(inhalt)));
+    const s = await summe(inhalt, k); aus.push(inhalt.size === undefined ? cat(k, inhalt, s) : new Blob([k, inhalt, s]));
   }
   return aus;
 }
@@ -46,39 +51,43 @@ export async function teilen(trpf, groesse, kennung = randomBytes(8)) {
 export async function zusammensetzen(dateien) {
   const gruppen = new Map(), rest = [], fehlt = [];
   for (const d of dateien) {
-    if (!istTeil(d.data)) { rest.push(d); continue; }
-    let k; try { k = kopfLesen(d.data); } catch (e) { fehlt.push({ name: d.name, satz: e.message }); continue; }
+    const vorn = await anfang(d.data, KOPF); if (!istTeil(vorn)) { rest.push(d); continue; }
+    let k; try { k = kopfLesen(vorn); } catch (e) { fehlt.push({ name: d.name, satz: e.message }); continue; }
     const g = Array.from(k.kennung).join() + `|${k.anzahl}|${k.ganz}`; if (!gruppen.has(g)) gruppen.set(g, { k, name: d.name, da: new Map() });
-    if (!gruppen.get(g).da.has(k.nr)) gruppen.get(g).da.set(k.nr, { ...k, data: d.data });
+    if (!gruppen.get(g).da.has(k.nr)) gruppen.get(g).da.set(k.nr, { ...k, vorn, data: d.data });
   }
   const ganz = [];
   for (const { k, name: n, da } of gruppen.values()) {
     const t = teilName(n), titel = t ? t.basis + ".trpf" : n, weg = [], kaputt = [];
     for (let i = 1; i <= k.anzahl; i++) if (!da.has(i)) weg.push(i);
-    const out = weg.length > 64 ? null : new Uint8Array(k.ganz);                 // Löcher bleiben Nullen – ein starker Fehlerschutz rechnet sie nach
-    for (const x of da.values()) {
-      const inhalt = x.data.subarray(KOPF, KOPF + x.laenge), s = x.data.subarray(KOPF + x.laenge, KOPF + x.laenge + ENDE);
-      if (inhalt.length !== x.laenge || s.length !== ENDE || !eq(await summe(inhalt, x.data.subarray(0, KOPF)), s)) kaputt.push(x.nr);
-      if (out) out.set(inhalt.subarray(0, Math.max(0, Math.min(inhalt.length, out.length - x.ab))), x.ab);
+    const alsBlob = k.ganz > GROSS || [...da.values()].some(x => x.data.size > GROSS), stuecke = [];      // Großes setzt der Browser zusammen, ohne es zu laden
+    let out = weg.length > 64 ? null : alsBlob ? leer(0) : new Uint8Array(k.ganz);                 // Löcher bleiben Nullen – ein starker Fehlerschutz rechnet sie nach
+    for (const x of [...da.values()].sort((a, b) => a.ab - b.ab)) {
+      const inhalt = stueck(x.data, KOPF, KOPF + x.laenge), s = new Uint8Array(await new Blob([stueck(x.data, KOPF + x.laenge, KOPF + x.laenge + ENDE)]).arrayBuffer()), n = lang(inhalt);
+      if (n !== x.laenge || s.length !== ENDE || !eq(await summe(inhalt, x.vorn), s)) kaputt.push(x.nr);
+      if (alsBlob) stuecke.push([x.ab, stueck(inhalt, 0, Math.max(0, Math.min(n, k.ganz - x.ab)))]); else if (out) out.set((inhalt.size === undefined ? inhalt : new Uint8Array(await inhalt.arrayBuffer())).subarray(0, Math.max(0, Math.min(n, out.length - x.ab))), x.ab);
     }
+    if (out && alsBlob) { const t = []; let p = 0; for (const [ab, b] of stuecke) { if (ab < p) continue; if (ab > p) t.push(leer(ab - p)); t.push(b); p = ab + lang(b); } if (p < k.ganz) t.push(leer(k.ganz - p)); out = new Blob(t); }
     kaputt.sort((a, b) => a - b); const satz = fehltSatz(k.anzahl, weg, kaputt);
-    if ((weg.length || kaputt.length) && !(out && huelle(out))) fehlt.push({ name: titel, satz, anzahl: k.anzahl, weg, kaputt });
+    if ((weg.length || kaputt.length) && !(out && await huelle(out))) fehlt.push({ name: titel, satz, anzahl: k.anzahl, weg, kaputt });
     else ganz.push({ name: titel, data: out, teile: k.anzahl, weg, kaputt, satz });
   }
   return { ganz, fehlt, rest };
 }
 /** Hat die (vielleicht lückenhafte) Datei Fehlerschutz? Dann darf decryptFile versuchen, die Löcher zu füllen. Kopf am Anfang oder am Ende. */
-const huelle = b => [0, b.length - 32].some(i => i >= 0 && b[i] === 0x54 && b[i + 1] === 0x52 && b[i + 2] === 0x50 && b[i + 3] === 0x46 && b[i + 4] === 4);
+async function huelle(b) { const q = new Quelle(b); for (const i of [0, q.laenge - 32]) if (i >= 0) { const x = await q.lesen(i, 5); if (x[0] === 0x54 && x[1] === 0x52 && x[2] === 0x50 && x[3] === 0x46 && x[4] === 4) return true; } return false; }
+/** So viele Nullen als Blob, ohne sie alle anzulegen */
+function leer(n) { const mb = 1 << 20, eins = new Blob([new Uint8Array(Math.min(n, mb))]); return n <= mb ? eins : new Blob([...new Array(Math.floor(n / mb)).fill(eins), eins.slice(0, n % mb)]); }
 /** Fertige .trpf zu den Downloads geben, auf Wunsch in Teilen (mb: Einstellung in Millionen Byte, 0 = nein). -> Anzahl der Teile, 0 = eine Datei */
 export async function ablegen(trpf, datei, mb, { rechne, download, sprache }) {
-  if (!mb || trpf.length <= mb * 1e6) { download(trpf, datei); return 0; }
+  if (!mb || lang(trpf) <= mb * 1e6) { download(trpf, datei); return 0; }
   const t = await rechne("teilen", trpf, mb * 1e6), worte = sprache === "de" ? ["teil", "von"] : ["part", "of"];
   for (const [i, x] of t.entries()) { download(x, name(datei, i + 1, t.length, worte)); await new Promise(r => setTimeout(r, 200)); }        // sonst verschluckt der Browser welche
   return t.length;
 }
 
 /** Auswahl von Dateien (File): Was zusammengehört, wird ein Eintrag. -> [{name, teile, lesen()}]; lesen() liefert die ganze .trpf und wirft einen klaren
- *  Fehler, wenn Teile fehlen oder beschädigt sind. lies(File) liest eine Datei, rechne = engine.call */
+ *  Fehler, wenn Teile fehlen oder beschädigt sind. lies(File) liest eine Datei oder gibt sie selbst zurück, rechne = engine.call */
 export async function gruppen(files, lies, rechne) {
   const aus = [], sets = new Map();
   for (const f of files) {

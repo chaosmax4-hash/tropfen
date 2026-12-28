@@ -45,9 +45,17 @@ NEU IN 3.9.7
   • Neue Oberfläche auf allen Geräten: übersichtliche Seiten statt eines langen Fensters, hell und dunkel, scharf auf
     hochauflösenden Bildschirmen, alle Texte und die Hilfe neu geschrieben.
   • Laufwerke, USB-Sticks, einzelne Ordner und Container-Dateien verschlüsseln wie mit BitLocker (Windows und Linux).
+    Verschlüsselte USB-Sticks gehen auch am Handy und auf dem Mac auf.
     Vorhandene Daten bleiben erhalten. Selbsttest nur mit Testdateien: tools\laufwerk_selbsttest.bat
   • Geheimfach: ein zweites, verstecktes Laufwerk im freien Platz, mit eigenem Schlüsselbund. Dazu Zusatz-Schichten für
     Laufwerke, schonendes Umwandeln und eine Warnung, wenn die Festplatte kaputtgeht.
+  • Laufwerk-Dateien (.tlw) öffnen und bearbeiten geht auf jedem Gerät, auch am Handy, auf dem Mac, im Browser und in
+    Discord. Dateien dürfen überall beliebig groß sein.
+  • Von überall sperren: Symbol neben der Uhr, eine Taste, die in jedem Programm gilt, eine Kachel am Handy.
+  • In jedem Programm: Text kopieren und die eigene Taste drücken (PC) oder die Kachel „Kopierter Text“ antippen (Handy) –
+    gleich dort lesen oder verschlüsseln. In vielen Android-Apps steht „Tropfen“ auch im Menü über markiertem Text.
+  • Pause bei langen Aufträgen; in der App geht es sogar nach einem Absturz weiter.
+  • Einfache Ansicht für den Anfang; auf Wunsch ein verschlüsseltes Protokoll.
   • Dateien, Ordner und Laufwerke gehen immer durch alle drei Schichten: erst S1, dann S2, dann S3.
   • Fehlerschutz für Dateien: Kaputte Stellen (alter USB-Stick, abgebrochener Download) repariert Tropfen von selbst.
   • Dateien prüfen und retten: Tropfen findet beschädigte .trpf-Dateien und holt heraus, was noch heil ist.

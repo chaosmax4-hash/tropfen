@@ -5,6 +5,8 @@ arbeiten können: unter Linux/macOS mit os.pread/os.pwrite, unter Windows mit Re
 (ctypes, kein Zusatzpaket). Eine Partition ist ein Ausschnitt (base, size) aus \\\\.\\PhysicalDriveN."""
 import errno, os, shutil, sys, threading
 
+from tropfen.data.fileio import sperren
+
 WIN = sys.platform.startswith("win")
 
 
@@ -131,6 +133,8 @@ if WIN:
     k32.SetFilePointerEx.restype = wt.BOOL
     k32.SetEndOfFile.argtypes = [wt.HANDLE]
     k32.SetEndOfFile.restype = wt.BOOL
+    k32.UnlockFileEx.argtypes = [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.POINTER(OVERLAPPED)]
+    k32.UnlockFileEx.restype = wt.BOOL
     INVALID = wt.HANDLE(-1).value
 
     GENERIC_READ, GENERIC_WRITE = 0x80000000, 0x40000000
@@ -306,6 +310,26 @@ def oeffnen(path: str, bs: int = None, base: int = 0, size: int = None, nur_lese
     if WIN:
         return WinTraeger(path, bs=bs, base=base, size=size, nur_lesen=nur_lesen)
     return PosixTraeger(path, bs=bs or 512, base=base, size=size, nur_lesen=nur_lesen)
+
+
+def allein(t) -> bool:
+    """Diese Container-Datei nur für dieses Programm reservieren, bis sie geschlossen wird. False: Ein anderes hat sie schon offen. Zwei Programme, die
+       gleichzeitig in dasselbe Dateisystem schreiben, machen es kaputt. Kennt der Ort keine Sperren (manche Netzlaufwerke), geht es ohne."""
+    griff = getattr(t, "h" if WIN else "fd", None)
+    return sperren(griff, t.nur_lesen) if isinstance(griff, int) and griff else True
+
+
+def freigeben(t) -> None:
+    """Die Reservierung von allein() aufheben, ohne die Datei zu schließen"""
+    try:
+        if WIN:
+            if isinstance(t, WinTraeger) and t.h:
+                ov = OVERLAPPED(); ov.Offset, ov.OffsetHigh = 0, 0x7FFFFFF0
+                k32.UnlockFileEx(t.h, 0, 1, 0, ctypes.byref(ov))
+        else:
+            import fcntl
+            fcntl.flock(t.fd, fcntl.LOCK_UN)
+    except (AttributeError, OSError, TypeError): pass
 
 
 def container_anlegen(path: str, size: int) -> None:

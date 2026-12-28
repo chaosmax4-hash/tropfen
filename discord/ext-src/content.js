@@ -81,7 +81,7 @@
   }, true);
   chrome.runtime.onMessage.addListener(m => {
     if (!m) return;
-    if (m.tropfen === "open") { const el = editable(document.activeElement) ? document.activeElement : null; openPanel(m.text || (el ? getText(el) : ""), el); }
+    if (m.tropfen === "open") { const el = editable(document.activeElement) ? document.activeElement : null; openPanel(m.text || (el ? getText(el) : String(getSelection() || "")), el); }
     if (m.tropfen === "einsetzen" && overlay) { if (ziel) setText(ziel, String(m.text || "")); closePanel(); }
     if (m.tropfen === "zu") closePanel();
   });

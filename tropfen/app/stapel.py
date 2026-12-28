@@ -12,7 +12,7 @@ from tropfen.core.filecrypt import FILE_EXT, decrypt_file, encrypt_file
 from tropfen.core.folder import FolderError, TarStream, encrypt_folder, plan as ordner_plan
 from tropfen.data import loeschen
 from tropfen.data.filetypes import detect_file
-from tropfen.errors import DecodeError, Verfallen, klartext
+from tropfen.errors import DecodeError, klartext
 from tropfen.i18n import t as _t
 
 GESPERRT = "Gerade von einem anderen Programm gesperrt oder für dein Benutzerkonto nicht lesbar – sie ist nicht dabei."
@@ -62,13 +62,14 @@ def ordner_loeschen(ordner: str, geplant: tuple, trpf: str, m1, m2, m3, extra) -
     vergleichen(trpf, strom, m1, m2, m3, extra)
     if strom.geaendert: raise FolderError("Während des Vergleichs hat ein Programm in den Ordner geschrieben – es wurde nichts gelöscht.")
     n = geblieben = 0
-    for p, alt in stand.items():
-        resources.checkpoint()
-        try:
-            st = os.stat(p)
-            if (st.st_size, st.st_mtime_ns) != alt: geblieben += 1; continue
-            loeschen.weg(p); n += 1
-        except (OSError, ValueError): geblieben += 1
+    with resources.bleibt(0, lambda: n):
+        for p, alt in stand.items():
+            resources.checkpoint()
+            try:
+                st = os.stat(p)
+                if (st.st_size, st.st_mtime_ns) != alt: geblieben += 1; continue
+                loeschen.weg(p); n += 1
+            except (OSError, ValueError): geblieben += 1
     for pfad, _unter, _da in os.walk(ordner, topdown=False, followlinks=False):
         try: os.rmdir(pfad)                                # nur, was jetzt leer ist
         except OSError: pass
@@ -80,10 +81,11 @@ def einzeln_loeschen(ordner: str, pfade: dict, m1, m2, m3, extra) -> dict:
     alle = list(pfade)
     n = geblieben = 0
     resources.stage("stapel", "Vergleichen und löschen")
-    for p, von, bis in _anteile(alle):
-        with resources.teil(von, bis, os.path.basename(p)):
-            try: original_loeschen(p, pfade[p], m1, m2, m3, extra); n += 1
-            except (OSError, ValueError): geblieben += 1
+    with resources.bleibt(0, lambda: n):
+        for p, von, bis in _anteile(alle):
+            with resources.teil(von, bis, os.path.basename(p)):
+                try: original_loeschen(p, pfade[p], m1, m2, m3, extra); n += 1
+                except (OSError, ValueError): geblieben += 1
     for pfad, _unter, _da in os.walk(ordner, topdown=False, followlinks=False):
         try: os.rmdir(pfad)
         except OSError: pass
@@ -115,13 +117,13 @@ def verschluesseln(pfade: list, ziel: str, m1, m2, m3, extra, loesche: bool = Fa
                 if os.path.isdir(p):
                     geplant = ordner_plan(p); dst = encrypt_folder(p, dst, m1, m2, m3, extra, geplant=geplant, **wahl)["path"]
                     aus["fehler"] += [(os.path.join(p, x), GESPERRT) for x in geplant[4]]
-                else: dst = encrypt_file(p, dst, m1, m2, m3, extra, file_type=detect_file(p), salt3=salz, **wahl)["path"]
+                else: dst = encrypt_file(p, dst, m1, m2, m3, extra, file_type=detect_file(p), salt3=salz, merken=True, **wahl)["path"]
             aus["fertig"].append((p, dst))
             if loesche:
                 with resources.teil(mitte, bis, titel):
                     if os.path.isdir(p): aus["geloescht"] += ordner_loeschen(p, geplant, dst, m1, m2, m3, extra)["geloescht"]
                     else: original_loeschen(p, dst, m1, m2, m3, extra); aus["geloescht"] += 1
-        except resources.Cancelled: raise
+        except resources.Cancelled as e: e.fertig += len(aus["fertig"]); e.geloescht += aus["geloescht"]; raise
         except (OSError, ValueError, RuntimeError) as e: aus["fehler"].append((p, klartext(e)))
     return aus
 
@@ -134,15 +136,9 @@ def entschluesseln(pfade: list, ziel: str, bunde: list) -> dict:
     for i, (p, von, bis) in enumerate(_anteile(pfade)):
         try:
             with resources.teil(von, bis, _t(f"{i + 1} von {len(pfade)}: {os.path.basename(p)}")):
-                try: info = decrypt_file(p, ziel, bunde[0][2], bunde[0][3], bunde[0][4], master1=bunde[0][1])
-                except Verfallen: raise
-                except DecodeError:
-                    name = filecheck.welcher_bund(p, bunde[1:]) if len(bunde) > 1 else None
-                    if name is None: raise
-                    b = next(x for x in bunde if x[0] == name)
-                    info = decrypt_file(p, ziel, b[2], b[3], b[4], master1=b[1])
+                info = filecheck.oeffnen(p, bunde, lambda b: decrypt_file(p, ziel, b[2], b[3], b[4], master1=b[1]))
             aus["fertig"].append((p, info["path"])); aus["repariert"] += info["repariert"]
             if info["unterschrift"]: aus["unterschriften"][info["path"]] = info["unterschrift"]
-        except resources.Cancelled: raise
+        except resources.Cancelled as e: e.fertig += len(aus["fertig"]); raise
         except (OSError, ValueError, RuntimeError) as e: aus["fehler"].append((p, klartext(e)))
     return aus

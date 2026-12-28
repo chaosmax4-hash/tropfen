@@ -19,7 +19,7 @@ const errs = []; page.on("pageerror", e => errs.push(e.message));
 page.on("dialog", d => d.accept());
 await page.goto(base);
 await page.waitForSelector("nav button");
-ok(await page.locator("nav button").count() === 8, "Web-App lädt: Nachricht, Dateien, Live-Funk, Ton, Schlüssel, Geräte-Sync, Einstellungen, Hilfe");
+ok(await page.locator("nav button").count() === 9, "Web-App lädt: Nachricht, Dateien, Laufwerke, Live-Funk, Ton, Schlüssel, Geräte-Sync, Einstellungen, Hilfe");
 // Schlüsselbund „Anna“ anlegen
 await page.getByRole("button", { name: "Schlüssel", exact: true }).click(); await page.getByRole("button", { name: "Von Hand eingeben…" }).click();
 const f = page.locator("section input");
@@ -118,7 +118,7 @@ ok(fs.readFileSync(path.join(outd, "Fotos", "a.txt"), "utf8") === "eins" && fs.r
   const [, q2] = await speichere("Kanaltest-WAV erzeugen…", "test.wav"); await oeffne(q2); await p4.locator("section table").waitFor({ timeout: 90000 }); const zeilen = await p4.locator("section tbody tr").count();
   const [, q3] = await speichere("Antwort-WAV: nur Ergebnis…", "antwort.wav"); await sagt("Antwort gespeichert"); await oeffne(q3); await p4.getByText("Bericht der Gegenstelle").waitFor({ timeout: 60000 });
   await knopf("Empfehlung übernehmen").click(); await sagt("Übernommen");      // (nur bei der Antwort: das Ergebnis eines Tests gilt für die andere Seite)
-  ok(zeilen === 9 && await wahl(2).inputValue() === "13", `Kanaltest: ausgewertet (${zeilen} Zeilen), Antwort gelesen, Tempo-Stufe ${await wahl(2).inputValue()} übernommen`);
+  ok(zeilen === 9 && await wahl(3).inputValue() === "13", `Kanaltest: ausgewertet (${zeilen} Zeilen), Antwort gelesen, Tempo-Stufe ${await wahl(3).inputValue()} übernommen`);
   const [c4] = await Promise.all([p4.waitForEvent("filechooser"), knopf("Datei als Ton-Datei…").click()]), brief4 = path.join(ablage, "zettel.txt"); fs.writeFileSync(brief4, "Kleiner Zettel");
   const [d4] = await Promise.all([p4.waitForEvent("download", { timeout: 90000 }), c4.setFiles(brief4)]), q4 = path.join(ablage, "zettel.wav"); fs.copyFileSync(await d4.path(), q4); await oeffne(q4); await p4.locator("section pre").waitFor({ timeout: 90000 });
   ok(d4.suggestedFilename() === "zettel_funk.wav" && await p4.locator("section pre").innerText() === "Kleiner Zettel", "Datei als Ton-Datei und zurück"); await p4.close(); fs.rmSync(ablage, { recursive: true, force: true });
@@ -149,8 +149,8 @@ const swInfo = await page.evaluate(async () => ({ c: !!navigator.serviceWorker.c
 await ctx.setOffline(true);
 await page.reload().catch(e => console.log("reload:", e.message.slice(0, 120)));
 await page.waitForTimeout(1500);
-if (await page.locator("nav button").count().catch(() => 0) !== 8) console.log("offline debug", JSON.stringify(swInfo), (await page.content().catch(() => "")).slice(0, 300));
-ok(await page.locator("nav button").count().catch(() => 0) === 8, "offline: Web-App startet aus dem Zwischenspeicher");
+if (await page.locator("nav button").count().catch(() => 0) !== 9) console.log("offline debug", JSON.stringify(swInfo), (await page.content().catch(() => "")).slice(0, 300));
+ok(await page.locator("nav button").count().catch(() => 0) === 9, "offline: Web-App startet aus dem Zwischenspeicher");
 await ctx.setOffline(false);
 // (3.9.7) nirgends „null“, „undefined“ oder „NaN“ auf dem Bildschirm
 await page.goto(base); await page.locator("nav button").first().waitFor({ timeout: 20000 }); const schrott = [];
@@ -241,7 +241,7 @@ await sw.evaluate(async () => chrome.scripting.unregisterContentScripts()); awai
 fr = await fenster(); ok((await fr.locator("section textarea").first().inputValue()) === msgCode, "Rechtsklick → „Mit Tropfen …“: geht ohne dauerhafte Erlaubnis, mit dem markierten Text");
 const pop = await bc.newPage(); await pop.goto(`chrome-extension://${extId}/panel.html`);
 await pop.locator("nav button").first().waitFor({ timeout: 20000 }).catch(() => {});
-ok(await pop.locator("nav button").count() === 8, "Erweiterungs-Popup (panel.html) lädt");
+ok(await pop.locator("nav button").count() === 9, "Erweiterungs-Popup (panel.html) lädt");
 // (3.9.2) Live-Link und Hilfe auch in der Erweiterung
 await pop.getByRole("button", { name: "Live-Funk", exact: true }).click();
 ok(await pop.getByText("Live in eigenem Tab öffnen").count() === 1, "Erweiterung: „Live-Funk“ bietet den eigenen Tab an (Mikrofon)");

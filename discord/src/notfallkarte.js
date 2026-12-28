@@ -1,15 +1,15 @@
 // (3.9.7) Notfallkarten zum Ausdrucken und Wiedereinlesen in Discord-Plugin, Web-App und Erweiterung – dieselbe Seite wie in der App
 // (tropfen/app/notfallkarte.py): Wiederherstellungsschlüssel und Schlüsselbund-Teile als QR-Codes auf Papier. Zum Zurückholen genügt ein Foto.
+import { crc32 } from "./crc.js";
 import { encode } from "./qr.js";
 import { HILFE_VERSION as VERSION } from "./hilfe_text.js";
 
 const JE_CODE = 750, MARKE = /^Tropfen (\d{1,2})\/(\d{1,2}) ([0-9a-f]{8})\n/, lang = s => new TextEncoder().encode(s).length;      // Byte je Code: Version 21 – auch aus der Hand gut zu fotografieren
-function crc32(s) { let c = -1; for (const b of new TextEncoder().encode(s)) { c ^= b; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xEDB88320 : 0); } return ((c ^ -1) >>> 0).toString(16).padStart(8, "0"); }
 /** Zeilen auf möglichst wenige Codes verteilen (nie mitten in einer Zeile) -> Inhalte der Codes */
 export function codes(zeilen) {
   const teile = [[]];
   for (const z of zeilen) { if (teile[teile.length - 1].length && lang([...teile[teile.length - 1], z].join("\n")) > JE_CODE) teile.push([]); teile[teile.length - 1].push(z); }
-  const kennung = crc32(zeilen.join("\n"));                 // welche Codes zu derselben Karte gehören
+  const kennung = crc32(new TextEncoder().encode(zeilen.join("\n"))).toString(16).padStart(8, "0");                 // welche Codes zu derselben Karte gehören
   return teile.map((t, i) => `Tropfen ${i + 1}/${teile.length} ${kennung}\n` + t.join("\n"));
 }
 /** Gelesene Codes (auch von mehreren Karten) wieder zu Text machen: [Text, was fehlt] */

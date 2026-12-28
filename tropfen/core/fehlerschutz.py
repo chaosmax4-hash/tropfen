@@ -114,9 +114,10 @@ def _start(nr: int, platz: int) -> int:
 class Schreiber:
     """Datenstrom mit Fehlerschutz: write(…) wie bei einer Datei, am Ende fertig()."""
 
-    def __init__(self, ziel, stufe: int):
+    def __init__(self, ziel, stufe: int, nr: int = 0):
+        """nr: So viele volle Abschnitte stehen schon da (core/fortsetzen.py)"""
         if stufe not in STUFEN: raise ValueError("Fehlerschutz: diese Stufe gibt es nicht.")
-        self.ziel, self.stufe, self.m, self.nr, self.puffer = ziel, stufe, STUFEN[stufe][1], 0, bytearray()
+        self.ziel, self.stufe, self.m, self.nr, self.puffer = ziel, stufe, STUFEN[stufe][1], nr, bytearray()
 
     def write(self, b) -> int:
         self.puffer += b

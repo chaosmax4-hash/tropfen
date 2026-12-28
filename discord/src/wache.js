@@ -5,6 +5,7 @@ import { ZUSATZ_WAHL, zusatzSatz } from "./core.js";
 
 export const ABLAGE_WAHL = [[20, "nach 20 Sekunden"], [40, "nach 40 Sekunden"], [120, "nach 2 Minuten"], [0, "nie"]];
 export const SPERR_WAHL = [[0, "nie"], [2, "nach 2 Minuten"], [5, "nach 5 Minuten"], [10, "nach 10 Minuten"], [30, "nach 30 Minuten"], [60, "nach 1 Stunde"]];
+export const TASTE_ERWEITERUNG = "Alt + Umschalt + L sperrt sofort, in jedem Tab. Alt + Umschalt + K öffnet Tropfen für den markierten Text oder das Textfeld. Andere Tasten stellst du unter chrome://extensions/shortcuts ein (Firefox: Add-ons-Seite, Zahnrad, Tastenkürzel verwalten).";
 export const SCHUTZ_STANDARD = { zusatz: 0, ablage: 40, sperrenNach: 0, sperrenBildschirm: false };
 
 // ---------------------------------------------------------------- Zwischenablage
@@ -62,17 +63,18 @@ export function sperrUhr({ nach, offen, sperren, beschaeftigt = () => false, tak
 // ---------------------------------------------------------------- Einstellungen
 /** Bedienelemente „Schutz beim Benutzen“ (gleiche Sätze wie in der App). settings wird geändert, save() speichert; geschuetzt: Sind die
  *  Schlüsselbunde auf dem Gerät verschlüsselt? erweiterung: Der Browser kann auch sagen, dass der Bildschirm gesperrt ist. */
-export function schutzView({ h, note, settings, save, geschuetzt, erweiterung = false }) {
+export function schutzView({ h, note, settings, save, geschuetzt, erweiterung = false, nur = x => x, taste = "" }) {
   const wahl = (key, liste) => { const s = h("select", { onchange: () => { settings[key] = +s.value; save(); } }, liste.map(([v, t]) => h("option", { value: v, selected: (settings[key] ?? SCHUTZ_STANDARD[key]) === v }, t))); return s; };
   settings.zusatz = zusatzSatz(settings.zusatz);                          // früher an/aus
   const haken = (key, text) => h("label", {}, h("input", { type: "checkbox", checked: !!settings[key], onchange: e => { settings[key] = e.target.checked; save(); } }), " ", text);
   return h("div", {},
-    h("label", {}, "Zusatz-Schichten über S3:", " ", wahl("zusatz", ZUSATZ_WAHL)),
-    note("Weitere Verfahren aus der Ukraine, Russland, China, Südkorea, Japan, Europa und den USA, jedes mit eigenem Schlüssel. Hätte eines der Verfahren eine Hintertür, schützen die anderen weiter. Gilt für neue Nachrichten (S3) und Dateien; große Dateien dauern länger. Zum Öffnen braucht auch die andere Seite ein aktuelles Tropfen."),
+    ...nur([h("label", {}, "Zusatz-Schichten über S3:", " ", wahl("zusatz", ZUSATZ_WAHL)),
+    note("Weitere Verfahren aus der Ukraine, Russland, China, Südkorea, Japan, Europa und den USA, jedes mit eigenem Schlüssel. Hätte eines der Verfahren eine Hintertür, schützen die anderen weiter. Gilt für neue Nachrichten (S3) und Dateien; große Dateien dauern länger. Zum Öffnen braucht auch die andere Seite ein aktuelles Tropfen.")], settings.zusatz),
     h("label", {}, "Kopierten Klartext und Schlüssel aus der Zwischenablage löschen:", " ", wahl("ablage", ABLAGE_WAHL)),
     discordPC() ? null : note("Im Browser klappt das, solange dieses Fenster vorn bleibt oder die Seite die Zwischenablage lesen darf."),
     h("label", {}, "Tropfen von selbst sperren, wenn nichts eingegeben wird:", " ", wahl("sperrenNach", SPERR_WAHL)),
     erweiterung ? haken("sperrenBildschirm", "Auch sperren, wenn der Bildschirm gesperrt wird oder der Rechner schläft") : null,
+    taste ? note(taste) : null,
     note(geschuetzt ? "Gesperrt heißt: Die Schlüsselbunde sind zu, Entschlüsseltes verschwindet, und weiter geht es mit deinem Passwort." :
       "Sperren geht erst, wenn die Schlüsselbunde hier verschlüsselt sind: „Schützen…“."));
 }
