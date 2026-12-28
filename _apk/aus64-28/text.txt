@@ -1,9 +1,20 @@
 NICHT DA: ('Entsperren',) None
-NICHT DA: ('Später',) None
-getippt: ('Neuer Schlüsselbund…',) (94, 275)
-getippt: ('OK',) (238, 409)
+getippt: ('Später',) (268, 633)
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Schlüssel',) None
+NICHT DA: ('Neuer Schlüsselbund…',) None
+Felder: []
+getippt: []
+NICHT DA: ('OK',) None
+danach: Welcome to Tropfen | Welcome to Tropfen | Close | Write securely in three steps | 1.  Create your own keyring – Tropfen generates it for you. | 2.  Give it to the other person: as a one-time QR, as a file | 3.  Type a text, press “Encrypt”, send it. The other side pr | Good to know | •  Until then the default keys apply. They are public: anyon | •  The encryption is checked against official test values, b | •  Radio: encryption is forbidden in amateur radio; for PMR4 | •  Discord plugin: Discord does not officially allow modifie | Simple for now: show only messages, files and drives | Create my own keyring… | Later | ? | File access | Like on the PC, Tropfen can encrypt and decrypt any file of  | Yes | No
 FEHLER Schlüsselbund Anna angelegt
-   da: Tropfen 3.9.7 | Tropfen 3.9.7 | Close | Message | Files | Drives | Keys | Sound | Settings | Help | Lock | Saved keyrings – one per person or group | Saved keyrings – one per person or group | Default (publicly known) | New keyring… | Show all… | Save as… | Find matching files… | Delete… | Share: | One-time QR… | Device sync… | Save to file… | Load from file… | Include calendar and sound settings in t | For emergencies: | Split… | Rebuild from parts… | Emergency card… | “Split…” divides the keyr
+   da: Welcome to Tropfen | Welcome to Tropfen | Close | Write securely in three steps | 1.  Create your own keyring – Tropfen ge | 2.  Give it to the other person: as a on | 3.  Type a text, press “Encrypt”, send i | Good to know | •  Until then the default keys apply. Th | •  The encryption is checked against off | •  Radio: encryption is forbidden in ama | •  Discord plugin: Discord does not offi | Simple for now: show only messages, file | Create my own keyring… | Later | ? | File access | Like on the PC, Tropfen can encrypt and  | Yes | No
 Performing Streamed Install
 Success
 
