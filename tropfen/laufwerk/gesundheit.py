@@ -20,7 +20,7 @@ try {
     Where-Object { $pnp -and ([string]$_.InstanceName).StartsWith($pnp, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
 } catch { }
 [pscustomobject]@{ da=[bool]$d; urteil=[string]$d.HealthStatus; betrieb=[string]($d.OperationalStatus -join ', '); art=[string]$d.MediaType;
-  stunden=$r.PowerOnHours; temperatur=$r.Temperature; verschleiss=$r.Wear; lesen=$r.ReadErrorsUncorrected; schreiben=$r.WriteErrorsUncorrected;
+  stunden=$r.PowerOnHours; temperatur=$r.Temperature; grenze=$r.TemperatureMax; verschleiss=$r.Wear; lesen=$r.ReadErrorsUncorrected; schreiben=$r.WriteErrorsUncorrected;
   vorhersage=$(if ($v) { [bool]$v.PredictFailure } else { $null }) } | ConvertTo-Json -Compress"""
 
 
@@ -29,8 +29,19 @@ def _t(text: str) -> str:
     return text
 
 
+HEISS = _t("Sie ist gerade {0} °C heiß.")
+
+
 def _zahl(x):
     return x if isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0 else None
+
+
+def zu_heiss(d: dict) -> bool:
+    """Eine SSD wird beim Arbeiten viel wärmer als eine Festplatte mit Scheiben (70 °C sind bei ihr noch normal). Sagt der Datenträger
+       selbst, dass er mehr verträgt, zählt das."""
+    n, eigen = _zahl(d.get("temperatur")), _zahl(d.get("grenze"))
+    grenze = {"hdd": 60, "ssd": 75}.get(str(d.get("art") or "").lower(), 70)
+    return n is not None and n >= max(grenze, eigen if eigen is not None and eigen <= 110 else 0)
 
 
 def urteil(d: dict) -> dict:
@@ -50,9 +61,13 @@ def urteil(d: dict) -> dict:
         if n: dazu(ACHTUNG, text, int(n))
     n = _zahl(d.get("verschleiss"))
     if n is not None and n >= 90: dazu(SCHLECHT if n >= 100 else ACHTUNG, _t("Ihr Speicher ist zu {0} % abgenutzt."), int(n))
-    n = _zahl(d.get("temperatur"))
-    if n is not None and n >= 60: dazu(ACHTUNG, _t("Sie ist gerade {0} °C heiß."), int(n))
+    if zu_heiss(d): dazu(ACHTUNG, HEISS, int(d["temperatur"]))
     return {"stand": stand, "gruende": gruende, "stunden": _zahl(d.get("stunden")), "temperatur": _zahl(d.get("temperatur")) or None}
+
+
+def nur_heiss(x: dict) -> bool:
+    """Ihr fehlt sonst nichts: Heiß ist nicht dasselbe wie krank."""
+    return x["stand"] == ACHTUNG and [g for g, _n in x["gruende"]] == [HEISS]
 
 
 def satz(x: dict) -> tuple:
@@ -61,6 +76,7 @@ def satz(x: dict) -> tuple:
     std = x.get("stunden")
     if x["stand"] == UNBEKANNT: return t("Zustand der Festplatte: Sie sagt nichts darüber (bei vielen USB-Gehäusen ist das so)."), "mut"
     if x["stand"] == GUT: return t("Zustand der Festplatte: gut.") + (" " + t("Sie lief bisher {0} Stunden.").replace("{0}", str(int(std))) if std else ""), "mut"
+    if nur_heiss(x): return t("Achtung, die Festplatte ist gerade sehr heiß: {0} °C.").replace("{0}", str(x["gruende"][0][1])), "warn"
     return (t("Achtung, die Festplatte ist nicht mehr gesund.") if x["stand"] == ACHTUNG else t("Achtung, diese Festplatte geht kaputt.")) + " " + " ".join(t(g).replace("{0}", str(n)) for g, n in x["gruende"]), \
         "warn" if x["stand"] == ACHTUNG else "err"
 
@@ -100,6 +116,13 @@ def _aus_smartctl(text: str) -> dict:
     return d
 
 
+def _art(geraet: str) -> str:
+    """Linux: „HDD“ (dreht sich) oder „SSD“, sonst leer"""
+    try:
+        with open(f"/sys/class/block/{os.path.basename(geraet)}/queue/rotational", encoding="ascii") as f: return {"1": "HDD", "0": "SSD"}.get(f.read().strip(), "")
+    except OSError: return ""
+
+
 def _linux(geraet: str) -> dict:
     u = dict(os.environ, LC_ALL="C")
 
@@ -109,8 +132,9 @@ def _linux(geraet: str) -> dict:
     if shutil.which("udisksctl"):
         m = re.search(r"^\s*Drive:\s*'?(/org/freedesktop/UDisks2/drives/([^'\s]+))'?", lauf("udisksctl", "info", "-b", geraet), re.M)
         d = _aus_udisks(lauf("udisksctl", "info", "-d", m[2])) if m else {}
-        if d: return d
-    return _aus_smartctl(lauf("smartctl", "-j", "-H", "-A", geraet)) if shutil.which("smartctl") else {}
+        if d: return {**d, "art": _art(geraet)}
+    d = _aus_smartctl(lauf("smartctl", "-j", "-H", "-A", geraet)) if shutil.which("smartctl") else {}
+    return {**d, "art": _art(geraet)} if d else {}
 
 
 def geraet_von(pfad: str) -> str:

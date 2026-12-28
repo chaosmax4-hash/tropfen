@@ -49,8 +49,8 @@ rc, code, err = tropfen("verschluesseln", "--stufe", "2", "--master-stdin", "--u
 ok(rc == 0 and lesbar(code, 2) == TEXT, "Datei aus dem Windows-Editor (mit Kennung am Anfang und \\r\\n): dasselbe")
 if WIN:
     kurz = "Grüße aus Köln\n"
-    rc, code, err = tropfen("verschluesseln", "--stufe", "2", "--master-stdin", ein=(KOPF + kurz).encode("cp1252"))
-    ok(rc == 0 and lesbar(code, 2) == kurz, "alte Codepage (kein UTF-8): wie bisher")
+    rc, code, err = tropfen("verschluesseln", "--stufe", "2", "--master-stdin", "--unsicher", ein=(KOPF + kurz).encode("cp1252"))
+    ok(rc == 0 and lesbar(code, 2) == kurz, "alte Codepage (kein UTF-8): wie bisher" + ("" if rc == 0 else f" – {err[-300:]}"))
 rc, aus, err = tropfen("selbsttest")
 ok(rc == 0 and "Stufe 3: Text hin und zurück" in aus and "Selbsttest: alles OK" in aus, "„tropfen selbsttest“ läuft auch umgeleitet durch" + ("" if rc == 0 else f" – {(aus + err)[-300:]}"))
 rc, aus, err = tropfen("verschluesseln", "--stufe", "9")

@@ -3873,6 +3873,8 @@
   "Von:": "By:",
   "immer": "always",
   "Wichtig: Speichere außen danach nur noch wenig. Das Laufwerk zeigt den Platz weiter als frei an; wird er voll, überschreibt es das Geheimfach. Willst du außen schreiben, dann hake beim Entsperren „Ein Geheimfach in diesem Laufwerk schützen“ an.": "Important: from now on, save only little on the outside. The drive still shows the space as free; if it fills up, it overwrites the hidden compartment. If you want to write outside, tick “Protect a hidden compartment in this drive” when unlocking.",
-  "Die Datei kann überall liegen, auch auf einem USB-Stick. Formatiert und eingebunden wird sie mit den angezeigten Befehlen.": "The file can be anywhere, also on a USB stick. It is formatted and mounted with the commands shown."
+  "Die Datei kann überall liegen, auch auf einem USB-Stick. Formatiert und eingebunden wird sie mit den angezeigten Befehlen.": "The file can be anywhere, also on a USB stick. It is formatted and mounted with the commands shown.",
+  "Beim Verschlüsseln hat sie viel zu tun und wird noch wärmer. Besser zuerst abkühlen lassen.": "Encrypting keeps it busy and makes it even hotter. Better let it cool down first.",
+  "Achtung, die Festplatte ist gerade sehr heiß: {0} °C.": "Caution, the disk is very hot right now: {0} °C."
  }
 }

@@ -39,7 +39,7 @@ def check(c, name):
         fails += 1; print("   msgs:", messagebox.LOG[-2:])
 
 
-def buttons(a): return {b.kw["text"]: b for b in a._buttons}
+def buttons(a): return {b.kw.get("text"): b for b in a._buttons}
 
 
 class Sched:
@@ -87,7 +87,7 @@ def out(w): return w.output.get("1.0", "end-1c")
 # ---------------------------------------------------------------- 0. erweiterte Ansicht
 N.App.title = lambda self, t=None: self.kw.__setitem__("title", t) if t is not None else self.kw.get("title")
 app = new_app()
-names = [b.kw["text"] for b in app._buttons]
+names = [b.kw.get("text") for b in app._buttons]
 check("Erweiterte Ansicht" not in (app.kw.get("title") or "") and not hasattr(N.App, "show_simple")
       and not hasattr(N.App, "choose_view") and not hasattr(N.App, "start_view"), f"eine Ansicht, keine Startauswahl – Titel: „{app.kw.get('title')}“")
 check("Live-Funk…" not in names and "Direktverbindung…" not in names and app.quick.connect_btn is not None

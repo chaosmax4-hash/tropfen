@@ -3873,6 +3873,8 @@
   "Von:": "来自：",
   "immer": "始终",
   "Wichtig: Speichere außen danach nur noch wenig. Das Laufwerk zeigt den Platz weiter als frei an; wird er voll, überschreibt es das Geheimfach. Willst du außen schreiben, dann hake beim Entsperren „Ein Geheimfach in diesem Laufwerk schützen“ an.": "重要：之后请尽量少在外层保存数据。驱动器仍会把这部分空间显示为可用；一旦写满，就会覆盖隐藏区。如果要在外层写入，请在解锁时勾选“保护此驱动器中的隐藏区”。",
-  "Die Datei kann überall liegen, auch auf einem USB-Stick. Formatiert und eingebunden wird sie mit den angezeigten Befehlen.": "文件可以放在任何地方，也可以放在 U 盘上。使用显示的命令进行格式化和挂载。"
+  "Die Datei kann überall liegen, auch auf einem USB-Stick. Formatiert und eingebunden wird sie mit den angezeigten Befehlen.": "文件可以放在任何地方，也可以放在 U 盘上。使用显示的命令进行格式化和挂载。",
+  "Beim Verschlüsseln hat sie viel zu tun und wird noch wärmer. Besser zuerst abkühlen lassen.": "加密时它会很忙，温度还会升高。最好先让它冷却下来。",
+  "Achtung, die Festplatte ist gerade sehr heiß: {0} °C.": "注意，硬盘现在非常热：{0} °C。"
  }
 }

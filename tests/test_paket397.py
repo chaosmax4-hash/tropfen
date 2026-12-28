@@ -152,6 +152,6 @@ sicht = lambda p: open(os.path.join(v, *p.split("/")), encoding="utf-8").read();
 ok(json.loads(sicht("scoop/tropfen.json"))["architecture"]["64bit"]["hash"] == sha("windows-x64-portable.zip") and sha("windows-x86.msi") in sicht("winget/chaosmax4-hash.Tropfen.installer.yaml") and sha("windows-x64.msi") in sicht("chocolatey/tools/chocolateyinstall.ps1")
    and sha("linux-x64.tar.gz") in sicht("aur/PKGBUILD") and sha("linux-x64.tar.gz") in sicht("aur/.SRCINFO") and f"pkgver={P.VERSION}" in sicht("aur/PKGBUILD") and not any("{{" in sicht(os.path.relpath(os.path.join(w_, n), v).replace(os.sep, "/")) for w_, _o, d in os.walk(v) for n in d if n != "LIESMICH.md"),
    "winget, Scoop, Chocolatey, AUR: Fassung und Prüfsummen eingesetzt, nichts bleibt offen")
-if shutil.which("bash"): ok(subprocess.run(["bash", "-n", os.path.join(v, "aur", "PKGBUILD")]).returncode == 0, "PKGBUILD: gültig")
+if shutil.which("bash") and os.name != "nt": ok(subprocess.run(["bash", "-n", os.path.join(v, "aur", "PKGBUILD")]).returncode == 0, "PKGBUILD: gültig")
 shutil.rmtree(T, ignore_errors=True)
 print("\nALLE OK" if not fails else f"\n{fails} FEHLER"); sys.exit(1 if fails else 0)

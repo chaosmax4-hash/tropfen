@@ -10,7 +10,7 @@ from loadmod import load
 N = load(sys.argv[1] if len(sys.argv) > 1 else __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), ".."), "NEW")
 from tkinter import filedialog, messagebox
 app = N.App()
-btn = {b.kw["text"]: b for b in app._buttons}
+btn = {b.kw.get("text"): b for b in app._buttons}
 fails = 0
 def check(c, name):
     global fails

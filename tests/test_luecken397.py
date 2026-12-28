@@ -76,7 +76,9 @@ ok(not S.an() and os.path.isdir(liegt) and open(os.path.join(heim, "einstellunge
 os.replace(liegt, os.path.join(R, "Tropfen-Daten")); leer = os.path.join(D, "leer", "Tropfen"); ok(S.ausschalten(leer) == "" and open(os.path.join(leer, "einstellungen.json")).read() == '{"neu": 1}' and not os.path.exists(os.path.join(R, "Tropfen-Daten")), "ausschalten auf einem PC ohne Einstellungen: zieht um")
 os.environ["APPIMAGE"] = os.path.join(R, "Tropfen.AppImage"); ok(S.ort() == os.path.join(R, "Tropfen-Daten"), "AppImage: neben der Datei, nicht im eingehängten Bild"); os.environ.pop("APPIMAGE")
 frozen = lambda exe, **env: subprocess.run([sys.executable, "-c", f"import sys,os; sys.frozen=True; sys.executable={exe!r}; os.environ.update({env!r}); sys.path.insert(0,{os.path.dirname(reise.__file__)!r}); import reise; print(reise.ort() or 'fest')"], capture_output=True, text=True).stdout.strip()
-ok(frozen("/usr/lib/tropfen/Tropfen") == "fest" and frozen("/opt/Tropfen/Tropfen") == "fest" and frozen("/media/stick/Tropfen/Tropfen") == "/media/stick/Tropfen/Tropfen-Daten", "fest installiert: kein Reisemodus, vom Stick: ja")
+fest, lose = (["/usr/lib/tropfen/Tropfen", "/opt/Tropfen/Tropfen"], "/media/stick/Tropfen/Tropfen") if os.name != "nt" else (
+    [os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Tropfen", "Tropfen.exe").upper(), os.path.join(os.environ["ProgramFiles"], "Tropfen", "Tropfen.exe")], "E:\\Tropfen\\Tropfen.exe")
+ok([frozen(x) for x in fest] == ["fest", "fest"] and frozen(lose) == os.path.join(os.path.dirname(lose), "Tropfen-Daten"), "fest installiert: kein Reisemodus, vom Stick: ja")
 for k, v in alt_env.items():
     if v is not None: os.environ[k] = v
 ok(reise.ordner() == "" and wirft(lambda: reise.einschalten(D)), "mit eigenem Einstellungsort (TROPFEN_CONFIG) nie")

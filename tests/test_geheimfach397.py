@@ -161,6 +161,11 @@ ok(H.urteil(H._aus_udisks(UD % ("true", "3000")))["stand"] == "schlecht" and H.u
 sm = {"smart_status": {"passed": True}, "power_on_time": {"hours": 77}, "temperature": {"current": 41}, "ata_smart_attributes": {"table": [{"id": 5, "raw": {"value": 0}}, {"id": 197, "raw": {"value": 8}}]}}
 ok(H.urteil(H._aus_smartctl(json.dumps(sm))) == {"stand": "achtung", "gruende": [("{0} Stellen sind defekt oder warten auf Ersatz.", 8)], "stunden": 77, "temperatur": 41}, "smartctl: wartende Sektoren")
 ok(H.urteil(dict(da=True, urteil="Healthy", vorhersage=None, verschleiss=None, stunden=None))["stand"] == "gut" and H.urteil(dict(urteil="Healthy", vorhersage=True))["stand"] == "schlecht" and H.urteil(dict(urteil="Warning", verschleiss=95))["stand"] == "achtung" and H.urteil({})["stand"] == "unbekannt", "Windows: Urteil, Vorhersage, Verschleiß")
+warm = lambda **w: H.urteil(dict(urteil="Healthy", **w))
+ok(warm(art="SSD", temperatur=72)["stand"] == "gut" and warm(art="HDD", temperatur=59)["stand"] == "gut" and warm(art="SSD", temperatur=78, grenze=85)["stand"] == "gut" and warm(art="Unspecified", temperatur=66)["stand"] == "gut",
+   "Temperatur: 72 °C ist für eine SSD normal (so auf einem echten Windows gemessen), und was der Datenträger selbst verträgt, zählt")
+x, y = warm(art="HDD", temperatur=63, grenze=0), warm(art="SSD", temperatur=80, lesen=4)
+ok(H.nur_heiss(x) and H.satz(x) == ("Achtung, die Festplatte ist gerade sehr heiß: 63 °C.", "warn") and not H.nur_heiss(y) and "nicht mehr gesund" in H.satz(y)[0] and "80 °C" in H.satz(y)[0], "nur heiß ist nicht dasselbe wie krank")
 ok(H.lesen("/dev/gibtsnicht")["stand"] == "unbekannt" and isinstance(H.geraet_von(TMP), str), "wirft nie")
 v = D.Verwaltung(anbinden=False); ok(not v.schonend(), "schonend ist von selbst aus"); v.schonend_setzen(True); ok(v.schonend() and D.cfg_laden()["schonend"] is True, "Einstellung gemerkt")
 import threading; erg = []; f = threading.Thread(target=lambda: (v._vorrang(True), erg.append((getattr(kern.FADEN, "allein", False), os.getpriority(os.PRIO_PROCESS, threading.get_native_id()) if hasattr(os, "getpriority") else 19)))); f.start(); f.join()

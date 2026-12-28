@@ -3873,6 +3873,8 @@
   "Von:": "署名者：",
   "immer": "いつでも",
   "Wichtig: Speichere außen danach nur noch wenig. Das Laufwerk zeigt den Platz weiter als frei an; wird er voll, überschreibt es das Geheimfach. Willst du außen schreiben, dann hake beim Entsperren „Ein Geheimfach in diesem Laufwerk schützen“ an.": "重要：このあとは、外側にはあまり保存しないでください。ドライブはその場所を空きとして表示し続けるため、いっぱいになると隠し領域を上書きします。外側に書き込みたいときは、ロック解除のときに「このドライブの隠し領域を保護」に印を付けてください。",
-  "Die Datei kann überall liegen, auch auf einem USB-Stick. Formatiert und eingebunden wird sie mit den angezeigten Befehlen.": "ファイルはどこに置いてもかまいません。USB メモリーでも大丈夫です。フォーマットと接続は、表示されるコマンドで行います。"
+  "Die Datei kann überall liegen, auch auf einem USB-Stick. Formatiert und eingebunden wird sie mit den angezeigten Befehlen.": "ファイルはどこに置いてもかまいません。USB メモリーでも大丈夫です。フォーマットと接続は、表示されるコマンドで行います。",
+  "Beim Verschlüsseln hat sie viel zu tun und wird noch wärmer. Besser zuerst abkühlen lassen.": "暗号化中はディスクに負荷がかかり、さらに熱くなります。先に冷ましてください。",
+  "Achtung, die Festplatte ist gerade sehr heiß: {0} °C.": "注意：ディスクが今とても熱くなっています（{0} °C）。"
  }
 }

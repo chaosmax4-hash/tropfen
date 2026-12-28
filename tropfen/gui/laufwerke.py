@@ -2327,9 +2327,9 @@ class NeuDialog(B.Fenster):
         x = self._zustand.get(z["disk"]["Number"])
         if x and x["stand"] in ("achtung", "schlecht"):
             from tropfen.laufwerk import gesundheit as H
-            if not messagebox.askyesno("Festplatte", H.satz(x)[0] + "\n\n" + _t(
-                    "Beim Verschlüsseln wird jede belegte Stelle gelesen und neu geschrieben. Bitte zuerst wichtige Dateien auf eine andere Festplatte kopieren.") + "\n\n" +
-                    _t("Trotzdem weiter?"), parent=self, icon="warning", default="no"):
+            rat = _t("Beim Verschlüsseln hat sie viel zu tun und wird noch wärmer. Besser zuerst abkühlen lassen.") if H.nur_heiss(x) else _t(
+                "Beim Verschlüsseln wird jede belegte Stelle gelesen und neu geschrieben. Bitte zuerst wichtige Dateien auf eine andere Festplatte kopieren.")
+            if not messagebox.askyesno("Festplatte", H.satz(x)[0] + "\n\n" + rat + "\n\n" + _t("Trotzdem weiter?"), parent=self, icon="warning", default="no"):
                 return
         ken = z["ken"]                                    # ab hier zählt nur noch genau dieses Laufwerk, egal was die Liste danach zeigt
         if art == "umwandeln":
