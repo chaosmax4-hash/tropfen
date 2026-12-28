@@ -16,7 +16,6 @@ const VERBOTEN = '"*/:<>?\\|', SYSTEMORDNER = new Set(["$recycle.bin", "system v
 const fehler = (s = KAPUTT) => new TropfenError(s, "input");
 /** Zahlen aus fremden Bytes: außerhalb des Bereichs heißt „beschädigt“, nie undefined */
 const da = (b, o, n) => { if (!(o >= 0) || o + n > b.length) throw fehler(); };
-const u8 = (b, o) => { da(b, o, 1); return b[o]; };
 const u16 = (b, o) => { da(b, o, 2); return b[o] | b[o + 1] << 8; };
 const u32 = (b, o) => { da(b, o, 4); return (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0; };
 const u64 = (b, o) => { const v = u32(b, o) + u32(b, o + 4) * 2 ** 32; return v; };

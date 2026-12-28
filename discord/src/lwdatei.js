@@ -109,8 +109,8 @@ class Ausschnitt { constructor(t, ab, size) { this.t = t; this.ab = ab; this.siz
 
 // ---------------------------------------------------------------- Kopf und Schlüsselplätze
 const kopfMac = master => hkdf256(master, leer, utf8("Tropfen-LW/kopf-mac"));
-const KLEIN = 4096, FACH_MIN = 80 * MiB, SCHADEN = "Das Dateisystem auf diesem Laufwerk ist beschädigt. Bitte zuerst prüfen lassen (chkdsk).";
-const macVon = (kopf, master) => { const { mac, ...rest } = kopf; return T.hex(T.hmac256(kopfMac(master), utf8(canon(rest)))); };
+const KLEIN = 4096, FACH_MIN = 80 * MiB;
+const macVon = (kopf, master) => { const { mac: _mac, ...rest } = kopf; return T.hex(T.hmac256(kopfMac(master), utf8(canon(rest)))); };
 const ganz = x => Number.isSafeInteger(x);
 function kopfFelderOk(d) {
   return d && typeof d === "object" && !Array.isArray(d) && ganz(d.v) && /^[0-9a-f]{32}$/.test(d.uuid) && [512, 1024, 2048, 4096].includes(d.bs) && ganz(d.sektoren) && d.sektoren >= 0 && ganz(d.seq ?? 0) && (d.seq ?? 0) >= 0
